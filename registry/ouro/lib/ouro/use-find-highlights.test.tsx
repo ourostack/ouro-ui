@@ -197,23 +197,18 @@ describe("useFindHighlights", () => {
 
   it("keeps owing the scroll to a match that was not drawn until it is in view, then stops owing it", async () => {
     const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
-    const { host, root } = await mount({ query: "last", current: 0, tall: true, hideLast: true });
-    // The mocked scroll never moves the view, so the watch that brings the match back once the scroll rests would scroll again on a frame
-    // of its own; a gesture hands the scroll to the reader and stops it, so only the draws below call scrollTo.
-    const stopWatching = () => host.querySelector("[data-testid=scroller]")!.dispatchEvent(new Event("wheel"));
+    const { root } = await mount({ query: "last", current: 0, tall: true, hideLast: true });
     expect(scrollTo).not.toHaveBeenCalled();
     await act(async () => root.render(<Harness query="last" current={0} tall />));
-    stopWatching();
     await expect.poll(() => scrollTo.mock.calls.length).toBe(1);
     await act(async () => root.render(<Harness query="last" current={0} tall shortA />));
-    stopWatching();
     await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     await act(async () => root.render(<Harness query="last" current={0} roomy />));
     await act(async () => root.render(<Harness query="last" current={0} roomy shortA={false} />));
-    await frame();
-    await frame();
-    await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     scrollTo.mockClear();
+    // The watch the scrolls above started runs out after its rest frames; settling in view must end it, so it cannot scroll once more.
+    for (let i = 0; i < 12; i++) await frame();
+    expect(scrollTo).not.toHaveBeenCalled();
     await act(async () => root.render(<Harness query="last" current={0} tall />));
     await frame();
     await frame();
