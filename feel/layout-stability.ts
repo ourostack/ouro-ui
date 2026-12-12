@@ -207,6 +207,8 @@ const TRANSIENT_GONE_HEIGHT_PX = 1;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = 1;
 const INTERACTIVE_CONTROL = 'button, [role="button"], input, select, [data-ouro-control]';
+const LEAF_CONTROL = 'button, [role="button"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], input, select, textarea, a[href]';
+const CONTAINER_WIDGET = 'article, [role="grid"], [role="treegrid"], [role="listbox"], [role="tree"], [role="feed"], [role="tablist"], [role="toolbar"], [role="radiogroup"]';
 const OVERLAY_LAYER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [popover], [data-ouro$="-portal"], [data-ouro="toast"], [data-ouro="toaster"]';
 const POST_SETTLE_WINDOW_MS = 150;
 const POST_SETTLE_SHIFT_PX = 1;
@@ -1233,7 +1235,7 @@ function snapshot(): Snapshot {
       vScrollCandidates.add(element);
     }
     if (style.visibility === "visible" && ownContext.opacity >= TRANSIENT_GONE_OPACITY) {
-      if (element.matches(INTERACTIVE_CONTROL) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
+      if (element.matches(INTERACTIVE_CONTROL) && !(element.matches(CONTAINER_WIDGET) && !element.matches(LEAF_CONTROL)) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
         controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
@@ -1754,11 +1756,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const field = controlEl.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? controlEl.parentElement;
       return Boolean(field && field.contains(ariaHidden));
     };
+    // Text on an opaque positioned surface (a popover panel) that is topmost where it meets the control is drawn over it on purpose.
+    const isDrawnOver = (line: TextLineSample, control: ControlSample): boolean => {
+      const overlap = intersect(line.box, control.box);
+      if (!overlap) return false;
+      const top = document.elementFromPoint(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
+      for (let layer: Element | null = line.parent; layer; layer = layer.parentElement) {
+        if (layer.contains(control.element) || control.element.contains(layer)) return false;
+        const style = getComputedStyle(layer);
+        if (style.position !== "absolute" && style.position !== "fixed") continue;
+        const surface = resolveColor(style.backgroundColor)[3] > 0 || (style.backdropFilter && style.backdropFilter !== "none");
+        if (surface && top && layer.contains(top)) return true;
+      }
+      return false;
+    };
     for (const line of sample.textLines) {
       for (const control of sample.controls) {
         if (control.element === line.parent || control.element.contains(line.parent) || line.parent.contains(control.element)) continue;
         if (control.overlay !== line.overlay || control.fixed !== line.fixed) continue;
         if (isFieldBackdrop(line.parent, control.element)) continue;
+        if (isDrawnOver(line, control)) continue;
         observed.textControl += 1;
         const overlap = intersect(line.box, control.box);
         if (!overlap || overlap.width <= TEXT_CONTROL_OVERLAP_PX || overlap.height <= TEXT_CONTROL_OVERLAP_PX) continue;

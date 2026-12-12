@@ -562,6 +562,36 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "text beside a roving container is not a collision with the whole container",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <article id="row" data-ouro-control="message" tabindex="0" style="display:block; height:60px">Row</article>
+             <time id="when" style="position:absolute; top:20px; right:4px">9:41</time>
+           </div><button id="other" style="margin-top:12px">Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "text on an opaque absolute panel drawn over a sibling button",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <ul id="panel" style="position:absolute; z-index:10; top:10px; left:0; margin:0; padding:4px; list-style:none; background:#fff"><li>Detail line</li></ul>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "transparent absolute text floating over a button is a collision",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
+           </div>`,
+          `await frames(2);`,
+          true,
+          /#float:/,
+        ],
+        [
           "portaled dialog button above page text is in another overlay layer",
           `${baseStyle}<p style="margin:20px">Underlying page text behind an open dialog</p>
            <div role="dialog" style="position:fixed; top:10px; left:10px; background:#fff; padding:12px"><button>Confirm</button></div>`,
