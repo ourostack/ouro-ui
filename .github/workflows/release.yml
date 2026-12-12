@@ -1,4 +1,5 @@
 name: Release
+run-name: Release v${{ inputs.version }}${{ inputs.sha && format(' ({0})', inputs.sha) || '' }}
 # Cuts v<version> from a commit of main whose own push runs passed: CI and the other workflows
 # that report the checks main's rules require. The screen-reader lane (screen-reader.yml, on every
 # push to main) is off the tag's path: it runs on the same commit right after, and when it fails,
