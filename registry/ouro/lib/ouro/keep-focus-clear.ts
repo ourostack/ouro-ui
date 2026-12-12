@@ -32,6 +32,8 @@ const SETTLE_MS = 600;
 const EDGE_GAP = 16;
 /** How many frames after a focus change the browser's own scroll to the control may start: WebKit's starts on the second. */
 const FOCUS_SCROLL_FRAMES = 3;
+/** How many frames with no scroll end a browser scroll inside that turn: WebKit can fire an earlier focus's scroll on one frame, skip the next, and scroll the new control on the one after (#5896). */
+const SCROLL_SETTLE_FRAMES = 2;
 /** How long a move waits for its fade's end before it lands without it. */
 const FADE_FALLBACK_MS = 300;
 /** The places a stack may move to from its current place, in the order they are tried. */
@@ -251,49 +253,39 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(decide);
   };
-  // WebKit sometimes scrolls the control into view a frame after that check (#1818), so a scroll that starts within
-  // FOCUS_SCROLL_FRAMES of a focus change, before a key press or the wheel, is the browser's: once it has stopped for a
-  // frame, focus is looked at again. Until that turn ends, a covered control does not move the stack, because the scroll
-  // may still bring it clear; with no scroll, the turn's last frame looks again, and a key press or the wheel ends it early. Any other scroll is the person's (a screen reader's, the scrollbar's), and leaves the
-  // stack where it is, as before.
+  // WebKit sometimes scrolls the control into view a frame after that check (#1818), or fires an earlier focus's
+  // scroll on one frame and the new control's scroll after a quiet frame (#5896), so a scroll inside
+  // FOCUS_SCROLL_FRAMES of a focus change, before a key press or the wheel, is the browser's: the turn stays open
+  // for FOCUS_SCROLL_FRAMES frames, and after any scroll inside it until SCROLL_SETTLE_FRAMES frames pass with no
+  // scroll, when focus is looked at again. Until that turn ends, a covered control does not move the stack, because
+  // the scroll may still bring it clear; a key press or the wheel ends it early. Any other scroll is the person's
+  // (a screen reader's, the scrollbar's), and leaves the stack where it is, as before.
   let focusScroll = false;
-  // Stryker disable next-line BooleanLiteral: a wait for the scroll to stop starts only from a scroll, which sets scrolled first.
+  // Stryker disable next-line BooleanLiteral: the first frame of a focus turn runs watchFocusScroll(2) either way and clears scrolled before any later frame reads it.
   let scrolled = false;
-  let scrollFrame = 0;
   let focusFrame = 0;
-  /** Ends the browser's turn to scroll `left` frames from now, unless its scroll has started by then. */
-  const awaitScroll = (left: number) => {
+  /** Ends the browser's turn to scroll once `left` frames pass with no scroll; any scroll resets the quiet count to `SCROLL_SETTLE_FRAMES`. */
+  const watchFocusScroll = (left: number) => {
     focusFrame = requestAnimationFrame(() => {
-      if (scrollFrame !== 0) return;
-      if (left > 1) awaitScroll(left - 1);
-      else if (focusScroll) {
+      if (scrolled) {
+        scrolled = false;
+        watchFocusScroll(SCROLL_SETTLE_FRAMES);
+      } else if (left > 1) {
+        watchFocusScroll(left - 1);
+      } else {
         focusScroll = false;
         decide();
       }
     });
   };
-  const afterScroll = () => {
-    scrollFrame = 0;
-    if (scrolled) {
-      scrolled = false;
-      scrollFrame = requestAnimationFrame(afterScroll);
-    } else {
-      focusScroll = false;
-      decide();
-    }
-  };
   const onScroll = () => {
-    if (!focusScroll) return;
     scrolled = true;
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(afterScroll);
   };
   // A focus change takes the turn over: an earlier control's scroll still being waited out is not this one's.
   const onFocusIn = () => {
     focusScroll = true;
-    cancelAnimationFrame(scrollFrame);
-    scrollFrame = 0;
     cancelAnimationFrame(focusFrame);
-    awaitScroll(FOCUS_SCROLL_FRAMES);
+    watchFocusScroll(FOCUS_SCROLL_FRAMES);
     later();
   };
   // Focus that falls to nothing (a blur, a click on the page) is a move away from every control.
@@ -307,6 +299,7 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   const endTurn = () => {
     if (!focusScroll) return;
     focusScroll = false;
+    cancelAnimationFrame(focusFrame);
     decide();
   };
   const onKeyDown = () => {
@@ -337,8 +330,6 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
       stopFade();
       clearTimeout(settle);
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(scrollFrame);
-      // Stryker disable next-line CallExpression: a released keeper's countdown only clears a flag that nothing reads once the scroll listener is gone.
       cancelAnimationFrame(focusFrame);
       edgeWatch.disconnect();
       document.removeEventListener("focusin", onFocusIn);
