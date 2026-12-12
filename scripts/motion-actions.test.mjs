@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
+import { actions, actionsFor, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -230,4 +230,76 @@ test("each engine keeps its own counts where they exceed the shared baseline, so
   const lower = { ...engines, chromium: { [key]: { [controlKey("trigger")]: "0.1" } } };
   assert.throws(() => updated({ stories, engines }, stories, undefined, "2026-01-01", undefined, undefined, lower), /lowers 1 counts/);
   assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n {4}"chromium": \{\n {6}"menu\/Items normal exercise"/);
+});
+
+test("an incomplete entry protects only the actions it covers in baselineFrom and updated, while one naming no action protects them all", () => {
+  const key = "menu/Items normal exercise";
+  const id = controlKey("tip");
+  // Acceptance case (#5986): every run marks the control "gone before Tab" and counts 0 hovers against a committed 2 hovers, 1 click, 1 Tab.
+  const committed = { [key]: { [id]: "2.1.0.1" } };
+  const runs = [
+    report([
+      attempt("chromium", { tip: counts({ click: 1 }) }, { incomplete: ["tip: gone before Tab"] }),
+      attempt("webkit", { tip: counts({ click: 1 }) }, { incomplete: ["tip: gone before Tab"] }),
+    ]),
+  ];
+  const next = baselineFrom(runs, ["menu"], committed);
+  assert.equal(next[key][id], "0.1.0.1");
+  assert.equal(unpacked(next[key][id])[at("hover")], 0);
+  assert.equal(unpacked(next[key][id])[at("Tab")], 1);
+  // Updating the committed baseline with a reason records 0 hovers and keeps Tab.
+  const written = updated({ stories: committed }, next, "#5986 tooltip hovers now dropped cleanly", "2026-12-12");
+  assert.equal(written.stories[key][id], "0.1.0.1");
+  // Even when a control made 0 actions in every run (omitted from counts), "gone before Tab" keeps Tab and lets hover fall to 0.
+  const zeroRuns = [
+    report([
+      attempt("chromium", {}, { incomplete: ["tip: gone before Tab"] }),
+      attempt("webkit", {}, { incomplete: ["tip: gone before Tab"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(zeroRuns, ["menu"], { [key]: { [id]: "2.0.0.1" } })[key][id], "0.0.0.1");
+  // "not reachable for repeated hover" protects hover only, so a drop in click falls while hover stays at its committed 2.
+  const hoverOnly = [
+    report([
+      attempt("chromium", { tip: counts({ Tab: 1 }) }, { incomplete: ["tip: not reachable for repeated hover: absent"] }),
+      attempt("webkit", { tip: counts({ Tab: 1 }) }, { incomplete: ["tip: not reachable for repeated hover: absent"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(hoverOnly, ["menu"], committed)[key][id], "2.0.0.1");
+  // An entry naming no specific action still protects every action of the control.
+  const generic = [
+    report([
+      attempt("chromium", { tip: counts({}) }, { incomplete: ["tip: unexpected failure"] }),
+      attempt("webkit", { tip: counts({}) }, { incomplete: ["tip: unexpected failure"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(generic, ["menu"], committed)[key][id], "2.1.0.1");
+});
+
+test("a skipped or incomplete entry in dropsAgainst excuses only the actions it covers, while one naming no action excuses them all", () => {
+  const full = counts({ hover: 2, click: 3, reversal: 1, Tab: 1, Enter: 1, Space: 1 });
+  const stories = baselineFrom([report([attempt("chromium", { bar: full }), attempt("chromium", { bar: full }, { motion: "reduced" })])], ["menu"]);
+  const otherFull = attempt("chromium", { bar: full }, { motion: "reduced" });
+  const dropped = (normalAttempt) => dropsAgainst(stories, report([normalAttempt, otherFull])).map(({ action, named }) => [action, !!named]);
+  // "gone before Tab" excuses Tab (counted fully in reduced), but does NOT excuse a silent hover drop.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1, Enter: 1, Space: 1 }) }, { incomplete: ["bar: gone before Tab"] })),
+    [["hover", false]]);
+  // "its hover 1 went to ..." excuses hover, but does NOT excuse a click drop.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 1, reversal: 1, Tab: 1, Enter: 1, Space: 1 }) }, { skipped: ["bar: its hover 1 went to div, not to it, so it is not counted"] })),
+    [["click", false]]);
+  // "gone after its first press, so it was not pressed again" excuses click and reversal, but does NOT excuse Tab.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ hover: 2, click: 1, Enter: 1, Space: 1 }) }, { skipped: ["bar: gone after its first press, so it was not pressed again"] })),
+    [["Tab", false]]);
+  // "unjudged for Enter" breaks out of the key loop, excusing Enter and Space, but does NOT excuse Tab or hover.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1 }) }, { incomplete: ["bar: unjudged for Enter, still hidden by a modal"] })),
+    [["hover", false], ["Tab", false]]);
+  // An entry naming no specific action still excuses all actions when another attempt counted the control fully.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({}) }, { incomplete: ["bar: unexpected failure"] })), []);
+  // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
+  assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
+  assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
+  assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);
+  assert.deepEqual(actionsFor("its menu press 2 went to div, not to it, so it is not counted"), ["menu"]);
+  assert.deepEqual(actionsFor("visually hidden, so only the keyboard reaches it"), ["hover", "click", "reversal"]);
+  assert.deepEqual(actionsFor("not reachable by pointer: absent from the page"), actions);
 });

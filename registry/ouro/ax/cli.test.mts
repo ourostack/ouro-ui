@@ -28,7 +28,7 @@ test("a private action says nothing was sent; an others action says who can see 
   assert.equal((await run(["note", "abc123", "-"], "check dates\n")).out, 'Note added in "Design sync". Only you see it; nothing was sent.\n');
   const posted = await run(["post", "abc123", "Running late", "--why", "Jo asked"]);
   assert.equal(posted.code, 0);
-  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nReceipt: m1 (seen by everyone in "Design sync")\nNext: notes watch abc123  (wait for a reply)\n');
+  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nReceipt: m1 (seen by everyone in "Design sync")\nNext: notes watch abc123 --cursor 1 --timeout 2m  (wait for a reply)\n');
 });
 
 test("messages and receipts carry the clock's time: a fixed one in tests, the real one by default", async () => {
@@ -207,6 +207,18 @@ test("dispatch runs the plan or run() with the tool's own context, and prints no
   const o = io();
   assert.equal(printResult(t, (parsed as Parsed).command, {}, "sent", false, o.io), 0);
   assert.equal(o.o.out, '"sent"\n');
+});
+
+test("the wait a post names hears a reply that lands before the agent starts waiting", async () => {
+  const posted = JSON.parse((await run(["post", "abc123", "Running late", "--why", "Jo asked", "--json"])).out);
+  postMessage("abc123", "Jo Park", "On my way");
+  const step = (posted.next as { command: string }[]).find((s) => s.command.startsWith("notes watch "));
+  assert.ok(step, JSON.stringify(posted.next));
+  const heard = await run([...step.command.split(" ").slice(1), "--json"]);
+  assert.equal(heard.code, 0, heard.out);
+  const w = JSON.parse(heard.out);
+  assert.equal(w.state, "satisfied");
+  assert.deepEqual(w.events.map((e: { summary: string }) => e.summary), ["On my way"]);
 });
 
 test("the example's reads and waits: a limit, the default time limit and a cursor", async () => {
