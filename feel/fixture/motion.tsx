@@ -836,7 +836,7 @@ const calls = {
     const away = !under && !holds(element, x, y) ? reachablePoint(element) : undefined;
     // The next press is judged from here, so it follows this one as closely as before.
     if (rearm) arm(target, false);
-    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
+    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), haspopup: element.hasAttribute("aria-haspopup"), targets: now };
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
