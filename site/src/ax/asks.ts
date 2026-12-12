@@ -71,7 +71,7 @@ export function heardFrom(ran: Ran): Heard | null {
 }
 
 /** The example tool's commands (example-cli.ts), and help. */
-const COMMANDS = new Set(["help", "rooms", "note", "post", "watch"]);
+const COMMANDS = new Set(["help", "rooms", "read", "note", "post", "watch"]);
 
 /** Something the visitor did that no agent in our runs did, and the note that says so. */
 export type Egg = "flag" | "preview" | "words";

@@ -221,6 +221,19 @@ test("the wait a post names hears a reply that lands before the agent starts wai
   assert.deepEqual(w.events.map((e: { summary: string }) => e.summary), ["On my way"]);
 });
 
+test("the wait a read names hears a message that lands before the agent starts waiting", async () => {
+  postMessage("abc123", "Riley", "first");
+  const read = JSON.parse((await run(["read", "abc123", "--json"])).out);
+  assert.deepEqual([read.messages.map((m: { summary: string }) => m.summary), read.cursor], [["first"], "1"]);
+  postMessage("abc123", "Jo Park", "On my way");
+  const heard = await run([...(read.next[0].command as string).split(" ").slice(1), "--json"]);
+  assert.equal(heard.code, 0, heard.out);
+  assert.deepEqual(JSON.parse(heard.out).events.map((e: { summary: string }) => e.summary), ["On my way"]);
+  assert.match((await run(["read", "abc123"])).out, /^.+ Riley: first\n.+ Jo Park: On my way\nNext: notes watch abc123 --cursor 2 --timeout 2m {2}\(wait for the next message\)\n$/);
+  resetRooms();
+  assert.equal((await run(["read", "abc123"])).out, 'Nothing in "Design sync" yet.\nNext: notes watch abc123 --cursor 0 --timeout 2m  (wait for the next message)\n');
+});
+
 test("the example's reads and waits: a limit, the default time limit and a cursor", async () => {
   assert.equal((await run(["rooms", "--limit", "1"])).out, "[abc123] Design sync\n");
   postMessage("abc123", "Riley", "first");

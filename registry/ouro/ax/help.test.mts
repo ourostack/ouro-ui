@@ -12,6 +12,7 @@ test("the overview is the two headings, one line per command, and the exit codes
       "",
       "Only you see these",
       "  rooms   The rooms, with their short ids.",
+      "  read    The messages in a room, oldest first.",
       "  note    Add a private note to a room.",
       "  watch   Wait for the next message in a room, then print it.",
       "",
