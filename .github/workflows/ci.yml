@@ -110,6 +110,8 @@ jobs:
       components: ${{ steps.plan.outputs.components }}
       rendered: ${{ steps.plan.outputs.rendered }}
       conformance_shards: ${{ steps.plan.outputs.conformance_shards }}
+      install_shards: ${{ steps.plan.outputs.install_shards }}
+      install_shard_count: ${{ steps.plan.outputs.install_shard_count }}
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
@@ -3785,17 +3787,18 @@ jobs:
         variant: [shadcn, ouro]
         # Another shadcn preset than the README's, so its preset wording is verified.
         preset: [nova, vega]
-        # Full runs need the same split as pull requests to finish before the watchdog.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # Full runs need the same split as pull requests to finish before the watchdog; a reduced run
+        # lists only the shards it has tests for (the plan's install_shards), so none boots to run nothing.
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10]' || needs.plan.outputs.install_shards || '[1,2,3,4,5,6,7,8,9,10]') }}
         exclude:
           - variant: ouro
             preset: vega
-    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)
+    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
       OURO_PRESET: ${{ matrix.preset }}
-      OURO_SHARD: ${{ matrix.shard }}/10
+      OURO_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
       OURO_APP: /tmp/ouro-app
       PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
     steps:
@@ -4097,7 +4100,7 @@ jobs:
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
-          SHARD_COUNT: 10
+          SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
         run: |
           if [ "$INSTALLS" = skip ]; then
             echo "::notice::Not affected: this pull request changes only files the install test never reads (the plan's installs=skip)."

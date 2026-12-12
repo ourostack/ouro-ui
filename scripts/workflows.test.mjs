@@ -1887,7 +1887,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
 
 /** The values of a matrix key in a job's block, or undefined. */
 const matrixValues = (block, key) =>
-  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
+  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]'`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
     .split(",")
     .map((value) => value.trim().replace(/^"(.*)"$/, "$1"));
 
@@ -1899,7 +1899,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -2565,9 +2565,12 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const block = jobs["install-shard"];
   const count = shardCount(block);
   assert.equal(count, 10);
-  assert.match(block, /^ {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]$/m);
-  assert.match(block, /^ {4}name: install \(\$\{\{ matrix\.variant \}\}, \$\{\{ matrix\.preset \}\}, \$\{\{ matrix\.shard \}\}\/10\)$/m);
-  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/10$/m);
+  // A reduced run lists only the shards it has tests for, so no job boots to run nothing and the gate counts those markers.
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| needs\.plan\.outputs\.install_shards \|\| '\[1,2,3,4,5,6,7,8,9,10\]'\) \}\}$/m);
+  assert.match(block, /^ {4}name: install \(\$\{\{ matrix\.variant \}\}, \$\{\{ matrix\.preset \}\}, \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}\)$/m);
+  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}$/m);
+  assert.match(jobs.plan, /^ {6}install_shards: \$\{\{ steps\.plan\.outputs\.install_shards \}\}$/m);
+  assert.match(jobs.plan, /^ {6}install_shard_count: \$\{\{ steps\.plan\.outputs\.install_shard_count \}\}$/m);
   const script = stepScript(block, "Install test");
   // `show` stands for install-test.sh: it prints whether OURO_COMPONENTS is set, and to what.
   const scriptWithShow = (env) => {
@@ -2585,7 +2588,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   // The variant's check: its marker for every shard.
   const gate = jobs["install-gate"];
   assert.match(gate, /^ {4}needs: \[plan, install-shard, install-checks\]$/m);
-  assert.match(gate, /^ {10}SHARD_COUNT: 10$/m);
+  assert.match(gate, /^ {10}SHARD_COUNT: \${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
   assert.match(gate, /^ {10}pattern: install-passed-\$\{\{ matrix\.variant \}\}-\$\{\{ matrix\.preset \}\}-\*\n/m);
   const counting = stepScript(gate, "Every shard passed");
@@ -2650,7 +2653,7 @@ test("install-gate's judge forgives its own failing install-shard job when the q
   // A retry reads the failed run's workflow, not today's: older event-dependent shard counts
   // must still match against that workflow.
   const historical = ciYml.replace(
-    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)",
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})",
     "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && 6 || 3 }})",
   );
   assert.notEqual(historical, ciYml);
