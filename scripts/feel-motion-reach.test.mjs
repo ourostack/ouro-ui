@@ -310,3 +310,29 @@ test("the motion sweep waits out a modal's slow close before pressing keys, and 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep waits for a data-ouro-moving collapse and follows controls that move off empty html", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-moving-");
+  const work = scratchDir("feel-motion-moving-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/CollapsesWhileMoving", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const moving = report.attempts.find((a) => a.story === "feel-reach-fixture/CollapsesWhileMoving" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(moving.incomplete, [], run.output);
+      assert.ok(!(moving.skipped ?? []).some((entry) => entry.includes("went to")), JSON.stringify(moving.skipped));
+      const buttons = Object.entries(moving.controls).filter(([name]) => /button:\d+$/.test(name));
+      assert.deepEqual(buttons.map(([, counts]) => [counts.click, counts.reversal]), [[3, 1], [3, 1]], JSON.stringify(moving.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
