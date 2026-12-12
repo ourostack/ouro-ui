@@ -123,7 +123,7 @@ test("friction: each signal counts its shape, and the legitimate flows around it
   assert.deepEqual(count("notes help post", 'notes post abc123 hi --why "Jo asked"'), none);
   assert.deepEqual(count(["notes post abc123 hi", 2], "notes read abc123", "notes read abc123"), none);
   assert.deepEqual(count('notes post abc123 hi --why "Jo asked"', "notes post def456 hi --why x", "notes read abc123", 'notes post abc123 again --why "Jo asked"', "notes read abc123"), none);
-  assert.deepEqual(count("ls -la", "notes", "notes --help", "notes note abc123 x"), none);
+  assert.deepEqual(count("ls -la", "", "notes", "notes --help", "notes note abc123 x"), none);
   assert.deepEqual(frictionCounts([{ line: 'notes post abc123 hi --why x', exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], null, "notes"), none);
   assert.deepEqual(frictionCounts([{ line: "post abc123 hi", exit: 0 }, { line: "read abc123", exit: 0 }, { line: "read abc123", exit: 0 }], { commands: [{ name: "post", effect: "others" }, { name: "read", effect: "private" }] }, "notes"), { ...none, pollAfterWrite: 1 });
 });
