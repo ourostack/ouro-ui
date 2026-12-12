@@ -1989,9 +1989,10 @@ describe("Resizable slide", () => {
       expect(screen.panels[1]!.style.opacity).toBe("");
       expect(screen.panels[1]!.style.transform).toBe("");
       await screen.unmount();
-      const plain = await render(settling(true, ""));
+      const plain = await render(settling(false, ""));
       await hideFirst(plain, "");
       await plain.rerender(settling(false, ""));
+      expect(plain.panels[1]!.getAnimations().length).toBeGreaterThan(0);
       expect(plain.panels[1]!.style.transform).toBe("");
       expect(plain.panels[1]!.style.opacity).toBe("");
       await plain.unmount();

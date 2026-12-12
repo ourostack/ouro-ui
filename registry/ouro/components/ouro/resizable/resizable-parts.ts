@@ -93,7 +93,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   // A settling panel is drawn where it comes in from until its first frame, so a frame drawn before the motion starts shows it arriving, not already in place.
   const held = !out && travel !== undefined;
   if (held) Object.assign(element.style, frames[0]);
-  // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
+  // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   const end = () => {
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
