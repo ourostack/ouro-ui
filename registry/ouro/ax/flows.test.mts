@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { at, checkCall, defineFlow, defineSuite, inProcess, listedCommands, main, matches, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
+import { at, checkCall, defineFlow, defineSuite, inProcess, listedCommands, main, matches, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
 import suite, { flows } from "./fixtures/flows-suite.mts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +88,25 @@ test("the overview's commands come from help --json, else from its text; a flow'
   assert.deepEqual(unlisted(flow, new Set(["today"])), ["attention"]);
 });
 
+const pick = (f: Finding | null) => f && Object.fromEntries(Object.entries(f).filter(([k]) => ["pass", "evidence", "fix", "known"].includes(k)));
+
+test("an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix", () => {
+  const acted = (o: Record<string, unknown>) => ran({ out: JSON.stringify({ ax: "outcome/1", effect: "others", state: "done", target: { kind: "room", id: "abc" }, next: [], ...o }) });
+  const step = (command: string) => ({ next: [{ command, why: "wait for a reply" }] });
+  const verdict = (r: Ran, known?: string) => nextWaitFinding(FLOW, { id: "post", ...(known ? { known } : {}) }, r, { tool: "notes", wait: "watch" });
+  assert.deepEqual(verdict(acted(step("notes watch abc --cursor 3 --timeout 2m"))), { flow: "X", step: "post", surface: "agent-cli", cell: null, check: "next-wait-from-cursor", pass: true, ms: 0, rubric: "predictable", selector: "next[].command" });
+  assert.equal(verdict(acted({ state: "queued", ...step("notes watch abc --timeout 2m --cursor c9") }))?.pass, true);
+  const fix = "name the wait in next: notes watch abc --cursor <the cursor just after this action>";
+  for (const command of ["notes watch abc", "notes watch zzz --cursor 3", "notes watch abc --cursor", "notes watch abc --cursor --timeout 2m", "notes look abc --cursor 3", "other watch abc --cursor 3", "notes watch --cursor 3 abc"]) {
+    assert.deepEqual(pick(verdict(acted(step(command)))), { pass: false, evidence: `next: ${command}`, fix }, command);
+  }
+  assert.deepEqual(pick(verdict(acted({}), "#9")), { pass: false, evidence: "next names nothing", fix, known: "#9" });
+  assert.equal(verdict(acted({ next: "notes watch abc --cursor 3" }))?.evidence, "next names nothing");
+  assert.equal(verdict(acted({ next: ["notes watch abc --cursor 3"] }))?.evidence, "next names nothing");
+  assert.equal(verdict(acted({ next: [{ why: "wait" }] }))?.evidence, "next: ");
+  for (const r of [acted({ state: "planned" }), acted({ effect: "private" }), acted({ target: null }), acted({ target: { kind: "room", id: 7 } }), acted({ ax: "wait/1" }), ran({ out: "Posted." }), ran({ out: "[]" })]) assert.equal(verdict(r), null, r.out);
+});
+
 test("nothing runs until the suite's guard passes", async () => {
   let calls = 0;
   const refused = defineSuite({ ...suite, cli: async () => (calls++, ran()), guard: () => { throw new Error("not a mock"); } });
@@ -104,6 +123,7 @@ test("the suite's flows against its mock: saved values, a harness reply, a reque
     assert.ok(findings.some((f) => f.flow === "T5" && f.step === "wait" && f.check === "fields" && f.selector === "events[].summary" && f.pass));
     assert.ok(findings.some((f) => f.flow === "A1" && f.surface === "agent-http" && f.check === "json-shape" && f.pass));
     assert.ok(findings.some((f) => f.flow === "H1" && f.check === "reads-stay-reads" && f.pass));
+    assert.deepEqual(findings.filter((f) => f.check === "next-wait-from-cursor").map((f) => `${f.flow} ${f.step} ${String(f.pass)}`), ["T3 post true"]);
     assert.ok(findings.filter((f) => f.check.startsWith("voice.")).every((f) => f.pass));
     assert.equal(findings.find((f) => f.flow === "U1" && f.check === "reads-stay-reads")?.evidence, "state changed across a flow that only reads");
   } finally {

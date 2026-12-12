@@ -366,7 +366,10 @@ export function createMotionProbe(options: MotionOptions) {
           byProperty.set(kind, Math.max(byProperty.get(kind) ?? 0, fullOn));
           completed.set(el, byProperty);
         }
-        if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
+        // A loop that never ends (a spinner) is an indicator, not a state change: no token sets its period or easing.
+        const continuous = effect.getComputedTiming().iterations === Infinity;
+        if (continuous) { /* nothing to match */ }
+        else if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
         else if (!onToken) add("motionDurations", el, `duration ${duration}ms, delay ${timing.delay}ms, iterations ${timing.iterations}: duration does not match a readable Ouro duration token`);
         const effectEasing = timing.easing ?? "linear";
         const segmentEasings = keyframes.slice(0, -1).map((keyframe) => keyframe.easing ?? "linear");
@@ -377,7 +380,8 @@ export function createMotionProbe(options: MotionOptions) {
         const actualEasings = segmentsAreNeutral
           ? [effectEasing]
           : easingValue(effectEasing) === linear ? segmentEasings : [effectEasing, ...segmentEasings];
-        if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
+        if (continuous) { /* nothing to match */ }
+        else if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
         if (options.frequent && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
