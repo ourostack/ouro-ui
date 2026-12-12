@@ -73,6 +73,7 @@ describe("ItemGroup", () => {
       </ItemGroup>,
     );
     const items = [...group.querySelectorAll("li")];
+    expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px"]);
     expect(getComputedStyle(items[0]!).borderBottomWidth).toBe("1px");
     expect(getComputedStyle(items[1]!).borderBottomWidth).toBe("1px");
     expect(getComputedStyle(items[2]!).borderBottomWidth).toBe("0px");
@@ -238,6 +239,149 @@ describe("ItemGroup", () => {
     expect(getComputedStyle(group).marginTop).toBe("16px");
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it("arranges rows in two or three columns with row hairlines and no dangling border on a short last row", async () => {
+    const names = ["One", "Two", "Three", "Four", "Five"];
+    const { group: twoCol } = await render(
+      <ItemGroup aria-label="Two columns" columns={2}>
+        {names.slice(0, 3).map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    const twoList = twoCol.querySelector("ul")!;
+    expect(getComputedStyle(twoList).display).toBe("grid");
+    expect(getComputedStyle(twoList).borderTopWidth).toBe("0px");
+    expect(getComputedStyle(twoList).gridTemplateColumns.split(" ")).toHaveLength(2);
+    expect(parseFloat(getComputedStyle(twoList).columnGap)).toBeGreaterThan(0);
+    const twoItems = [...twoCol.querySelectorAll("li")];
+    expect(twoItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px"]);
+    expect(twoItems.map((item) => getComputedStyle(item).borderBottomWidth)).toEqual(["0px", "0px", "0px"]);
+
+    const { group: threeCol } = await render(
+      <ItemGroup aria-label="Three columns" columns={3}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    const threeList = threeCol.querySelector("ul")!;
+    expect(getComputedStyle(threeList).display).toBe("grid");
+    expect(getComputedStyle(threeList).gridTemplateColumns.split(" ")).toHaveLength(3);
+    const threeItems = [...threeCol.querySelectorAll("li")];
+    expect(threeItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px", "1px", "1px"]);
+    expect(threeItems.map((item) => getComputedStyle(item).borderBottomWidth)).toEqual(["0px", "0px", "0px", "0px", "0px"]);
+  });
+
+  it("changes column count and row hairlines across responsive breakpoints", async () => {
+    const names = ["One", "Two", "Three", "Four"];
+    const { host, group } = await render(
+      <ItemGroup aria-label="Responsive" columns={{ sm: 2, lg: 3 }}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    host.style.width = "100%";
+    const list = group.querySelector("ul")!;
+    const items = [...group.querySelectorAll("li")];
+
+    await page.viewport(390, 844);
+    expect(getComputedStyle(list).gridTemplateColumns.split(" ")).toHaveLength(1);
+    expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "1px", "1px", "1px"]);
+
+    await page.viewport(768, 800);
+    expect(getComputedStyle(list).gridTemplateColumns.split(" ")).toHaveLength(2);
+    expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
+
+    await page.viewport(1280, 800);
+    expect(getComputedStyle(list).gridTemplateColumns.split(" ")).toHaveLength(3);
+    expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px", "1px"]);
+
+    const { host: mdHost, group: mdGroup } = await render(
+      <ItemGroup aria-label="Medium" columns={{ base: 2, md: 3, lg: 1 }}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    mdHost.style.width = "100%";
+    const mdList = mdGroup.querySelector("ul")!;
+    const mdItems = [...mdGroup.querySelectorAll("li")];
+
+    await page.viewport(500, 800);
+    expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(2);
+    expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
+
+    // Between sm (640px) and md (768px), an unset sm breakpoint keeps base's column count.
+    await page.viewport(680, 800);
+    expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(2);
+    expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
+
+    await page.viewport(800, 800);
+    expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(3);
+    expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px", "1px"]);
+
+    await page.viewport(1280, 800);
+    expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(1);
+    expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "1px", "1px", "1px"]);
+
+    // An unset lg breakpoint keeps its lower column count at lg widths.
+    const { host: fixedHost, group: fixedGroup } = await render(
+      <ItemGroup aria-label="Fixed at lg" columns={2}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    fixedHost.style.width = "100%";
+    expect(getComputedStyle(fixedGroup.querySelector("ul")!).gridTemplateColumns.split(" ")).toHaveLength(2);
+  });
+
+  it("frames multi-column outline lists and leaves plain multi-column lists without lines", async () => {
+    const names = ["One", "Two", "Three", "Four"];
+    const { group: outlined } = await render(
+      <ItemGroup aria-label="Outlined grid" variant="outline" columns={2}>
+        {names.map((name) => (
+          <Item key={name} title={name} href={`#${name.toLowerCase()}`} />
+        ))}
+      </ItemGroup>,
+    );
+    const outlinedList = outlined.querySelector("ul")!;
+    expect(getComputedStyle(outlinedList).display).toBe("grid");
+    expect(getComputedStyle(outlinedList).borderTopWidth).toBe("1px");
+    expect(getComputedStyle(outlinedList).paddingInlineStart).toBe("16px");
+    expect([...outlined.querySelectorAll("li")].map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
+
+    const { group: plainGroup } = await render(
+      <ItemGroup aria-label="Plain grid" variant="plain" columns={2}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    const plainList = plainGroup.querySelector("ul")!;
+    expect(getComputedStyle(plainList).display).toBe("grid");
+    expect([...plainGroup.querySelectorAll("li")].map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px", "0px"]);
+  });
+
+  it("keeps the single-column layout when columns is 1 or a single-column map", async () => {
+    for (const columns of [1, { base: 1 }, { sm: 1, md: undefined }] as const) {
+      const { group } = await render(
+        <ItemGroup aria-label="Single" columns={columns}>
+          <Item title="A" />
+          <Item title="B" />
+        </ItemGroup>,
+      );
+      const list = group.querySelector("ul")!;
+      expect(getComputedStyle(list).display).toBe("flex");
+      const items = [...group.querySelectorAll("li")];
+      expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px"]);
+      expect(getComputedStyle(items[0]!).borderBottomWidth).toBe("1px");
+      expect(getComputedStyle(items[1]!).borderBottomWidth).toBe("0px");
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe("ItemGroup development messages", () => {
@@ -246,6 +390,11 @@ describe("ItemGroup development messages", () => {
     ["items", { items: [] }, "items is not a prop; ItemGroup takes Items as children", "<ItemGroup>{rows.map((row) => <Item key={row.id} title={row.name} />)}</ItemGroup>"],
     ["divided", { divided: true }, "divided is not a prop", '<ItemGroup variant="divided">'],
     ["variant", { variant: "separated" }, 'variant="separated" is not a variant; use "divided", "outline", "plain"', '<ItemGroup variant="divided">'],
+    ["columns count", { columns: 4 }, "columns={4} is not a column count; use 1, 2, 3 or { sm: 2, lg: 3 }", "<ItemGroup columns={{ sm: 2, lg: 3 }}>"],
+    ["columns null", { columns: null }, "columns={null} is not a column count; use 1, 2, 3 or { sm: 2, lg: 3 }", "<ItemGroup columns={{ sm: 2, lg: 3 }}>"],
+    ["columns type", { columns: "two" }, "columns={two} is not a column count; use 1, 2, 3 or { sm: 2, lg: 3 }", "<ItemGroup columns={{ sm: 2, lg: 3 }}>"],
+    ["columns breakpoint", { columns: { xl: 2 } }, "columns.xl is not a breakpoint; use base, sm, md or lg", "<ItemGroup columns={{ sm: 2, lg: 3 }}>"],
+    ["columns breakpoint count", { columns: { sm: 4 } }, "columns.sm={4} is not a column count; use 1, 2 or 3", "<ItemGroup columns={{ sm: 2, lg: 3 }}>"],
   ])("warns for %s with the fix", async (_name, extra, problem, fix) => {
     const { group } = await render(
       <ItemGroup {...({ "aria-label": "x", ...extra } as unknown as Parameters<typeof ItemGroup>[0])}>
@@ -253,6 +402,7 @@ describe("ItemGroup development messages", () => {
       </ItemGroup>,
     );
     expect(warn).toHaveBeenCalledWith(`[ouro-ui] ItemGroup: ${problem}. Fix: ${fix}.`);
+    expect(getComputedStyle(group.querySelector("ul")!).display).toBe("flex");
     for (const attribute of ["title", "items", "divided"]) expect(group.hasAttribute(attribute)).toBe(false);
   });
 
