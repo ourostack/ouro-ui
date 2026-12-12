@@ -72,7 +72,8 @@ describe("Composer rich shortcuts", () => {
     await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
     await expect.poll(() => editor.querySelector("em")?.textContent).toBe("it");
     await userEvent.keyboard(" ");
-    await expect.poll(() => editor.querySelector("em")?.textContent).toBe("it");
+    await expect.poll(() => editor.textContent?.endsWith("it ")).toBe(true);
+    expect(editor.querySelector("em")?.textContent).toBe("it");
   });
 
   it("leaves a dash alone mid-line", async () => {
