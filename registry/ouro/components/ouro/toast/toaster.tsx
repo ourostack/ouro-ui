@@ -468,8 +468,10 @@ function readEdge(viewport: HTMLElement | null): (() => void) | undefined {
   window.addEventListener("resize", read);
   return () => {
     const frame = edgeFrames.get(viewport);
+    // Stryker disable next-line ConditionalExpression: cancelAnimationFrame(undefined) is a no-op when no frame is queued.
     if (frame !== undefined) {
       cancelAnimationFrame(frame);
+      // Stryker disable next-line CallExpression: viewport is unmounting so its WeakMap entry is never read again.
       edgeFrames.delete(viewport);
     }
     sizes.disconnect();
