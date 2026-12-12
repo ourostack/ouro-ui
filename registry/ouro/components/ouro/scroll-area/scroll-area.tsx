@@ -159,7 +159,9 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     // Content can gain or lose focusable elements with no resize (a disabled button turning
     // enabled), which changes whether the viewport itself still needs the tab stop.
     // A burst of changes (a list mounting its rows) reads sizes once, in the next frame, not after each commit.
-    const content = new MutationObserver(() => schedule());
+    const content = new MutationObserver((records) => {
+      if (records.some((r) => r.target !== viewport || r.attributeName !== "tabindex")) schedule();
+    });
     content.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["tabindex", "disabled", "href"] });
     const stopThumbs = drawScrollThumbs(viewport);
     // Stryker disable next-line BlockStatement,CallExpression,StringLiteral: cleanup only releases listeners on an element that is going away, which nothing can observe
