@@ -51,6 +51,12 @@ export interface ChatHeaderOwnProps {
   members: readonly ChatMember[];
   /** The group's own picture, in place of its members' faces once it loads. Read only for a group chat. */
   avatar?: string | undefined;
+  /**
+   * The avatar's size: `"md"` (40px) for a header of its own, `"sm"` (32px) for one inside a compact floating bar, such
+   * as a 44px capsule, where the larger avatar would grow the bar. @default "md"
+   * @claim "`\"sm\"` (32px)" registry/ouro/components/ouro/chat-header/chat-header.test.tsx verify:testExists(registry/ouro/components/ouro/chat-header/chat-header.test.tsx::ChatHeader > draws a 32px avatar at size sm, in a group and one-to-one, and 40px by default)
+   */
+  size?: "sm" | "md" | undefined;
   /** The line under the title, in place of the presence or "Captain Nemo and 3 others", such as "Ned Land is writing…". */
   subtitle?: ReactNode;
   /** Buttons at the end of the header, such as a call button or a menu. */
@@ -118,6 +124,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
     title,
     members,
     avatar,
+    size = "md",
     subtitle,
     actions,
     onBack,
@@ -186,6 +193,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
         icon={person?.icon}
         color={person?.color}
         members={group ? members : undefined}
+        size={size}
         alt=""
         aria-hidden={quiet || undefined}
         {...dotOf(person)}

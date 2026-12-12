@@ -287,4 +287,15 @@ describe("ChatHeader development messages", () => {
     await render(<ChatHeader title="Crew" members={crew} className="bg-muted" />);
     expect(warn).toHaveBeenCalledWith('[ouro-ui] ChatHeader: "bg-muted" sets appearance, and className is for layout only. Fix: remove "bg-muted"; ChatHeader takes its colors from the theme.');
   });
+
+  it("draws a 32px avatar at size sm, in a group and one-to-one, and 40px by default", async () => {
+    const width = async (node: ReactNode) => {
+      const { header } = await render(node);
+      return header.querySelector<HTMLElement>('[data-ouro="avatar"]')!.getBoundingClientRect().width;
+    };
+    expect(await width(<ChatHeader title="Crew" members={crew} />)).toBe(40);
+    expect(await width(<ChatHeader title="Crew" members={crew} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="md" />)).toBe(40);
+  });
 });
