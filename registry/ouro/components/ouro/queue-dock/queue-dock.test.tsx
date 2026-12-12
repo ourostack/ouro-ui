@@ -136,7 +136,8 @@ describe("QueueDock", () => {
     const narrow = await render(<QueueDock items={queued} onEdit={() => {}} onSendNow={() => {}} onRemove={() => {}} />, 320);
     const narrowText = narrow.parts("text")[0]!.getBoundingClientRect();
     const narrowActions = narrow.parts("actions")[0]!.getBoundingClientRect();
-    expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom);
+    // Layout rounds to 1/64 px, so the row beneath can start a fraction above the text's bottom edge.
+    expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom - 1 / 32);
     // Under the message, the first button's label lines up with the message's text.
     const label = narrow.buttons("edit")[0]!.querySelector('[data-slot="button-label"]')!.getBoundingClientRect();
     expect(Math.abs(label.left - narrowText.left)).toBeLessThanOrEqual(1);

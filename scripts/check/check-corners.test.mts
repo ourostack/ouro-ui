@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -455,14 +455,14 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (...args: Parameters<typeof newContext>) => {
         const context = await newContext(...args);
-        const newPage = context.newPage.bind(context);
-        context.newPage = async () => {
-          const tab = await newPage();
-          const screenshot = tab.screenshot.bind(tab);
-          tab.screenshot = ((shot?: { animations?: string }) => shot?.animations === "disabled"
+        const newCDPSession = context.newCDPSession.bind(context);
+        context.newCDPSession = async (tab) => {
+          const session = await newCDPSession(tab);
+          const send = session.send.bind(session);
+          session.send = ((method: string, params?: unknown) => method === "Page.captureScreenshot"
             ? Promise.reject(new Error("Timeout 10000ms exceeded"))
-            : screenshot(shot as never)) as typeof tab.screenshot;
-          return tab;
+            : send(method as never, params as never)) as typeof session.send;
+          return session;
         };
         return context;
       };
@@ -2030,4 +2030,43 @@ test("watchFreeze settles with a RendererFroze when its ticks stop, and passes w
   } finally {
     clearInterval(moving);
   }
+});
+
+test("cdpPaintCapture sends one fast Page.captureScreenshot clip, falls back to viewport offsets, and bounds hangs by timeout", async () => {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const cdp: PaintCdp = {
+    async send(method, params) {
+      calls.push({ method, params });
+      return { data: "BASE64PNG" };
+    },
+    async detach() {},
+  };
+  assert.equal(await cdpPaintCapture(cdp, { x: 10, y: 20, width: 120, height: 80, pageX: 10, pageY: 1020 }), "BASE64PNG");
+  assert.equal(await cdpPaintCapture(cdp, { x: 5, y: 8, width: 64, height: 48 }), "BASE64PNG");
+  assert.deepEqual(calls, [
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 10, y: 1020, width: 120, height: 80, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 5, y: 8, width: 64, height: 48, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+  ]);
+  const stalled: PaintCdp = { send: () => new Promise(() => {}), detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(stalled, { x: 0, y: 0, width: 20, height: 20 }, 20), /Timeout 20ms exceeded/);
+  const broken: PaintCdp = { send: async () => { throw new Error("target closed"); }, detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(broken, { x: 0, y: 0, width: 20, height: 20 }, 50), /target closed/);
+});
+
+test("check captures scrolled animated squircle paint via CDP on Chromium and falls back to Playwright screenshots on WebKit", async () => {
+  const html = page(
+    `<div style="height: 1000px"></div>` +
+    `<div id="clean" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;overflow:hidden"><span class="spin"></span></div>` +
+    `<div id="leak" style="position:relative;margin-top:24px;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+    `<style>@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { display:block; width:16px; height:16px; background:#06c; animation: spin 0.2s linear infinite; }</style>`,
+  );
+  const webkitFail = page(
+    `<div id="leak" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+  );
+  const folder = site("paint-cdp-and-webkit", { "scrolled.html": html, "webkit-fail.html": webkitFail });
+  const cdpRun = await check({ targets: [folder], pages: "scrolled.html", out: dir("paint-cdp"), sizes: [[390, 844], [3840, 2160]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  const cdpPaint = cdpRun.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.deepEqual(cdpPaint.map((finding) => `${finding.width}:${finding.element}`).sort(), ["3840:div#leak", "390:div#leak"]);
+  const webkitRun = await check({ targets: [folder], pages: "webkit-fail.html", out: dir("paint-webkit"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, engine: "webkit", chromium: webkit, log: quiet });
+  assert.deepEqual(webkitRun.findings.filter((finding) => finding.rule === "squircle-paint").map((finding) => finding.element), ["div#leak"]);
 });
