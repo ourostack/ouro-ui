@@ -1961,6 +1961,7 @@ describe("Resizable slide", () => {
       expect(middle.style.transform).toBe("translateX(-24px)");
       expect(middle.style.opacity).toBe("0");
       expect(frames(middle).map((frame) => [frame.transform, frame.opacity])).toEqual([["translateX(-24px)", "0"], ["none", "1"]]);
+      expect(screen.handles.flatMap((handle) => handle.getAnimations())).toHaveLength(0);
       middle.getAnimations().forEach((animation) => animation.finish());
       await expect.poll(() => middle.style.transform + middle.style.opacity).toBe("");
       expect(middle.getAnimations()).toHaveLength(0);
@@ -1979,6 +1980,33 @@ describe("Resizable slide", () => {
       expect(frames(plain.panels[1]!)[0]!.opacity).toBeUndefined();
       expect(String(frames(plain.panels[1]!)[0]!.transform)).not.toBe("translateX(-24px)");
       await plain.unmount();
+    });
+
+    it("reads a travel written as a bare number and not one with other text around it", async () => {
+      const bare = await render(settling(false, "18"));
+      await hideFirst(bare, "18");
+      await bare.rerender(settling(false, "18"));
+      expect(frames(bare.panels[1]!)[0]!.transform).toBe("translateX(-18px)");
+      await bare.unmount();
+      for (const travel of ["x18px", "18pxx", "18em"]) {
+        const screen = await render(settling(false, travel));
+        await hideFirst(screen, travel);
+        await screen.rerender(settling(false, travel));
+        expect(frames(screen.panels[1]!)[0]!.opacity).toBeUndefined();
+        await screen.unmount();
+      }
+    });
+
+    it("tells the app the callback it has now, not the one the panel was hidden with", async () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const screen = await render(settling(false, "24px", first, "200ms"));
+      await settle();
+      await screen.rerender(settling(true, "24px", first, "200ms"));
+      await screen.rerender(settling(true, "24px", second, "200ms"));
+      await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+      expect(first).not.toHaveBeenCalled();
+      await screen.unmount();
     });
 
     it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {

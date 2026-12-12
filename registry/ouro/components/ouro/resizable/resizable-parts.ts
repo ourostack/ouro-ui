@@ -96,6 +96,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   if (held) Object.assign(element.style, frames[0]);
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   const end = () => {
+    // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
     if (held) element.style.transform = element.style.opacity = "";
     for (const a of animations) a.cancel();
   };
@@ -104,6 +105,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
     if (!live.on) return;
     // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over.
+    // Stryker disable next-line ConditionalExpression: ending a slide that was not held only cancels animations that have finished, and a finished fade out is on a panel already out of view.
     if (held) end();
     done?.();
   });
@@ -112,6 +114,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     live.on = false;
     Object.assign(row.style, was);
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
+    // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.
     if (travel !== undefined && element.getAnimations().length) drawn?.({ transform: getComputedStyle(element).transform, opacity: getComputedStyle(element).opacity });
     end();
   };
