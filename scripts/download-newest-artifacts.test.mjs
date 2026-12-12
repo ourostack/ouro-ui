@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { deflateRawSync } from "node:zlib";
+import { scratchDir } from "./scratch.mjs";
 import { downloadNewest, listArtifacts, newestPerName, unzipTo, zipFiles } from "./download-newest-artifacts.mjs";
 
 // A rerun of a run uploads each shard's artifact again under the same name, so the run lists
@@ -127,15 +127,11 @@ function zip(files) {
 test("zipFiles reads stored and deflated files and skips directories; unzipTo writes them and refuses a path that climbs out", () => {
   const archive = zip([["d/", "", 0], ["d/a.txt", "stored", 0], ["b.json", '{"deflated":true}']]);
   assert.deepEqual(zipFiles(archive).map(({ path, data }) => [path, String(data)]), [["d/a.txt", "stored"], ["b.json", '{"deflated":true}']]);
-  const dir = mkdtempSync(join(tmpdir(), "unzip-"));
-  try {
-    unzipTo(archive, dir);
-    assert.equal(readFileSync(join(dir, "d/a.txt"), "utf8"), "stored");
-    assert.equal(readFileSync(join(dir, "b.json"), "utf8"), '{"deflated":true}');
-    assert.throws(() => unzipTo(zip([["../out.txt", "x", 0]]), dir), /would leave/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = scratchDir("unzip-");
+  unzipTo(archive, dir);
+  assert.equal(readFileSync(join(dir, "d/a.txt"), "utf8"), "stored");
+  assert.equal(readFileSync(join(dir, "b.json"), "utf8"), '{"deflated":true}');
+  assert.throws(() => unzipTo(zip([["../out.txt", "x", 0]]), dir), /would leave/);
   assert.throws(() => zipFiles(Buffer.from("nothing")), /not a zip/);
   assert.throws(() => zipFiles(zip([["x", "y", 9]])), /method 9/);
 });
