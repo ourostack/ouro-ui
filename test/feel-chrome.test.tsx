@@ -46,6 +46,7 @@ async function scrollSettled(): Promise<void> {
 async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
   const panes = readingPanes(scope, pagePanes);
   const positions = panes.map((pane) => pane.scrollTop);
+  let restored = false;
   try {
     for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
       for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
@@ -53,8 +54,14 @@ async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number)
       capture(fraction);
     }
   } finally {
-    panes.forEach((pane, index) => { pane.scrollTop = positions[index]!; });
+    panes.forEach((pane, index) => {
+      if (pane.scrollTop !== positions[index]!) {
+        pane.scrollTop = positions[index]!;
+        restored = true;
+      }
+    });
   }
+  if (restored) await scrollSettled();
 }
 
 async function closeReadingOverlay(popup: HTMLElement): Promise<void> {

@@ -332,6 +332,10 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+// Each test file loads its own copy of this module into a reused Playwright page: scoping the test id per module
+// ensures a click abandoned when an opener left the page mid-press (OpenerGoneError) can never match a later file's
+// `ouro-opener-N` in the same page (#5738, #5924, #5943).
+const clickScope = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join("");
 /** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
 let pressNote: ((text: string) => void) | undefined;
 /**
@@ -341,7 +345,7 @@ let pressNote: ((text: string) => void) | undefined;
  */
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
-  const id = `ouro-opener-${clickId}`;
+  const id = `ouro-opener-${clickScope}-${clickId}`;
   pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
@@ -426,7 +430,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
       pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
     }
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position, timeout: waitOptions.timeout });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});
@@ -454,6 +458,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
 
 /** Opens a trigger the way its only users do: focus, then Enter. */
 async function openFromKeyboard(element: HTMLElement): Promise<void> {
+  if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
   element.focus();
   await userEvent.keyboard("{Enter}");
 }
@@ -464,7 +469,8 @@ async function openFromKeyboard(element: HTMLElement): Promise<void> {
  * as SwipeActions' actions button is on a phone), then, at the top level, the plain openers by
  * accessible name and the shortcut. A disabled trigger (a disabled Select in a states story)
  * opens nothing, so it is left out, and so is an expanded one, whose popup is already open (a
- * combobox input over its inline list). At the top level the scope also takes the component
+ * combobox input over its inline list), or one inside a closing `[data-ending-style]` bar or
+ * overlay that is fading out to unmount (#5935). At the top level the scope also takes the component
  * roots a story keeps in a portal of their own while nothing is open (X-ray's bar), which are
  * part of what it shows; an overlay's portals (`*-portal`) are not.
  * Throws when a plain opener is missing.
@@ -477,7 +483,7 @@ export function overlayOpeners(
 ): Opener[] {
   const roots = [...(Array.isArray(scope) ? scope : [scope]), ...(top ? [...document.querySelectorAll<HTMLElement>('body > [data-ouro]:not([data-ouro$="-portal"])')] : [])];
   const triggers = [...new Set(roots.flatMap((root) => [...root.querySelectorAll<HTMLElement>(popupTriggerSelector)]))]
-    .filter((element) => !element.matches(':disabled, [aria-disabled="true"], [data-disabled]') && isVisible(element))
+    .filter((element) => !element.matches(':disabled, [aria-disabled="true"], [data-disabled]') && !element.closest("[data-ending-style]") && isVisible(element))
     .map((element) =>
       // A trigger that lets taps through until shown (a message's action bar on a touch screen) is opened from the keyboard too.
       clipped(element) || getComputedStyle(element).pointerEvents === "none"
