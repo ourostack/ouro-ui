@@ -1266,14 +1266,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
+  // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
+  const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
   const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
     let found = 0;
-    for (const issue of [...(await page.evaluate(findPanelIssues, {})), ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : [])]) {
-      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-      if (panelsSeen.has(key)) continue;
-      panelsSeen.add(key);
-      found++;
-      await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+    for (const rule of panelRules) {
+      for (const issue of await page.evaluate(rule, {})) {
+        const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+        if (panelsSeen.has(key)) continue;
+        panelsSeen.add(key);
+        found++;
+        await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+      }
     }
     return found;
   };
