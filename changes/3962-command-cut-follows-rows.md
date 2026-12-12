@@ -1,0 +1,1 @@
+- Command: the list refits its last whole-row cut when a heading or row changes height after it was cut, such as when a font arrives.
