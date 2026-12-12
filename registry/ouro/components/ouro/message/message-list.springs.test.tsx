@@ -488,6 +488,32 @@ describe("MessageList springs", () => {
     expect(document.activeElement).toBe(messages().at(-1));
   });
 
+  it("keeps a trailing message springing on pointer or programmatic focus even after keyboard navigation", async () => {
+    const { scroller, messages } = await render(<Chat count={30} words={24} height={500} />);
+    (document.querySelector("button") as HTMLElement).focus();
+    await pressTab();
+    const frames = holdFrames();
+    await userEvent.keyboard("{PageUp}");
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    const trailing = messages().find((message) => message !== document.activeElement && message.style.transform !== "")!;
+    expect(trailing).toBeTruthy();
+    // Programmatic focus in a later task (after the key press ended) keeps the message springing.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    trailing.focus({ preventScroll: true });
+    expect(trailing.style.transform).not.toBe("");
+    // A pointer press in the same task as a key clears keyboard-focus snapping too.
+    const next = messages().find((message) => message !== trailing && message.style.transform !== "")!;
+    expect(next).toBeTruthy();
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    next.addEventListener("pointerdown", () => next.focus({ preventScroll: true }), { once: true });
+    next.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(next.style.transform).not.toBe("");
+    scroller.dispatchEvent(new Event("scrollend"));
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expectAtRest(messages());
+  });
+
   it("never springs for scrolling the reader did not do: new messages it follows, or scrollTop set in code", async () => {
     const { scroller, messages } = await render(<Chat count={20} />);
     const frames = holdFrames();
