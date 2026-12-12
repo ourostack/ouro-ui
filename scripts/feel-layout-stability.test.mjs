@@ -702,6 +702,48 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           null,
         ],
         [
+          "clean border-color fade in with a constant border width",
+          baseHtml("border-color:transparent;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "abrupt border-color pop-in with no border-color transition is a snap",
+          baseHtml("border-color:transparent"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
+          "border-width jump is a snap even while the border colour transitions",
+          baseHtml("border-color:#a1a1aa;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderWidth = "2px"; box.style.borderColor = "#52525b";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
           "clean border handoff from ring layer to frame on teardown",
           `<style>body { margin:0 } #wrap { position:relative; margin:20px; width:260px }
            #box { width:260px; height:48px; box-sizing:border-box; border:1px solid transparent; transition:height 120ms linear }

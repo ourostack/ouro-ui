@@ -675,15 +675,21 @@ for (const engine of engines) {
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     } else {
                       const shown = await call<Target[]>(service, "targets");
-                      await call(service, "arm", target.target, true);
-                      await page.mouse.click(position.x, position.y);
-                      const got = await call<{ landed: boolean; wentTo?: string }>(service, "received");
-                      if (got.landed) count("click", target.target);
-                      else (attempt.skipped ??= []).push(`${target.target}: its press 1 went to ${got.wentTo}, not to it, so it is not counted`);
-                      await paint(page);
-                      (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
-                      // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
-                      await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
+                      const at = await call<{ x: number; y: number } | null>(service, "aim", target.target, position.x, position.y);
+                      if (!at) {
+                        if (alike) unreached = true;
+                        else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${outOfReach}`);
+                      } else {
+                        await call(service, "arm", target.target, true);
+                        await page.mouse.click(at.x, at.y);
+                        const got = await call<{ landed: boolean; wentTo?: string }>(service, "received");
+                        if (got.landed) count("click", target.target);
+                        else (attempt.skipped ??= []).push(`${target.target}: its press 1 went to ${got.wentTo}, not to it, so it is not counted`);
+                        await paint(page);
+                        (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
+                        // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                        await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
+                      }
                     }
                   } catch (error) {
                     if (controller.signal.aborted) throw error;
