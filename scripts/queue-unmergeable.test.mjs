@@ -7,10 +7,12 @@ import { URL } from "node:url";
 import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
-test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
-  const entries = [{ state: "AWAITING_CHECKS", n: 1 }, { state: "UNMERGEABLE", n: 2 }, { state: "UNMERGEABLE", n: 3 }];
-  assert.equal(pickUnmergeable(entries).n, 2);
-  assert.equal(pickUnmergeable(entries.slice(0, 1)), undefined);
+test("pickUnmergeable takes the first UNMERGEABLE entry behind the building window, and leaves a building entry alone", () => {
+  const at = (position, state) => ({ state, position, n: position });
+  const entries = [at(1, "UNMERGEABLE"), at(2, "AWAITING_CHECKS"), at(3, "UNMERGEABLE"), at(4, "UNMERGEABLE"), at(5, "UNMERGEABLE")];
+  assert.equal(pickUnmergeable(entries).n, 4);
+  assert.equal(pickUnmergeable(entries.slice(0, 3)), undefined);
+  assert.equal(pickUnmergeable(entries.slice(0, 3), 2).n, 3);
 });
 
 test("mergeVerdict reads git merge-tree's exit code: 0 clean, 1 conflict, else unknown", () => {
