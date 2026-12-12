@@ -1091,10 +1091,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             } else {
               await captureMasked();
               if (!solo && !fragmented) {
-                differs = await compare(null, [], null);
-                if (differs) await captureHidden();
                 restoreLayers();
-                if (differs) differs = await compare(null, [], null);
+                differs = await compare(null, [], null);
+                if (differs) {
+                  await captureHidden();
+                  restoreLayers();
+                  differs = await compare(null, [], null);
+                }
               } else {
                 await captureHidden();
                 restoreLayers();
@@ -1424,8 +1427,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
             }
             let changed = false;
-            // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
-            if (composited) await nextFrame(2);
+            // Restored layers can still show the masked frame until the compositor catches up.
+            await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);

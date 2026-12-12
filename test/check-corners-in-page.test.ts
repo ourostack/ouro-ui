@@ -2866,11 +2866,13 @@ it("skips redundant hidden and masked captures on clean surfaces while still cat
     render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
     expect(await findSquirclePaint()).toEqual([]);
     expect(count).toBe(3);
+    host.remove();
 
     count = 0;
     render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008"></div>');
     expect(await findSquirclePaint()).toEqual([]);
     expect(count).toBe(3);
+    host.remove();
 
     const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008"><div style="position:absolute;inset:0;background:#f40"></div></div>');
     const child = root.querySelector<HTMLElement>("#surface > div")!;
