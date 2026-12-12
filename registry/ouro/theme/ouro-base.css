@@ -588,7 +588,7 @@
   }
 }
 /* A control's state layer (Button, Toggle, Badge): the text colour at --ouro-state over the control, a light wash on hover and a
-   deeper one while pressed, mixed into the border colour and, while the control is hovered, pressed or open (state-wash), drawn
+   deeper one while pressed, mixed into the border colour only while the control is hovered, pressed or open (state-wash), so the wash and the ring leave together, and drawn
    as a top background layer over the padding box, so it is painted on the control itself and no pseudo-element. The text colour
    is opaque, so the two composite to what one wash over the whole border box paints. At rest the control paints no gradient, so a
    contrast checker such as axe can read its label against its background. --ouro-state is registered, so a change of state fades
@@ -601,7 +601,7 @@
   initial-value: 0%;
 }
 @utility state-layer {
-  border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
+  border-color: var(--ouro-bd);
 }
 @utility bdw {
   --ouro-bg: #0000;
@@ -616,6 +616,7 @@
   /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
+  border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
   --sq-bc: var(--sq-w, var(--ouro-bd));
 }
 /* A trigger whose sheet is still loading (aria-busy) is drawn pressed: one rule on the attribute, so no utility gains a twin. */
@@ -625,6 +626,7 @@
     /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
     background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
     background-clip: padding-box, border-box;
+    border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
     --sq-bc: var(--sq-w, var(--ouro-bd));
   }
 }
