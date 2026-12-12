@@ -440,9 +440,6 @@ for (const engine of engines) {
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
           // revealed by that press.
           const queued = new Set<string>();
-          // Controls already drawn when an outer step queued them, so an inner step that hides and re-shows one does not
-          // steal it under deeper ancestors.
-          const queuedDrawn = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
@@ -674,13 +671,11 @@ for (const engine of engines) {
               const afterNames = new Set(after.map((item) => item.target));
               const unique = [...after, ...between.filter((item) => !afterNames.has(item.target))]
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
-              return unique.filter((item) => (item.popup !== undefined && !popupsBefore.has(item.popup)) ||
-                (!queuedDrawn.has(item.target) && (!before.has(item.target) || (hidden.has(item.target) && !item.undrawn))));
+              return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
-                if (!item.undrawn) queuedDrawn.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
               }
               const exercised = sample(targets);
