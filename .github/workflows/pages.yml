@@ -53,10 +53,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # On a tag dispatch from release.yml (--ref vX.Y.Z), github.sha is the unique release commit SHA
+      # (avoiding GitHub Pages' pages_build_version collision when main already deployed its HEAD SHA
+      # before the tag), while the site and Storybook still build from main so newer commits on main
+      # are never rolled back.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.sha }}
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && 'main' || github.sha }}
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true

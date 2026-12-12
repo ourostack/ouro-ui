@@ -1006,6 +1006,87 @@ describe("Toolbar overflow", () => {
     await expect.element(menu).toBeVisible();
   });
 
+  it("keeps the More menu open on the same button and items when the toolbar is resized while it is open", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    for (const width of ["600px", "120px"]) {
+      const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+      await userEvent.click(more!);
+      const menu = page.getByRole("menu");
+      await expect.element(menu).toBeVisible();
+      const menuElement = menu.element();
+      const itemElement = page.getByRole("menuitem").last().element();
+      // Room for every control, or less than before: either would move entries in or out of More under the person's pointer.
+      host.style.width = width;
+      await frames();
+      await frames();
+      expect(menu.element(), width).toBe(menuElement);
+      expect(itemElement.isConnected, width).toBe(true);
+      expect(host.querySelector("[data-ouro-toolbar-more]"), width).toBe(more);
+      await expect.element(menu).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    }
+  });
+
+  it("re-fits a row it held for the menu once, when the menu closes, and not again the next time it closes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more, toolbar } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    // A fit draws every entry in the row for a moment to read More's width, so the row gains children each time it runs.
+    const added = async (change: () => Promise<void>) => {
+      let count = 0;
+      const watch = new MutationObserver((records) => (count += records.reduce((sum, record) => sum + record.addedNodes.length, 0)));
+      watch.observe(toolbar, { childList: true });
+      try {
+        await change();
+        await frames();
+        return count;
+      } finally {
+        watch.disconnect();
+      }
+    };
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "150px";
+    await frames();
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBeGreaterThan(0);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBe(0);
+  });
+
+  it("fits the row it held once the menu closes, with focus on a control in the toolbar", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "600px";
+    await frames();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    // Every control fits now, so More goes, and focus, which the menu gave back to More, stays in the toolbar.
+    await expect.poll(() => host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    await frames();
+    expect(document.activeElement?.closest('[data-ouro="toolbar"]')).toBe(host.querySelector('[data-ouro="toolbar"]'));
+    expect(document.activeElement?.getAttribute("data-ouro-control")).toBe("toolbar");
+  });
+
+  it("hands focus to the toolbar once for a row it held, and leaves a later focus on the page alone", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more, rerender } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "600px";
+    await frames();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement?.getAttribute("data-ouro-control")).toBe("toolbar");
+    (document.activeElement as HTMLElement).blur();
+    // A later render of the toolbar is no reason to take focus from the page.
+    await rerender(<Toolbar label="Formatting" size="sm" items={[...items]} />);
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("gives focus back to More when the menu closes with Escape after a font's loading asked for a measure while it was open", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
