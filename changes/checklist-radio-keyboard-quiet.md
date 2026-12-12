@@ -1,0 +1,1 @@
+- Fixed: Checklist and RadioGroup change at once when a key checks a choice, and animate only for a pointer.

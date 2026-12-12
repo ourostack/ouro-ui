@@ -223,6 +223,21 @@ describe("Checklist", () => {
     }
   });
 
+  it("checks a row from the keyboard with nothing animating, and from a pointer with the tick and strike", async () => {
+    const { row } = await render(<Host />);
+    const oats = row("rolled oats");
+    const box = partOf(oats, "box");
+    await frame();
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    expect(oats.closest("[data-ouro-keyboard]")).not.toBeNull();
+    flushSync(() => box.click());
+    expect(running(oats).map((a) => `${(a.effect as KeyframeEffect).target?.getAttribute("data-ouro-part")}:${(a as CSSTransition).transitionProperty}`)).toEqual([]);
+    expect(oats.hasAttribute("data-checked")).toBe(true);
+    box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    flushSync(() => box.click());
+    expect(running(oats).length).toBeGreaterThan(0);
+  });
+
   it("ends in the last state when toggled twice during its animation", async () => {
     const { row } = await render(<Host />);
     const oats = row("rolled oats");
