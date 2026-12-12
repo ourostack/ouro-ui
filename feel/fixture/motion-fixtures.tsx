@@ -360,6 +360,88 @@ function TwoSheets({ leaveMs }: { leaveMs: number }) {
 }
 
 /**
+ * Two triggers sharing one dialog portal (as `time-grid/BackgroundEvents`'s popover does): closing the
+ * dialog leaves the portal in `data-ending-style` for 1500 ms before unmounting, so pressing the second
+ * trigger immediately cancels the exit and reuses the same DOM elements under the second trigger's
+ * `aria-expanded="true"`.
+ */
+function ReusedOwnedPopup() {
+  const [open, setOpen] = useState<"a" | "b" | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (next: "a" | "b" | null) => {
+    clearTimeout(timer.current);
+    if (next !== null) {
+      setMounted(true);
+      setOpen(next);
+    } else {
+      setOpen(null);
+      timer.current = setTimeout(() => setMounted(false), 1500);
+    }
+  };
+  return (
+    <div>
+      {(["a", "b"] as const).map((id) => (
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} onClick={() => show(open === id ? null : id)}>
+          Event {id}
+        </button>
+      ))}
+      {mounted && createPortal(
+        <div data-ending-style={open === null ? "" : undefined} style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+          <div role="dialog" aria-label={open ? `Event ${open}` : "Closing"}>
+            <button type="button" onClick={() => show(null)}>Close</button>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * A 14-item catalogue in a gapped scroller where Space on the 3rd item starts a multi-frame scroll right
+ * before the 4th item's catalogue quick press (as Chromium's smooth PageDown scroll does in `thread-rail/LongThread`).
+ */
+function CatalogueScrolls() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const raf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const drift = () => {
+    let remaining = 10;
+    const step = () => {
+      if (scroller.current) scroller.current.scrollTop += 5;
+      if (--remaining > 0) raf.current = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(step);
+  };
+  return (
+    <div data-ouro="fixture-scroll" ref={scroller} style={{ height: 220, overflowY: "auto" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
+        {Array.from({ length: 14 }, (_, index) => (
+          <button
+            key={index}
+            type="button"
+            data-ouro-control="fixture-scroll"
+            data-ouro-part="item"
+            style={{ height: 24, flexShrink: 0 }}
+            onKeyDown={(event) => {
+              if (index === 2 && event.key === " ") {
+                event.preventDefault();
+                drift();
+              }
+            }}
+          >
+            Item {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A button that opens a panel in the body which closes on its own a moment later, as a popup that goes while the sweep
  * judges its control: its Close button, gone from the page, is no visually hidden control.
  */
@@ -927,6 +1009,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
+  "feel-reach-fixture/ReusedOwnedPopup": ReusedOwnedPopup,
+  "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
