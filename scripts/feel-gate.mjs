@@ -299,7 +299,8 @@ async function main(args) {
     const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
     const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
-    const motion = sweeps.map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
+    // The stability sweep just built the probe and the pages, so each motion sweep takes that build.
+    const motion = sweeps.map((args) => spawnSync(process.execPath, [...args, "--reuse-build"], { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
     // The sweep never measures less than the baseline on a gated component (scripts/motion-actions.mjs).
     const { baselinePath, describeDrops, foldersOf, guard, sources } = await import("./motion-actions.mjs");
     const reports = sweeps.map((args) => join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json")).filter((report) => existsSync(report));
