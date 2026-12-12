@@ -29,7 +29,9 @@ for (const [name, Story] of Object.entries(fixtures)) {
 const host = document.getElementById("root")!;
 let root: Root | undefined;
 document.addEventListener("click", (event) => (event.target as Element | null)?.closest?.("a[href]") && event.preventDefault());
-document.addEventListener("submit", (event) => event.preventDefault());
+// Before any handler: a form that stops its submit at the form (Ouro's Form does, so a sheet's form never submits the one it
+// sits in) would otherwise post the page away, and the probe's watch with it.
+document.addEventListener("submit", (event) => event.preventDefault(), { capture: true });
 const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 // A story that declares `ouroCheck.holdIntervals` moves on an interval for as long as it shows (RouteProgress's trickle).
 // Its intervals run while the sweep interacts, and are held once it waits for the story to rest, as Ouro check holds them.

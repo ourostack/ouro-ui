@@ -303,3 +303,37 @@ test("the motion sweep waits out a modal's slow close before pressing keys, and 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep keeps the page when a form stops its submit at the form, and ends a story that leaves the page at once, saying where it went", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-leave-");
+  const work = scratchDir("feel-motion-leave-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/SubmitStopped", "--story", "feel-reach-fixture/LeavesPage", "--story-timeout", "60", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const of = (story) => report.attempts.filter((a) => a.story === `feel-reach-fixture/${story}`);
+    // The submit the form stops is still cancelled, so every press and key lands on a page that stays: none errs.
+    const stopped = of("SubmitStopped");
+    assert.deepEqual(stopped.filter((a) => a.error).map((a) => a.error), [], run.output);
+    for (const motion of ["normal", "reduced"]) {
+      const exercise = stopped.find((a) => a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(exercise?.incomplete, [], JSON.stringify(exercise));
+      const controls = Object.values(exercise.controls);
+      assert.equal(controls.length, 2, JSON.stringify(exercise.controls));
+      assert.ok(controls.every((counts) => counts.click === 3 && counts.Enter === 1), JSON.stringify(exercise.controls));
+    }
+    // A page left by script ends the story at its first press, naming the address, rather than at the story's time limit.
+    const left = of("LeavesPage");
+    assert.equal(left.length, 1, JSON.stringify(left));
+    assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});

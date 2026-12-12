@@ -8,7 +8,7 @@ import { fork } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium, webkit, type Page } from "playwright";
+import { chromium, webkit, type Page, type Request } from "playwright";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
@@ -423,10 +423,23 @@ for (const engine of engines) {
         const controller = new AbortController();
         const storyAttempts: Attempt[] = [];
         let currentMotion: "normal" | "reduced" = "normal";
+        let currentInteraction: Attempt["interaction"] = "exercise";
+        // A story that leaves the page (a submit or a link the fixture's guards never saw, or a script) takes the probe's
+        // watch with it, and a call to the page it left is never answered: the story ends at once, saying where it went.
+        // Only a new document counts; a history entry the page pushes for itself is not a navigation request.
+        let leftFor: string | undefined;
+        const leaves = (request: Request) => {
+          if (leftFor !== undefined || !request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+          leftFor = `${request.method()} ${request.url()}`;
+          controller.abort();
+          service.close();
+        };
+        page.on("request", leaves);
         const runStory = async () => {
         const attempts = storyAttempts;
         for (const motion of ["normal", "reduced"] as const) {
           currentMotion = motion;
+          currentInteraction = "exercise";
           const attempt: Attempt = { engine, story, motion, interaction: "exercise", actions: {}, incomplete: [] };
           const started = performance.now();
           const gestures = new Map<string, "range" | "drag">();
@@ -831,6 +844,7 @@ for (const engine of engines) {
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
               const gesture: Attempt = { engine, story, motion, interaction: "gesture", target, actions: {}, incomplete: [] };
+              currentInteraction = "gesture";
               if (kind === "range") {
                 continue;
               }
@@ -878,6 +892,7 @@ for (const engine of engines) {
               attempts.push(gesture);
             }
             const frequent: Attempt = { engine, story, motion, interaction: "frequent", actions: {}, incomplete: [] };
+            currentInteraction = "frequent";
             const frequentStarted = performance.now();
             try {
               await page.mouse.move(0, 0);
@@ -965,10 +980,16 @@ for (const engine of engines) {
         let timer: ReturnType<typeof setTimeout>;
         const task = runStory();
         const timedOut = await Promise.race([
-          task.then(() => false),
+          // A story that left the page ends with the calls it was making refused.
+          task.then(() => false, (error) => { if (leftFor === undefined) throw error; return false; }),
           new Promise<true>((done) => { timer = setTimeout(() => done(true), storyTimeout); }),
         ]).finally(() => clearTimeout(timer!));
-        if (timedOut) {
+        page.off("request", leaves);
+        if (leftFor !== undefined) {
+          await page.close().catch(() => {});
+          attempts.push({ engine, story, motion: currentMotion, interaction: currentInteraction, actions: {}, incomplete: [], error: `the page left for ${leftFor} during the ${currentMotion} ${currentInteraction}, a navigation nothing cancelled; all its measures are unmeasured` });
+          current = undefined;
+        } else if (timedOut) {
           controller.abort();
           service.close();
           await page.close().catch(() => {});
