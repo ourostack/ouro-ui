@@ -4,7 +4,7 @@ How to judge whether a screen, or a door agents use, is good and not just unbrok
 
 ## The bar
 
-Ask of every little thing a person or an agent meets, from a pixel or a control to a command, a flag or a line of output, whether the people who made the Mac and the iPhone would ship it. Jony Ive for craft and restraint, Tony Fadell for the whole journey, Craig Federighi for software that behaves as you expect. If they wouldn't, it isn't ready. "Not ugly" is not the bar, and neither is "better than what we had".
+Ask of every little thing a person or an agent meets, from a pixel or a control to a command, a flag or a line of output, whether the people who made the Mac and the iPhone would ship it. If they wouldn't, it isn't ready. "Not ugly" is not the bar, and neither is "better than what we had". Seat the panel: Steve Jobs (ruthless focus, the back of the fence finished too), Steve Wozniak (engineering elegance, speed and joy), Satya Nadella (empathy for the people who use it), Jony Ive (craft, honest materials, subtraction), Tony Fadell (the whole journey), Craig Federighi (the platform's own feel) and Susan Kare (warmth, clarity, a human touch). Then hold it against the anti-patrons: Anti-Clippy (uninvited chrome, such as an opaque shelf or banner, or a nagging nudge), Anti-Siri (a pretty shell over broken basics, or a cop-out) and Anti-Cortana (AI bolted on for show).
 
 - **Make restraint the first cut.** Let each element earn its place: ask what breaks if it goes, and if nothing does, take it out.
 - **Ask a reference product for reasons and jobs, never for items to copy** ([steal, don't copy](#steal-dont-copy)).
@@ -17,7 +17,7 @@ Ask of every little thing a person or an agent meets, from a pixel or a control 
 | Ive: craft | Does every command, flag and line of output earn its place? Is there one way to do each thing? |
 | Fadell: the journey | Can a fresh agent with only `--help` do a real job right the first time? Does a failure say what happened and give the next command? |
 | Federighi: the platform | Does it behave as agents expect of a command line, HTTP or MCP, with [Ouro AX's claims](ax-standard.md) holding as the floor? |
-| Clippy: getting out of the way | Does the job take few calls and few tokens? Could anyone miss an effect? |
+| Anti-Clippy, Anti-Siri, Anti-Cortana | Does anything arrive that no job asked for (a call, step, prompt or line of output)? Does every everyday job work, with a next command instead of a cop-out? Is any AI there for show? |
 
 Use the same proof on both sides: fresh users doing real tasks, judged independently, never a score. Before you show a scope or a design, follow the [`the-bar` skill](https://github.com/ourostack/ouro-ui/blob/main/.agents/skills/the-bar/SKILL.md), which agents load when they scope or design: jobs first, cut first, then a fresh agent checks every item. Pass the [beauty gate](#the-beauty-gate) for a screen and the [AX gate](#the-ax-gate) for a door.
 
@@ -63,6 +63,7 @@ These came from work the person rejected: a chat app's shell mocks, and a scope 
 | A count baked into an icon | A notification count drawn into a toolbar icon's picture, clipped by the icon's box and off its middle. | Lay the count over the icon as a badge. |
 | Text sitting low | A composer's placeholder a few pixels under its field's middle, because the field aligns its row to the bottom. | Centre it on its cap height. |
 | A cheap fade | A gradient band or a mask that fades content out under a bar. | Put the bar's glass over the content, or nothing. |
+| A shelf over the scroll | An opaque full-width strip above a scrolling pane, added when the sidebar collapses so a test can reach a control: it pushes floating controls down and cuts scrolled text off against white. | Let the pane run to its top and scroll under glass ([`PaneHeader`](../PaneHeader.md) `floating`, or `flush` with `scrolled`), with actions in the toolbar or the scroll. Prove it by what is drawn, not by the element. |
 | Hand-drawn where native is better | A drawn title bar and fake glass on a Mac. | Use the system's toolbar, sidebar and materials. |
 | A reference's items as the scope | A plan that builds a reference product's menus item by item, because the reference has them. | List the jobs people do with those menus, give each job one way in, for people and for agents, and leave the rest out. |
 | A screen stitched from parts | A shell stitched from one product's rail, another's tabs and a third's composer. | Steal, don't copy: see below. |
@@ -128,7 +129,7 @@ If the gate hasn't passed after three rounds, stop polishing: the idea is wrong.
 | Ive: craft | Is every space, type size, icon, colour and motion as beautiful as it can be? Does anything not need to be there? Are alignment, rhythm and hierarchy exact? |
 | Fadell: the journey | Where would a person hesitate, wait, or need to know something they shouldn't? What happens when things go wrong? What would send them back to what they used before? |
 | Federighi: the platform | Does it look and behave as this platform does: its toolbar, sidebar, materials, search, shortcuts, focus and windows? Is it consistent with itself? |
-| Clippy: getting out of the way | Does anything interrupt, cover what the person is using, repeat, talk down, or fail to get out of the way? |
+| Anti-Clippy, Anti-Siri, Anti-Cortana | Does anything interrupt, nag, or push in chrome nobody asked for, such as a shelf above a scrolling pane? Under the polish, does each everyday task work? Is any AI there for show? |
 
 Give each critic this brief, with the angle brackets filled in:
 
