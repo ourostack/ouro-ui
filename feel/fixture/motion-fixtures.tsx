@@ -291,6 +291,15 @@ function EmptyMenu() {
 }
 
 /**
+ * A button that says it has a popup only while it is open, as a calendar event does once its details show, and whose
+ * popup shows no control: opening it shows nothing to visit, which the sweep says rather than dropping it silently.
+ */
+function LateEmptyPopup() {
+  const [open, setOpen] = useState(false);
+  return <button type="button" aria-haspopup={open ? "dialog" : undefined} aria-expanded={open} onClick={() => setOpen((value) => !value)}>Details</button>;
+}
+
+/**
  * A modal whose backdrop covers its trigger, and a press on the backdrop closes it, again while it is closing. With
  * `jump`, each press throws the panel 40px further in one frame while it is marked settling, as a close that cuts an
  * opening short can. (The sweep's second and third presses both land on the backdrop within a frame, and a press ends
@@ -1092,6 +1101,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/OnlyClosing": () => <div data-ending-style=""><button type="button">Leaving</button></div>,
   "feel-reach-fixture/BaseMenu": BaseMenu,
   "feel-reach-fixture/EmptyMenu": EmptyMenu,
+  "feel-reach-fixture/LateEmptyPopup": LateEmptyPopup,
   "feel-reach-fixture/ModalSmooth": () => <Modal jump={false} />,
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,

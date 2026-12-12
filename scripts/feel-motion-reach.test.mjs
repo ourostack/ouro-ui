@@ -177,7 +177,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "LateEmptyPopup", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -204,6 +204,7 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       // The trigger and its four items, at least (Base UI's popup can take focus itself).
       assert.ok(visited(menu) >= 5, JSON.stringify(menu.controls));
       assert.ok(attempt("EmptyMenu", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
+      assert.ok(attempt("LateEmptyPopup", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
       // Two instances of eight alike controls are no catalogue: all sixteen are exercised in full.
       const two = attempt("TwoInstances", "exercise", motion);
       assert.equal(two.actions.click, 48, JSON.stringify(two.actions));
