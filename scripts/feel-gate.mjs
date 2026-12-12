@@ -24,8 +24,9 @@ const componentsDir = "registry/ouro/components/ouro";
  * The layout-stability measures the gate fails on. A measure joins once a full sweep reads 0 for it in both engines.
  * restingOffPixelElements joined once #5887 stopped counting an edge an opaque cover hides and #5886 lifted Avatar's agent
  * mark by layout, which left main's sweep at 0 (it counted 17 before them, run 48677284947).
+ * capsuleOverflows joined once #5913, #5914 and #5916 cleared its last findings.
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
@@ -37,7 +38,7 @@ export const gatedMotion = {
     "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
-    "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "command",
+    "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
     "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
@@ -218,7 +219,6 @@ export function sweepArgs({ engine, shard, stories, out }) {
 export const motionNotCovered = {
   motionSettleJumps: {
     "conversation-find": "#5667", "message-list": "#5667",
-    combobox: "#5671",
   },
 };
 
@@ -299,8 +299,8 @@ async function main(args) {
     const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
     const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
-    // The stability sweep just built the probe and the pages, so each motion sweep takes that build.
-    const motion = sweeps.map((args) => spawnSync(process.execPath, [...args, "--reuse-build"], { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
+    // The stability sweep just built the probe and the pages, so each motion sweep takes that build, and two story workers share the runner's cores.
+    const motion = sweeps.map((args) => spawnSync(process.execPath, [...args, "--reuse-build", "--workers", "2"], { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
     // The sweep never measures less than the baseline on a gated component (scripts/motion-actions.mjs).
     const { baselinePath, describeDrops, foldersOf, guard, sources } = await import("./motion-actions.mjs");
     const reports = sweeps.map((args) => join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json")).filter((report) => existsSync(report));
