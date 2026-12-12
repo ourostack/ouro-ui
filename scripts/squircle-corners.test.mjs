@@ -69,7 +69,14 @@ test("squircle corners: a rule that squares its corners makes no host, so a butt
 test("squircle corners: a squared rule still asks a native engine for corner-shape, so an app's input that preflight squares and an inline style rounds draws a squircle", async () => {
   const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{button,\s*input,\s*\.none\{corner-shape:squircle\}\}\}/);
-  assert.doesNotMatch(out, /\.full\{corner-shape/);
+  assert.doesNotMatch(out, /\.full\{corner-shape:squircle/);
+});
+
+test("squircle corners: a rule that rounds every corner fully asks a native engine for corner-shape: round, so a pill on a button preflight squares is a stadium, not a boxy squircle", async () => {
+  const out = await run("button{border-radius:0}.pill{border-radius:9999px}.half{border-radius:50%}.cap{border-radius:calc(infinity * 1px)}.own{border-radius:9999px;corner-shape:superellipse(1.05)}.card{border-radius:12px}");
+  assert.match(out, /@supports \(corner-shape: squircle\)\{button\{corner-shape:squircle\}\.pill,\s*\.half,\s*\.cap\{corner-shape:round\}\}/);
+  assert.doesNotMatch(out, /\.own[^{]*\{corner-shape:round/);
+  assert.doesNotMatch(out, /\.card[^{]*\{corner-shape:round/);
 });
 
 test("squircle corners: keyframes, nested rules, slash radii, longhands and var radii are handled, and CSS with no rounding is left alone", async () => {
