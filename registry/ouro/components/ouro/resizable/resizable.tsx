@@ -464,7 +464,11 @@ export interface ResizablePanelProps {
    * panel slides the whole way past the row's edge.
    */
   slideTravel?: string | undefined;
-  /** With `hidden`: called once the panel is out of view, when its motion out has ended, or at once when it hides with none. */
+  /**
+   * With `hidden`: called once the panel is out of view, when its motion out has ended, or at once when it hides without a motion.
+   * @claim "called once the panel is out of view" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > with a slideTravel > tells the app once the panel is out of view, and not before its motion out has ended)
+   * @claim "or at once when it hides without a motion" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > with a slideTravel > tells the app at once when the panel starts hidden, and under reduced motion once it has faded)
+   */
   onHidden?: (() => void) | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;

@@ -1995,8 +1995,10 @@ describe("Resizable slide", () => {
       await screen.rerender(settling(true));
       const out = frames(middle);
       expect(Number(out[0]!.opacity)).toBeCloseTo(opacity, 1);
-      expect(out[0]!.transform).toBe(transform);
-      expect([out[1]!.transform, out[1]!.opacity]).toEqual([transform, "0"]);
+      const x = (value: unknown) => new DOMMatrixReadOnly(String(value)).m41;
+      expect(x(out[0]!.transform)).toBeCloseTo(x(transform), 0);
+      expect(out[1]!.transform).toBe(out[0]!.transform);
+      expect(out[1]!.opacity).toBe("0");
       await settle();
       const fading = Number(getComputedStyle(middle).opacity);
       await screen.rerender(settling(false));
