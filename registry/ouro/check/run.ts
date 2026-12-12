@@ -1551,8 +1551,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const bindPaint = (tab: Page) =>
         tab.exposeBinding("__ouroPaintCapture", ({ page: current }, clip: PaintClip) => captureOf.get(current)!(clip));
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean) => {
+      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean): Promise<PageIssue[]> => {
         let cdp: PaintCdp | undefined;
+        let result: PageIssue[];
         try {
           await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
           if (engine === "chromium") {
@@ -1567,17 +1568,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
           // The page itself already has the binding, from the count.
           if (!inPlace) await bindPaint(tab);
-          return await tab.evaluate(findSquirclePaint, slice);
+          result = await tab.evaluate(findSquirclePaint, slice);
         } catch (error) {
           // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
           const reason = (error as Error).message.split("\n")[0]!;
-          return [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }] as PageIssue[];
-        } finally {
-          if (cdp) {
-            await race(tab.evaluate(RESUME_PAINT_ANIMATIONS), 1000, undefined);
-            await race(cdp.detach(), 1000, undefined);
-          }
+          result = [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }];
         }
+        if (cdp) {
+          await race(tab.evaluate(RESUME_PAINT_ANIMATIONS), 1000, undefined);
+          await race(cdp.detach(), 1000, undefined);
+        }
+        return result;
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
         // The count runs in this page, which needs the host's capture binding like a scan's tab does.
