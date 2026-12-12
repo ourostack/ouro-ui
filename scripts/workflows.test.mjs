@@ -1822,7 +1822,7 @@ test("a push to main whose tree already passed runs only install-github", () => 
   // requests only) and tree-proof skips on it, gates included; browser-fallback waits on
   // the coverage job. Nothing else reads it.
   const condition = (block) => block.match(/^ {4}if: (.+)$/m)?.[1];
-  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns].includes(condition(jobs[id])));
+  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns].includes(condition(jobs[id])));
   assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
   assert.match(jobs["browser-fallback"], /^ {4}needs: \[plan, coverage\]$/m);
   assert.doesNotMatch(jobs["install-github"], /tested/);
@@ -1935,6 +1935,7 @@ test("the yield job's timeout is above the hard cap it waits to, so a starved me
 });
 
 /** The screen-reader lane (sr-yield and screen-reader): a pull request from this repository whose change reaches a spec, which the plan's screen_reader names. */
+const checkNodeRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}";
 const laneRuns = "${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.plan.outputs.screen_reader != 'none' }}";
 
 /** The checks the main ruleset requires (ruleset 24881709, .github/required-checks.json). */
@@ -1955,7 +1956,7 @@ test("every required check is still a job that reports, under the name the rules
     const condition = block.match(/^ {4}if: (.+)$/m)?.[1];
     // browser-fallback is no required check: it runs only when the coverage job asks, and the ci check fails when it then did not pass.
     // browser is no required check either: the ci check holds it, and passes its skip only when the plan asked for it.
-    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" ? designRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
+    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
   }
   // The heavy tier: every check its jobs report is required. On a pull request that leaves them to
   // the merge queue, a job without a matrix reports skipped under its own name, which a required
@@ -4885,4 +4886,23 @@ test("when every download of the prepared app fails, the install shard builds th
   const checks = jobs["install-checks"];
   assert.match(checks, /OURO_CHECK_ONLY: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
   assert.match(checks, /OURO_PREPARE_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '1' \|\| '' \}\}/);
+});
+
+test("Ouro check's Node tests skip at the job when the plan says nothing reaches them, and the ci check passes that skip only then", () => {
+  const jobs = ciJobs();
+  for (const id of ["check-node", "check-node-merge"]) assert.equal(jobs[id].match(/^ {4}if: (.+)$/m)?.[1], checkNodeRuns, id);
+  assert.match(jobs.plan, /^ {6}check_node: \$\{\{ steps\.check-node\.outputs\.run \}\}$/m);
+  assert.match(jobs.ci, /^ {6}CHECK_NODE_RUN: \$\{\{ needs\.plan\.outputs\.check_node != 'false' \}\}$/m);
+  const runs = (check) => runInNewContext(checkNodeRuns.slice(4, -3).replace("!cancelled()", "true").replace("needs.plan.outputs.tested", "''").replace("needs.plan.outputs.check_node", "value"), { value: check });
+  // A plan that failed or never ran leaves the output empty: they run.
+  assert.deepEqual(["", "true", "false"].map(runs), [true, true, false]);
+  const script = jobs.ci.match(/^ {10}failed=0 ids=\n([\s\S]*?)^ {10}for part in/m)[1];
+  const judge = (run, results) => {
+    const env = { CHECK_NODE_RUN: run, CHECK_NODE: results[0], CHECK_NODE_MERGE: results[1] };
+    const out = spawnSync("bash", ["-c", `${script.replace(/^.*(BROWSER|DESIGN|FEEL_GATE|SCREEN_READER|SUBSETS).*$/gm, "")}\necho "$CHECK_NODE $CHECK_NODE_MERGE"`], { env, encoding: "utf8" });
+    return out.stdout.trim();
+  };
+  assert.equal(judge("false", ["skipped", "skipped"]), "success success");
+  assert.equal(judge("true", ["skipped", "skipped"]), "skipped skipped");
+  assert.equal(judge("false", ["failure", "cancelled"]), "failure cancelled");
 });
