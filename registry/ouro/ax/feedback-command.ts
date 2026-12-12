@@ -22,9 +22,9 @@ import { leaks, redactText, type RedactOptions } from "./redact.ts";
  *   `--why` and `--dry-run`. The preview shows exactly what would go and a token; only `--confirm <token>` sends, and
  *   only while what would go is still what the preview showed.
  *
- * @claim "words shaped like a secret refuse the" registry/ouro/ax/feedback.test.mts verify:testExists(registry/ouro/ax/feedback.test.mts::words shaped like a secret refuse the feedback, naming the fix, and nothing is sent)
+ * @claim "words shaped like a secret refuse the" registry/ouro/ax/feedback-command.test.mts verify:testExists(registry/ouro/ax/feedback-command.test.mts::words shaped like a secret refuse the feedback, naming the fix, and nothing is sent)
  * @claim "an error the tool did" registry/ouro/ax/cli.test.mts verify:testExists(registry/ouro/ax/cli.test.mts::an error the tool did not expect names its feedback command as the fix, when it has one)
- * @claim "only while what would go is still what the preview showed" registry/ouro/ax/feedback.test.mts verify:testExists(registry/ouro/ax/feedback.test.mts::an intake gets only what the preview showed: no token, an old token or changed words are refused, and nothing is sent)
+ * @claim "only while what would go is still what the preview showed" registry/ouro/ax/feedback-command.test.mts verify:testExists(registry/ouro/ax/feedback-command.test.mts::an intake gets only what the preview showed: no token, an old token or changed words are refused, and nothing is sent)
  * @example
  * defineCli({ name: "notes", about: ["notes: rooms to talk in."], commands: [...commands, feedbackCommand({ tool: "notes", version: "1.2.0", to: { issues: "https://github.com/acme/notes" } })] });
  */
