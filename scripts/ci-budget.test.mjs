@@ -227,7 +227,7 @@ test("a matrix job its if skipped, reported once under its unexpanded name, is m
 
 test("skipped matrix jobs, including an event-dependent expression GitHub normalises, are matched in the real ci.yml", () => {
   const graph = jobGraph(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
-  const skipped = ["design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})", "install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)"];
+  const skipped = ["design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})", "install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})"];
   const path = criticalPath([job("plan", 0, 0, 1), ...skipped.map((name) => job(name, 1, 1, 1, "skipped"))], graph);
   assert.deepEqual(path.unmatched, []);
 });
