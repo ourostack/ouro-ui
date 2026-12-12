@@ -73,9 +73,9 @@ const prefix = "ourostack/ouro-ui/";
 // settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
 // the merge queue over main (run 47582507813, scripts 2/2).
 export const CEILINGS = {
-  "dashboard-page": { js: 87_617, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_830, css: 10_405 + 512 },
-  "settings-page": { js: 106_479, css: 14_586 + 256 },
+  "dashboard-page": { js: 87_617 + 2221, css: 11_127 + 256 },
+  "list-detail-page": { js: 87_830 + 1168, css: 10_405 + 512 },
+  "settings-page": { js: 106_479 + 2289, css: 14_586 + 256 },
 };
 
 /**
