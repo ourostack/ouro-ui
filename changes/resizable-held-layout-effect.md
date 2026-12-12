@@ -1,0 +1,1 @@
+- Fixed: `ResizablePanelGroup` keeps `held.current` panel limits synchronized in `useLayoutEffect` rather than `useEffect`, so a `ResizeObserver` callback in the same frame after a `maxSize` prop change (such as leaving one-column mode) clamps against the current `maxSize` instead of the prior render's.
