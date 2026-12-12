@@ -452,11 +452,51 @@ async function rest(): Promise<void> {
   }
 }
 
+/**
+ * Elements that became busy (`aria-busy="true"`) since the story rendered: work a press or a key started, such as a form's
+ * save, whose end (a sheet that closes once it has saved) changes the page. One busy from its first render is no such work.
+ */
+let becameBusy = new Set<Element>();
+new MutationObserver((records) => {
+  for (const record of records) {
+    const nodes = record.type === "attributes" ? [record.target] : [...record.addedNodes];
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      for (const element of [node, ...node.querySelectorAll("[aria-busy=true]")]) if (element.getAttribute("aria-busy") === "true") becameBusy.add(element);
+    }
+  }
+}).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-busy"] });
+/** How long the sweep waits for work a press or a key started to end before it goes on. */
+const BUSY_MS = 5000;
+/**
+ * Waits up to `BUSY_MS` for work a press or a key started (an element that became busy) to end, then for the page to
+ * rest, so the next step meets the page that work leaves (a sheet closed once its save ended), not one about to change
+ * under it. Whether there was any.
+ */
+async function busyEnded(): Promise<boolean> {
+  const busy = () => [...becameBusy].some((element) => element.isConnected && element.getAttribute("aria-busy") === "true");
+  if (!busy()) return false;
+  const start = performance.now();
+  while (busy() && performance.now() - start < BUSY_MS) await frame();
+  await rest();
+  return true;
+}
+
 /** How long a story's play function may take before the sweep reports it unfinished: 15 s. */
 const PLAY_DEADLINE_MS = 15_000;
 
-/** Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. */
+/**
+ * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
+ * is busy by then is the story's own state, not work the sweep started.
+ */
 async function mount(name: string): Promise<string | undefined> {
+  const playError = await render(name);
+  await frame();
+  becameBusy = new Set();
+  return playError;
+}
+
+async function render(name: string): Promise<string | undefined> {
   const story = stories.get(name);
   if (!story) throw new Error(`No story ${name}.`);
   holding = false;
@@ -802,6 +842,7 @@ const calls = {
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   async locate(target: string, focus: boolean, rest = !focus) {
+    await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
     // motion, up to 1.5s, and look again.
