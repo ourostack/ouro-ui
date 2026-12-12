@@ -67,7 +67,7 @@ test("initialize, ping and tools/list: one tool per command, schema and effect a
   assert.deepEqual(await older({ jsonrpc: "2.0", id: 2, method: "ping" }), { jsonrpc: "2.0", id: 2, result: {} });
   assert.equal(await older({ jsonrpc: "2.0", method: "notifications/initialized" }), null);
   const tools = mcpTools({ cli });
-  assert.deepEqual(tools.map((t) => t.name), ["rooms", "note", "post", "watch"]);
+  assert.deepEqual(tools.map((t) => t.name), ["rooms", "read", "note", "post", "watch"]);
   const post = tools.find((t) => t.name === "post")!;
   assert.deepEqual(post.annotations, { title: "notes post", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
   assert.match(post.description, /call it only when a human asked you to, with "why"/);
@@ -152,7 +152,7 @@ test("odd messages and calls: no params, no version, a name that is not text, a 
   const init = await answer(thrown, { jsonrpc: "2.0", id: 2, method: "initialize" });
   assert.equal(init.result?.protocolVersion, "2025-11-25");
   assert.equal(init.result?.serverInfo?.version, "0.0.0");
-  assert.match((await answer(thrown, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: 3 } })).result?.content[0]!.text ?? "", /tools\/call: there is no tool ""\. Fix: rooms, note, post, watch\./);
+  assert.match((await answer(thrown, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: 3 } })).result?.content[0]!.text ?? "", /tools\/call: there is no tool ""\. Fix: rooms, read, note, post, watch\./);
   assert.deepEqual(await thrown(null), { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: expected a JSON-RPC 2.0 message with a method." } });
   assert.equal(mcpTools({ cli: defineCli({ name: "p", about: ["p"], commands: [defineCommand({ name: "go", summary: "Go.", effect: "private" })] }) })[0]!.description, "Go. Only you see these.");
   let out = "";
@@ -257,7 +257,7 @@ test("2026-07-28: server/discover names the versions, the capabilities and the s
 test("2026-07-28: tools are listed in the same order every time, the order the commands are declared", async () => {
   const h = createRawHandler({ cli });
   const names = async () => ((await ask(h, "tools/list", { _meta: MODERN })).result?.["tools"] as { name: string }[]).map((t) => t.name);
-  assert.deepEqual(await names(), ["rooms", "note", "post", "watch"]);
+  assert.deepEqual(await names(), ["rooms", "read", "note", "post", "watch"]);
   assert.deepEqual(await names(), await names());
 });
 

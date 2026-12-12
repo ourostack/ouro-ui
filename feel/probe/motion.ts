@@ -53,7 +53,7 @@ interface Settle {
    * Each change of the box: px moved by its furthest edge, the frame's length in ms, the longest frame it could have been
    * drawn in (`wait`), and whether it came onto the release.
    */
-  steps: { px: number; ms: number; wait: number; release: boolean; span: number }[];
+  steps: { px: number; ms: number; wait: number; release: boolean; span: number; lead?: number | undefined }[];
   /** Frames sampled since the watch began. */
   frames: number;
   /** Frames in a row the box held still. */
@@ -64,6 +64,8 @@ interface Settle {
   carried: { x: number; y: number };
   /** The last frame read, not yet judged: a frame that scrolled is judged with the one next to it. */
   pending?: Frame | undefined;
+  // Non-scrolling frame duration right after a scroll ended that moved before the first recorded step.
+  leadMs: number;
 }
 /**
  * One frame's read of a settling box: how far each edge moved (left, right, top, bottom), how far a scroll carried it, and
@@ -164,7 +166,7 @@ export function createMotionProbe(options: MotionOptions) {
     if (reduced || !active) return;
     const current = settles.get(element);
     if (!current) {
-      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element) });
+      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
       return;
     }
     // A settle that starts after the release: any change before its first moving frame came onto the release. An element
@@ -176,10 +178,19 @@ export function createMotionProbe(options: MotionOptions) {
     current.last = now;
   };
   // A frame's step: how far its furthest edge moved past what a scroll that frame carried it.
-  const record = (settle: Settle, frame: Frame) => {
+  const stepPx = (frame: Frame) => {
     const [left, right, top, bottom] = frame.edges as [number, number, number, number];
-    const px = Math.max(pastScroll(left, frame.across), pastScroll(right, frame.across), pastScroll(top, frame.down), pastScroll(bottom, frame.down));
-    if (px >= 0.01) settle.steps.push({ px, ms: frame.ms, wait: frame.wait, release: frame.release, span: frame.span });
+    return Math.max(pastScroll(left, frame.across), pastScroll(right, frame.across), pastScroll(top, frame.down), pastScroll(bottom, frame.down));
+  };
+  const record = (settle: Settle, frame: Frame) => {
+    const px = stepPx(frame);
+    if (px >= 0.01) {
+      const lead = settle.steps.length === 0 && settle.leadMs > 0 ? settle.leadMs + frame.ms : undefined;
+      settle.leadMs = 0;
+      settle.steps.push({ px, ms: frame.ms, wait: frame.wait, release: frame.release, span: frame.span, ...(lead !== undefined && { lead }) });
+    } else if (frame.across === 0 && frame.down === 0) {
+      settle.leadMs = 0;
+    }
   };
   // A list answers a scroll in a frame's callbacks or in its resize observer, which can land a read before or after the
   // scroll itself, so a frame that scrolled is judged with the frame next to it: their moves and their scrolls added up.
@@ -187,8 +198,51 @@ export function createMotionProbe(options: MotionOptions) {
     const held = settle.pending;
     settle.pending = undefined;
     const scrolls = (read: Frame) => read.across !== 0 || read.down !== 0;
-    if (held && (scrolls(held) || scrolls(frame))) {
-      record(settle, { edges: held.edges.map((edge, index) => edge + frame.edges[index]!), across: held.across + frame.across, down: held.down + frame.down, ms: held.ms + frame.ms, wait: Math.max(held.wait, frame.wait, held.ms + frame.ms), release: held.release, span: held.span + frame.span });
+    const merge = (a: Frame, b: Frame): Frame => ({
+      edges: a.edges.map((edge, index) => edge + b.edges[index]!),
+      across: a.across + b.across,
+      down: a.down + b.down,
+      ms: a.ms + b.ms,
+      wait: Math.max(a.wait, b.wait, a.ms + b.ms),
+      release: a.release,
+      span: a.span + b.span,
+    });
+    const remain = (a: number, b: number, scroll: number) => {
+      const keep = (edge: number) => (scroll !== 0 && Math.sign(edge) === Math.sign(scroll) ? Math.min(Math.abs(edge), Math.abs(scroll)) : 0);
+      return Math.sign(scroll) * Math.min(keep(a), keep(b));
+    };
+    if (held && scrolls(held) && scrolls(frame)) {
+      if (stepPx(frame) < 0.01) {
+        record(settle, held);
+        settle.pending = frame;
+        return;
+      }
+      const residual = [frame.edges[0]! - frame.across, frame.edges[1]! - frame.across, frame.edges[2]! - frame.down, frame.edges[3]! - frame.down];
+      record(settle, merge(held, { ...frame, edges: residual, across: 0, down: 0 }));
+      settle.pending = { ...frame, edges: [frame.across, frame.across, frame.down, frame.down] };
+      return;
+    }
+    if (held && scrolls(held)) {
+      const combined = merge(held, frame);
+      record(settle, combined);
+      if (settle.steps.length === 0 && stepPx(combined) < 0.01 && frame.edges.some((edge) => Math.abs(edge) >= 0.01)) {
+        settle.leadMs = frame.ms;
+      }
+      return;
+    }
+    if (held && scrolls(frame)) {
+      const combined = merge(held, frame);
+      if (stepPx(held) >= 0.01 && stepPx(combined) < stepPx(held) + stepPx(frame)) {
+        const across = remain(combined.edges[0]!, combined.edges[1]!, frame.across);
+        const down = remain(combined.edges[2]!, combined.edges[3]!, frame.down);
+        record(settle, combined);
+        if (across !== 0 || down !== 0) {
+          settle.pending = { ...frame, edges: [across, across, down, down], across, down };
+        }
+        return;
+      }
+      record(settle, held);
+      settle.pending = frame;
       return;
     }
     if (held) record(settle, held);
@@ -215,7 +269,7 @@ export function createMotionProbe(options: MotionOptions) {
       let elapsed = 0;
       let hurriedMs = Infinity;
       for (const [index, step] of settle.steps.entries()) {
-        if (index > 0) elapsed += step.ms;
+        elapsed += index > 0 ? step.ms : (step.lead ?? 0);
         covered += step.px;
         if (covered >= path * 0.95) {
           hurriedMs = elapsed;
@@ -257,11 +311,18 @@ export function createMotionProbe(options: MotionOptions) {
       settle.frames++;
       const px = moved(previous, current);
       // A step out of sight, before and after, is one nobody sees: a list resting a row that has left its view.
-      const hidden = px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element));
+      const hidden = (px >= 0.01 || across !== 0 || down !== 0) && !inView(previous, view(element)) && !inView(current, view(element));
       // The element a key moved focus to, or the one around it that moves it, lands at once: no step of a settle.
-      const keyed = px >= 0.01 && [...keyedFocus.keys()].some((focused) => element === focused || element.contains(focused));
-      const edges = hidden || keyed ? [0, 0, 0, 0] : [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
-      takeStep(settle, { edges, across, down, ms, wait, release, span: 1 });
+      const keyed = (px >= 0.01 || across !== 0 || down !== 0) && [...keyedFocus.keys()].some((focused) => element === focused || element.contains(focused));
+      if (hidden || keyed) {
+        if (settle.pending) {
+          record(settle, settle.pending);
+          settle.pending = undefined;
+        }
+      } else {
+        const edges = [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
+        takeStep(settle, { edges, across, down, ms, wait, release, span: 1 });
+      }
       if (px >= 0.01) settle.still = 0;
       else settle.still++;
       // Still: data-ouro-settling gone, then two frames unchanged.
