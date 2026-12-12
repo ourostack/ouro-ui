@@ -966,6 +966,24 @@ function CoveredClear() {
 
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
+/**
+ * A form that posts natively and stops its submit at the form, as Ouro's Form does so that a sheet's form never submits the
+ * one it sits in: the submit never bubbles to the document.
+ */
+function SubmitStopped() {
+  return (
+    <form method="post" onSubmit={(event) => event.stopPropagation()}>
+      <input name="name" aria-label="Name" defaultValue="Pasta" />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+
+/** A button that leaves the page by script, which no guard against a link or a submit cancels. */
+function LeavesPage() {
+  return <button type="button" onClick={() => window.location.assign(`${window.location.pathname}?left`)}>Leave</button>;
+}
+
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
@@ -1014,6 +1032,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
+  "feel-reach-fixture/SubmitStopped": SubmitStopped,
+  "feel-reach-fixture/LeavesPage": LeavesPage,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
   "feel-reach-fixture/PortalBesideLiveRegion": PortalBesideLiveRegion,
   "feel-reach-fixture/Exiting": () => <div><div data-ending-style=""><button type="button">Leaving</button></div><button type="button">Staying</button></div>,
