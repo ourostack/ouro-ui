@@ -141,10 +141,32 @@ export interface ConversationListItemFields {
   /**
    * The row's own menu, as `Menu` entries: what a right-click, a long press, Shift+F10 or the Menu key on the row opens, such
    * as Mark as read, Pin and Mute. It opens at the pointer, or beside the row from the keyboard, and focus goes back to the
-   * row when it closes. A row the list stops drawing while its menu is open (scrolled far away) keeps the menu where it
-   * opened. A row without one keeps the browser's own menu.
+   * row when it closes, or to the row now in its place when an entry took the row away (Archive). A row the list stops
+   * drawing while its menu is open (scrolled far away) keeps the menu where it opened. A row without one keeps the
+   * browser's own menu.
+   * @claim "or to the row now in its place when an entry took the row away" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > hands focus to the row now in its place when a menu entry takes its row away)
    */
   menu?: readonly MenuEntry[] | undefined;
+  /**
+   * The row's quick actions, such as Archive, Delete and Flag: icon buttons with names
+   * (`<Button variant="plain" size="sm" aria-label="Archive">`). They float in a small raised bar at the row's end, shown while
+   * a mouse rests on the row, keyboard focus is on it or on them, or a menu of theirs is open; the time and the row's
+   * other end marks fade under the bar, and the row keeps its size.
+   * The Right arrow on the row reaches them, Left and Right move between them, and Left from the first or Escape goes back to the row;
+   * the list stays one Tab stop. A press on one runs it and leaves the open conversation as it was, and one that takes its
+   * row away hands focus to the row now in its place. Where nothing
+   * hovers, as on a touch screen, a hidden bar lets a tap through to the row: give the row a `menu` with the same commands,
+   * which a long press opens. With a `menu` too, the more button ends the bar.
+   * @claim "They float in a small raised" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > shows a row's actions in a raised bar over its end on hover and on keyboard focus, and the row holds still, in a %s list)
+   * @claim "The Right arrow on the row" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > reaches the actions with the arrow keys from the row, out of the Tab order, and goes back with Left or Escape)
+   * @claim "A press on one runs it" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > runs an action without choosing its row, and keeps the bar while a menu of its actions is open)
+   * @claim "one that takes its row away hands focus" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > hands focus to the row now in its place when an action takes its row away, the row before it at the end, and the empty message after the last)
+   * @claim "a hidden bar lets a tap" registry/ouro/components/ouro/conversation-list/conversation-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.touch.test.tsx::hides a row's actions from a finger, letting a tap through to the row, and keeps its more button)
+   * @claim "the more button ends the bar" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > ends the bar with the more button when the row has a menu too)
+   * @example
+   * { id: "q3", title: "Jordan Lee", actions: <Button variant="plain" size="sm" aria-label="Archive" onClick={() => archive("q3")}><ArchiveIcon /></Button> }
+   */
+  actions?: ReactNode;
 }
 
 /** A conversation whose title is text. */
@@ -336,6 +358,8 @@ export interface ConversationListOwnProps {
   itemMovedMessage?: string | undefined;
   /** What screen readers hear before a row's name on its more button, for other languages. @default "More options for" */
   moreLabel?: string | undefined;
+  /** What screen readers hear before a row's name on the bar of its `actions`, for other languages. @default "Actions for" */
+  actionsLabel?: string | undefined;
   /**
    * What screen readers hear after a group chat's title, from its `members`' names, for other languages.
    * @default "group chat with" the first two names, then the rest's count ("and 2 others")
@@ -367,11 +391,13 @@ const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foregr
 // A row highlights while pressed instead of scaling, as Item's linked row does, and is a
 // full touch target on a coarse pointer. The focus outline sits inside the row, so a list
 // in a scrolling pane never clips it. Forced colours rule each row's bottom edge, with no box
-// around the list or the row, so a container the app draws is never doubled.
+// around the list or the row, so a container the app draws is never doubled. A hovered row takes
+// a quiet fill and no edge, so hover, the open row's fill and the focus ring stay three looks apart;
+// under more contrast a hovered row also draws the theme's hover edge, the open row excepted.
 const controlClass =
   "press relative box-border flex w-full min-w-0 cursor-pointer items-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent px-3 forced-colors:border-b forced-colors:border-solid " +
   "text-start text-foreground select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] pointer-fine:group-hover/row:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border)) forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
+  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] contrast-more:pointer-fine:group-hover/row:not-aria-[current=true]:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border)) forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
 // A row opens and closes at once (`press` eases no colour): the open row is drawn in its accent on the first frame after
 // it becomes current, and the row that closes drops it on that frame. Forced colours show the open row
 // with the system's selected-item look (Highlight, with HighlightText for its text) rather than a plain border.
@@ -380,11 +406,10 @@ const rowClass =
   "data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground " +
   "forced-colors:aria-[current=true]:forced-color-adjust-none forced-colors:aria-[current=true]:bg-[Highlight] forced-colors:aria-[current=true]:text-[HighlightText]";
 // The open row keeps its highlight under the pointer and while pressed: the plain rows' muted
-// hover would make it look closed, and their hover ring would make it look raised off the list
-// as if it were not the open row (#3477). These replace controlClass's hover and press colours
-// and drop its hover shadow, so the open row is marked by its selected fill alone.
+// hover would make it look closed (#3477). These replace controlClass's hover and press colours,
+// so the open row is marked by its selected fill alone.
 const currentClass =
-  "pointer-fine:group-hover/row:bg-[color:var(--ouro-row-selected-hover,color-mix(in_oklab,var(--accent)_86%,var(--foreground)))] pointer-fine:group-hover/row:[box-shadow:none] active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))] pointer-fine:hover:active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))]";
+  "pointer-fine:group-hover/row:bg-[color:var(--ouro-row-selected-hover,color-mix(in_oklab,var(--accent)_86%,var(--foreground)))] active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))] pointer-fine:hover:active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))]";
 // A section header is lit as the place a dragged row would land: the open row's fill and a ring, and its rows the fill,
 // where a dragged section shows a line between headers instead.
 const headerClass =
@@ -403,6 +428,61 @@ const moves: Readonly<Record<string, (index: number, last: number) => number>> =
 };
 
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
+const hasActions = (item: { actions?: ReactNode }) => shown(item.actions);
+
+// A row's quick actions float in a raised bar at its end, as a message's action bar does, shown while a mouse rests on
+// the row, keyboard focus is on it or among them, and while a menu of theirs is open. Hidden, the bar lets a press
+// through to the row, so a tap never lands on an action no one sees. Opacity alone moves, so reduced motion keeps it.
+const actionsClass =
+  "absolute end-3 flex -translate-y-1/2 items-center gap-0.5 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-sm) forced-colors:border forced-colors:border-solid contrast-more:ring-border " +
+  "pointer-events-none opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
+  "pointer-fine:group-hover/row:pointer-events-auto pointer-fine:group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 " +
+  "focus-within:pointer-events-auto focus-within:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100";
+// The time and the row's other end marks fade under the bar as it shows, so nothing peeks past it and nothing moves.
+const underActions =
+  "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0 " +
+  "group-has-[[data-ouro-conversation-actions]:focus-within]/row:opacity-0 group-has-[[data-ouro-conversation-actions]_[aria-expanded=true]]/row:opacity-0";
+// What can take focus among the actions an app passes: the list keeps them out of the Tab order.
+const focusable = "a[href], button, input, select, textarea, [contenteditable], [tabindex]";
+// What a row's arrow keys reach after it: its actions, then its more button, as they are drawn now (a pointer leaves one
+// of a row's two more buttons out of the layout).
+const trailingControls = `[data-ouro-conversation-actions] :is(${focusable}), [data-ouro-control="conversation-list"][data-ouro-part="more"]`;
+const trailing = (slot: Element) => [...slot.querySelectorAll<HTMLElement>(trailingControls)].filter((control) => !(control as HTMLButtonElement).disabled && control.getClientRects().length > 0);
+
+// Where focus goes for a control that may have left the list: the control itself while it is drawn (a row moved to another
+// section is drawn anew there), else the one now in its place, or the one before it at the end.
+function landing(key: string, before: readonly string[], now: readonly string[]): string | undefined {
+  const at = before.indexOf(key);
+  return [key, ...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((candidate) => now.includes(candidate));
+}
+
+// Left and Right step through a row's trailing controls, Home and End jump to the first and last, and Left from the first
+// or Escape goes back to the row. A key from anything else, such as a menu an action opened, passes by.
+function onTrailingKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented) return;
+  const slot = event.currentTarget.closest("li")!;
+  const controls = trailing(slot);
+  const at = controls.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  const to = ({ ArrowLeft: at - 1, ArrowRight: Math.min(at + 1, controls.length - 1), Home: 0, End: controls.length - 1, Escape: -1 } as Record<string, number>)[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  (to < 0 ? slot.querySelector<HTMLElement>('[data-ouro-control="conversation-list"][data-ouro-part="row"]')! : controls[to]!).focus();
+}
+
+/** The bar a row's `actions` float in. */
+function RowActions({ label, top, children }: { label: string; top: string; children: ReactNode }): JSX.Element {
+  const bar = useRef<HTMLDivElement>(null);
+  // The list is one Tab stop, and the arrow keys reach a row's actions from it, so none of them is a Tab stop of its own.
+  useLayoutEffect(() => {
+    for (const control of bar.current!.querySelectorAll<HTMLElement>(focusable)) control.tabIndex = -1;
+  });
+  return (
+    <div ref={bar} role="toolbar" aria-label={label} data-ouro-conversation-actions="" onKeyDown={onTrailingKey} style={{ top }} className={actionsClass}>
+      {children}
+    </div>
+  );
+}
 
 // Above this many conversations the list renders only the rows near the view, so a long list costs what a screenful does.
 const windowAbove = 20;
@@ -562,14 +642,16 @@ type RowProps = {
   onKey: (event: KeyboardEvent<HTMLButtonElement>, key: string) => void;
   onActive: (key: string) => void;
   moreLabel: string;
+  actionsLabel: string;
   onMore: (key: string, anchor: HTMLElement) => void;
+  onLeave: (key: string, slot: HTMLLIElement) => void;
   /** Starts the row's drag onto a section, when the list has `onItemMove`. */
   onGrab: ((event: PointerEvent<HTMLButtonElement>) => void) | undefined;
 };
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, actionsLabel, onMore, onLeave, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -590,12 +672,17 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   // An activity row's context line is what happened; the time reads after it, not between the title and it, so
   // the time moves to the row's last line along with the mark and the unread dot, instead of the title's.
   const timeOnLastLine = withContext && hasTime && !item.timeOnTitle;
+  const withActions = hasActions(item);
+  const fade = withActions && underActions;
+  const name = item.name ?? (item.title as string);
+  const leave = useCallback((slot: HTMLLIElement | null) => (slot === null ? undefined : () => onLeave(key, slot)), [key, onLeave]);
   const time = hasTime && (
     <span
       data-ouro-conversation-time=""
       className={cn(
         "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease]",
         hasMenu(item) && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
+        fade,
         quiet,
       )}
     >
@@ -603,7 +690,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
     </span>
   );
   const status = shown(item.status) && (
-    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
+    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
       {item.status}
     </span>
   );
@@ -613,15 +700,18 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       {timeOnLastLine && time}
       {hasMark && (
         // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
-        <span data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", quiet)}>
+        <span data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", fade, quiet)}>
           {item.mark}
         </span>
       )}
-      {item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={!hasMark} />}
+      {item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={!hasMark} className={fade || undefined} />}
     </>
   );
   return (
     <li
+      ref={leave}
+      // Focus on the row or among its actions keeps the row the list's Tab stop, and keeps it drawn in a long list.
+      onFocus={() => onActive(key)}
       {...(windowed && { style: { top, paddingTop }, "aria-posinset": position, "aria-setsize": count })}
       className={cn("group/row relative m-0 p-0", onGrab && liftedClass, windowed && slotClass)}
     >
@@ -636,7 +726,6 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
         onKeyDown={(event) => onKey(event, key)}
-        onFocus={() => onActive(key)}
         onPointerDown={onGrab}
         // A row with a menu opens it on a long press, in place of the phone's own callout.
         className={cn(controlClass, rowClass, selected && currentClass, density === "compact" ? "py-1.5" : "py-2", hasMenu(item) && "[-webkit-touch-callout:none]")}
@@ -733,13 +822,21 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
           )}
         </span>
       </button>
-      {hasMenu(item) && <MoreButton rowKey={key} name={item.name ?? (item.title as string)} moreLabel={moreLabel} onMore={onMore} className="top-2" />}
+      {withActions && (
+        // Centred on the row: the slot's padding is the gap above the row in a long list.
+        <RowActions label={`${actionsLabel} ${name}`} top={paddingTop === undefined ? "50%" : `calc(50% + (${paddingTop}) / 2)`}>
+          {item.actions}
+          {hasMenu(item) && <MoreButton rowKey={key} name={name} moreLabel={moreLabel} onMore={onMore} inBar />}
+        </RowActions>
+      )}
+      {/* A row with actions shows the more button at the end of their bar to a mouse, and this one to a finger. */}
+      {hasMenu(item) && <MoreButton rowKey={key} name={name} moreLabel={moreLabel} onMore={onMore} className={withActions ? "top-2 pointer-fine:hidden" : "top-2"} onKeyDown={withActions ? onTrailingKey : undefined} />}
     </li>
   );
 });
 
-/** The "…" button beside a row or a section header, which opens its menu. */
-function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: string; name: string; moreLabel: string; onMore: (key: string, anchor: HTMLElement) => void; className: string }): JSX.Element {
+/** The "…" button beside a row or a section header, which opens its menu; `inBar`, it ends the bar of a row's actions. */
+function MoreButton({ rowKey, name, moreLabel, onMore, className, inBar = false, onKeyDown }: { rowKey: string; name: string; moreLabel: string; onMore: (key: string, anchor: HTMLElement) => void; className?: string; inBar?: boolean; onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined }): JSX.Element {
   return (
     <button
       type="button"
@@ -747,19 +844,28 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: st
       data-ouro-control="conversation-list"
       data-ouro-part="more"
       onClick={(event) => onMore(rowKey, event.currentTarget)}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowLeft" || event.key === "Escape") {
-          event.preventDefault();
-          (event.currentTarget.previousElementSibling as HTMLElement).focus();
-        }
-      }}
+      // In the bar, the bar's own keys step to it and away from it.
+      onKeyDown={
+        inBar
+          ? undefined
+          : (onKeyDown ??
+            ((event) => {
+              if (event.key === "ArrowLeft" || event.key === "Escape") {
+                event.preventDefault();
+                (event.currentTarget.previousElementSibling as HTMLElement).focus();
+              }
+            }))
+      }
       className={cn(
-        "press absolute end-3 box-border flex h-ouro-5 w-ouro-7 cursor-pointer items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-base leading-none text-foreground",
+        "press box-border flex cursor-pointer items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-base leading-none text-foreground",
         "touch-manipulation [-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-        // Shown by the row's hover or focus-within on a fine pointer, where the more button floats
-        // free of the row: forced colours give it its own edge there only (#2489), matching a plain
-        // button's own "borderless until hover or focus" look.
-        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
+        // In the bar it is as big as the actions' small buttons, and shows with them; a finger has the row's own.
+        inBar
+          ? "relative size-ouro-9 shrink-0 sm:size-ouro-8 pointer-coarse:hidden"
+          : // Shown by the row's hover or focus-within on a fine pointer, where the more button floats
+            // free of the row: forced colours give it its own edge there only (#2489), matching a plain
+            // button's own "borderless until hover or focus" look.
+            "absolute end-3 h-ouro-5 w-ouro-7 transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
         "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] active:bg-[color:var(--ouro-row-pressed,var(--muted))]",
         className,
       )}
@@ -841,6 +947,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     unreadLabel = "Unread",
     draftLabel = "Draft:",
     moreLabel = "More options for",
+    actionsLabel = "Actions for",
     membersLabel = groupChatWith,
     className,
     // Guard props (hint types), dropped here so they never reach the DOM.
@@ -858,6 +965,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const givenEstimate = estimatedRowHeight ?? 0;
   const rowEstimate = givenEstimate >= 1 ? givenEstimate : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
+  // The empty message, which takes focus when the last row goes while it holds it.
+  const emptyRef = useRef<HTMLParagraphElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
   // Stryker disable next-line StringLiteral: no control's key is this string, which is all "nothing has focus" needs.
@@ -1276,10 +1385,16 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     setMenu((previous) => previous && { ...previous, open: false });
     // Back to the row once Menu has finished closing, unless the chosen item moved focus elsewhere; drawn again first if it
     // was scrolled out of the window.
+    // An entry that took the row away (Archive) leaves focus to the row now in its place.
+    const before = keys;
     setTimeout(() => {
       if (movedAway.current?.isConnected) return;
       const active = document.activeElement as Element;
-      if (active === document.body || active.closest('[data-ouro="menu-positioner"]') !== null) focusKey(key);
+      const { keys: now, focusKey: focus } = handlers.current;
+      if (active !== document.body && active.closest('[data-ouro="menu-positioner"]') === null) return;
+      const next = landing(key, before, now);
+      if (next !== undefined) focus(next);
+      else emptyRef.current?.focus();
     });
   };
   // A finger resting on a row: where, and the timer that opens its menu. The click that ends a press that opened one is the menu's.
@@ -1603,6 +1718,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       event.preventDefault();
       return openMenu(target, key, frozen(event.currentTarget));
     }
+    // Right on a row with actions goes to the first of them, or its more button, whichever shows.
+    const item = itemOf(key);
+    if (event.key === "ArrowRight" && item !== undefined && hasActions(item)) {
+      event.preventDefault();
+      trailing(event.currentTarget.parentElement!)[0]?.focus();
+      return;
+    }
     if (event.key === "ArrowRight" && (menuOf(key) !== undefined || movable.some((id) => key === `section:${id}`))) {
       const more = event.currentTarget.nextElementSibling as HTMLElement | null;
       event.preventDefault();
@@ -1618,9 +1740,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // The rows are memoised, so they call the latest handlers through these stable ones.
   const more = (key: string, anchor: HTMLElement) => openMenu(menuOf(key)!, key, frozen(anchor));
   // Stryker disable next-line ObjectLiteral: the layout effect below sets the handlers before any row can call them.
-  const handlers = useRef({ onSelect, move, more });
+  const handlers = useRef({ onSelect, move, more, focusKey, keys });
   useLayoutEffect(() => {
-    handlers.current = { onSelect, move, more };
+    handlers.current = { onSelect, move, more, focusKey, keys };
   });
   const onPick = useCallback((id: string, event: MouseEvent<HTMLButtonElement>) => {
     const { onSelect: select } = handlers.current;
@@ -1634,6 +1756,22 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
 
   // Stryker disable next-line ArrayDeclaration: the callback reads only a ref, so any constant list keeps it stable.
   const onMore = useCallback((key: string, anchor: HTMLElement) => handlers.current.more(key, anchor), []);
+  // A row that goes while focus is in it (an action of its own archived it) hands focus to the row now in its place,
+  // or the one before it at the end, so a keyboard keeps working down the list, and the last row to the empty message.
+  const onLeave = useCallback((key: string, slot: HTMLLIElement) => {
+    if (!slot.contains(document.activeElement)) return;
+    const before = handlers.current.keys;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body && active.isConnected) return;
+      const { keys: now, focusKey: focus } = handlers.current;
+      const next = landing(key, before, now);
+      if (next !== undefined) focus(next);
+      else emptyRef.current?.focus();
+    });
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only a ref, so any constant list keeps it stable.
+  []);
 
   const rowFor = (item: ConversationListItem, position: number, count: number) => {
     const key = `row:${item.id}`;
@@ -1661,7 +1799,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         onKey={onKey}
         onActive={setActive}
         moreLabel={moreLabel}
+        actionsLabel={actionsLabel}
         onMore={onMore}
+        onLeave={onLeave}
         onGrab={grab}
       />
     );
@@ -1679,7 +1819,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       className={cn("box-border min-w-0", className)}
     >
       {items.length === 0 ? (
-        <p className={cn("m-0 px-3 py-2 text-sm", quiet)}>{empty}</p>
+        <p ref={emptyRef} tabIndex={-1} className={cn("m-0 rounded-(--ouro-row-radius,var(--radius-ouro-md)) px-3 py-2 text-sm outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid", quiet)}>
+          {empty}
+        </p>
       ) : (
         // Focus moving to another control sets it again; leaving the list hands the stop back to the open conversation.
         // The window losing focus blurs the row too, but focus stays on it, and so do the stop and the row.

@@ -192,3 +192,31 @@ it("reorders a section by a finger dragging its handle, shows the handle with no
   expect(onSectionsReorder).toHaveBeenCalledWith(["two", "one"], { id: "one", from: 0, to: 1 });
   expect([...host.querySelectorAll('[data-ouro-part="section"]')].map((header) => header.textContent)).toEqual(["Second", "First"]);
 });
+
+it("hides a row's actions from a finger, letting a tap through to the row, and keeps its more button", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  nodes.push(host);
+  root = createRoot(host);
+  const archive = (
+    <button type="button" aria-label="Archive">
+      A
+    </button>
+  );
+  const items = [
+    { id: "jordan", title: "Jordan Lee", preview: "The quarterly numbers are in.", time: "9:41", actions: archive },
+    { id: "alex", title: "Alex Rivera", preview: "Lunch on Friday?", time: "Tue", actions: archive, menu: [{ label: "Archive", onClick: () => {} }] },
+  ];
+  await act(async () => root!.render(<ConversationList label="Mail" items={items} onSelect={() => {}} />));
+  const [jordan, alex] = [...host.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')] as [HTMLElement, HTMLElement];
+  const bar = jordan.parentElement!.querySelector<HTMLElement>("[data-ouro-conversation-actions]")!;
+  expect([getComputedStyle(bar).opacity, getComputedStyle(bar).pointerEvents]).toEqual(["0", "none"]);
+  // Where the hidden action sits, a finger lands on the row.
+  const action = bar.querySelector("button")!.getBoundingClientRect();
+  expect(document.elementFromPoint(action.x + action.width / 2, action.y + action.height / 2)?.closest('[data-ouro-part="row"]')).toBe(jordan);
+  // A row with a menu too shows its own more button, as a row with no actions does; the bar's is a mouse's.
+  const shown = [...alex.parentElement!.querySelectorAll<HTMLElement>('[data-ouro-part="more"]')].filter((more) => more.getClientRects().length > 0);
+  expect(shown).toHaveLength(1);
+  expect(shown[0]!.closest("[data-ouro-conversation-actions]")).toBeNull();
+  expect(getComputedStyle(shown[0]!).opacity).toBe("1");
+});

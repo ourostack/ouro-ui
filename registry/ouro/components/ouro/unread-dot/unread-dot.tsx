@@ -16,11 +16,13 @@ export type UnreadDotProps = Omit<HTMLAttributes<HTMLSpanElement>, keyof UnreadD
 
 /**
  * The dot that marks something unread: a small round dot in the theme's primary color, with a spoken label.
+ * It stays a circle in an app that draws `rounded-full` as a squircle capsule.
  * ConversationList and Command draw it for their unread rows; use it for an unread mark of your own, such as
  * a chat row's mark slot.
  *
  * Use `Avatar`'s `presence` instead when the dot says whether a person is online, and `Badge` for a count.
  *
+ * @claim "It stays a circle in" registry/ouro/components/ouro/unread-dot/unread-dot.test.tsx verify:testExists(registry/ouro/components/ouro/unread-dot/unread-dot.test.tsx::UnreadDot > stays a circle in an app that draws rounded-full as a squircle capsule)
  * @group Display
  * @see https://ui.ouroboros.bot/docs/unread-dot
  *
@@ -38,7 +40,8 @@ export function UnreadDot(props: UnreadDotProps): JSX.Element {
     );
   return (
     <span {...rest} data-ouro="unread-dot" className={cn("flex shrink-0 items-center", className)}>
-      <span aria-hidden="true" className="size-ouro-2 rounded-full bg-primary" />
+      {/* A circle by its own radius, not rounded-full, which an app may draw as a squircle capsule: at this size a squircle reads as a square. */}
+      <span aria-hidden="true" className="size-ouro-2 rounded-[50%] bg-primary [--corner-shape:round] [corner-shape:round]" />
       <span className="sr-only">{label}</span>
     </span>
   );

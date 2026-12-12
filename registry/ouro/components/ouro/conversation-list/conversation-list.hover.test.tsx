@@ -1,9 +1,10 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ConversationList, type ConversationListItem } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 const nodes: Element[] = [];
@@ -71,7 +72,7 @@ describe("ConversationList hover", () => {
       .toBeGreaterThanOrEqual(probe.getBoundingClientRect().width - 0.5);
   });
 
-  it("draws a hovered row as a raised card with 6px corners, and a hovered selected row in the selected tokens", async () => {
+  it("draws a hovered row as a quiet fill with 6px corners and no edge, and a hovered selected row in the selected tokens", async () => {
     const host = await render(list("ana"));
     const plain = rowOf(host, "Trail crew");
     const selected = rowOf(host, "Ana Lind");
@@ -80,13 +81,29 @@ describe("ConversationList hover", () => {
     await userEvent.hover(plain);
     await expect.poll(() => style(plain).backgroundColor).toBe(color("var(--ouro-row-hover)"));
     expect(style(plain).borderTopLeftRadius).toBe("6px");
-    expect(style(plain).boxShadow).not.toBe("none");
+    // A fill alone: an edge as well would be a third look beside the open row's fill and the focus ring.
+    expect(style(plain).boxShadow).toBe("none");
     await userEvent.hover(selected);
     await expect.poll(() => style(selected).backgroundColor).toBe(color("var(--ouro-row-selected-hover)"));
     expect(style(selected).backgroundColor).not.toBe(color("var(--ouro-row-hover)"));
-    // The open row is marked by its selected fill alone: the plain rows' hover ring would make it
-    // look like a plain row raised off the list, as if it were not the open one (#3477).
+    // The open row is marked by its selected fill alone (#3477).
     expect(style(selected).boxShadow).toBe("none");
+  });
+
+  it("draws the theme's hover edge on a hovered row under more contrast, and none on the open row", async () => {
+    const host = await render(list("ana"));
+    const plain = rowOf(host, "Trail crew");
+    const selected = rowOf(host, "Ana Lind");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      await userEvent.hover(plain);
+      await expect.poll(() => style(plain).boxShadow).not.toBe("none");
+      await userEvent.hover(selected);
+      await expect.poll(() => style(selected).backgroundColor).toBe(color("var(--ouro-row-selected-hover)"));
+      expect(style(selected).boxShadow).toBe("none");
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
   });
 
   it("reads the app's own row tokens", async () => {
@@ -248,5 +265,206 @@ describe("ConversationList hover", () => {
       const [cx, cy] = [drawn.x + drawn.width / 2, drawn.y + drawn.height / 2];
       for (const dx of [-11.5, 0, 11.5]) for (const dy of [-11.5, 0, 11.5]) expect(document.elementFromPoint(cx + dx, cy + dy)?.closest("[data-ouro-part]")).toBe(control);
     }
+  });
+});
+
+describe("ConversationList actions", () => {
+  const pressed: string[] = [];
+  afterEach(() => void pressed.splice(0));
+  const actionsFor = (id: string, extra?: ReactNode) => (
+    <>
+      <button type="button" aria-label="Archive" onClick={() => pressed.push(`archive:${id}`)}>
+        A
+      </button>
+      <button type="button" aria-label="Flag" onClick={() => pressed.push(`flag:${id}`)}>
+        F
+      </button>
+      {extra}
+    </>
+  );
+  const mail = (extra: Partial<ConversationListItem> = {}): ConversationListItem[] => [
+    { id: "jordan", title: "Jordan Lee", preview: "The quarterly numbers are in.", time: "9:41", unread: true, actions: actionsFor("jordan"), ...extra } as ConversationListItem,
+    { id: "alex", title: "Alex Rivera", preview: "Lunch on Friday?", time: "Tue", actions: actionsFor("alex") },
+  ];
+  const barOf = (row: Element) => row.parentElement!.querySelector<HTMLElement>("[data-ouro-conversation-actions]")!;
+  const named = (bar: Element, name: string) => bar.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
+  const middle = (element: Element) => {
+    const { top, height } = element.getBoundingClientRect();
+    return top + height / 2;
+  };
+
+  it.each(["short", "long"] as const)("shows a row's actions in a raised bar over its end on hover and on keyboard focus, and the row holds still, in a %s list", async (length) => {
+    const items = length === "long" ? [...mail(), ...Array.from({ length: 20 }, (_, index) => ({ id: `more-${index}`, title: `Thread ${index}` }))] : mail();
+    const host = await render(<ConversationList label="Mail" items={items} onSelect={() => {}} />);
+    // The second row: in a long list its slot carries the gap above it as padding.
+    const row = rowOf(host, "Alex Rivera");
+    const bar = barOf(row);
+    const time = row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    expect(bar.getAttribute("role")).toBe("toolbar");
+    expect(bar.getAttribute("aria-label")).toBe("Actions for Alex Rivera");
+    expect([style(bar).opacity, style(bar).pointerEvents]).toEqual(["0", "none"]);
+    const before = [box(row), box(time), box(rowOf(host, "Jordan Lee"))];
+    await userEvent.hover(row);
+    await expect.poll(() => style(bar).opacity).toBe("1");
+    await expect.poll(() => style(time).opacity).toBe("0");
+    expect(style(bar).pointerEvents).toBe("auto");
+    expect([box(row), box(time), box(rowOf(host, "Jordan Lee"))]).toEqual(before);
+    // Raised on the popover surface at the row's end, centred on the row.
+    expect(style(bar).backgroundColor).toBe(color("var(--popover)"));
+    expect(style(bar).boxShadow).not.toBe("none");
+    const [rowBox, barBox] = [row.getBoundingClientRect(), bar.getBoundingClientRect()];
+    expect(barBox.right).toBeLessThanOrEqual(rowBox.right);
+    expect(barBox.right).toBeGreaterThan(rowBox.right - 16);
+    expect(Math.abs(middle(bar) - middle(row))).toBeLessThanOrEqual(1);
+    await userEvent.unhover(row);
+    await expect.poll(() => style(bar).opacity).toBe("0");
+    await expect.poll(() => style(time).opacity).toBe("1");
+    await act(async () => rowOf(host, "Jordan Lee").focus());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(row);
+    await expect.poll(() => style(bar).opacity).toBe("1");
+    await expect.poll(() => style(time).opacity).toBe("0");
+  });
+
+  it("fades the row's other end marks under the bar", async () => {
+    const host = await render(<ConversationList label="Mail" items={mail()} onSelect={() => {}} />);
+    const row = rowOf(host, "Jordan Lee");
+    const dot = row.querySelector<HTMLElement>("[data-ouro-conversation-unread]")!;
+    expect(style(dot).opacity).toBe("1");
+    await userEvent.hover(row);
+    await expect.poll(() => style(dot).opacity).toBe("0");
+  });
+
+  it("reaches the actions with the arrow keys from the row, out of the Tab order, and goes back with Left or Escape", async () => {
+    // The open row comes after: a Tab from an action must still leave the list, not land on it.
+    const host = await render(<ConversationList label="Mail" items={mail()} selectedId="alex" onSelect={() => {}} />);
+    const after = document.createElement("button");
+    after.textContent = "After";
+    host.append(after);
+    const row = rowOf(host, "Jordan Lee");
+    const bar = barOf(row);
+    const [archive, flag] = [named(bar, "Archive"), named(bar, "Flag")];
+    const stops = () => [...host.querySelectorAll<HTMLElement>('[data-ouro="conversation-list"] button')].filter((button) => button.tabIndex >= 0);
+    // The list is still one Tab stop: no action is a stop of its own.
+    expect(stops()).toEqual([rowOf(host, "Alex Rivera")]);
+    await act(async () => rowOf(host, "Alex Rivera").focus());
+    await userEvent.keyboard("{ArrowUp}");
+    const keys = async (key: string) => {
+      await userEvent.keyboard(key);
+      return document.activeElement;
+    };
+    expect(await keys("{ArrowRight}")).toBe(archive);
+    await expect.poll(() => style(bar).opacity).toBe("1");
+    expect(await keys("{ArrowRight}")).toBe(flag);
+    expect(await keys("{ArrowRight}")).toBe(flag);
+    expect(await keys("{ArrowLeft}")).toBe(archive);
+    expect(await keys("{ArrowLeft}")).toBe(row);
+    expect(await keys("{ArrowRight}")).toBe(archive);
+    expect(await keys("{End}")).toBe(flag);
+    expect(await keys("{Home}")).toBe(archive);
+    expect(await keys("{Escape}")).toBe(row);
+    await keys("{ArrowRight}");
+    // Focus among a row's actions keeps that row the Tab stop.
+    expect(stops()).toEqual([row]);
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(row);
+    await keys("{ArrowRight}");
+    await pressTab();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it("runs an action without choosing its row, and keeps the bar while a menu of its actions is open", async () => {
+    const chosen: string[] = [];
+    const host = await render(
+      <ConversationList
+        label="Mail"
+        items={mail({ actions: actionsFor("jordan", <button type="button" aria-label="Move to" aria-haspopup="menu" aria-expanded="true">M</button>) })}
+        selectedId="alex"
+        onSelect={(id) => chosen.push(id)}
+      />,
+    );
+    const row = rowOf(host, "Jordan Lee");
+    const bar = barOf(row);
+    // A menu of the actions is open: the bar stays, and the time stays faded under it.
+    expect(style(bar).opacity).toBe("1");
+    expect(style(row.querySelector("[data-ouro-conversation-time]")!).opacity).toBe("0");
+    const other = barOf(rowOf(host, "Alex Rivera"));
+    await userEvent.hover(rowOf(host, "Alex Rivera"));
+    await expect.poll(() => style(other).opacity).toBe("1");
+    await userEvent.click(named(other, "Archive"));
+    expect(pressed).toEqual(["archive:alex"]);
+    expect(chosen).toEqual([]);
+  });
+
+  it("hands focus to the row now in its place when an action takes its row away, the row before it at the end, and the empty message after the last", async () => {
+    function Inbox() {
+      const [ids, setIds] = useState(["jordan", "alex", "sam"]);
+      return (
+        <ConversationList
+          label="Mail"
+          items={ids.map((id) => ({
+            id,
+            title: id,
+            time: "9:41",
+            actions: (
+              <button type="button" aria-label="Archive" onClick={() => setIds((all) => all.filter((one) => one !== id))}>
+                A
+              </button>
+            ),
+          }))}
+          onSelect={() => {}}
+        />
+      );
+    }
+    const host = await render(<Inbox />);
+    await act(async () => rowOf(host, "alex").focus());
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "sam"));
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "jordan"));
+    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(1);
+    // The last row goes: the empty message takes focus, out of the Tab order.
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await expect.poll(() => document.activeElement?.textContent).toBe("Nothing here yet");
+    expect((document.activeElement as HTMLElement).tabIndex).toBe(-1);
+  });
+
+  it("hands focus to the row now in its place when a menu entry takes its row away", async () => {
+    function Inbox() {
+      const [ids, setIds] = useState(["jordan", "alex", "sam"]);
+      return (
+        <ConversationList
+          label="Mail"
+          items={ids.map((id) => ({ id, title: id, time: "9:41", menu: [{ label: "Archive", onClick: () => setIds((all) => all.filter((one) => one !== id)) }] }))}
+          onSelect={() => {}}
+        />
+      );
+    }
+    const host = await render(<Inbox />);
+    await act(async () => rowOf(host, "alex").focus());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(page.getByRole("menu", { name: "alex" })).toBeVisible();
+    await userEvent.click(page.getByRole("menuitem", { name: "Archive" }));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "sam"));
+    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
+  });
+
+  it("ends the bar with the more button when the row has a menu too", async () => {
+    const host = await render(<ConversationList label="Mail" items={mail({ menu: [{ label: "Mark as read", onClick: () => {} }] })} onSelect={() => {}} />);
+    const row = rowOf(host, "Jordan Lee");
+    const bar = barOf(row);
+    const mores = [...row.parentElement!.querySelectorAll<HTMLElement>('[data-ouro-part="more"]')];
+    // One more button shows to a mouse: the bar's own, after the actions; the row's own is the finger's.
+    const shown = mores.filter((more) => more.getClientRects().length > 0);
+    expect(shown).toHaveLength(1);
+    expect(bar.lastElementChild).toBe(shown[0]);
+    expect(shown[0]!.tabIndex).toBe(-1);
+    await act(async () => rowOf(host, "Alex Rivera").focus());
+    await userEvent.keyboard("{ArrowUp}{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(document.activeElement).toBe(shown[0]);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menu", { name: "Jordan Lee" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement).toBe(row);
   });
 });
