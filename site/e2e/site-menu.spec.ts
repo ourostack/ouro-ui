@@ -186,10 +186,10 @@ test("the site's CSS has no rule that makes an open restyle more than it changes
 test("on a phone the menu lists every platform's four pages, then every part's, the page you are on marked", async ({ page }) => {
   await open(page, "apple/hx/");
   await openMenu(page);
+  await expect(sheet(page).getByRole("link", { name: "Ouro HX for Apple" })).toHaveAttribute("aria-current", "page");
   const paths = async () => sheet(page).getByRole("link").evaluateAll((elements) => elements.map((element) => new URL((element as HTMLAnchorElement).href).pathname));
   const byPlatform = await paths();
   for (const path of ["/", "/nautilus/", "/apple/", "/apple/hx/", "/apple/ax/", "/apple/start/", "/windows/", "/windows/hx/", "/windows/ax/", "/windows/start/", "/android/", "/android/hx/", "/android/ax/", "/android/start/", "/docs/installing/", "/proof/"]) expect(byPlatform).toContain(path);
-  await expect(sheet(page).getByRole("link", { name: "Ouro HX for Apple" })).toHaveAttribute("aria-current", "page");
   await sheet(page).getByRole("radio", { name: "By part" }).click();
   await expect(sheet(page).getByRole("link", { name: "Ouro HX", exact: true })).toBeVisible();
   const byPart = await paths();
