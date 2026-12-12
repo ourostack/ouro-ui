@@ -1603,6 +1603,7 @@ describe("useRowHover", () => {
         pointer(tipText, "pointerover", "mouse", { x: 12, y: 12 });
       });
       expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("pointer");
       // A touch pointerover or resting pointerover over the tooltip, or a held layer, never shows it.
       await act(async () => probe.hover.hide());
       await act(async () => void pointer(tipText, "pointerover", "touch", { x: 14, y: 14 }));
