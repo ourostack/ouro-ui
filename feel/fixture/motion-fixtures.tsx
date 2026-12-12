@@ -921,6 +921,29 @@ function PointerlessClose() {
 }
 
 /**
+ * A select's trigger that a closing sheet's backdrop covers once the pointer comes onto it, as an edit sheet's select is
+ * covered when the sheet closes after its save: a press goes to the backdrop, which closes the sheet and takes the trigger
+ * away, so its list never opens.
+ */
+function GoneUnderCover() {
+  const [open, setOpen] = useState(true);
+  const [covered, setCovered] = useState(false);
+  const [listed, setListed] = useState(false);
+  if (!open) return <p>Closed</p>;
+  return (
+    <div style={{ position: "relative", width: 200 }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={listed} onPointerEnter={() => setCovered(true)} onClick={() => setListed(!listed)}>Pick one</button>
+      {listed && (
+        <div role="listbox">
+          {["A", "B"].map((choice) => <div key={choice} role="option" aria-selected="false" tabIndex={-1}>{choice}</div>)}
+        </div>
+      )}
+      {covered && <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} onClick={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/**
  * A button that, once the pointer comes onto it, is covered by a card drawn over it, as a hover card can cover its own
  * trigger: the button's box still holds the pointer, but a press there goes to the card, and the button never gets it.
  */
@@ -1106,6 +1129,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/MountsClosed": MountsClosed,
   "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
   "feel-reach-fixture/PointerlessClose": PointerlessClose,
+  "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
