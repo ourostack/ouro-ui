@@ -4298,18 +4298,22 @@ test("Docs pin changes nothing for a tag that is not the newest release, and say
   assert.match(changed.calls, /CALL node scripts\/latest-release\.mjs set/);
 });
 
-test("Docs pin leaves an open pull request alone only when it holds the same docs, merges cleanly and no check failed", () => {
+test("Docs pin leaves an open pull request alone when it holds the same docs and merges cleanly, retrying failed checks on dispatch only", () => {
   const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
   const script = stepScript(pin, "Leave the pull request alone when it already holds these docs");
   const env = { BRANCH: "docs/point-at-release" };
   const fns = (o) => `gh() { case "$*" in "pr list"*) echo ${o.number ?? ""} ;; "pr view"*mergeable*) echo ${o.mergeable ?? "MERGEABLE"} ;; "pr view"*) echo ${o.failing ?? 0} ;; "pr diff"*) printf '${o.theirs ?? "a.md\\nb.md"}\\n' ;; esac; }\ngit() { case "$*" in "diff --cached --name-only") printf 'a.md\\nb.md\\n' ;; "diff --cached --quiet"*) return ${o.differs ? 1 : 0} ;; esac; }\n`;
-  const same = runStep(fns({ number: 7 }) + script, env);
+  const same = runStep(fns({ number: 7 }) + script, { ...env, EVENT: "workflow_dispatch" });
   assert.equal(same.output.same, "true", same.calls);
+  // On a push to main, an identical mergeable pull request is left alone even when a check failed, so a broken pin does
+  // not force-push and burn a full CI run on every merge to main.
+  const pushFailed = runStep(fns({ number: 7, failing: 1 }) + script, { ...env, EVENT: "push" });
+  assert.equal(pushFailed.output.same, "true", pushFailed.calls);
   // A branch cut from main before the last pin merged holds the same docs as a pin from main now, but conflicts with
   // main on the lines that pin changed, and GitHub runs no CI on it, so it must be rebuilt (#2881). GitHub's answer can be
-  // UNKNOWN while it works it out; that is rebuilt too.
-  for (const o of [{}, { number: 7, failing: 1 }, { number: 7, theirs: "a.md" }, { number: 7, differs: true }, { number: 7, mergeable: "CONFLICTING" }, { number: 7, mergeable: "UNKNOWN" }]) {
-    assert.notEqual(runStep(fns(o) + script, env).output.same, "true", JSON.stringify(o));
+  // UNKNOWN while it works it out; that is rebuilt too. On workflow_dispatch, a failed check is still retried.
+  for (const o of [{}, { number: 7, failing: 1, event: "workflow_dispatch" }, { number: 7, theirs: "a.md" }, { number: 7, differs: true }, { number: 7, mergeable: "CONFLICTING", event: "push" }, { number: 7, mergeable: "UNKNOWN", event: "push" }]) {
+    assert.notEqual(runStep(fns(o) + script, { ...env, EVENT: o.event ?? "workflow_dispatch" }).output.same, "true", JSON.stringify(o));
   }
   assert.equal(pin.split("steps.same.outputs.same != 'true'").length - 1, 4, "the queued check, the push, the pull request and its CI start all wait on the check");
 });
@@ -4869,10 +4873,8 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   }
 });
 
-test("docs-pin.yml folds the merged size raises into their ceilings after it writes the docs, in the pin's own commit", () => {
-  const text = workflow("docs-pin.yml");
-  assert.ok(text.indexOf("pnpm run docs\n") < text.indexOf("node scripts/ceiling-fold.mjs"), "the fold runs after pnpm run docs");
-  assert.ok(text.indexOf("node scripts/ceiling-fold.mjs") < text.indexOf("git add -A"), "the fold is staged with the pin");
+test("docs-pin.yml does not fold ceiling raises into its commit, keeping the pin purely a version-literal update", () => {
+  assert.doesNotMatch(workflow("docs-pin.yml"), /ceiling-fold/);
 });
 
 test("when every download of the prepared app fails, the install shard builds the app in place and the checks job prepares it there (#5542)", () => {
