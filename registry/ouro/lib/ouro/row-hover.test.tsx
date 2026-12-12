@@ -1631,7 +1631,7 @@ describe("useRowHover", () => {
       expect(probe.hover.via).toBe("focus");
       // Leaving the list for a tooltip owned by no trigger inside it still hides the layer.
       trigger.removeAttribute("data-popup-open");
-      await userEvent.hover(row("r0").querySelector("[data-text]")!);
+      await userEvent.hover(row("r1").querySelector("[data-text]")!);
       expect(probe.hover.via).toBe("pointer");
       await act(async () => void list().dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse", relatedTarget: tipText })));
       expect(layers()).toHaveLength(0);
