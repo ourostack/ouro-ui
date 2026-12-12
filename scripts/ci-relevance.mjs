@@ -32,6 +32,7 @@ const testOrStory = /(^|\/)[^/]+\.(test\.(ts|tsx|mts|mjs)|test-d\.ts|stories\.ts
 /** What neither the install test nor the heavy tier reads: only prose, other workflows and Node script tests. */
 const quiet = [
   [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
   [/^AGENTS\.md$/, "the contributors' rules"],
   [/^flows\//, "a Flow review flow"],
   [/^feel\//, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -64,6 +65,7 @@ export const targets = {
     // (vitest.config.ts), with what they import and what vitest.config.ts loads.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
       [/^feel\/(?!checks\/|probe\/(?:chrome\/|probe\.ts$)|fixture\/chrome-fixtures)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -85,6 +87,7 @@ export const targets = {
     // reads) and Ouro check over site/dist, with .github/ouro-check.json and .github/actions/check.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
       [/^feel\/(?!probe\/(?:inspection\.ts$|chrome\/))/, "Ouro Feel, which its own workflow runs (feel.yml)"],

@@ -65,6 +65,7 @@ const noComponent = [
   [/^[^/]+\.md$/, "prose"],
   [/^docs\//, "the generated docs and the guides"],
   [/^changes\/[^/]+\.md$/, "a change fragment"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise"],
   [/^registry\.json$/, "the generated registry"],
   [/^site\//, "the site, whose tests every run includes"],
   [/^feel\//, "Ouro Feel, which its own workflow runs (feel.yml)"],
