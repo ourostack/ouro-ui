@@ -158,15 +158,15 @@ export interface MessageListOwnProps {
   /**
    * Whether the messages spring as the reader scrolls, as in a phone's messages app: each one
    * trails the scroll a little, the farther from where the reader scrolls (the finger, the
-   * pointer, the focused message) the more, and catches up on a spring. A fling, or a push past
-   * either end, spreads the messages apart and they settle back. It draws with `transform` alone:
+   * pointer, the focused message) the more, and catches up on a spring. A fling spreads the messages apart and they settle back. A push past either end moves the whole conversation, as a phone's rubber band does, each message trailing it a little, so none runs into the next. It draws with `transform` alone:
    * the list's scroll position never moves for it, and at rest, once the reader's scroll has ended, no message has a transform. Only the
    * messages in or near view move, so a long conversation costs what a short one does. It runs for
    * the reader's own wheel, trackpad, touch and keys, never for scrolling the list or your code
    * does (following new messages, setting `scrollTop`), and never with reduced motion (`prefers-reduced-motion: reduce`, or `OuroProvider`'s `motion`).
    * @default true
    * @claim "each one trails the scroll a little" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
-   * @claim "A fling, or a push past" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > spreads the messages apart on a push past either end, and draws them back)
+   * @claim "A fling spreads the messages apart" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
+   * @claim "A push past either end moves the whole conversation" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves a conversation shorter than the list as one on a push, so no message runs into the next)
    * @claim "the list's scroll position never moves" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > never changes the scroll position, and keeps the reader's place by where messages are laid out)
    * @claim "Only the messages in or near" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves only the messages in or near view, reading as few in a thousand as in fifty, on one frame loop)
    * @claim "It runs for the reader's own" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > follows the keys, with the focused message where the scroll starts, and its focus ring moves with it)
@@ -724,7 +724,10 @@ const REACH = 400;
  * @claim "The most a message trails by" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /SPREAD\s\*\sMath\.tanh\(value\s\/\sSPREAD\)/)
  */
 const SPREAD = 20;
-/** The share of a push past either end (a wheel or finger with nowhere left to scroll) that the messages follow. */
+/**
+ * The share of a push past either end (a wheel or finger with nowhere left to scroll) that the conversation follows, every message with it.
+ * @claim "The share of a push past either end" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves a conversation shorter than the list as one on a push, so no message runs into the next)
+ */
 const STRETCH = 0.25;
 /**
  * How long a scroll counts as the reader's after their last wheel, touch, key or scroll, in ms: momentum keeps it going.
@@ -953,7 +956,9 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
         // Stryker disable next-line EqualityOperator: of two neighbours exactly as near, either is as near.
         const neighbour = seen.has(item) ? undefined : known.reduce<(typeof known)[number] | undefined>((best, other) => (best === undefined || Math.abs(other.at - at) < Math.abs(best.at - at) ? other : best), undefined);
         const state = moving.get(item) ?? neighbour?.state ?? { value: 0, velocity: 0 };
-        const value = state.value + kick * LAG * reach - push * (1 - reach);
+        // A push moves every message, as a phone's rubber band moves the whole list, and each trails it as it trails a scroll.
+        // Moving only the messages near the pointer ran them into the ones that held still.
+        const value = state.value - push + (kick + push) * LAG * reach;
         moving.set(item, { value: SPREAD * Math.tanh(value / SPREAD), velocity: state.velocity });
       }
     }
@@ -1159,8 +1164,8 @@ interface Spoken {
  * that selects the list's direct children selects those elements, in a list of any length.
  *
  * The messages spring as the reader scrolls, as in a phone's messages app: each trails the scroll a
- * little and catches up, the farther from the pointer, finger or focused message the more, and a
- * fling or a push past either end spreads them apart for a moment. The scroll position never moves
+ * little and catches up, the farther from the pointer, finger or focused message the more. A fling
+ * spreads them apart for a moment, and a push past either end moves the whole conversation, each message trailing it a little. The scroll position never moves
  * for it, and at rest, once the reader's scroll has ended, no message has a transform. `springy={false}` turns it off, and it is off with
  * reduced motion.
  *
@@ -1239,7 +1244,8 @@ interface Spoken {
  * @claim "Every message re-keyed at once is held that way in a named conversation" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > holds the reader's place through a full re-key of a named conversation, with its rows not yet measured, in messages of varied heights)
  * @claim "a full re-key is taken for a switch" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > opens the newest message when every message gets a new key with no conversation named, as another conversation's messages would)
  * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
- * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > spreads the messages apart on a push past either end, and draws them back)
+ * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back)
+ * @claim "A fling spreads them apart for a moment" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back)
  * @claim "The scroll position never moves" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > never changes the scroll position, and keeps the reader's place by where messages are laid out)
  * @claim "`springy={false}` turns it off" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves nothing with reduced motion, or with springy={false})
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
@@ -1884,6 +1890,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   // Keeps the reader's place after messages came, went, moved or changed size: set by the effect below.
   const holdRef = useRef<() => void>(undefined);
+  // Follows the list's end after keepWhole rounds a non-windowed list: set by the effect below.
+  const followEndRef = useRef<() => void>(undefined);
   // Stops the list following its end and holds it where it is: set by the effect below.
   const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
@@ -1995,6 +2003,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const contentEnd = () => content.offsetTop + content.offsetHeight;
     // Stryker disable next-line ArrowFunction,ConditionalExpression,StringLiteral: Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
     const browserAnchors = () => getComputedStyle(scroller).overflowAnchor === "auto";
+    // The content's top without keepWhole's rounding padding, so releasing that padding on unpin never reads as content moving above the view.
+    const contentOrigin = () => content.getBoundingClientRect().top + paddedRef.current;
     const keepAnchor = () => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
@@ -2010,7 +2020,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const view = scroller.getBoundingClientRect();
       // Finds the anchors among the nodes, in the order they come in the page.
       const find = (nodes: readonly Element[]) => {
-        const origin = content.getBoundingClientRect().top;
+        const origin = contentOrigin();
         // Laid out, the messages' tops only grow down the page (one inside another starts within it), so the first whose top
         // is in view is found by halving, and only the messages near the view are read: a long conversation, scrolled, costs
         // what a short one does.
@@ -2109,6 +2119,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // done, the end is followed to where it settled.
       if (floor !== 0) queueMicrotask(() => content.offsetHeight !== floor && hold());
     };
+    followEndRef.current = followEnd;
     // Whether the list has opened: at its first messages, at `initialAnchor` if it holds that message, else at the newest.
     let opened = false;
     // Where code scrolled the list to a message before the newest, until a scroll moves it from there.
@@ -2453,7 +2464,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!pinned.current && near && !native) {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
-        const origin = content.getBoundingClientRect().top;
+        const origin = contentOrigin();
         const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
         const ranked = held.map((message) => ({
           moved: message.moved,
@@ -2628,7 +2639,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // children the view and OVERSCAN reach.
   const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
   // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
-  const keepWholeRef = useRef<() => void>(undefined);
+  const keepWholeRef = useRef<() => boolean>(undefined);
+  const toppedRef = useRef<HTMLElement | null>(null);
+  const paddedRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2774,46 +2787,48 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // While the list follows its end and overflows, its content is whole pixels tall, by a fraction of a pixel above its first
     // child: the scroll range is whole pixels, so as the rows drawn change (a band widening over older history that came in),
     // the fraction of their heights would move every row by it, though nothing below them changed. Inside the content, so its
-    // own box stays whole for the scroll range to round.
-    let topped: HTMLElement | null = null;
-    const WHOLE = "data-ouro-whole";
-    const release = (except: HTMLElement | null) => {
-      for (const row of content.querySelectorAll<HTMLElement>(`:scope > [${WHOLE}]`)) {
-        // Stryker disable next-line ConditionalExpression: clearing the kept row too only makes keepWhole measure it bare and write the same margin back in the same pass, before any paint.
-        if (row === except) continue;
-        row.style.marginTop = "";
-        // Stryker disable next-line CallExpression: a row whose margin is cleared reads as having none whether or not its marker stays, so the marker left behind is never read.
-        row.removeAttribute(WHOLE);
-      }
-    };
-    const keepWhole = () => {
+    // own box stays whole for the scroll range to round. A slot wrapper uses `display: contents`, so its own marginTop does
+    // nothing to layout; when the first child is a slot, round via content's paddingTop instead.
+    const keepWhole = (): boolean => {
       const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
-      release(first);
-      const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) : 0;
-      const height = parseFloat(getComputedStyle(content).height) - was;
+      const prev = toppedRef.current;
+      const prevMargin = prev?.parentElement === content ? parseFloat(prev.style.marginTop) : 0;
+      const prevPad = paddedRef.current;
+      const height = parseFloat(getComputedStyle(content).height) - prevPad - prevMargin;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
       // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
-      topped = next ? first : null;
-      // Stryker disable next-line LogicalOperator,ConditionalExpression: the guard only skips writing what is already there; writing the same margin and marker again leaves the same element, and with no first row neither value differs.
-      if (first && next !== was) {
-        first.style.marginTop = next ? `${next}px` : "";
-        // Stryker disable next-line StringLiteral: the marker is read only for its presence.
-        if (next) first.setAttribute(WHOLE, "");
-        else first.removeAttribute(WHOLE);
+      const usePad = next > 0 && first!.hasAttribute(SLOT);
+      const target = next > 0 && !usePad ? first : null;
+      const nextPad = usePad ? next : 0;
+      let grown = false;
+      if (prev && prev !== target) prev.style.marginTop = "";
+      toppedRef.current = target;
+      if (target) {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: skipping when the same target already holds the same margin only avoids a redundant style write and followEnd call.
+        if (prev !== target || next !== prevMargin) {
+          target.style.marginTop = `${next}px`;
+          grown = true;
+        }
       }
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
+      if (nextPad !== prevPad) {
+        content.style.paddingTop = nextPad > 0 ? `${parseFloat(getComputedStyle(content).paddingTop) - prevPad + nextPad}px` : "";
+        if (nextPad > 0) grown = true;
+        paddedRef.current = nextPad;
+      }
+      return grown;
     };
     keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
-      // Stryker disable next-line CallExpression: every pass that changes what this reads also renders, and the pinned layout effect makes the content whole in that render, so either call alone gives the same settled content.
-      keepWhole();
+      const rounded = keepWhole();
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
         // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
         // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the top only offsets the heights and places kept for rows not drawn, which are measured again as they draw, so a fraction of a pixel in an estimate never settles into the layout.
-        const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop));
+        const contentTop = content.getBoundingClientRect().top + paddedRef.current + (toppedRef.current === null ? 0 : parseFloat(toppedRef.current.style.marginTop));
         const rounded = Math.round(scroller.clientWidth / BUCKET);
         // Stryker disable next-line ArithmeticOperator: the bucket only keys the cache, and any one number for each rounded width keys it alike.
         const bucket = rounded * BUCKET;
@@ -2950,7 +2965,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
       // Stryker disable next-line ConditionalExpression: a list drawn whole measures no slot to place a band by, and draws every child whatever the band says.
-      if (!windowed) return;
+      if (!windowed) {
+        if (rounded) followEndRef.current!();
+        return;
+      }
       // Where each child starts, with the gap before it, from a slot drawn, which is where it is: the space kept for the
       // children not drawn is built from the heights this reads, so any slot drawn places all of them alike.
       // The view as it is now, once the reader's place is kept.
@@ -3426,7 +3444,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const atTop = box.top < view.top + EDGE || box.height > height - 2 * EDGE;
       // Stryker disable next-line EqualityOperator: at the margin to the pixel, the message is where scrolling would put it.
       const atBottom = box.bottom > bottom - EDGE;
-      writeTop(scroller, readTop(scroller) + (atTop ? box.top - view.top - EDGE : atBottom ? box.bottom - bottom + EDGE : 0));
+      const target = readTop(scroller) + (atTop ? box.top - view.top - EDGE : atBottom ? box.bottom - bottom + EDGE : 0);
+      const drop = paddedRef.current;
+      // Scrolling away from the end drops keepWhole's fraction on the scroll event; release it before placing the target so it does not shift right after.
+      // Stryker disable next-line EqualityOperator: at the boundary to the pixel, leaving the end drops the fraction either way.
+      if (target < pastEnd(scroller) - AT_BOTTOM) {
+        pinned.current = false;
+        keepWholeRef.current!();
+      }
+      writeTop(scroller, target - (drop - paddedRef.current));
     };
     // The message takes the Tab stop as it takes focus, in focusIn.
     const focusOn = (item: HTMLElement) => item.focus({ preventScroll: true });

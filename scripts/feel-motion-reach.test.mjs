@@ -146,7 +146,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress", "ShutWhileClosing"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -232,6 +232,17 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const goneNames = Object.keys(attempt("TwoSheetsGone", "exercise", motion).controls).sort();
       assert.deepEqual(leavingNames, goneNames, run.output);
       assert.equal(leavingNames.filter((name) => name.endsWith("⇢div>div:0>button:0")).length, 2, JSON.stringify(leavingNames));
+      // A shared dialog portal reused for another trigger before its exit unmounts is named under its new owner, so both
+      // triggers' dialogs are visited.
+      const reused = attempt("ReusedOwnedPopup", "exercise", motion);
+      assert.deepEqual(reused.incomplete, [], run.output);
+      assert.equal(Object.keys(reused.controls).filter((name) => name.endsWith("⇢div>div:0>button:0")).length, 2, JSON.stringify(reused.controls));
+      // A catalogue item whose box is still moving from the previous item's Space scroll waits for rest and aims again
+      // before its quick press, so every item past the first three lands on itself instead of the scroller gap.
+      const scrolls = attempt("CatalogueScrolls", "exercise", motion);
+      assert.deepEqual(scrolls.incomplete, [], run.output);
+      assert.equal(scrolls.actions.click, motion === "normal" ? 20 : 9, JSON.stringify(scrolls.actions));
+      assert.ok(!(scrolls.skipped ?? []).some((entry) => entry.includes("not to it, so it is not counted")), JSON.stringify(scrolls.skipped));
       const twice = attempt("SameDoorTwice", "exercise", motion);
       assert.deepEqual(Object.values(twice.controls).map((control) => control.hover), [2, 2, 2], JSON.stringify(twice.controls));
       assert.ok((twice.skipped ?? []).some((entry) => / showed .*button:0 again, the control already visited, so it was not visited again$/.test(entry)), run.output);
@@ -244,6 +255,13 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const moves = attempt("MovesBeforePress", "exercise", motion);
       assert.deepEqual(moves.incomplete, [], run.output);
       assert.deepEqual(Object.values(moves.controls).map((counts) => counts.click), [3], JSON.stringify(moves.controls));
+      // A menu item that takes its row away is reached again on a fresh render, through a trigger whose three quick presses
+      // left the menu shut: a fourth press opens it, and both items get every key.
+      const shut = attempt("ShutWhileClosing", "exercise", motion);
+      assert.deepEqual(shut.incomplete, [], run.output);
+      const items = Object.entries(shut.controls).filter(([name]) => /⇢div>button:\d$/.test(name));
+      assert.equal(items.length, 2, JSON.stringify(shut.controls));
+      assert.ok(items.every(([, counts]) => counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(shut.controls));
       // A native button that will not keep focus is incomplete, never skipped.
       assert.ok(attempt("StealsFocus", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab")), run.output);
     }
