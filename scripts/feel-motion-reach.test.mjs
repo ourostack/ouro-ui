@@ -271,6 +271,8 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const moves = attempt("MovesBeforePress", "exercise", motion);
       assert.deepEqual(moves.incomplete, [], run.output);
       assert.deepEqual(Object.values(moves.controls).map((counts) => counts.click), [3], JSON.stringify(moves.controls));
+      // Its first hover moves it, and the second is made where it went, so both reach it.
+      assert.deepEqual(Object.values(moves.controls).map((counts) => counts.hover), [2], JSON.stringify(moves.controls));
       // A native button that will not keep focus is incomplete, never skipped.
       assert.ok(attempt("StealsFocus", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab")), run.output);
     }
