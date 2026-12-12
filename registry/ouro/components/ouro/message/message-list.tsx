@@ -1526,20 +1526,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // their gesture takes ownership of the viewport: once the find layer arrives, it still counts and highlights matches
   // without yanking the list away. A later change to `find` asks for a fresh scroll.
   const [findSettled, setFindSettled] = useState(false);
-  const [findTaken, setFindTaken] = useState(false);
-  const findQuery = find?.query;
-  const findCurrent = find?.current;
-  const [findTarget, setFindTarget] = useState({ query: findQuery, current: findCurrent });
-  if (findTarget.query !== findQuery || findTarget.current !== findCurrent) {
-    setFindTarget({ query: findQuery, current: findCurrent });
-    setFindTaken(false);
-  }
+  const [findTaken, setFindTaken] = useState<string | null>(null);
+  const findKey = hasFind ? `${find.query}\0${find.current}` : null;
   useLayoutEffect(() => {
     if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;
     scroller.toggleAttribute(scrollOwed, true);
     const take = () => {
-      setFindTaken(true);
+      setFindTaken(findKey);
       setFindSettled(true);
     };
     const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
@@ -1548,7 +1542,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       scroller.removeAttribute(scrollOwed);
       for (const type of gestures) scroller.removeEventListener(type, take);
     };
-  }, [hasFind, findSettled]);
+  }, [hasFind, findSettled, findKey]);
   // The hold (see `findHeld`): `visibility` keeps the layout the find measures and scrolls, and leaves the messages out of the
   // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's. Meanwhile no message
   // can take focus, so the list itself is the Tab stop, and the effect that hands focus to a message once it has them waits.
@@ -3969,8 +3963,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onMarks={setFindMarks}
           request={requestRef}
           reserveJumpRoom={setJumpRoom}
-          scroll={!findTaken}
-          onSettled={() => setFindSettled(true)}
+          scroll={findTaken !== findKey}
+          onSettled={() => {
+            setFindSettled(true);
+            setFindTaken(null);
+          }}
         />
       ) : null}
     </div>

@@ -114,9 +114,12 @@ describe("MessageList find, when a reader gestures before the find layer arrives
         expect(item.host.querySelector("#m12")).toBeNull();
       }
 
-      // Asking for another match index or another query afterwards scrolls there normally.
+      // Asking for another match index or another query afterwards scrolls there normally, including back to the first match.
       await act(async () => cases[0]!.root.render(<Chat find={{ query: "lunch", current: 1 }} onFindMatches={(report) => cases[0]!.reports.push(report)} />));
       await expect.poll(() => cases[0]!.host.querySelector("#m250") !== null).toBe(true);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await act(async () => cases[0]!.root.render(<Chat find={{ query: "lunch", current: 0 }} onFindMatches={(report) => cases[0]!.reports.push(report)} />));
+      await expect.poll(() => cases[0]!.host.querySelector("#m12") !== null).toBe(true);
 
       await act(async () => cases[1]!.root.render(<Chat find={{ query: "supper", current: 0 }} onFindMatches={(report) => cases[1]!.reports.push(report)} />));
       await expect.poll(() => cases[1]!.host.querySelector("#m30") !== null).toBe(true);

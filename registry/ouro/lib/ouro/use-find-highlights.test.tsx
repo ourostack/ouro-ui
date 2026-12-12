@@ -351,16 +351,20 @@ describe("useFindHighlights", () => {
       added.push({ target: this, type, options });
       return add.call(this, type, listener, options);
     } as typeof add);
-    const { host, root } = await mount({ query: "fox", current: 0 });
+    const onSettled = vi.fn();
+    const { host, root } = await mount({ query: "fox", current: 0, onSettled });
     const gestures = ["wheel", "touchstart", "pointerdown", "keydown"];
     const on = (view: Element) => added.filter((entry) => entry.target === view && gestures.includes(entry.type));
     const first = host.querySelector("[data-testid=scroller]")!;
     expect(on(first).map((entry) => entry.type).sort()).toEqual(["keydown", "pointerdown", "touchstart", "wheel"]);
     expect(on(first).every((entry) => (entry.options as AddEventListenerOptions).passive === true)).toBe(true);
-    await act(async () => root.render(<Harness second none query="fox" current={0} />));
+    await act(async () => root.render(<Harness second none query="fox" current={0} onSettled={onSettled} />));
     const next = host.querySelector("[data-testid=scroller]")!;
     expect(next).not.toBe(first);
     expect(on(next)).toHaveLength(4);
+    onSettled.mockClear();
+    first.dispatchEvent(new Event("wheel"));
+    expect(onSettled).not.toHaveBeenCalled();
   });
 
   it("does nothing where the browser has no highlight API", async () => {
