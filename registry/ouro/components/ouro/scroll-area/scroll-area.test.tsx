@@ -256,6 +256,39 @@ describe("ScrollArea", () => {
     expect(fits.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
   });
 
+  it("pauses overflow and focusable updates while inert or resizing and flushes once when released", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("640px");
+    const content = viewport.firstElementChild as HTMLElement;
+    const query = vi.spyOn(viewport, "querySelector");
+
+    // Scrolling reuses the cached focusable answer without re-querying the subtree.
+    viewport.scrollTop = 40;
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("40px");
+    expect(query).not.toHaveBeenCalled();
+
+    // Resizing an enclosing split pauses overflow updates until the drag ends.
+    host.setAttribute("data-ouro-resizing", "");
+    content.style.height = "1000px";
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("600px");
+    expect(query).not.toHaveBeenCalled();
+
+    host.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("800px");
+
+    // An inert offscreen ancestor pauses overflow updates until revealed.
+    query.mockClear();
+    host.setAttribute("inert", "");
+    content.style.height = "1200px";
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("800px");
+    expect(query).not.toHaveBeenCalled();
+
+    host.removeAttribute("inert");
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("1000px");
+  });
+
   it("is a keyboard-scrollable region named by label", async () => {
     const { area, viewport } = await render(
       <ScrollArea className="h-40" label="Method">
@@ -324,16 +357,126 @@ describe("ScrollArea", () => {
     );
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const button = area.querySelector("button")!;
-    const reads = vi.spyOn(viewport, "toggleAttribute");
+    const reads = vi.spyOn(viewport, "querySelector");
+    const rafs = vi.spyOn(window, "requestAnimationFrame");
+    const setProps = vi.spyOn(viewport.style, "setProperty");
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
     // Each change is heard on its own, before the next frame; the button ends as it began.
     for (const disabled of [false, true]) {
       button.disabled = disabled;
       await Promise.resolve();
     }
     expect(reads).not.toHaveBeenCalled();
+    expect(rafs).toHaveBeenCalledTimes(1);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // One read: its two overflow edges.
-    expect(reads).toHaveBeenCalledTimes(2);
+    // One focusable check in the next frame for the burst of mutations, with zero redundant attribute/style writes.
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(setProps).not.toHaveBeenCalled();
+    expect(toggles).not.toHaveBeenCalled();
+
+    // Mixing a self-tabindex record with a child disabled change in the same turn still schedules (records.some, not every).
+    viewport.setAttribute("tabindex", "0");
+    button.disabled = false;
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
+  });
+
+  it("establishes baseline overflow markers even when mounted inside [inert] and skips focusable queries on scroll-only updates", async () => {
+    const { viewport } = await render(
+      <div inert>
+        <ScrollArea className="h-40">{tall}</ScrollArea>
+      </div>,
+    );
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const reads = vi.spyOn(viewport, "querySelector");
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
+
+    // Scrolling while paused (and after release) updates overflow markers without querying focusable descendants.
+    viewport.scrollTop = 60;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    expect(viewport.hasAttribute("data-overflow-y-start")).toBe(false);
+    expect(reads).not.toHaveBeenCalled();
+
+    const host = viewport.closest("[inert]") as HTMLElement;
+    host.removeAttribute("inert");
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
+    expect(reads).not.toHaveBeenCalled();
+
+    // Subsequent unpaused scroll keeps both overflow flags unchanged (only CSS offsets update, zero redundant toggleAttribute).
+    toggles.mockClear();
+    viewport.scrollTop = 100;
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(reads).not.toHaveBeenCalled();
+    expect(toggles).not.toHaveBeenCalled();
+
+    // Subsequent unpaused resize runs focusable check by default (check = true).
+    const area = viewport.closest('[data-ouro="scroll-area"]') as HTMLElement;
+    area.style.height = "120px";
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("pauses layout reads while inside [inert] or [data-ouro-resizing], hands off nested blockers, and defers release flush to the next frame", async () => {
+    const { viewport, area } = await render(
+      <div data-testid="outer">
+        <div data-testid="inner">
+          <ScrollArea className="h-40">
+            <button disabled>Go</button>
+            {tall}
+          </ScrollArea>
+        </div>
+      </div>,
+    );
+    await expect.poll(() => viewport.tabIndex).toBe(0);
+    const outer = area.closest('[data-testid="outer"]') as HTMLElement;
+    const inner = area.closest('[data-testid="inner"]') as HTMLElement;
+    const button = area.querySelector("button")!;
+    const reads = vi.spyOn(viewport, "querySelector");
+    const disconnects = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const observes = vi.spyOn(MutationObserver.prototype, "observe");
+
+    // Pause under nested blockers: outer resizing + inner inert. Multiple mid-drag updates attach pauseWatch once.
+    outer.setAttribute("data-ouro-resizing", "");
+    inner.setAttribute("inert", "");
+    button.disabled = false;
+    area.style.height = "140px";
+    viewport.scrollTop = 20;
+    viewport.dispatchEvent(new Event("scroll"));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(reads).not.toHaveBeenCalled();
+    const observesAfterPause = observes.mock.calls.filter(([t]) => t === inner).length;
+    expect(observesAfterPause).toBe(1);
+
+    // Toggling the attribute on the same blocker keeps watching it without re-observing or flushing.
+    inner.setAttribute("inert", "");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+    expect(observes.mock.calls.filter(([t]) => t === inner).length).toBe(1);
+
+    // Removing the inner blocker disconnects the inner pause watcher and hands off to the outer blocker without flushing yet.
+    const disconnectsBeforeHandoff = disconnects.mock.calls.length;
+    inner.removeAttribute("inert");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+    expect(disconnects.mock.calls.length).toBeGreaterThan(disconnectsBeforeHandoff);
+
+    // Removing the outer blocker disconnects the outer pause watcher and schedules the flush into the next animation frame.
+    const disconnectsBeforeRelease = disconnects.mock.calls.length;
+    outer.removeAttribute("data-ouro-resizing");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+    expect(disconnects.mock.calls.length).toBeGreaterThan(disconnectsBeforeRelease);
+
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    // After a focusable-check flush (frameCheck reset to false), a scroll-only release performs zero focusable queries.
+    outer.setAttribute("data-ouro-resizing", "");
+    viewport.scrollTop = 40;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    outer.removeAttribute("data-ouro-resizing");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it("follows a disabled button turning enabled, with no resize", async () => {
