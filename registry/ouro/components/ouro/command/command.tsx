@@ -795,9 +795,11 @@ export function Command(props: CommandProps): JSX.Element {
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
-  const [kept, setKept] = useState(false);
+  // One that mounts open, or opens before that transition commits, is kept at once, so closing it plays its exit.
+  const [kept, setKept] = useState(isOpenNow);
+  if (isOpenNow && !kept) setKept(true);
   useEffect(() => {
-    startTransition(() => setKept(true));
+    if (!kept) startTransition(() => setKept(true));
   });
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
@@ -839,6 +841,11 @@ export function Command(props: CommandProps): JSX.Element {
   // uncontrolled data-ouro-part marker to scripts/control-matrix.mts's source scan.
   const chipsContainer = useRef<HTMLDivElement | null>(null);
   const [chipsRow, setChipsRow] = useState<HTMLDivElement | null>(null);
+  // Stable, so React does not detach and attach it each render, which loops when the palette opens as the transition above is pending.
+  const setRecentsRef = useCallback((node: HTMLDivElement | null) => {
+    chipsContainer.current = node;
+    setChipsRow(node);
+  }, []);
   const chipAt = (index: number) => chipsContainer.current!.querySelectorAll<HTMLButtonElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)[index]!;
   const [chip, setChip] = useState(0);
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
@@ -928,10 +935,7 @@ export function Command(props: CommandProps): JSX.Element {
         </div>
         {showRecents && (
           <div
-            ref={(node) => {
-              chipsContainer.current = node;
-              setChipsRow(node);
-            }}
+            ref={setRecentsRef}
             data-slot="command-recents"
             data-ouro-command-recents=""
             role="group"
@@ -1092,7 +1096,9 @@ export function Command(props: CommandProps): JSX.Element {
           // is in the sheet already: the search took it above, and Base UI's focus, a frame later, would pull back a Tab
           // pressed before that frame. A sheet that mounts already open mounts after that, so here its search takes focus.
           initialFocus={() => {
-            const search = searchInputRef.current!;
+            // Base UI runs this in a microtask it cannot cancel: the sheet may have unmounted by then.
+            const search = searchInputRef.current;
+            if (!search) return false;
             const popup = search.closest<HTMLElement>('[data-ouro="sheet"]')!;
             if (lastInput() === "touch" || lastInput() === "pen") return popup;
             return popup.contains(document.activeElement) ? false : search;
@@ -1114,9 +1120,12 @@ export function Command(props: CommandProps): JSX.Element {
                 // The palette itself after a touch or pen tap, so no software keyboard pops up. Once the search
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
-                initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== popupRef.current!.querySelector("input")
-                }
+                initialFocus={() => {
+                  // Base UI runs this in a microtask it cannot cancel: the popup may have unmounted by then.
+                  const popup = popupRef.current;
+                  if (!popup) return false;
+                  return lastInput() === "touch" || lastInput() === "pen" ? popup : document.activeElement !== popup.querySelector("input");
+                }}
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
                 {...(keepMounted && !isOpenNow ? { role: "presentation" } : {})}
