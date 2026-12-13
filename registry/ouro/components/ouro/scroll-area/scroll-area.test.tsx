@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
+import { useScrolledUnder } from "@/registry/ouro/lib/ouro/scroll-header";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -21,7 +22,7 @@ async function render(node: ReactNode) {
   roots.push(root);
   await act(async () => root.render(node));
   const area = host.querySelector<HTMLElement>('[data-ouro="scroll-area"]')!;
-  return { host, area, viewport: area.firstElementChild as HTMLElement };
+  return { host, area, viewport: area?.firstElementChild as HTMLElement };
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -486,5 +487,283 @@ describe("ScrollArea development messages", () => {
     expect(html).toContain('aria-label="Method"');
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
+  });
+});
+
+const headerRows = Array.from({ length: 40 }, (_, index) => `Row ${index + 1}`).map((line) => (
+  <p key={line} style={{ margin: 0, height: 20, lineHeight: "20px" }}>
+    {line}
+  </p>
+));
+const plainHeader = <div style={{ height: 52 }}>Inbox</div>;
+
+describe("ScrollArea header part", () => {
+  it("scrolls focus clear of the header with scroll-padding-top, and drops it with the header", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40" header={plainHeader}><button type="button" style={{ marginTop: 600 }}>Far</button></ScrollArea>);
+    const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
+    await expect.poll(() => viewport.style.scrollPaddingTop).toBe(`${part.offsetHeight}px`);
+    host.querySelector("button")!.focus();
+    await expect.poll(() => host.querySelector("button")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(part.getBoundingClientRect().bottom);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
+    expect(viewport.style.scrollPaddingTop).toBe("");
+  });
+
+  it("allows overlap on the header part only once content is scrolled under it", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40" header={plainHeader}>{headerRows}</ScrollArea>);
+    const part = () => host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
+    expect(part().hasAttribute("data-ouro-allow")).toBe(false);
+    expect(part().hasAttribute("data-ouro-allow-why")).toBe(false);
+    viewport.scrollTop = 40;
+    await expect.poll(() => part().getAttribute("data-ouro-allow")).toBe("overlap");
+    expect(part().getAttribute("data-ouro-allow-why")).toBe("scrolls under");
+    viewport.scrollTop = 0;
+    await expect.poll(() => part().hasAttribute("data-ouro-allow")).toBe(false);
+  });
+
+  it("renders no header part without a header", async () => {
+    const { host } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
+  });
+});
+
+describe("ScrollArea header slot with plain elements", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  const strip = (extra: object = {}) => (
+    <div style={{ display: "flex", flexDirection: "column", height: 240, ...extra }}>
+      <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)", ...extra }}>Actions</div>
+      <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+    </div>
+  );
+  const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
+
+  it("names the header slot when an opaque borderless strip sits above the area in a column", async () => {
+    await render(strip());
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+
+  it.each([
+    ["a bordered strip", { borderBottom: "1px solid gray" }],
+    ["a translucent strip", { background: "rgba(255, 255, 255, 0.5)" }],
+    ["a blurred strip", { backdropFilter: "blur(8px)" }],
+    ["a tall block", { height: 200 }],
+  ])("is quiet for %s", async (_name, extra) => {
+    await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
+        <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)", ...extra }}>Actions</div>
+        <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("is quiet when the area holds its header, or sits outside a column", async () => {
+    await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+        <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)" }}>Actions</div>
+        <ScrollArea className="min-h-0 flex-1" header={plainHeader}>{headerRows}</ScrollArea>
+      </div>,
+    );
+    await render(
+      <div style={{ display: "flex", flexDirection: "row", height: 240 }}>
+        <div data-test-harness="" style={{ width: 300, background: "rgb(255, 255, 255)" }}>Side</div>
+        <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("judges a strip by its height: 120px is a shelf, 121px is not", async () => {
+    await render(strip({ height: 121 }));
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+    await render(strip({ height: 120 }));
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+
+  it("is quiet for an empty strip with no height", async () => {
+    await render(strip({ height: 0 }));
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("is quiet with no strip above, and treats header={false} and null as no header", async () => {
+    const { host } = await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+        <ScrollArea className="min-h-0 flex-1" header={false}>{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
+    await render(<ScrollArea className="h-40" header={null}>{headerRows}</ScrollArea>);
+    expect(document.querySelectorAll('[data-slot="scroll-area-header"]')).toHaveLength(0);
+  });
+});
+
+describe("useScrolledUnder", () => {
+  function Probe() {
+    return <span data-probe="">{String(useScrolledUnder())}</span>;
+  }
+
+  it("is undefined outside a held header, and follows the scroll inside one", async () => {
+    const outside = await render(<Probe />);
+    expect(outside.host.querySelector("[data-probe]")!.textContent).toBe("undefined");
+    const { host, viewport } = await render(<ScrollArea className="h-40" header={<Probe />}>{headerRows}</ScrollArea>);
+    const text = () => host.querySelector("[data-probe]")!.textContent;
+    expect(text()).toBe("false");
+    viewport.scrollTop = 40;
+    await expect.poll(text).toBe("true");
+    viewport.scrollTop = 0;
+    await expect.poll(text).toBe("false");
+  });
+
+  it("starts scrolled when the area is already scrolled as the header arrives", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+    viewport.scrollTop = 40;
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(<ScrollArea className="h-40" header={<Probe />}>{headerRows}</ScrollArea>));
+    await expect.poll(() => host.querySelector("[data-probe]")!.textContent).toBe("true");
+    await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+    expect(viewport.style.scrollPaddingTop).toBe("");
+  });
+});
+
+describe("ScrollArea header sync wiring", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  it("reads false on every render it starts, never a stale true from before", async () => {
+    const seen: (boolean | undefined)[] = [];
+    function Record() {
+      seen.push(useScrolledUnder());
+      return <span />;
+    }
+    const { viewport } = await render(<ScrollArea className="h-40" header={<Record />}>{headerRows}</ScrollArea>);
+    expect(seen[0]).toBe(false);
+    viewport.scrollTop = 40;
+    await expect.poll(() => seen[seen.length - 1]).toBe(true);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+    seen.length = 0;
+    await act(async () => root.render(<ScrollArea className="h-40" header={<Record />}>{headerRows}</ScrollArea>));
+    expect(seen[0]).toBe(false);
+  });
+
+  it("reads the scroll as the header arrives, without waiting for a scroll event", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+    viewport.scrollTop = 40;
+    await frames();
+    const root = roots[roots.length - 1]!;
+    function Show() {
+      return <span data-probe="">{String(useScrolledUnder())}</span>;
+    }
+    await act(async () => root.render(<ScrollArea className="h-40" header={<Show />}>{headerRows}</ScrollArea>));
+    expect(host.querySelector("[data-probe]")!.textContent).toBe("true");
+  });
+
+  it("listens passively to the scroll, and lets go of the listener and the size observer when the header goes", async () => {
+    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    const Real = globalThis.ResizeObserver;
+    let disconnected = 0;
+    vi.stubGlobal("ResizeObserver", class extends Real {
+      override disconnect() {
+        disconnected++;
+        super.disconnect();
+      }
+    });
+    const passiveScrolls = () => add.mock.calls.filter(([type, , options]) => type === "scroll" && (options as AddEventListenerOptions | undefined)?.passive === true).length;
+    const scrollRemovals = () => remove.mock.calls.filter(([type]) => type === "scroll").length;
+    try {
+      await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+      const without = passiveScrolls();
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      add.mockClear();
+      remove.mockClear();
+      disconnected = 0;
+      await render(<ScrollArea className="h-40" header={<header>Title</header>}>{headerRows}</ScrollArea>);
+      expect(passiveScrolls()).toBe(without + 1);
+      const root = roots[roots.length - 1]!;
+      const removalsBefore = scrollRemovals();
+      const disconnectedBefore = disconnected;
+      await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+      expect(scrollRemovals()).toBe(removalsBefore + 1);
+      expect(disconnected).toBe(disconnectedBefore + 1);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("ScrollArea opaque strip check cleanup", () => {
+  const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
+  const shelf = (header: ReactNode) => (
+    <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+      <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)" }}>Actions</div>
+      <ScrollArea className="min-h-0 flex-1" label="List" header={header}>{headerRows}</ScrollArea>
+    </div>
+  );
+
+  it("cancels the frame it asked for when the area goes before it comes", async () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const cancelled = async (header: ReactNode) => {
+        await render(shelf(header));
+        cancel.mockClear();
+        await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+        return cancel.mock.calls.length;
+      };
+      const held = await cancelled(plainHeader);
+      expect(await cancelled(false)).toBe(held + 1);
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+
+  it("checks again when the area stops holding a header", async () => {
+    await render(shelf(plainHeader));
+    await act(async () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(warn).not.toHaveBeenCalledWith(message);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(shelf(false)));
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+});
+
+describe("ScrollArea opaque strip check edges", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
+  const column = (display: string, direction?: string) => (
+    <div style={{ display, flexDirection: direction as "row", height: 240, width: 300 }}>
+      <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)" }}>Actions</div>
+      <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+    </div>
+  );
+
+  it("is quiet in a block parent and in an inline-flex row", async () => {
+    await render(column("block", "column"));
+    await render(column("inline-flex", "row"));
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("flags an inline-flex column too", async () => {
+    await render(column("inline-flex", "column"));
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+
+  it("is quiet when the area unmounts before the frame that reads the strip", async () => {
+    const { host } = await render(<div />);
+    const root = roots[roots.length - 1]!;
+    flushSync(() => root.render(column("flex", "column")));
+    flushSync(() => root.render(<div />));
+    await frames();
+    expect(host.querySelector('[data-ouro="scroll-area"]')).toBeNull();
+    expect(warn).not.toHaveBeenCalledWith(message);
   });
 });
