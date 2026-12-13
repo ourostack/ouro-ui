@@ -1,0 +1,1 @@
+- Changed: the `@base-ui/react` range is `^1.9.0`, for the Menu search parts ModelPicker uses.

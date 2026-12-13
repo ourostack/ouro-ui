@@ -1,0 +1,1 @@
+- Changed: `ModelPicker` is one soft 28px pill with the model's mark, its name and its effort, and no chevron. It opens a rounded menu with Model, Effort and Context window rows (`contextWindows`, `onContextWindowChange`) and a borderless search; models marked `more` wait under a More models row. `onValueChange` now also gives the context window.

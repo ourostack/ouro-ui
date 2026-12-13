@@ -25,8 +25,9 @@ const models: ModelPickerModels = [
         badge: "1x",
         efforts: ["low", "medium", "high"],
         defaultEffort: "medium",
+        contextWindows: ["200K", "1M"],
       },
-      { value: "gpt-6", name: "GPT-6", description: "Deep reasoning on hard problems", badge: "1x", efforts: ["medium", "high", "xhigh"] },
+      { value: "gpt-6", name: "GPT-6", description: "Deep reasoning on hard problems", badge: "1x", efforts: ["medium", "high", "xhigh"], contextWindows: ["200K"] },
       { value: "claude-opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
     ],
   },
@@ -172,6 +173,16 @@ export const ManyModels: Story = {
   ),
 };
 
+/** Models with some marked `more`, which wait under a More models row. */
+const moreModels: ModelPickerModels = [
+  { value: "auto", name: "Auto", description: "Picks a model for each request", badge: "0.9x" },
+  { value: "gpt-6-mini", name: "GPT-6 mini", badge: "0x" },
+  { value: "claude-sonnet-5", name: "Claude Sonnet 5", badge: "1x", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+  { value: "claude-haiku-5", name: "Claude Haiku 5", badge: "0.33x", more: true },
+  { value: "gpt-6-luna", name: "GPT-6 Luna", badge: "0.5x", more: true },
+  { value: "gemini-4-neon", name: "Gemini 4 Neon", badge: "1x", more: true },
+];
+
 /** Models with long names and the short ones a narrow button shows. */
 const fittingModels: ModelPickerModels = [
   { value: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", shortName: "Sonnet", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
@@ -179,8 +190,7 @@ const fittingModels: ModelPickerModels = [
 ];
 
 /**
- * In narrower and narrower room: the button steps down to the model's `shortName`, then the effort's one word, then a
- * meter of the effort, with no word cut short. Screen readers hear the whole name and effort at every width.
+ * In narrower and narrower room: the button drops the effort, then steps down to the model's `shortName`, with no word cut short. Screen readers hear the whole name and effort at every width.
  */
 export const Fitting: Story = {
   args: { label: "Model", models: fittingModels, defaultValue: "gpt-6-2-sol" },
@@ -195,6 +205,12 @@ export const Fitting: Story = {
     </div>
   ),
 };
+
+/** The models people seldom pick wait under a More models row at the end of the list; a search finds them too. */
+export const MoreModels: Story = { args: { label: "Model", models: moreModels, defaultValue: "gpt-6-mini" } };
+
+/** A model with context windows adds a Context window row to the menu, beside Model and Effort. */
+export const ContextWindows: Story = { args: { defaultValue: "claude-sonnet-5" } };
 
 /** An app's own line under the list, such as how full the conversation's context window is. */
 export const WithFooter: Story = { args: { footer: "~12k of ~200k tokens, estimated" } };
