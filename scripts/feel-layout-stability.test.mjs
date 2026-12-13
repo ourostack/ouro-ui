@@ -615,6 +615,33 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "text really over a button inside a running transform is still a collision",
+          `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
+           </div></div>`,
+          `document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
+          true,
+          /#float:/,
+        ],
+        [
+          "a button the walk reads a moment late inside a running transform is not over text beside it",
+          `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:100px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="note" style="position:absolute; top:60px; left:10px">Note</span>
+           </div></div>`,
+          `const toggle = document.getElementById("toggle");
+           const read = toggle.getBoundingClientRect.bind(toggle);
+           toggle.getBoundingClientRect = () => {
+             const rect = read();
+             if (new Error().stack.includes("rectOf")) return rect;
+             return new DOMRect(rect.x, rect.y + 50, rect.width, rect.height);
+           };
+           document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
+          false,
+          null,
+        ],
+        [
           "transparent absolute text floating over a button is a collision",
           `${baseStyle}<div style="position:relative; width:240px; height:60px">
              <button id="toggle" style="height:40px; width:200px">Toggle</button>
@@ -726,6 +753,58 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
       const single = await watchScript(page, `${baseStyle}<p>Text</p><button>Only</button>`, "await frames(1);");
       assert.equal(single.measures.controlOverlaps, undefined, engine.name());
       assert.match(single.unmeasured.controlOverlaps, /two visible sibling interactive controls/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+// A sidecar with a wrapped metadata row, one of whose chips can't wrap: with room it fits, with too long a word it runs
+// past the sidecar's border.
+const sidecar = ({ dir = "ltr", clip = "", allow = "", chip = "Everyone-in-the-organisation-and-guests" } = {}) =>
+  `<aside dir="${dir}" style="width:200px; border:1px solid #ccc; ${clip}"><div style="display:flex; flex-wrap:wrap; gap:4px">
+     <span>Audience</span><span id="chip" ${allow} style="white-space:nowrap">${chip}</span></div></aside>`;
+
+test("container edge escapes: a control or text line running past the edge its container draws is a finding, either side, out of its own control and past a fixed height, and a clipping box, room to wrap, a hung badge, allow-escape, an edgeless box, hidden or transformed content are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:8px; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, matchElement, side] of [
+        ["a wrapped metadata row whose long chip runs past a sidecar's border", sidecar(), /#chip:/, "right"],
+        ["the same row right to left", sidecar({ dir: "rtl" }), /#chip:/, "left"],
+        ["a long label running out of its own button", `<button id="label" style="width:80px; white-space:nowrap">Send to everyone in the room</button>`, /#label:/, "right"],
+        ["a painted button taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button id="tall" style="height:38px">Next</button></div>`, /#tall:/, "bottom"],
+        ["a chip pushed past a card's fixed height", `<div style="height:24px; width:200px; background:#eee"><div style="padding-top:16px"><span id="low">Late</span></div></div>`, /#low:/, "bottom"],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "containerEdgeEscapes");
+        assert.equal(result.unmeasured?.containerEdgeEscapes, undefined, name);
+        assert.equal(result.measures.containerEdgeEscapes, 1, `${name} ${JSON.stringify(found)}`);
+        assert.ok(found.every((d) => matchElement.test(d.element) && d.measurement === `escapes-${side}-edge` && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+      }
+      for (const [label, html] of [
+        ["the same sidecar clipping its content", sidecar({ clip: "overflow:hidden" })],
+        ["a chip with room to wrap", sidecar({ chip: "Everyone" })],
+        ["a ghost button's hit area taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button style="height:38px; border:0; background:transparent"><span style="display:block; width:16px; height:16px; background:#333"></span></button></div>`],
+        ["a badge hung over a card's corner", `<div style="position:relative; width:120px; height:40px; background:#eee"><span style="position:absolute; top:-8px; right:-8px">3</span></div>`],
+        ["the long chip, allowed to escape", sidecar({ allow: 'data-ouro-allow="edge-escape"' })],
+        ["a long word in a box that draws no edge", `<div style="width:100px"><span style="white-space:nowrap">Everyone-in-the-organisation</span></div><div style="background:#eee">Edge</div>`],
+        ["a long chip in a hidden sidecar", `<div style="visibility:hidden">${sidecar()}</div><div style="background:#eee">Edge</div>`],
+        ["a long chip slid by a transform", `<div style="width:200px; background:#eee"><span style="display:inline-block; transform:translateX(150px)">Moved</span></div>`],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "containerEdgeEscapes");
+        assert.equal(result.measures.containerEdgeEscapes ?? 0, 0, `${name} ${JSON.stringify(found)}`);
+        assert.equal(found.length, 0, name);
+      }
+      const bare = await watchScript(page, `${baseStyle}<p>Plain text with no box around it</p>`, "await frames(1);");
+      assert.equal(bare.measures.containerEdgeEscapes, undefined, engine.name());
+      assert.match(bare.unmeasured.containerEdgeEscapes, /inside a box that draws an edge/, engine.name());
       await page.close();
     } finally {
       await browser.close();
