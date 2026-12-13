@@ -506,6 +506,26 @@ function HoverBar() {
 }
 
 /**
+ * A panel its toggle opens and shuts, holding a button that opens a popup whose choice closes only the popup: the way back
+ * to the choice is that button, still in reach, while pressing the toggle again would shut the panel.
+ */
+function NestedReopen() {
+  const [panel, setPanel] = useState(false);
+  const [popup, setPopup] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}>Panel</button>
+      {panel && (
+        <div>
+          <button type="button" aria-expanded={popup} onClick={() => setPopup(!popup)}>Options</button>
+          {popup && <button type="button" onClick={() => setPopup(false)}>Choose</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -1228,6 +1248,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/NestedReopen": NestedReopen,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
