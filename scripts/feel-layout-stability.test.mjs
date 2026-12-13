@@ -662,6 +662,16 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
         ["a button inside a control row", `<div data-ouro-control="row" tabindex="0" style="display:block; height:40px"><button>Inner</button></div>`, null],
         ["a hidden control over another", `<button style="width:200px">Shown</button><button style="display:block; visibility:hidden; margin-top:-24px">Hidden</button>`, null],
         [
+          "a splitter's hit area over the region a panel marks",
+          `<div style="display:flex"><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px"></div><button style="width:13px; height:100px; margin-inline-start:-6px">|</button><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px; margin-inline-start:-6px"></div></div>`,
+          null,
+        ],
+        [
+          "a row's own action sitting wholly inside the row's button",
+          `<div style="position:relative; width:300px"><button style="width:300px; height:40px">Row</button><button style="position:absolute; right:8px; top:8px; height:24px">More</button></div>`,
+          null,
+        ],
+        [
           "a control clipped out of its box before a sibling below it",
           `<div style="height:40px; overflow:hidden"><div style="padding-top:50px"><button>Clipped</button></div></div><button style="width:200px">Below</button>`,
           null,

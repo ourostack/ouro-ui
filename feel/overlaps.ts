@@ -85,12 +85,21 @@ export function textCollides(line: Placed, control: Placed): OverlapBox | null {
   return overlap;
 }
 
+/** Whether one box holds the other whole, within half a CSS px. */
+function holds(outer: OverlapBox, inner: OverlapBox): boolean {
+  return inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
+}
+
 /**
- * Where two visible sibling controls overlap, or null: not for one around or inside the other, another overlay or fixed
- * layer, or a control on an opaque positioned surface (a panel around it, not the control itself) drawn over the other.
+ * Where two visible sibling leaf controls (buttons, fields, links, options) overlap part way, or null: not for a region
+ * a control marks (a panel, a scroller, a carousel), which a splitter's hit area or a floating button may sit over by
+ * design; not for a control wholly inside another's box, as a row's own action sits on the row; not for one around or
+ * inside the other, another overlay or fixed layer, or a control on an opaque positioned surface (a panel around it,
+ * not the control itself) drawn over the other.
  */
 export function controlsCollide(a: Placed, b: Placed): OverlapBox | null {
-  if (!siblings(a, b)) return null;
+  if (!siblings(a, b) || !a.element.matches(LEAF_CONTROL) || !b.element.matches(LEAF_CONTROL)) return null;
+  if (holds(a.box, b.box) || holds(b.box, a.box)) return null;
   const overlap = overlapOf(a.box, b.box);
   if (!overlap || drawnOver(a.element, a.element.parentElement, b.element, overlap) || drawnOver(b.element, b.element.parentElement, a.element, overlap)) return null;
   return overlap;
