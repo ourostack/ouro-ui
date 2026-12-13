@@ -665,16 +665,8 @@ describe("ScrollArea header sync wiring", () => {
   });
 
   it("listens passively to the scroll, and lets go of the listener and the size observer when the header goes", async () => {
-    const added: unknown[][] = [];
-    const removed: unknown[][] = [];
-    const add = vi.spyOn(HTMLElement.prototype, "addEventListener").mockImplementation(function (this: HTMLElement, ...args: unknown[]) {
-      added.push(args);
-      return (EventTarget.prototype.addEventListener as (...a: unknown[]) => void).apply(this, args);
-    } as never);
-    const remove = vi.spyOn(HTMLElement.prototype, "removeEventListener").mockImplementation(function (this: HTMLElement, ...args: unknown[]) {
-      removed.push(args);
-      return (EventTarget.prototype.removeEventListener as (...a: unknown[]) => void).apply(this, args);
-    } as never);
+    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
     const Real = globalThis.ResizeObserver;
     let disconnected = 0;
     vi.stubGlobal("ResizeObserver", class extends Real {
@@ -683,15 +675,23 @@ describe("ScrollArea header sync wiring", () => {
         super.disconnect();
       }
     });
+    const passiveScrolls = () => add.mock.calls.filter(([type, , options]) => type === "scroll" && (options as AddEventListenerOptions | undefined)?.passive === true).length;
+    const scrollRemovals = () => remove.mock.calls.filter(([type]) => type === "scroll").length;
     try {
-      await render(<ScrollArea className="h-40" header={<header>Title</header>}>{headerRows}</ScrollArea>);
-      expect(added.some(([type, , options]) => type === "scroll" && JSON.stringify(options) === '{"passive":true}')).toBe(true);
-      const root = roots[roots.length - 1]!;
+      await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+      const without = passiveScrolls();
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      add.mockClear();
+      remove.mockClear();
       disconnected = 0;
-      removed.length = 0;
+      await render(<ScrollArea className="h-40" header={<header>Title</header>}>{headerRows}</ScrollArea>);
+      expect(passiveScrolls()).toBe(without + 1);
+      const root = roots[roots.length - 1]!;
+      const removalsBefore = scrollRemovals();
+      const disconnectedBefore = disconnected;
       await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
-      expect(removed.some(([type]) => type === "scroll")).toBe(true);
-      expect(disconnected).toBeGreaterThan(0);
+      expect(scrollRemovals()).toBe(removalsBefore + 1);
+      expect(disconnected).toBe(disconnectedBefore + 1);
     } finally {
       add.mockRestore();
       remove.mockRestore();
@@ -712,11 +712,14 @@ describe("ScrollArea opaque strip check cleanup", () => {
   it("cancels the frame it asked for when the area goes before it comes", async () => {
     const cancel = vi.spyOn(window, "cancelAnimationFrame");
     try {
-      await render(shelf(false));
-      const root = roots[roots.length - 1]!;
-      cancel.mockClear();
-      await act(async () => root.unmount());
-      expect(cancel).toHaveBeenCalled();
+      const cancelled = async (header: ReactNode) => {
+        await render(shelf(header));
+        cancel.mockClear();
+        await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+        return cancel.mock.calls.length;
+      };
+      const held = await cancelled(plainHeader);
+      expect(await cancelled(false)).toBe(held + 1);
     } finally {
       cancel.mockRestore();
     }
