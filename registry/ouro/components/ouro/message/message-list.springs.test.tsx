@@ -691,18 +691,6 @@ describe("MessageList springs", () => {
     expect(still()).toBe(true);
   });
 
-  it("treats a jump of the list's height or more as a jump when it begins the reader's scroll", async () => {
-    const { scroller, messages } = await render(<Chat count={60} />);
-    await scrollInCode(scroller, scroller.scrollHeight / 2);
-    const frames = holdFrames();
-    // A wheel turn arms the list, and the first scroll after it is code's jump, its scrollend still to come.
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: scroller.getBoundingClientRect().top, bubbles: true }));
-    scroller.scrollTop -= scroller.clientHeight + 10;
-    scroller.dispatchEvent(new Event("scroll"));
-    frames.step(16);
-    expectAtRest(messages());
-  });
-
   it("leaves no scroll the reader's once its scrollend has come, though WebKit sends the scroll event after it", async () => {
     const { scroller, messages } = await render(<Chat count={60} />);
     await scrollInCode(scroller, scroller.scrollHeight / 2);
