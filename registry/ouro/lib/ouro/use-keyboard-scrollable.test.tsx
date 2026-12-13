@@ -291,6 +291,69 @@ it("observes afresh when typing and other text change in the same batch", async 
   expect(observe).toHaveBeenCalledTimes(2);
 });
 
+function Controls({ outer = false, self = false }: { outer?: boolean; self?: boolean }) {
+  const ref = useKeyboardScrollable<HTMLDivElement>(true);
+  const inner = (
+    <div
+      ref={ref}
+      data-scroller=""
+      style={{ height: 100, overflowY: "auto" }}
+      contentEditable={self ? true : undefined}
+      suppressContentEditableWarning
+    >
+      <div>
+        <textarea data-area="" defaultValue="typed" />
+        <label data-input-label="">label</label>
+        <div contentEditable={false} suppressContentEditableWarning data-off="">
+          <span data-off-text="">off</span>
+        </div>
+        <div contentEditable suppressContentEditableWarning data-on="">
+          <i />
+        </div>
+      </div>
+    </div>
+  );
+  return outer ? <div contentEditable suppressContentEditableWarning>{inner}</div> : inner;
+}
+
+async function textChange(ui: React.ReactElement, change: (host: HTMLElement) => void) {
+  const { host } = await render(ui);
+  await frames();
+  await frames();
+  const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+  observe.mockClear();
+  change(host);
+  await frames();
+  await frames();
+  return observe.mock.calls.length;
+}
+
+const firstText = (host: HTMLElement, selector: string) => host.querySelector(selector)!.firstChild as Text;
+
+it("skips typing in a textarea, but not a change to a child list inside an editable control", async () => {
+  expect(await textChange(<Controls />, (host) => {
+    firstText(host, "[data-area]").data = "typed more";
+  })).toBe(0);
+  expect(await textChange(<Controls />, (host) => {
+    host.querySelector("[data-on]")!.append(document.createElement("i"));
+  })).toBeGreaterThan(0);
+});
+
+it("observes afresh for text in a non-editable island", async () => {
+  expect(await textChange(<Controls />, (host) => {
+    firstText(host, "[data-off-text]").data = "off, changed";
+  })).toBeGreaterThan(0);
+});
+
+it("observes afresh for text when the container itself, or an ancestor of it, is editable", async () => {
+  expect(await textChange(<Controls self />, (host) => {
+    firstText(host, "[data-input-label]").data = "label, changed";
+  })).toBeGreaterThan(0);
+  expect(await textChange(<Controls outer />, (host) => {
+    firstText(host, "[data-input-label]").data = "label, changed";
+  })).toBeGreaterThan(0);
+});
+
 it("observes afresh when text changes and is then removed before the batch is delivered", async () => {
   const { host } = await render(<Typing />);
   await frames();

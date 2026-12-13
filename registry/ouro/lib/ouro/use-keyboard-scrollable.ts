@@ -74,7 +74,7 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
       // Typing in an editable control below the container changes its text only; the box it grows is a child's, which
       // the resize observer already reports, so those mutations need no fresh observation.
       const typing = (record: MutationRecord) => {
-        const editable = record.target.parentElement?.closest("textarea, input, [contenteditable]:not([contenteditable=false])");
+        const editable = record.target.parentElement?.closest("textarea, [contenteditable]:not([contenteditable=false])");
         return record.type === "characterData" && !!editable && editable !== element && element.contains(editable);
       };
       const children = new MutationObserver((records) => {
