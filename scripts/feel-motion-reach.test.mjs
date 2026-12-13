@@ -99,13 +99,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const block = Object.entries(mounts.controls).find(([name]) => name.endsWith(">pre:0"));
       assert.ok(block && block[1].hover === 2 && block[1].click === 3, JSON.stringify(mounts.controls));
       // A catalogue's choice in a panel still sliding up after the sweep opened it again is pressed once it rests, so each
-      // quick press lands on its choice.
+      // quick press lands on its choice: the first three, and the three more the sweep presses of choices that close it.
       const sliding = attempt("SlidingCatalogue", "exercise", motion);
       assert.deepEqual(sliding.incomplete, [], run.output);
       assert.ok(!(sliding.skipped ?? []).some((entry) => entry.includes("[fixture-sheet:choice]") && entry.includes(" went to ")), JSON.stringify(sliding.skipped));
       if (motion === "normal") {
         const picked = Object.entries(sliding.controls).filter(([name]) => name.includes("[fixture-sheet:choice]"));
-        assert.deepEqual(picked.map(([, counts]) => counts.click), Array(14).fill(1), JSON.stringify(sliding.controls));
+        assert.deepEqual(picked.map(([, counts]) => counts.click), Array(6).fill(1), JSON.stringify(sliding.controls));
       }
       // A hover counts only if the pointer's hit is the control, its label or what holds only it: a close button no pointer
       // can hit, in a row with other buttons, is not hovered, and skipped says where each hover went; one in a box that
