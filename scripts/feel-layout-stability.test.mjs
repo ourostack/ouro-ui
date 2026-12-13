@@ -587,6 +587,16 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "a floating label over the scroller region a control marks",
+          `${baseStyle}<div style="position:relative; width:300px">
+             <div data-ouro-control="scroller" tabindex="0" style="height:120px; overflow:auto"><p style="margin:0">Message one</p><p style="margin:0">Message two</p></div>
+             <span id="loading" style="position:absolute; top:40px; left:80px">Loading older</span>
+           </div><button>Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
           "transparent absolute text floating over a button is a collision",
           `${baseStyle}<div style="position:relative; width:240px; height:60px">
              <button id="toggle" style="height:40px; width:200px">Toggle</button>

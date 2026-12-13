@@ -69,12 +69,13 @@ export function siblings(a: Placed, b: Placed): boolean {
 }
 
 /**
- * Where a visible text line (`line.element` is the element holding the text) overlaps a sibling control, or null:
- * not for a control around or inside the text, another overlay or fixed layer, a field's own mirror text behind it,
- * or text on an opaque positioned surface drawn over the control.
+ * Where a visible text line (`line.element` is the element holding the text) overlaps a sibling leaf control, or null:
+ * not for a region a control marks (a scroller, a carousel), which a floating label may sit over by design; not for a
+ * control around or inside the text, another overlay or fixed layer, a field's own mirror text behind it, or text on
+ * an opaque positioned surface drawn over the control.
  */
 export function textCollides(line: Placed, control: Placed): OverlapBox | null {
-  if (!siblings(line, control)) return null;
+  if (!siblings(line, control) || !control.element.matches(LEAF_CONTROL)) return null;
   if (control.element.matches(FIELD_CONTROL)) {
     const hidden = line.element.closest('[aria-hidden="true"]');
     const field = control.element.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? control.element.parentElement;
