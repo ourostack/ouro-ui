@@ -2754,6 +2754,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const estimated = useRef(false);
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
+  // Whether widen() is starting a bounded per-frame overscan expansion.
+  const chunked = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const widen = (after = -Infinity) => {
     // Stryker disable next-line ConditionalExpression: a second request in the same frame draws the same rows a frame later.
@@ -2771,8 +2773,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         widening.current = null;
         // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
         wide.current = true;
+        chunked.current = true;
+        budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring as it widens finds the heights the last sync measured, and changes nothing.
         windowSync.current!(true);
+        budget.current = 0;
       });
     };
     pending.frame = requestAnimationFrame(frame);
@@ -3133,7 +3138,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }
         }
       }
-      const over = wide.current ? Math.max(OVERSCAN, scroller.clientHeight) : 0;
+      const overscan = Math.max(OVERSCAN, scroller.clientHeight);
+      const over = wide.current ? overscan : 0;
       // The band: from the first child that ends below the overscan's top to the last that starts above its bottom. The child
       // the band is placed by is in view, so both stop by it.
       let from = 0;
@@ -3147,7 +3153,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // still in the page. After a scroll made by code, eight times, while the band they are in meets the new one: code that
       // brings one message after another into view (a contrast check measuring each) finds them all still there, and a jump
       // past them lets them go.
-      const keep = (code ? 8 : 2) * over;
+      const keep = pinned.current && !wide.current ? overscan : (code ? 8 : 2) * over;
       let keepFrom = 0;
       // Stryker disable next-line EqualityOperator: a child that ends exactly at the keep distance stays or goes, and the next scroll settles it.
       while (starts[keepFrom]! + extent(keepFrom) <= viewTop - keep) keepFrom++;
@@ -3158,8 +3164,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const meets = !code || (drawnFrom <= to + 1 && drawnTo >= from - 1);
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
+      // Never evict already-mounted pre-widen rows within overscan on frame 1 only to remount them one frame later on widen().
+      if (band === null && pinned.current && !wide.current && near < from) from = Math.max(near, keepFrom);
       let inBand = keys.slice(from, to + 1);
-      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
+      // Post-open widen expands overscan in bounded per-frame slices (<= 320 px, at least 1 row) so heavy rows never spike one frame.
+      if (chunked.current && wide.current && !farJump.current) {
+        chunked.current = false;
+        for (const key of inBand) {
+          if (!tops.current.has(key)) {
+            arriving.current.add(key);
+            exposed.current.add(key);
+          }
+        }
+      }
+      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by bounded slices, not all at once.
       if (moved && !code && drewView && wide.current && !farJump.current) {
         for (const key of inBand) {
           // Only rows whose height is known: drawing one measured later moves the place the reader holds.
@@ -3183,14 +3201,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
           .map((key, at) => ({ key, off: off(from + at) }))
           .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
           .sort((a, b) => a.off - b.off);
-        // A chunk draws OLDER_CHUNK rows, and of those a scroll exposed no more than a view's height, with at least one.
+        // A chunk draws at most OLDER_CHUNK rows, and for scroll-exposed or post-open widen rows at most min(clientHeight, 320) px, with at least one.
+        const dripMaxPx = Math.min(scroller.clientHeight, 320);
         let reach = 0;
         let chunk = 0;
         for (const { key } of candidates) {
           if (chunk >= budget.current) break;
           if (exposed.current.has(key)) {
             reach += extent(indexes.get(key)!);
-            if (chunk > 0 && reach > scroller.clientHeight) break;
+            if (chunk > 0 && reach > dripMaxPx) break;
           }
           chunk++;
         }
