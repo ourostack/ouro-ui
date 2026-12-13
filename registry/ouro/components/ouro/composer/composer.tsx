@@ -485,7 +485,7 @@ const draftLimit = 50;
 // (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
-  "ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
@@ -1673,6 +1673,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
       const style = getComputedStyle(frame);
       frame.style.clipPath = moveClip(frame);
+      frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
       ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
@@ -1716,6 +1717,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.clipPath = "";
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
+      // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
+      frame.getBoundingClientRect();
+      frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
       frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.

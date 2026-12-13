@@ -1157,7 +1157,8 @@ function snapshot(): Snapshot {
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
-    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$/.test(property))) borderColorAnimated.add(target);
+    // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
+    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
     if (isGeometry) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
@@ -1811,15 +1812,16 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (Math.abs(was.layout[sideIndex]! - now.layout[sideIndex]!) >= POST_SETTLE_BORDER_PX) return false;
     const scope = element.closest("[data-ouro]") ?? element.parentElement;
     if (!scope) return false;
-    const elBox = after.visibleBoxes.get(element) ?? before.visibleBoxes.get(element);
-    if (!elBox) return false;
+    const elBefore = before.visibleBoxes.get(element) ?? after.visibleBoxes.get(element);
+    const elAfter = after.visibleBoxes.get(element) ?? before.visibleBoxes.get(element);
+    if (!elBefore || !elAfter) return false;
     const sameBox = (a: Box, b: Box) =>
       Math.abs(a.x - b.x) <= 1.5 && Math.abs(a.y - b.y) <= 1.5 && Math.abs(a.width - b.width) <= 1.5 && Math.abs(a.height - b.height) <= 1.5;
     if (was.painted[sideIndex] === 0 && now.painted[sideIndex]! >= POST_SETTLE_BORDER_PX) {
       for (const [other, otherBefore] of before.borders) {
         if (other === element || !scope.contains(other)) continue;
         const otherBox = before.visibleBoxes.get(other);
-        if (!otherBox || !sameBox(elBox, otherBox)) continue;
+        if (!otherBox || !sameBox(elBefore, otherBox)) continue;
         if (Math.abs(otherBefore.painted[sideIndex]! - now.painted[sideIndex]!) >= POST_SETTLE_BORDER_PX) continue;
         const otherAfter = after.borders.get(other);
         if (!otherAfter || otherAfter.painted[sideIndex] === 0) return true;
@@ -1828,7 +1830,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       for (const [other, otherAfter] of after.borders) {
         if (other === element || !scope.contains(other)) continue;
         const otherBox = after.visibleBoxes.get(other);
-        if (!otherBox || !sameBox(elBox, otherBox)) continue;
+        if (!otherBox || !sameBox(elAfter, otherBox)) continue;
         if (Math.abs(otherAfter.painted[sideIndex]! - was.painted[sideIndex]!) >= POST_SETTLE_BORDER_PX) continue;
         const otherBefore = before.borders.get(other);
         if (!otherBefore || otherBefore.painted[sideIndex] === 0) return true;
