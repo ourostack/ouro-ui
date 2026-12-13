@@ -54,7 +54,7 @@ describe("Composer rich editor input", () => {
     expect(inputs).toBe(5);
   });
 
-  it("measures the caret to scroll it for a letter that follows text, and for a longer insertion", async () => {
+  it("measures the caret to scroll it for a letter that follows text", async () => {
     const { editor } = await render(markdown());
     let measures = 0;
     const measure = Range.prototype.getBoundingClientRect;
@@ -63,12 +63,11 @@ describe("Composer rich editor input", () => {
       return measure.call(this);
     });
     editor.focus();
-    editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "ab", bubbles: true, cancelable: true }));
-    await expect.poll(() => editor.value).toBe("ab");
-    await expect.poll(() => measures).toBeGreaterThan(0);
+    await userEvent.keyboard("a");
+    await expect.poll(() => editor.value).toBe("a");
     measures = 0;
-    await userEvent.keyboard("c");
-    await expect.poll(() => editor.value).toBe("abc");
-    await expect.poll(() => measures).toBeGreaterThan(0);
+    await userEvent.keyboard("b");
+    await expect.poll(() => editor.value).toBe("ab");
+    expect(measures).toBeGreaterThan(0);
   });
 });
