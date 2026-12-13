@@ -1064,6 +1064,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       const prior = last;
       if (prior && key.every((part, i) => part === prior.key[i])) return prior.read;
       last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy()) : readControl(editor) };
+      if (!inMarkdown.current) lastValue = { state: key[0] as EditorState, markdown: false, value: last.read.value };
       return last.read;
     };
     Object.defineProperties(root, {

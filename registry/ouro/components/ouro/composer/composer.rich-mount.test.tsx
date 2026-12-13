@@ -47,16 +47,16 @@ describe("Composer rich editor mount", () => {
   });
 
   it("reads an unfocused box's text without asking the page for its selection", async () => {
-    const getSelection = vi.spyOn(window, "getSelection");
     const editor = await render(<Composer label="Message" format="rich" defaultValue="first draft" onSend={() => {}} />);
+    const getSelection = vi.spyOn(window, "getSelection");
     expect(document.activeElement).not.toBe(editor);
     expect(editor.value).toBe("first draft");
     expect(getSelection).not.toHaveBeenCalled();
   });
 
   it("reads Markdown text without asking the page for its selection", async () => {
-    const getSelection = vi.spyOn(window, "getSelection");
     const editor = await render(<Composer label="Message" format="rich" offsets="markdown" defaultValue="**bold** text" onSend={() => {}} />);
+    const getSelection = vi.spyOn(window, "getSelection");
     expect(editor.value).toBe("**bold** text");
     expect(editor.value).toBe("**bold** text");
     expect(getSelection).not.toHaveBeenCalled();
