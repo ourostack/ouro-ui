@@ -274,7 +274,8 @@ describe("MessageList foot", () => {
     await settle(scroller);
     expect(scroller.scrollHeight).toBeGreaterThan(before.scrolls + 100);
     // The share in view shrinks by the room the foot took, with the track and the view the same.
-    await expect.poll(() => thumb.getBoundingClientRect().height).toBeCloseTo((before.length * before.scrolls) / scroller.scrollHeight, 0);
+    // The thumb's length is whole pixels, so the one it had before is off the exact share by up to half a pixel.
+    await expect.poll(() => Math.abs(thumb.getBoundingClientRect().height - (before.length * before.scrolls) / scroller.scrollHeight)).toBeLessThanOrEqual(1);
   });
 
   it("reveals a message taller than the room the foot leaves at its top, not its bottom", async () => {
