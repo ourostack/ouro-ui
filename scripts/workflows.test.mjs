@@ -991,27 +991,39 @@ test("Required checks compares the file with main's live rules hourly, on a chan
   assert.match(report, /run: scripts\/scheduled-failure\.sh "[^"]+" "Required checks drifted" /);
 });
 
-test("pages-clear.sh cancels other builds' Pages deployments that did not succeed, waits for one in progress to settle, and leaves this one, succeeded ones and a broken gh alone (#2447)", () => {
+test("pages-clear.sh cancels only in-progress Pages deployments by default, never settled failed or empty-status SHAs, and re-cancels already-cancelled ones only with --retry-cancelled (#2447, #6144)", () => {
   const bin = scratchDir("ouro-gh-");
   const log = join(bin, "calls.log");
   const cancelled = join(bin, "cancelled");
-  // A stand-in gh: this run's deployment (cur), one GitHub still holds (old) until it is cancelled, one that reads cancelled
-  // already (gone), which once still held off deploys until it was cancelled again, and one that succeeded (done).
+  // A stand-in gh: this run's deployment (cur), one GitHub still holds (old) until cancelled, one that failed transiently
+  // (failed), one already cancelled (gone), one expired with an empty status (blank), one with null status (nil), and one
+  // that succeeded (done).
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n[ -z "$BROKEN" ] || exit 1\ncase "$*" in\n  *"deployments?environment=github-pages"*) printf 'cur\\nold\\nold\\ngone\\ndone\\n' ;;\n  *"pages/deployments/gone/cancel"*) ;;\n  *"pages/deployments/gone --jq .status") echo deployment_cancelled ;;\n  *"pages/deployments/old/cancel"*) touch "${cancelled}" ;;\n  *"pages/deployments/old --jq .status") [ -e "${cancelled}" ] && echo deployment_cancelled || echo updating_pages ;;\n  *"pages/deployments/done --jq .status") echo succeed ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n[ -z "$BROKEN" ] || exit 1\ncase "$*" in\n  *"deployments?environment=github-pages"*) printf 'cur\\nold\\nold\\nfailed\\ngone\\nblank\\nnil\\ndone\\n' ;;\n  *"pages/deployments/gone/cancel"*) ;;\n  *"pages/deployments/gone --jq .status") echo deployment_cancelled ;;\n  *"pages/deployments/failed --jq .status") echo deployment_failed ;;\n  *"pages/deployments/blank --jq .status") echo "" ;;\n  *"pages/deployments/nil --jq .status") echo null ;;\n  *"pages/deployments/old/cancel"*) touch "${cancelled}" ;;\n  *"pages/deployments/old --jq .status") [ -e "${cancelled}" ] && echo deployment_cancelled || echo updating_pages ;;\n  *"pages/deployments/done --jq .status") echo succeed ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const run = (env = {}) => spawnSync("bash", [join(root, "scripts/pages-clear.sh"), "cur"], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", GH_TOKEN: "t", PAGES_CLEAR_SLEEP: "0", ...env }, [bin]) });
+  const run = (args = ["cur"], env = {}) => spawnSync("bash", [join(root, "scripts/pages-clear.sh"), ...args], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", GH_TOKEN: "t", PAGES_CLEAR_SLEEP: "0", ...env }, [bin]) });
   const cleared = run();
   assert.equal(cleared.status, 0, cleared.stderr);
   assert.match(cleared.stdout, /The Pages deployment of old is updating_pages: cancelling it/);
   assert.match(cleared.stdout, /The Pages deployment of old is now deployment_cancelled\./);
   const calls = readFileSync(log, "utf8").trim().split("\n");
-  assert.deepEqual(calls.filter((call) => call.includes("/cancel")), ["api -X POST repos/o/r/pages/deployments/old/cancel", "api -X POST repos/o/r/pages/deployments/gone/cancel"]);
+  // Default pre-deploy mode cancels ONLY the in-progress deployment (old): never failed, gone, blank, nil, done or cur.
+  assert.deepEqual(calls.filter((call) => call.includes("/cancel")), ["api -X POST repos/o/r/pages/deployments/old/cancel"]);
   assert.ok(!calls.some((call) => call.includes("pages/deployments/cur")), "this run's own deployment is never read or cancelled");
+  // --retry-cancelled mode (pages.yml's failure retry) also re-cancels already-cancelled SHAs (old now reads cancelled too, plus gone),
+  // while STILL never cancelling settled failed or empty-status SHAs.
+  writeFileSync(log, "");
+  const retried = run(["--retry-cancelled", "cur"]);
+  assert.equal(retried.status, 0, retried.stderr);
+  const retryCalls = readFileSync(log, "utf8").trim().split("\n");
+  assert.deepEqual(retryCalls.filter((call) => call.includes("/cancel")), [
+    "api -X POST repos/o/r/pages/deployments/old/cancel",
+    "api -X POST repos/o/r/pages/deployments/gone/cancel",
+  ]);
   // A gh that answers nothing leaves the deploy to fail as before, without failing the job here.
-  const broken = run({ BROKEN: "1" });
+  const broken = run(["cur"], { BROKEN: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.equal(broken.stdout, "");
 });
@@ -1067,7 +1079,7 @@ test("Pages clears a deployment still in progress before it deploys, and deploys
   const first = steps.indexOf("- id: deployment\n        if: steps.tip.outputs.current == 'true'\n        continue-on-error: true\n        uses: actions/deploy-pages@");
   const again = steps.indexOf("- id: again\n        if: steps.deployment.outcome == 'failure'\n        uses: actions/deploy-pages@");
   assert.ok(upload > 0 && clear > upload && first > clear && again > first, "upload, clear, deploy, then deploy again only after a refusal");
-  assert.match(steps, /- if: steps\.deployment\.outcome == 'failure'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}GH_REPO: \$\{\{ github\.repository \}\}\n {8}run: \|\n[^\n]*\n {10}scripts\/pages-clear\.sh "\$GITHUB_SHA"\n/);
+  assert.match(steps, /- if: steps\.deployment\.outcome == 'failure'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}GH_REPO: \$\{\{ github\.repository \}\}\n {8}run: \|[\s\S]*?self_status=[\s\S]*?deployment_cancelled[\s\S]*?scripts\/pages-clear\.sh --retry-cancelled "\$GITHUB_SHA"\n/);
 });
 
 test("Release's pages job timeout leaves headroom over a queued Pages deploy and the 15-minute live namespace wait (#6064)", () => {
@@ -1605,9 +1617,11 @@ function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pages
     ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: tagSha }])
     : pagesRun === "push-after"
       ? JSON.stringify([{ databaseId: 77, event: "push", headSha: head }])
-      : pagesRun === "dispatch-main"
-        ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
-        : "[]";
+      : pagesRun === "push-newer-main"
+        ? JSON.stringify([{ databaseId: 77, event: "push", headSha: "3".repeat(40) }])
+        : pagesRun === "dispatch-main"
+          ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
+          : "[]";
   const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
@@ -1665,7 +1679,7 @@ test("a release's Pages step waits for a dispatched run GitHub lists late, and f
 });
 
 test("a release's Pages step counts a Pages run for the tag or a post-release push, and dispatches nothing", () => {
-  for (const mode of ["tag", "push-after"]) {
+  for (const mode of ["tag", "push-after", "push-newer-main"]) {
     const result = runDeployStep("failure", false, 0, 99, mode);
     assert.equal(result.status, 0, `${mode}: ${result.output}`);
     assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
