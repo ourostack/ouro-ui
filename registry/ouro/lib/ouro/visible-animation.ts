@@ -28,9 +28,14 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       states.forEach(([icon, hidden]) => icon.toggleAttribute(paused, hidden));
     };
     const mutations = new MutationObserver((records) => {
-      if (records.some(({ attributeName, target }) => attributeName !== paused && (attributeName === "inert" || !(target as Element).closest("[inert]")))) frame ||= window.requestAnimationFrame(tick);
+      // Only a stylesheet's text can change what a box shows; other text is content.
+      const hit = ({ type, attributeName, target }: MutationRecord) => {
+        const element = target instanceof Element ? target : target.parentElement;
+        return attributeName !== paused && (attributeName === "inert" || ((type !== "characterData" || element?.tagName === "STYLE") && !element?.closest("[inert]")));
+      };
+      if (records.some(hit)) frame ||= window.requestAnimationFrame(tick);
     });
-    mutations.observe(document.documentElement, { attributes: true, childList: true, subtree: true });
+    mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
       entries.forEach(({ target, contentRect: { width, height } }) => shown.set(target, width * height));
       update();

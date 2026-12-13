@@ -150,7 +150,7 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
-  it("does not check visibility for a change to text", async () => {
+  it("does not check visibility for a change to text outside a stylesheet", async () => {
     const [icon] = render("<p>one</p><svg></svg>");
     await frames();
     const read = vi.spyOn(icon!, "checkVisibility");
