@@ -1338,7 +1338,21 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line CallExpression: cancelling a frame that already ran is a no-op; it matters only when a newer switch arrives first.
       cancelAnimationFrame(selectionFrame.current);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,ArrowFunction,EqualityOperator: the frame only repeats a reveal the observer's next callback also makes, so tests cannot tell the two apart.
-      if ((opening.current || keepInView.current) && clips.current) selectionFrame.current = requestAnimationFrame(() => sync.current!());
+      if ((opening.current || keepInView.current) && clips.current) {
+        selectionFrame.current = requestAnimationFrame(() => {
+          // A switch to a row that is not rendered or already in view needs no reveal, so it measures nothing.
+          if (opening.current) {
+            opening.current = false;
+            const row = controls.current.get(current)?.getBoundingClientRect();
+            const listTop = listRef.current!.getBoundingClientRect().top;
+            const { top, bottom } = view();
+            if (row && (row.top - listTop < top || row.bottom - listTop > bottom)) {
+              keepInView.current = { key: current, block: "center" };
+            }
+          }
+          if (keepInView.current) sync.current!();
+        });
+      }
       return;
     }
     // Until the observer's first callback has found the boxes around the list, nothing is read. Nor is it while the window's
