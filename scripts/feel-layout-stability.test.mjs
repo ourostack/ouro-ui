@@ -587,6 +587,25 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "a raised bar of a row's actions drawn over the row's words",
+          `${baseStyle}<div style="position:relative; width:300px; height:48px"><p id="preview" style="margin:0; padding-top:24px">A long preview of the latest message in this row</p>
+             <div style="position:absolute; z-index:1; top:8px; right:8px; display:flex; background:#fff; box-shadow:0 1px 2px #0003"><button>Archive</button></div>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "a floating label over the scroller region a control marks",
+          `${baseStyle}<div style="position:relative; width:300px">
+             <div data-ouro-control="scroller" tabindex="0" style="height:120px; overflow:auto"><p style="margin:0">Message one</p><p style="margin:0">Message two</p></div>
+             <span id="loading" style="position:absolute; top:40px; left:80px">Loading older</span>
+           </div><button>Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
           "transparent absolute text floating over a button is a collision",
           `${baseStyle}<div style="position:relative; width:240px; height:60px">
              <button id="toggle" style="height:40px; width:200px">Toggle</button>
@@ -661,6 +680,21 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
         ["a dialog's button over a page button", `<button style="width:200px">Page</button><div role="dialog" style="position:fixed; top:0; left:0; background:#fff"><button>Confirm</button></div>`, null],
         ["a button inside a control row", `<div data-ouro-control="row" tabindex="0" style="display:block; height:40px"><button>Inner</button></div>`, null],
         ["a hidden control over another", `<button style="width:200px">Shown</button><button style="display:block; visibility:hidden; margin-top:-24px">Hidden</button>`, null],
+        [
+          "a splitter's hit area over the region a panel marks",
+          `<div style="display:flex"><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px"></div><button style="width:13px; height:100px; margin-inline-start:-6px">|</button><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px; margin-inline-start:-6px"></div></div>`,
+          null,
+        ],
+        [
+          "a sheet's close button over a drag handle's transparent hit area",
+          `<div style="position:relative; width:300px; margin-top:40px"><button style="width:300px; height:36px; border:0; background:transparent"><span style="display:block; margin:auto; width:36px; height:4px; background:#ccc"></span></button><button style="position:absolute; right:8px; top:-16px; width:32px">X</button></div>`,
+          null,
+        ],
+        [
+          "a row's own action sitting wholly inside the row's button",
+          `<div style="position:relative; width:300px"><button style="width:300px; height:40px">Row</button><button style="position:absolute; right:8px; top:8px; height:24px">More</button></div>`,
+          null,
+        ],
         [
           "a control clipped out of its box before a sibling below it",
           `<div style="height:40px; overflow:hidden"><div style="padding-top:50px"><button>Clipped</button></div></div><button style="width:200px">Below</button>`,
