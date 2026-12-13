@@ -917,6 +917,12 @@ const calls = {
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
+  /** Whether a control currently holds its own popup open (both `aria-expanded="true"` and an `aria-haspopup` value). */
+  popupOpen: (target: string) => {
+    const element = find(target);
+    const haspopup = element?.getAttribute("aria-haspopup");
+    return element?.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== undefined && haspopup !== "false";
+  },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),

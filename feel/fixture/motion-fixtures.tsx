@@ -732,6 +732,38 @@ function TipTakesPlace() {
 }
 
 /**
+ * A menu trigger wrapped in a Tooltip (as a toolbar's More button is): its three presses leave the menu open
+ * (`aria-expanded="true"`), while `Tooltip` keeps itself shut while its trigger's own popup is open. Resting on the
+ * trigger closes the menu with Escape first so the tooltip can open and be visited in full before the menu's items.
+ */
+function TooltipOnMenuTrigger() {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <Tooltip content="First tip">
+        <button type="button">First</button>
+      </Tooltip>
+      <BaseUiMenu.Root>
+        <BaseUiMenu.Trigger
+          render={
+            <Tooltip content="More actions">
+              <button type="button">More</button>
+            </Tooltip>
+          }
+        />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup style={{ background: "var(--popover)", border: "1px solid var(--border)", padding: 4 }}>
+              <BaseUiMenu.Item>Copy</BaseUiMenu.Item>
+              <BaseUiMenu.Item>Paste</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
  * A trigger whose portalled panel opens on hover, stays open while the pointer is on the trigger or panel, and closes on
  * leave with an exiting `pointer-events: none` state, as a navigation menu's hover-opened panel does once its close delay
  * elapses. A link inside closes the panel when pressed, so the next link is reached by hovering the trigger again; moving
@@ -1340,6 +1372,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,

@@ -621,8 +621,16 @@ for (const engine of engines) {
              * it (the fixture's `hovered`), and if not, where it went.
              */
             async function restOn(target: string): Promise<Landing | undefined> {
-              const at = await call<Located | undefined>(service, "locate", target, false, true);
+              let at = await call<Located | undefined>(service, "locate", target, false, true);
               if (!at?.reachable) return undefined;
+              // A trigger whose own popup is open (a toolbar's More menu, left open by its three presses) keeps its tooltip
+              // shut while that popup is open, so close the popup with Escape first before resting the pointer on the trigger.
+              if (await call<boolean>(service, "popupOpen", target)) {
+                await page.keyboard.press("Escape");
+                await paint(page);
+                at = await call<Located | undefined>(service, "locate", target, false, true);
+                if (!at?.reachable) return undefined;
+              }
               await call(service, "blurFocus", target);
               await page.mouse.move(0, 0);
               await call(service, "armHover", target);
@@ -896,8 +904,9 @@ for (const engine of engines) {
                     for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
-                    // plain popup is left to the rest above.
-                    const revealed = revealedBy(shown, after, [...between, ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
+                    // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
+                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
@@ -905,7 +914,7 @@ for (const engine of engines) {
                     }
                     // A menu or list trigger the presses left open must show what it opened.
                     // One that says it has a popup only once open (a calendar event's details) is held to it the same way.
-                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
+                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     if (state.selected === null) {
