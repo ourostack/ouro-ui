@@ -255,6 +255,9 @@ test("an engine's own counts never fall below the shared ones, on any action or 
   const kept = baselineFrom(timedOut, ["menu"], { [key]: { [item]: "1", [trigger]: "0.2" } });
   assert.deepEqual(kept[key], { [item]: "1", [trigger]: "0.2" });
   assert.deepEqual(overridesFrom(kept, timedOut, ["menu"]), { chromium: { [key]: { [item]: "1", [trigger]: "0.4" } } });
+  // Both engines made the same counts: no engine has counts of its own, whatever order its controls' keys sort in.
+  const same = [report([attempt("chromium", { "x>b": counts({ click: 1 }), "y>a": counts({ click: 1 }) }), attempt("webkit", { "x>b": counts({ click: 1 }), "y>a": counts({ click: 1 }) })])];
+  assert.deepEqual(overridesFrom(baselineFrom(same, ["menu"]), same, ["menu"]), {});
 });
 
 test("a new baseline passes the check of every sweep it was built from, so a control one engine reaches in only some runs keeps the lower count", () => {

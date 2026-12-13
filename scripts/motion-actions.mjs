@@ -194,10 +194,13 @@ const onlyEngine = (report, engine) => ({ ...report, selected: (report.selected 
  * `own` counts with `shared` as their floor, control by control and action by action: an engine keeps a control the shared
  * counts hold, and never less of an action than they do.
  */
-const floored = (own, shared = {}) => Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(shared)])].sort().map((control) => {
+const floored = (own, shared = {}) => Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(shared)])].map((control) => {
   const mine = unpack(own[control] ?? "");
   return [control, pack(unpack(shared[control] ?? "").map((count, index) => Math.max(count, mine[index])))];
 }));
+
+/** Whether two story attempts hold the same counts for the same controls, in any order. */
+const sameCounts = (a = {}, b = {}) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([control, counts]) => b[control] === counts);
 
 /**
  * Each engine's counts where they exceed the shared baseline's `stories` (the least over both engines), so one engine's
@@ -215,7 +218,7 @@ export function overridesFrom(stories, reports, components, previous = {}) {
     const mine = reports.map((report) => onlyEngine(report, engine));
     const own = names.includes(engine) ? passed(baselineFrom(mine, components, withOverrides(stories, previous, engine)), mine) : {};
     const differs = Object.fromEntries(Object.entries(own).map(([key, controls]) => [key, floored(controls, stories[key])])
-      .filter(([key, controls]) => JSON.stringify(controls) !== JSON.stringify(stories[key])));
+      .filter(([key, controls]) => !sameCounts(controls, stories[key])));
     const all = Object.fromEntries(Object.entries({ ...kept, ...differs }).sort(([a], [b]) => a.localeCompare(b)));
     if (Object.keys(all).length > 0) overrides[engine] = all;
   }
