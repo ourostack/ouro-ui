@@ -853,14 +853,10 @@ export function Command(props: CommandProps): JSX.Element {
     if (!row) return;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
-      // Stryker disable next-line ConditionalExpression: with no chips the loops below have nothing to write.
-      if (!nodes.length) return;
       // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
       for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: a row with no room gives a cap CSS rejects, and one with exactly none is not reachable in a laid out row.
-      if (room <= 0) return;
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
       // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
