@@ -452,3 +452,53 @@ describe("MessageList carry and reach", () => {
     await settle(scroller);
   });
 });
+
+describe("MessageList paying into a stale scroll echo", () => {
+  // The list pays what it carried (a message above the reader grew by `words`), then WebKit's scroll thread delivers the scroll
+  // position from before the pay, before the wheel's own event: returns where the pay put the list, and where the list ends up.
+  async function echo(words: number, more: number, step = 0) {
+    const { scroller, root } = await render(<Chat items={conversation(500)} />);
+    await scrollTo(scroller, 3000);
+    const reading = firstVisible(scroller);
+    const above = Number(reading.message.id.slice(1)) - 1;
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const grown = (count: number) => conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(count) } : item));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const from = scroller.scrollTop;
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+      root.render(<Chat items={grown(words)} />);
+    });
+    now += 10_000;
+    await frame();
+    await act(async () => root.render(<Chat items={grown(more)} />));
+    await frame();
+    const to = scroller.scrollTop;
+    // No wheel event has reached the main thread: the scroll lands where the list was before the pay.
+    if (step !== 0) await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: step })));
+    await act(async () => void (scroller.scrollTop = from + step));
+    await frame();
+    await frame();
+    return { from, to, after: scroller.scrollTop };
+  }
+
+  it("leaves a scroll that lands where the list was before a small pay, as it may be the wheel's step that came first", async () => {
+    const { from, to, after } = await echo(6, 12);
+    expect(to - from).toBeGreaterThan(4);
+    expect(to - from).toBeLessThan(240);
+    expect(after).toBe(from);
+  });
+
+  it("puts the list back where a large pay left it when the scroll thread delivers the position from before it", async () => {
+    const { from, to, after } = await echo(100, 200);
+    expect(to - from).toBeGreaterThanOrEqual(240);
+    expect(Math.abs(after - to)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("keeps a wheel step that reached the main thread after the pay, as part of where the list goes back to", async () => {
+    const { to, after } = await echo(100, 200, -30);
+    expect(Math.abs(after - (to - 30))).toBeLessThanOrEqual(ROUNDING);
+  });
+});

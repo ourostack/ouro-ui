@@ -2304,6 +2304,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,CallExpression: the keepAnchor that follows every change of the space moves the mark to the content's end as well.
       if (moved) holdEnd(contentEnd());
     };
+    // WebKit's scroll thread may deliver the scroll position from before a pay, plus a new wheel's step, in the frame after it, before
+    // the main thread has the wheel. A pay that moved the list by at least this much arms a revert of that echo; a smaller one is
+    // not told apart from a wheel step that scrolled before its wheel event arrived, which a revert would lose.
+    const PAY_ECHO_MIN_PX = 240;
+    let payEcho: { from: number; to: number; at: number; wheelDelta: number } | null = null;
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
     const scrollOwn = (by: number) => {
       const before = readTop(scroller);
@@ -2376,6 +2381,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const unlanded = wheeling && top > 0 && top < farthest() ? Math.round(by) - applied : 0;
       // Stryker disable next-line EqualityOperator: a part of exactly one pixel kept carried or paid with the next write moves nothing on screen that WebKit shows, which keeps whole pixels.
       if (Math.abs(unlanded) >= 1) {
+        payEcho = null;
         carriedRef.current = unlanded;
         drawCarried(content, unlanded);
         // Stryker disable next-line AssignmentOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write, as everywhere else it is paid.
@@ -2383,6 +2389,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return rest();
       }
       carriedRef.current = 0;
+      payEcho = Math.abs(applied) >= PAY_ECHO_MIN_PX ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0 } : null;
       // What the list's start stops, the part of the move past it, goes above the content instead, so the content stays where the
       // reader sees it.
       setSlack(slack + Math.max(0, -(before + by)));
@@ -2423,6 +2430,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       wheelAt = now;
       wheelFrame = document.timeline.currentTime;
       wheelStarts = true;
+      if (payEcho !== null) {
+        if (now - payEcho.at > 250) payEcho = null;
+        else payEcho.wheelDelta += event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
+      }
       // The scroll range the wheel turns in holds until it rests (see setFloor): at least the content's height now.
       const height = content.offsetHeight;
       // Stryker disable next-line EqualityOperator: a floor set to the height it already holds writes nothing.
@@ -2592,7 +2603,35 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, for three frames; input, focus and explicit writes always end it first.
-      const stray = readTop(scroller) - heldTop.current;
+      const position = readTop(scroller);
+      if (payEcho !== null) {
+        if (performance.now() - payEcho.at > 250) {
+          payEcho = null;
+        } else if (position !== ownTop.current) {
+          const applied = payEcho.to - payEcho.from;
+          const maxTop = farthest();
+          const expectedTo = Math.max(0, Math.min(maxTop, payEcho.to + payEcho.wheelDelta));
+          const expectedFrom = Math.max(0, Math.min(maxTop, payEcho.from + payEcho.wheelDelta));
+          const errTo = Math.abs(position - expectedTo);
+          const errFrom = Math.abs(position - expectedFrom);
+          const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
+          if (
+            Math.sign(position - payEcho.to) === -Math.sign(applied) &&
+            errTo >= Math.max(PAY_ECHO_MIN_PX, Math.abs(applied) * 0.5) &&
+            errFrom <= Math.min(tol, Math.abs(applied) * 0.25) &&
+            errFrom * 3 < errTo
+          ) {
+            const target = Math.max(0, Math.min(maxTop, payEcho.to + (position - payEcho.from)));
+            payEcho = { from: position, to: target, at: payEcho.at, wheelDelta: 0 };
+            scrollAt = performance.now();
+            scrollOwn(target - position);
+            keepAnchor();
+            return;
+          }
+          if (errTo <= tol) payEcho = null;
+        }
+      }
+      const stray = position - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
         return;
