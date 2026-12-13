@@ -247,6 +247,8 @@ describe("Avatar", () => {
     const img = avatar.querySelector("img")!;
     expect(img.getAttribute("alt")).toBe("");
     expect(img.getAttribute("src")).toBe(photo);
+    // An app styles the picture by this mark, never by the bare `img` tag, which restyles every image on the page.
+    expect(img.hasAttribute("data-ouro-avatar-picture")).toBe(true);
     expect(avatar.textContent).toBe("");
     expect(drawn(avatar)).toBe("");
     expect(avatar.getAttribute("aria-label")).toBe("Ana Lind");
