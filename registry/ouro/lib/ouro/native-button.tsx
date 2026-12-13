@@ -1,3 +1,5 @@
+"use client";
+
 import type { ButtonHTMLAttributes, JSX, KeyboardEvent, MouseEvent, PointerEvent, Ref } from "react";
 
 export type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ref"> & {
