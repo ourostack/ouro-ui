@@ -132,6 +132,10 @@ describe("Command kept mounted: the width an opening holds", () => {
     await report(undefined);
     expect(popup()!.style.width).toBe(`min(100%, ${popup()!.offsetWidth}px)`);
     expect(holder()!.disconnects).toBe(1);
+    const found = holder()!;
+    await act(async () => void found.report([], {} as ResizeObserver));
+    await act(async () => void found.report([{ borderBoxSize: [] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+    expect(popup()!.style.width).toBe(`min(100%, ${popup()!.offsetWidth}px)`);
     await report(popup()!.offsetWidth);
     expect(popup()!.style.width).toBe(`min(100%, ${popup()!.offsetWidth}px)`);
     await report(321);
