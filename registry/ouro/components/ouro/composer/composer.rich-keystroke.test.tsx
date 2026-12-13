@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { forgetRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -62,6 +62,16 @@ describe("Composer rich editor keystrokes", () => {
     ["a quote", "> quoted", "> quoted"],
     ["bold words", "**bold** text", "**bold** text"],
     ["an underscore word", "snake_case", "snake_case"],
+    ["lines with a gap and a blank line", "one\n\ntwo\nthree", "one\n\ntwo\nthree"],
+    ["an escaped dash", "\\- not a list", "\\- not a list"],
+    ["an escaped number", "1\\. not a list", "1\\. not a list"],
+    ["an escaped quote", "\\> not a quote", "\\> not a quote"],
+    ["an escaped plus", "\\+ not a list", "\\+ not a list"],
+    ["an escaped star", "a \\* b", "a \\* b"],
+    ["a backslash", "a \\\\ b", "a \\\\ b"],
+    ["a code span", "`code` here", "`code` here"],
+    ["a strike", "~~gone~~ here", "~~gone~~ here"],
+    ["a mark and plain words", "plain then _slanted_", "plain then _slanted_"],
   ])("keeps the Markdown of %s", async (_name, defaultValue, expected) => {
     const { editor } = await render(markdown({ defaultValue }));
     expect(editor.value).toBe(expected);
@@ -86,6 +96,28 @@ describe("Composer rich editor keystrokes", () => {
     expect(range.read).toEqual([3, 5]);
     expect(caret.count).toBeGreaterThan(0);
     expect(range.count).toBe(caret.count * 2);
+  });
+
+  it("reads a range across lines as two places in the Markdown", async () => {
+    const { editor } = await render(markdown({ defaultValue: "first line\nsecond **line**" }));
+    editor.focus();
+    await act(async () => {});
+    const paragraphs = editor.querySelectorAll("p");
+    await act(async () => getSelection()!.setBaseAndExtent(paragraphs[0]!.firstChild!, 2, paragraphs[1]!.firstChild!, 3));
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 14]);
+  });
+
+  it("strips zero-width characters from plain words", async () => {
+    const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
+    expect(editor.value).toBe("onetwo");
+  });
+
+  it("puts focus in the box when Send is pressed", async () => {
+    const onSend = vi.fn();
+    const { editor } = await render(markdown({ defaultValue: "to send", onSend }));
+    await userEvent.click(page.getByRole("button", { name: "Send" }));
+    await expect.poll(() => onSend.mock.calls.length).toBe(1);
+    expect(document.activeElement).toBe(editor);
   });
 
   it("clears a focused box to empty without scrolling the box into view", async () => {

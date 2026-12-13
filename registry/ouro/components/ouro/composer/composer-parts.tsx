@@ -647,13 +647,13 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
       let line = "";
       for (let j = 0; j < leaves.length; j++) {
         const node = leaves[j]!;
-        if (!$isTextNode(node) || node.getFormat() !== 0 || $getState(node, markState) !== null) return null;
+        if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
         if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;
         line += text;
       }
-      if (line.includes("\u200b")) line = line.replaceAll("\u200b", "");
-      if (line.length > 0 && PLAIN_BLOCK_LINE.test(line)) return null;
+      line = line.replaceAll("\u200b", "");
+      if (PLAIN_BLOCK_LINE.test(line)) return null;
       if (i > 0) out += "\n";
       out += line;
     }
@@ -662,6 +662,7 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
 }
 const toMarkdown = (editor: LexicalEditor) => {
   const plain = plainMarkdownIfSimple(editor);
+  // Stryker disable next-line ConditionalExpression: the conversion below reads the same text as the fast path, which only spares its work.
   if (plain !== null) return plain;
   return separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
 };
@@ -806,6 +807,7 @@ function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: num
 // The Markdown, with the selection's ends as offsets into it.
 function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, cachedMarkdown?: string) {
   if (plainMarkdownIfSimple(editor) !== null) return readControl(editor);
+  // Stryker disable next-line LogicalOperator: the cache holds the Markdown this state converts to, which toMarkdown would read again.
   const value = cachedMarkdown ?? toMarkdown(editor);
   const points = editor.read((): Point[] | undefined => {
     const selection = $currentSelection(editor);
@@ -815,7 +817,7 @@ function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, cach
   const state = editor.getEditorState();
   const [anchor, focus] = points as [Point, Point];
   const a = markdownIndex(scratch, state, anchor);
-  const b = anchor[0] === focus[0] && anchor[1] === focus[1] && anchor[2] === focus[2] ? a : markdownIndex(scratch, state, focus);
+  const b = anchor[0] === focus[0] && anchor[1] === focus[1] ? a : markdownIndex(scratch, state, focus);
   return { value, start: Math.min(a, b), end: Math.max(a, b) };
 }
 
@@ -1416,6 +1418,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     const focused = document.activeElement === editor.getRootElement();
     editor.update(
       () => {
+        // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
         if (value === "") $getRoot().clear().append($createParagraphNode());
         else $fromMarkdown(value, readingRef.current, undefined, true);
         // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
