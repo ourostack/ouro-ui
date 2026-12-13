@@ -506,6 +506,61 @@ function HoverBar() {
 }
 
 /**
+ * One action bar for a whole list, as a message list draws it: a single element that moves into the item the pointer is
+ * over, keeping its controls as it goes, and hides when the pointer leaves the list. The play function points at the last
+ * item, so the bar starts there. More shows Dismiss, which takes the bar away until the story renders afresh.
+ */
+function TravelingBar() {
+  const items = useRef<(HTMLLIElement | null)[]>([]);
+  const [holder] = useState(() => document.createElement("span"));
+  const [over, setOver] = useState<number | null>(null);
+  const [more, setMore] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  useLayoutEffect(() => {
+    const item = over === null ? undefined : items.current[over];
+    if (item && holder.parentElement !== item) item.appendChild(holder);
+    holder.style.cssText = `position: absolute; inset-inline-end: 8px; top: 8px; display: flex; gap: 4px; visibility: ${over === null || dismissed ? "hidden" : "visible"}`;
+  }, [over, dismissed, holder]);
+  useEffect(() => () => holder.remove(), [holder]);
+  return (
+    <>
+      <ul data-feel-bar-list="" style={{ listStyle: "none", padding: 0, margin: 0, width: 360 }} onPointerLeave={() => setOver(null)}>
+        {[0, 1, 2].map((item) => (
+          <li key={item} tabIndex={0} ref={(element) => { items.current[item] = element; }} onPointerOver={() => setOver(item)} style={{ height: 60, position: "relative" }}>Item {item}</li>
+        ))}
+      </ul>
+      {createPortal(
+        <>
+          <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>More</button>
+          {more && <button type="button" onClick={() => setDismissed(true)}>Dismiss</button>}
+        </>,
+        holder,
+      )}
+    </>
+  );
+}
+
+/**
+ * A panel its toggle opens and shuts, holding a button that opens a popup whose choice closes only the popup: the way back
+ * to the choice is that button, still in reach, while pressing the toggle again would shut the panel.
+ */
+function NestedReopen() {
+  const [panel, setPanel] = useState(false);
+  const [popup, setPopup] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}>Panel</button>
+      {panel && (
+        <div>
+          <button type="button" aria-expanded={popup} onClick={() => setPopup(!popup)}>Options</button>
+          {popup && <button type="button" onClick={() => setPopup(false)}>Choose</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -1228,6 +1283,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/TravelingBar": withPlay(TravelingBar, async ({ canvasElement }) => {
+    canvasElement.querySelectorAll("li")[2]!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+  }),
+  "feel-reach-fixture/NestedReopen": NestedReopen,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
