@@ -47,18 +47,21 @@ function alphaOf(color: string): number {
 }
 
 /**
- * Whether `over` is drawn over `under` on purpose where they meet: an opaque (or blurred) positioned surface around
- * `over`, from `from` up, that doesn't hold `under`, is topmost at the middle of the overlap, as a popover panel is.
+ * Whether `over` is drawn over `under` on purpose where they meet: a positioned layer around `over`, from `from` up,
+ * that doesn't hold `under`, is topmost at the middle of the overlap and is painted there, by itself or by an opaque (or
+ * blurred) element inside it from `from` up, as a popover panel is, or a floating pill in a positioned row that paints
+ * nothing itself.
  */
 function drawnOver(over: Element, from: Element | null, under: Element, overlap: OverlapBox): boolean {
   const top = document.elementFromPoint(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
   if (!top) return false;
+  let painted = false;
   for (let layer = from; layer; layer = layer.parentElement) {
     if (layer.contains(under) || under.contains(layer)) return false;
     const style = getComputedStyle(layer);
+    if ((alphaOf(style.backgroundColor) > 0 || (style.backdropFilter && style.backdropFilter !== "none")) && layer.contains(top)) painted = true;
     if (style.position !== "absolute" && style.position !== "fixed") continue;
-    const surface = alphaOf(style.backgroundColor) > 0 || (style.backdropFilter && style.backdropFilter !== "none");
-    if (surface && layer.contains(top) && layer.contains(over)) return true;
+    if (painted && layer.contains(top) && layer.contains(over)) return true;
   }
   return false;
 }
