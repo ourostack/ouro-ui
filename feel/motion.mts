@@ -733,6 +733,10 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
+              // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
+              // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
+              // the way is opened.
+              if (hoverShownBy.has(target) || ancestors.some((step) => hoverShownBy.has(step.target))) await call<Target[]>(service, "targets");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
