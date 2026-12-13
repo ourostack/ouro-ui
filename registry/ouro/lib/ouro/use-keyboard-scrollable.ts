@@ -78,11 +78,7 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
         return record.type === "characterData" && !!editable && editable !== element && element.contains(editable);
       };
       const children = new MutationObserver((records) => {
-        for (const record of records) {
-          if (typing(record)) continue;
-          frame ||= requestAnimationFrame(observe);
-          return;
-        }
+        if (records.some((record) => !typing(record))) frame ||= requestAnimationFrame(observe);
       });
       observe();
       children.observe(element, { childList: true, subtree: true, characterData: true });
