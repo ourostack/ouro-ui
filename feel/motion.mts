@@ -553,13 +553,38 @@ for (const engine of engines) {
                   hoverNotShownAgain.add(target);
                 }
               }
-              for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
-                if (!opener?.reachable) continue;
-                await page.mouse.click(opener.x, opener.y);
-                await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                if (reached(found)) return found;
+              // A control on the way that a hover showed (a message's action bar, whose menu holds the control) is
+              // brought back as a person brings it back, by hovering what showed it, and the way is opened from there,
+              // not from the outermost, whose press may take the bar away; from the outermost when that does not work.
+              let from = 0;
+              let fromAt: Located | undefined;
+              for (let index = ancestors.length - 1; index > 0; index--) {
+                const step = ancestors[index]!.target;
+                const shower = hoverShownBy.get(step);
+                if (shower === undefined || hoverNotShownAgain.has(step)) continue;
+                fromAt = await call<Located | undefined>(service, "locate", step, false);
+                const way = fromAt?.reachable ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
+                if (way?.reachable) {
+                  await page.mouse.move(0, 0);
+                  await page.mouse.move(way.x, way.y);
+                  // It may show a moment after the pointer arrives: up to 1.5 s.
+                  const shownBy = performance.now() + 1500;
+                  while (!(fromAt = await call<Located | undefined>(service, "locate", step, false, true))?.reachable && performance.now() < shownBy) await paint(page);
+                }
+                if (fromAt?.reachable) from = index;
+                break;
+              }
+              for (const start of from > 0 ? [from, 0] : [0]) {
+                for (const [index, ancestor] of ancestors.entries()) {
+                  if (index < start) continue;
+                  // The control a hover brought back is pressed where it was found, while the hover still holds it.
+                  const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
+                  if (!opener?.reachable) continue;
+                  await page.mouse.click(opener.x, opener.y);
+                  await paint(page);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
@@ -627,8 +652,16 @@ for (const engine of engines) {
              * it (the fixture's `hovered`), and if not, where it went.
              */
             async function restOn(target: string): Promise<Landing | undefined> {
-              const at = await call<Located | undefined>(service, "locate", target, false, true);
+              let at = await call<Located | undefined>(service, "locate", target, false, true);
               if (!at?.reachable) return undefined;
+              // A trigger whose own popup is open (a toolbar's More menu, left open by its three presses) keeps its tooltip
+              // shut while that popup is open, so close the popup with Escape first before resting the pointer on the trigger.
+              if (await call<boolean>(service, "popupOpen", target)) {
+                await page.keyboard.press("Escape");
+                await paint(page);
+                at = await call<Located | undefined>(service, "locate", target, false, true);
+                if (!at?.reachable) return undefined;
+              }
               await call(service, "blurFocus", target);
               await page.mouse.move(0, 0);
               await call(service, "armHover", target);
@@ -714,6 +747,10 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
+              // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
+              // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
+              // the way is opened.
+              if (hoverShownBy.has(target) || ancestors.some((step) => hoverShownBy.has(step.target))) await call<Target[]>(service, "targets");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
@@ -930,8 +967,9 @@ for (const engine of engines) {
                     for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
-                    // plain popup is left to the rest above.
-                    const revealed = revealedBy(shown, after, [...between, ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
+                    // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
+                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
@@ -939,7 +977,7 @@ for (const engine of engines) {
                     }
                     // A menu or list trigger the presses left open must show what it opened.
                     // One that says it has a popup only once open (a calendar event's details) is held to it the same way.
-                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
+                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     if (state.selected === null) {

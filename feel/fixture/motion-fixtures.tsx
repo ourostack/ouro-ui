@@ -528,6 +528,34 @@ function HoverBar() {
 }
 
 /**
+ * Items with an action bar that a hover shows, as a message list's is: pressing an item selects it and hides the bar until
+ * the pointer comes into an item again. The bar's More opens a menu whose choices close it.
+ */
+function BarMenu() {
+  const [over, setOver] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 360 }}>
+      {[0, 1].map((item) => (
+        <li key={item} tabIndex={0} onPointerEnter={() => setOver(item)} onClick={(event) => { if (event.target === event.currentTarget) setOver(null); }} style={{ height: 80, position: "relative" }}>
+          Item {item}
+          {over === item && (
+            <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+              <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>More</button>
+              {menu && (
+                <span role="menu" style={{ display: "flex", flexDirection: "column" }}>
+                  {["Pin", "Mark unread"].map((label) => <button key={label} type="button" role="menuitem" onClick={() => setMenu(false)}>{label}</button>)}
+                </span>
+              )}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -749,6 +777,38 @@ function TipTakesPlace() {
       ) : (
         <button type="button" onClick={() => setSent(true)}>Send</button>
       )}
+    </div>
+  );
+}
+
+/**
+ * A menu trigger wrapped in a Tooltip (as a toolbar's More button is): its three presses leave the menu open
+ * (`aria-expanded="true"`), while `Tooltip` keeps itself shut while its trigger's own popup is open. Resting on the
+ * trigger closes the menu with Escape first so the tooltip can open and be visited in full before the menu's items.
+ */
+function TooltipOnMenuTrigger() {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <Tooltip content="First tip">
+        <button type="button">First</button>
+      </Tooltip>
+      <BaseUiMenu.Root>
+        <BaseUiMenu.Trigger
+          render={
+            <Tooltip content="More actions">
+              <button type="button">More</button>
+            </Tooltip>
+          }
+        />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup style={{ background: "var(--popover)", border: "1px solid var(--border)", padding: 4 }}>
+              <BaseUiMenu.Item>Copy</BaseUiMenu.Item>
+              <BaseUiMenu.Item>Paste</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
     </div>
   );
 }
@@ -1368,6 +1428,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
@@ -1392,6 +1453,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
