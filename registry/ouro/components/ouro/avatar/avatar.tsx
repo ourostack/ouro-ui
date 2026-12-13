@@ -483,7 +483,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
         !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded ? <img src={member.src} alt="" className="size-full object-cover" /> : iconShown ? icon : null}
+      {loaded ? <img src={member.src} alt="" data-ouro-avatar-picture="" className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
