@@ -57,7 +57,7 @@ export function changedFromStatus(output) {
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split("\t"))
-    .filter(([status]) => status !== "R100")
+    .filter(([status, from, to]) => !(status === "R100" && patchedPackage(from) === patchedPackage(to)))
     .map((columns) => columns.at(-1));
 }
 

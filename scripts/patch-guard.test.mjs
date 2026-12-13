@@ -39,3 +39,7 @@ test("a patch renamed with its content unchanged is not a change, and an edited 
   const status = "R100\tpatches/a@1.8.0.patch\tpatches/a@1.9.0.patch\nR087\tpatches/b@1.0.0.patch\tpatches/b@1.1.0.patch\nA\tpatches/c@1.0.0.patch\n";
   assert.deepEqual(changedFromStatus(status), ["patches/b@1.1.0.patch", "patches/c@1.0.0.patch"]);
 });
+
+test("a rename to another package's name is still a change", () => {
+  assert.deepEqual(changedFromStatus("R100\tpatches/a@1.0.0.patch\tpatches/b@1.0.0.patch\n"), ["patches/b@1.0.0.patch"]);
+});
