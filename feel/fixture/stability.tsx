@@ -59,18 +59,23 @@ async function play(name: string): Promise<void> {
   await (stories.get(name) as PlayStory).play?.({ canvasElement: host });
 }
 
-async function settle(nextFrame = frame): Promise<boolean> {
+const STREAM_QUIET_MS = 150;
+
+async function settle(nextFrame = frame, quietMs = 0): Promise<boolean> {
   const start = performance.now();
   let quiet = 0;
   const measure = () => `${document.body.querySelectorAll("*").length}:${document.body.textContent?.length ?? 0}`;
   let count = measure();
+  let changed = start;
   while (performance.now() - start < 4000) {
     await nextFrame();
     const now = measure();
     const running = document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState !== "finished");
+    if (now !== count) changed = performance.now();
     quiet = !running && !document.querySelector("[data-ouro-settling]") && now === count ? quiet + 1 : 0;
     count = now;
-    if (quiet >= 3) return true;
+    // Before a press, a timer-driven stream can pause for a few frames between steps, so a quiet spell is also a stretch of time. A recording window never waits on it.
+    if (quiet >= 3 && performance.now() - changed >= quietMs) return true;
   }
   return false;
 }
@@ -189,18 +194,18 @@ const calls = {
     render(name);
     await document.fonts.ready;
     await play(name);
-    const firstSettled = await settle();
+    const firstSettled = await settle(frame, STREAM_QUIET_MS);
     await delay(600);
-    const settled = await settle() && firstSettled;
+    const settled = await settle(frame, STREAM_QUIET_MS) && firstSettled;
     return { targets: controls().map(describe), settled };
   },
   async panel(name: string, index: number): Promise<StabilityRun | null> {
     render(name);
     await document.fonts.ready;
     await play(name);
-    const firstSettled = await settle();
+    const firstSettled = await settle(frame, STREAM_QUIET_MS);
     await delay(600);
-    const settled = await settle() && firstSettled;
+    const settled = await settle(frame, STREAM_QUIET_MS) && firstSettled;
     const target = controls()[index];
     if (!target) return null;
     const path = describe(target);
