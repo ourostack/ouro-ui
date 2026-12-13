@@ -534,13 +534,41 @@ for (const engine of engines) {
                   hoverNotShownAgain.add(target);
                 }
               }
-              for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
-                if (!opener?.reachable) continue;
-                await page.mouse.click(opener.x, opener.y);
-                await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                if (reached(found)) return found;
+              // The way is opened again from the deepest control on it a pointer reaches now (a menu's own button, while
+              // the bar that holds it is still shown), as a person goes back only as far as they need to, and from the
+              // outermost when that does not bring the control back.
+              // One a hover shows (a message's action bar) is shown again the way a hover showed it, once per walk.
+              let deepest = 0;
+              let hovered = false;
+              for (let index = ancestors.length - 1; index > 0 && deepest === 0; index--) {
+                const step = ancestors[index]!.target;
+                if ((await call<Located | undefined>(service, "locate", step, false))?.reachable) {
+                  deepest = index;
+                  break;
+                }
+                const shower = hoverShownBy.get(step);
+                if (hovered || shower === undefined || hoverNotShownAgain.has(step)) continue;
+                hovered = true;
+                const way = await call<Located | undefined>(service, "locate", shower, false, false);
+                if (!way?.reachable) continue;
+                await page.mouse.move(0, 0);
+                await page.mouse.move(way.x, way.y);
+                // It may show a moment after the pointer arrives (a bar that waits for the pointer to settle): up to 1.5 s.
+                const shownBy = performance.now() + 1500;
+                do {
+                  if ((await call<Located | undefined>(service, "locate", step, false, true))?.reachable) deepest = index;
+                  else await paint(page);
+                } while (deepest === 0 && performance.now() < shownBy);
+              }
+              for (const from of deepest > 0 ? [deepest, 0] : [0]) {
+                for (const ancestor of ancestors.slice(from)) {
+                  const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
+                  if (!opener?.reachable) continue;
+                  await page.mouse.click(opener.x, opener.y);
+                  await paint(page);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
@@ -672,6 +700,9 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
+              // Named as the exercise's first step named them, before the way is opened: a control that keeps its name as it
+              // moves (a list's one action bar, which follows the pointer into another item) is named where the story left it.
+              await call<Target[]>(service, "targets");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
