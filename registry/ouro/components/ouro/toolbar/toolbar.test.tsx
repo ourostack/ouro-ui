@@ -866,6 +866,38 @@ describe("Toolbar overflow", () => {
     expect(taller).toBe(1);
   });
 
+  it("keeps its fit while an ancestor is undisplayed, and shows every entry again when it is shown", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 600);
+    await frames();
+    expect(view.more).toBeNull();
+    view.host.style.display = "none";
+    await frames();
+    view.host.style.display = "";
+    // A frame's animation callbacks run before its resize observers, so they see the row as it was left while hidden.
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(view.buttons.length)));
+    expect(first).toBe(items.length);
+    expect(view.more).toBeNull();
+  });
+
+  it("measures a row that mounts undisplayed once it is shown, and does not collapse it first", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const host = document.createElement("div");
+    host.style.width = "600px";
+    host.style.display = "none";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={items} />));
+    await frames();
+    host.style.display = "";
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(host.querySelectorAll('[data-ouro="toolbar"] button').length)));
+    expect(first).toBe(items.length);
+    await frames();
+    expect(host.querySelector('[data-ouro-part="more"]')).toBeNull();
+  });
+
   it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
     const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
     const observe = vi.spyOn(ResizeObserver.prototype, "observe");
