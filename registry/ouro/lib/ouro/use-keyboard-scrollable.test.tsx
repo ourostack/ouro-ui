@@ -281,6 +281,8 @@ it("observes afresh when typing and other text change in the same batch", async 
   await frames();
   const observe = vi.spyOn(ResizeObserver.prototype, "observe");
   const text = (selector: string) => host.querySelector(selector)!.firstChild as Text;
+  await frames();
+  observe.mockClear();
   text("[data-editable]").data = "typed in a batch";
   text("[data-editable]").data = "typed again in a batch";
   text("[data-plain]").data = "plain, in a batch";
