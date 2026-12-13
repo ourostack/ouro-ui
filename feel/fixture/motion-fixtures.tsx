@@ -226,14 +226,14 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
  * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
  * items, each a command of its own.
  */
-function ClosingChoices({ menu = false }: { menu?: boolean }) {
+function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-ouro="fixture-picker">
       <button type="button" onClick={() => setOpen(true)}>Open choices</button>
       {open && (
         <div role={menu ? "menu" : undefined}>
-          {Array.from({ length: 6 }, (_, n) => (
+          {Array.from({ length: count }, (_, n) => (
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
@@ -761,6 +761,72 @@ function CappedTipTakesPlace() {
 }
 
 /**
+ * A trigger whose portalled panel opens on hover, stays open while the pointer is on the trigger or panel, and closes on
+ * leave with an exiting `pointer-events: none` state, as a navigation menu's hover-opened panel does once its close delay
+ * elapses. A link inside closes the panel when pressed, so the next link is reached by hovering the trigger again; moving
+ * to the page's corner (0, 0) before hovering the link leaves the menu and closes the panel under the pointer.
+ */
+function HoverPanel() {
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const exit = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(exit.current), []);
+  const enter = () => {
+    clearTimeout(exit.current);
+    setLeaving(false);
+    setOpen(true);
+  };
+  const closeNow = () => {
+    clearTimeout(exit.current);
+    setOpen(false);
+    setLeaving(false);
+  };
+  const leave = (event: { relatedTarget: EventTarget | null }) => {
+    const next = event.relatedTarget as Node | null;
+    if (trigger.current?.contains(next) || panel.current?.contains(next)) return;
+    if (!open) return;
+    setOpen(false);
+    setLeaving(true);
+    clearTimeout(exit.current);
+    exit.current = setTimeout(() => setLeaving(false), 200);
+  };
+  return (
+    <div data-ouro="fixture-nav">
+      <button ref={trigger} type="button" data-ouro-control="fixture-nav" data-ouro-part="trigger" aria-expanded={open} aria-controls="hover-panel" onPointerEnter={enter} onPointerLeave={leave} onClick={() => (open ? closeNow() : enter())}>
+        Topics
+      </button>
+      {(open || leaving) && createPortal(
+        <div
+          ref={panel}
+          id="hover-panel"
+          {...(leaving ? { "data-ending-style": "" } : {})}
+          onPointerEnter={enter}
+          onPointerLeave={leave}
+          style={{
+            position: "fixed",
+            left: 24,
+            top: 68,
+            display: "grid",
+            gap: 4,
+            padding: 8,
+            border: "1px solid var(--border)",
+            background: "var(--popover)",
+            pointerEvents: leaving ? "none" : "auto",
+            opacity: leaving ? 0 : 1,
+          }}
+        >
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>First</button>
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>Second</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * Two cards stacked as a toaster stacks its toasts: the older card's Dismiss sits under the newer card until a pointer over
  * the stack fans it out, and the stack folds again when the pointer leaves it. A hover that goes out of the way first comes
  * back to a point the folding stack has left, as the second toast's close is left in a toaster.
@@ -1282,6 +1348,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
+  "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
@@ -1306,6 +1373,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
