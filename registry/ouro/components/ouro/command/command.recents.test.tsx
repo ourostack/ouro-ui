@@ -363,8 +363,10 @@ describe("Command recents rule", () => {
     await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
     await expect.poll(chips).toHaveLength(1);
     expect(rule()).toBe(0);
+    expect(document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(false);
     await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />));
     await expect.poll(rule).toBeGreaterThan(0);
+    expect(document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(true);
   });
 });
 
