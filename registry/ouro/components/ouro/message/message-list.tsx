@@ -683,6 +683,61 @@ function extentOf(slot: Element): { top: number; size: number } {
 }
 
 /**
+ * Holds back the roving tabindex's `place()`, which reads layout and writes `tabindex`, while a wheel scroll turns, and runs it at
+ * once on a Tab, on focus, or once the wheel rests.
+ */
+export function createWheelPlaceGate(
+  onPlace: () => void,
+  {
+    restMs = WHEEL_GAP,
+    setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimer = (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+  }: {
+    restMs?: number;
+    setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+    clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
+  } = {},
+) {
+  let wheeling = false;
+  let stale = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (!stale) return;
+    stale = false;
+    onPlace();
+  };
+  const armRest = () => {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      wheeling = false;
+      flush();
+    }, restMs);
+  };
+  return {
+    onWheel() {
+      wheeling = true;
+      armRest();
+    },
+    onScroll() {
+      if (wheeling) {
+        stale = true;
+        armRest();
+        return;
+      }
+      onPlace();
+    },
+    flush,
+    dispose() {
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+      wheeling = false;
+      stale = false;
+    },
+  };
+}
+
+/**
  * The children to draw before the view is known: those within `view` pixels of the end, or around the child at `anchor`.
  */
 function firstRange(count: number, size: (index: number) => number, anchor: number, view: number): [number, number] {
@@ -3756,6 +3811,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
     const focusIn = (event: FocusEvent) => {
       flushSize();
+      wheelPlace.flush();
       const target = event.target as HTMLElement;
       if (tabbing !== null && current !== null && !scroller.contains(event.relatedTarget as Node | null)) {
         // None when the current message cannot take focus (the app hid it): then where the browser put it.
@@ -3914,14 +3970,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
     };
+    const wheelPlace = createWheelPlaceGate(() => place(tops));
     const tabKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab") return;
+      wheelPlace.flush();
       tabbing = event.shiftKey;
       tabTop = readTop(scroller);
       setTimeout(() => (tabbing = null));
     };
-    // The messages, found again only when messages come or go (`sync`), not on every scroll.
-    const scrolled = () => place(tops);
+    // The messages, found again only when messages come or go (`sync`), and on a scroll, except while the wheel turns: then once it rests, or at a Tab or focus.
+    const scrolled = () => wheelPlace.onScroll();
+    const onWheel = () => wheelPlace.onWheel();
 
     sync(true);
     keyboardMark.current = markItems;
@@ -3943,10 +4002,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
     scroller.addEventListener("scroll", scrolled, { passive: true });
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
+    scroller.addEventListener("wheel", onWheel, { passive: true });
     doc.addEventListener("keydown", tabKey, true);
     doc.addEventListener("focusin", elsewhere);
     // Stryker disable next-line all: once the list is gone, nothing reads what these listeners would change; removing them frees memory only.
-    return () => (observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
+    return () => (wheelPlace.dispose(), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), scroller.removeEventListener("wheel", onWheel), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
   },
   // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.
   []);
