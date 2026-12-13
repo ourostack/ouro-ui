@@ -3836,11 +3836,13 @@ describe("MessageList windowing", () => {
     expect(spoken).toEqual([]);
     items = [...items, { id: 501, text: "Preheat the oven." }];
     await rerender(<Chat items={items} />);
+    await expect.poll(() => spoken.length).toBe(1);
     expect(spoken).toEqual(["Ouro: Preheat the oven."]);
     // Scrolled far up, two arrive at once: both are heard, and drawing the end again later says nothing more.
     await scrollTo(scroller, 0);
     items = [...items, { id: 503, text: "Then the tray." }, { id: 505, text: "Then the timer." }];
     await rerender(<Chat items={items} />);
+    await expect.poll(() => spoken.length).toBe(3);
     expect(spoken).toEqual(["Ouro: Preheat the oven.", "Ouro: Then the tray.", "Ouro: Then the timer."]);
     await scrollTo(scroller, scroller.scrollHeight);
     expect(spoken).toHaveLength(3);
@@ -4025,6 +4027,7 @@ describe("MessageList windowing", () => {
     expect(document.getElementById("m301")).not.toBeNull();
     items = items.map((item) => (item.id === 301 ? { id: 301, text: "Done thinking." } : item));
     await rerender(<Chat items={items} />);
+    await expect.poll(() => spoken.length).toBe(1);
     expect(spoken).toEqual(["Ouro: Done thinking."]);
     // Heard, it is drawn no longer.
     await expect.poll(() => document.getElementById("m301")).toBeNull();
@@ -4121,6 +4124,7 @@ describe("MessageList windowing", () => {
     await rerender(<Chat items={items} />);
     items = items.map((item) => (item.id === 151 ? { id: 151, text: "A better answer." } : item));
     await rerender(<Chat items={items} />);
+    await expect.poll(() => spoken.length).toBe(1);
     expect(spoken).toEqual(["Ouro: A better answer."]);
   });
 
@@ -4133,6 +4137,7 @@ describe("MessageList windowing", () => {
     await scrollTo(scroller, 0);
     items = items.map((item) => (item.id === 301 || item.id === 303 ? { id: item.id, text: `Done ${item.id}.` } : item));
     await rerender(<Chat items={items} />);
+    await expect.poll(() => spoken.length).toBe(2);
     expect(spoken).toEqual(["Ouro: Done 301.", "Ouro: Done 303."]);
   });
 
@@ -4143,6 +4148,7 @@ describe("MessageList windowing", () => {
     const spoken = recordAnnouncements(live);
     items = [...items, { id: 301, text: "Then the tray." }, { id: 303, text: "Then the timer." }];
     await rerender(<Chat items={items} initialAnchor="m40" />);
+    await expect.poll(() => spoken.length).toBe(2);
     expect(spoken).toEqual(["Ouro: Then the tray.", "Ouro: Then the timer."]);
   });
 

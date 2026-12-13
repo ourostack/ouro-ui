@@ -1,14 +1,18 @@
+import { createRef, memo, Profiler } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await commands.emulateMedia({ reducedMotion: "no-preference" });
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   for (const host of hosts.splice(0)) host.remove();
@@ -92,5 +96,322 @@ describe("MessageList arrival", () => {
     await render(["u1", "a1", "u2"]);
     expect(document.getElementById("u2")).not.toBeNull();
     expect(document.querySelector("[data-starting-style]")).toBeNull();
+  });
+
+  it("defers aria-setsize rewrites on already-drawn rows during unfocused scrolled-up tail arrivals and flushes on focus, keyboard, prepend, jump, and bottom scroll", async () => {
+    const MemoRow = memo(function MemoRow({ id, text }: { id: string; text: string }) {
+      return (
+        <div className="contents">
+          <Message id={id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {text}
+          </Message>
+        </div>
+      );
+    });
+    const actions = createRef<MessageListActions>();
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Long channel" actionsRef={actions} springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <MemoRow key={item.id} id={item.id} text={item.text} />
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `m-${index}`, text: `Message ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
+    // Scroll well above the bottom with focus outside the list.
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    const existing = new Set<Element>(articles());
+    expect(existing.size).toBeGreaterThanOrEqual(5);
+    const topBefore = scroller.scrollTop;
+    let existingMutations = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if (record.attributeName === "aria-setsize" && existing.has(record.target as Element)) existingMutations++;
+    });
+    observer.observe(content, { subtree: true, attributes: true, attributeFilter: ["aria-setsize"] });
+    try {
+      for (let count = 0; count < 5; count++) {
+        items = [...items, { id: `arrived-${count}`, text: `Incoming ${count}` }];
+        await act(async () => root.render(view(items)));
+        await frames(2);
+      }
+      await expect.poll(() => live.textContent).toContain("Incoming 4");
+      expect(existingMutations).toBe(0);
+      expect(Math.abs(scroller.scrollTop - topBefore)).toBeLessThanOrEqual(1);
+      expect(document.getElementById("arrived-4")).not.toBeNull();
+      // Focusing into the list flushes aria-setsize synchronously to 45 on every rendered article.
+      articles()[0]!.focus();
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "45")).toBe(true);
+      // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
+      items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
+      (document.activeElement as HTMLElement).blur();
+      existingMutations = 0;
+      const beforeKey = new Set<Element>(articles());
+      items = [...items, { id: "arrived-key", text: "Key flush arrival" }];
+      await act(async () => root.render(view(items)));
+      expect([...beforeKey].every((node) => node.getAttribute("aria-setsize") === "46")).toBe(true);
+      articles()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      // Prepending an older message shifts positions and updates aria-setsize immediately even unfocused.
+      items = [...items, { id: "arrived-prepend", text: "Before prepend" }];
+      await act(async () => root.render(view(items)));
+      items = [{ id: "older-1", text: "Older history" }, ...items];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "49")).toBe(true);
+      // Jumping to newest flushes stale aria-setsize synchronously.
+      items = [...items, { id: "arrived-jump", text: "Before jump" }];
+      await act(async () => root.render(view(items)));
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("49");
+      await act(async () => actions.current!.jumpToNewest());
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "50")).toBe(true);
+      // Scrolling back to the bottom via scroll event flushes stale aria-setsize synchronously.
+      scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+      scroller.dispatchEvent(new Event("scroll"));
+      await frames(4);
+      items = [...items, { id: "arrived-bottom", text: "Before bottom scroll" }];
+      await act(async () => root.render(view(items)));
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("50");
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "51")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("defers growing endMark writes past keepAnchor and windowSync reads, skips redundant commit moves hold, and shrinks endMark before reading", async () => {
+    const actions = createRef<MessageListActions>();
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Channel" actionsRef={actions} springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `g-${index}`, text: `Row ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const endMark = scroller.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    // Track exact ordering between endMark.style.top writes and scroller.getBoundingClientRect reads.
+    const events: string[] = [];
+    const origRect = scroller.getBoundingClientRect.bind(scroller);
+    const rectSpy = vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(() => {
+      events.push("read");
+      return origRect();
+    });
+    const topBefore = parseFloat(endMark.style.top);
+    Object.defineProperty(endMark.style, "top", {
+      configurable: true,
+      get: () => endMark.style.getPropertyValue("top"),
+      set: (value: string) => {
+        events.push(`write:${value}`);
+        endMark.style.setProperty("top", value);
+      },
+    });
+    try {
+      // 1) Growing tail arrival: endMark write happens AFTER every read in keepAnchor and windowSync,
+      // and the commit MutationObserver microtask skips calling hold() a second time.
+      events.length = 0;
+      items = [...items, { id: "g-40", text: "Row 40" }];
+      flushSync(() => root.render(view(items)));
+      const commitReads = events.filter((event) => event === "read").length;
+      const firstWrite = events.findIndex((event) => event.startsWith("write:"));
+      expect(firstWrite).toBeGreaterThan(0);
+      expect(events.slice(firstWrite + 1)).not.toContain("read");
+      expect(parseFloat(endMark.style.top)).toBeGreaterThan(topBefore);
+      // Drain microtasks (MutationObserver): heldCommit suppresses a redundant moves -> hold() pass.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events.filter((event) => event === "read").length).toBe(commitReads);
+      // 2) Shrinking list: endMark pulls up BEFORE scroller.getBoundingClientRect / farthest() reads.
+      events.length = 0;
+      items = items.slice(0, 30);
+      flushSync(() => root.render(view(items)));
+      const shrinkWrite = events.findIndex((event) => event.startsWith("write:"));
+      const shrinkRead = events.indexOf("read");
+      expect(shrinkWrite).toBeGreaterThanOrEqual(0);
+      expect(shrinkWrite).toBeLessThan(shrinkRead);
+      // 3) Direct holdPlace() (non-deferred keepAnchor) still updates endMark after its geometry reads.
+      const beforeHold = parseFloat(endMark.style.top);
+      const grown = scroller.querySelector<HTMLElement>("article")!;
+      grown.style.minHeight = "220px";
+      events.length = 0;
+      actions.current!.holdPlace();
+      const holdWrite = events.findIndex((event) => event.startsWith("write:"));
+      expect(holdWrite).toBeGreaterThan(0);
+      expect(events.slice(holdWrite + 1)).not.toContain("read");
+      expect(parseFloat(endMark.style.top)).toBeGreaterThan(beforeHold);
+      // 4) With browser scroll anchoring turned on (overflow-anchor: auto), growing content never shows endMark.
+      scroller.style.overflowAnchor = "auto";
+      endMark.style.display = "";
+      grown.style.minHeight = "340px";
+      actions.current!.holdPlace();
+      expect(endMark.style.display).toBe("");
+    } finally {
+      rectSpy.mockRestore();
+      delete (endMark.style as { top?: string }).top;
+    }
+  });
+
+  it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
+    let commits = 0;
+    const view = (items: { id: string; text: string }[]) => (
+      <Profiler id="arrival-perf" onRender={() => void commits++}>
+        <MessageList label="Channel" springy={false} style={{ height: 400, width: 360 }}>
+          {items.map((item) => (
+            <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+              {item.text}
+            </Message>
+          ))}
+        </MessageList>
+      </Profiler>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const spoken: string[] = [];
+    const liveObserver = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");
+    });
+    liveObserver.observe(live, { childList: true });
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    const innerTextSpy = vi.spyOn(HTMLElement.prototype, "innerText", "get");
+    const flushTasks = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    try {
+      // 1) Single arrival while scrolled up: 1 commit (no extra setHeard re-render) and 0 synchronous innerText reads.
+      const held = holdFrames();
+      try {
+        commits = 0;
+        innerTextSpy.mockClear();
+        items = [...items, { id: "s-40", text: "First deferred" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(commits).toBe(1);
+        expect(innerTextSpy).not.toHaveBeenCalled();
+        expect(spoken).toEqual([]);
+        // 2) Second arrival while speakFrame is pending coalesces into the same scheduled frame.
+        items = [...items, { id: "s-41", text: "Second deferred" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        expect(innerTextSpy).not.toHaveBeenCalled();
+        // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
+        held.step(16);
+        items = [...items, { id: "s-42", text: "Third deferred" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+      } finally {
+        held.release();
+      }
+      await expect.poll(() => spoken.length).toBe(3);
+      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ouro: Third deferred"]);
+      expect(innerTextSpy).toHaveBeenCalled();
+      // 3) Hiding the container before flushSpeech fires drops queued speech without reading innerText.
+      const heldHidden = holdFrames();
+      try {
+        spoken.length = 0;
+        innerTextSpy.mockClear();
+        items = [...items, { id: "s-43", text: "Hidden before flush" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        host.hidden = true;
+        heldHidden.step(16);
+      } finally {
+        heldHidden.release();
+      }
+      await flushTasks();
+      expect(spoken).toEqual([]);
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      host.hidden = false;
+      // 4) Unmounting while speakFrame is pending cancels the frame without reading innerText.
+      const heldUnmountFrame = holdFrames();
+      try {
+        innerTextSpy.mockClear();
+        items = [...items, { id: "s-44", text: "Cancel frame on unmount" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        flushSync(() => root.unmount());
+        heldUnmountFrame.step(16);
+      } finally {
+        heldUnmountFrame.release();
+      }
+      await flushTasks();
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // 5) Unmounting while speakTimer is pending cancels the timer without reading innerText.
+      const host2 = document.createElement("div");
+      document.body.append(host2);
+      hosts.push(host2);
+      const root2 = createRoot(host2);
+      roots.push(root2);
+      const short = [
+        { id: "u-0", text: "Short 0" },
+        { id: "u-1", text: "Short 1" },
+      ];
+      await act(async () => root2.render(view(short)));
+      await frames(2);
+      // Also verify an unwindowed 2-message burst triggers only 1 commit (no wasted setHeard render).
+      const heldUnmountTimer = holdFrames();
+      try {
+        commits = 0;
+        innerTextSpy.mockClear();
+        flushSync(() =>
+          root2.render(
+            view([
+              ...short,
+              { id: "u-2", text: "Burst A" },
+              { id: "u-3", text: "Burst B" },
+            ]),
+          ),
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(commits).toBe(1);
+        heldUnmountTimer.step(16);
+        flushSync(() => root2.unmount());
+      } finally {
+        heldUnmountTimer.release();
+      }
+      await flushTasks();
+      expect(innerTextSpy).not.toHaveBeenCalled();
+    } finally {
+      liveObserver.disconnect();
+    }
   });
 });
