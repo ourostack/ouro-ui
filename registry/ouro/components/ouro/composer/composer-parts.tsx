@@ -1064,6 +1064,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       const prior = last;
       if (prior && key.every((part, i) => part === prior.key[i])) return prior.read;
       last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy()) : readControl(editor) };
+      // Stryker disable next-line ConditionalExpression: a Markdown box that stored this entry marks it plain, and the value read only reuses an entry of its own mode, so the store changes nothing it reads
       if (!inMarkdown.current) lastValue = { state: key[0] as EditorState, markdown: false, value: last.read.value };
       return last.read;
     };
@@ -1137,6 +1138,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       }
       if ($outdentCaretLine($getSelection() as RangeSelection, code)) event.preventDefault();
     };
+    // Stryker disable next-line BooleanLiteral: nothing reports before the root is attached, as the first state carries the synced tag, so the start value is never read
     let attaching = false;
     const stops = [
       registerRichText(editor),
@@ -1295,6 +1297,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
     // Attach the DOM root after initial markdown state is built so Lexical's initial update never calls window.getSelection() on a dirty DOM (forcing synchronous layout on mount/reveal).
+    // Stryker disable next-line BooleanLiteral: the editor's own listener sees no change while the root attaches to a state it already holds, so this guard is never read
     attaching = true;
     try {
       editor.setRootElement(root);

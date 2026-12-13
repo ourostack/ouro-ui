@@ -62,6 +62,15 @@ describe("Composer rich editor mount", () => {
     expect(getSelection).not.toHaveBeenCalled();
   });
 
+  it("reads Markdown text once for each editor state, however often an app asks", async () => {
+    const editor = await render(<Composer label="Message" format="rich" offsets="markdown" defaultValue="**bold** text" onSend={() => {}} />);
+    const lexical = (editor as unknown as { __lexicalEditor: { getEditorState(): { read(fn: () => unknown): unknown } } }).__lexicalEditor;
+    const reads = vi.spyOn(lexical.getEditorState(), "read");
+    expect(editor.value).toBe("**bold** text");
+    expect(editor.value).toBe("**bold** text");
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it("reads a changed text after the person edits it, and not the text it read before", async () => {
     const editor = await render(<Composer label="Message" format="rich" defaultValue="first" onSend={() => {}} />);
     expect(editor.value).toBe("first");
