@@ -394,6 +394,32 @@ test("the motion sweep holds a control that says it has a popup only once open t
   }
 });
 
+test("the motion sweep waits for a resting tooltip when a capped alike press puts a tooltipped control under the pointer", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-capped-tip-");
+  const work = scratchDir("feel-motion-capped-tip-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/CappedTipTakesPlace", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const capped = report.attempts.find((a) => a.story === "feel-reach-fixture/CappedTipTakesPlace" && a.interaction === "exercise" && a.motion === "normal");
+    assert.ok(capped, run.output);
+    assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
+    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
+    // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and visited in full.
+    assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
+    assert.ok(Object.entries(capped.controls).some(([name, counts]) => /button:1⇢div>div:0>div:0$/.test(name) && counts.hover === 2 && counts.click === 3 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(capped.controls));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-folds-");
   const work = scratchDir("feel-motion-folds-work-");
