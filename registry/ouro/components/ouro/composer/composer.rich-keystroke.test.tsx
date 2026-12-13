@@ -132,6 +132,19 @@ describe("Composer rich editor keystrokes", () => {
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 13]);
   });
 
+  it("reads a focused plain box's caret without a copy of the editor to work offsets in", async () => {
+    const { editor } = await render(markdown({ defaultValue: "plain words" }));
+    editor.focus();
+    await act(async () => {});
+    const set = editor as unknown as { setSelectionRange: (start: number, end: number) => void };
+    set.setSelectionRange(2, 5);
+    await act(async () => {});
+    const update = vi.spyOn(proto, "update");
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 5]);
+    expect(editor.value).toBe("plain words");
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("strips zero-width characters from plain words", async () => {
     const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
     expect(editor.value).toBe("onetwo");
