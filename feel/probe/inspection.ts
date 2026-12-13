@@ -1,4 +1,4 @@
-import { OVERLAY_LAYER, controlsCollide, isOverlapControl, overlapOf, siblings, textCollides, type OverlapBox, type Placed } from "../overlaps.ts";
+import { OVERLAY_LAYER, controlsCollide, edgeEscapes, isOverlapControl, overlapOf, siblings, textCollides, type OverlapBox, type Placed } from "../overlaps.ts";
 
 /** A finding with a structural selector, without text or attribute values. */
 export interface InspectionDetail {
@@ -383,6 +383,17 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   });
   if (!pairs.text) unknown("textControlCollisions", "no visible text line box and sibling interactive control were seen together");
   if (!pairs.control) unknown("controlOverlaps", "no two visible sibling interactive controls were seen together");
+
+  // Controls and text lines that run past the edge their container draws, where it doesn't clip them.
+  count("containerEdgeEscapes");
+  const edges = edgeEscapes([...controls, ...lines], new Set(lines));
+  const escaped = new Set<Element>();
+  edges.escapes.forEach(({ item, px }, index) => {
+    if (escaped.has(item.element)) return;
+    escaped.add(item.element);
+    found("containerEdgeEscapes", item.element, index, px);
+  });
+  if (!edges.framed) unknown("containerEdgeEscapes", "no visible control or text line was seen inside a box that draws an edge");
 
   const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");

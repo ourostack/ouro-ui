@@ -1,10 +1,10 @@
 import { moves, type Box } from "./transition-check.ts";
-import { OVERLAP_PX, OVERLAY_LAYER, controlsCollide, isOverlapControl, siblings, textCollides } from "./overlaps.ts";
+import { OVERLAP_PX, OVERLAY_LAYER, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -86,6 +86,8 @@ interface Snapshot {
   borders: Map<Element, BorderWidths>;
   /** Overflowing vertical scroll viewports with visible text and any mid-glyph sliced edges (at rest). */
   scrollClips: ScrollClipSample[];
+  /** Controls and text lines running past the edge of the box around them, and how many had such a box (at rest). */
+  escapes: { escapes: EdgeEscape[]; framed: number } | null;
 }
 
 interface ElementVisibility {
@@ -269,6 +271,7 @@ const MEASURES: LayoutResult["measures"] = {
   transientDisappearances: 0,
   textControlCollisions: 0,
   controlOverlaps: 0,
+  containerEdgeEscapes: 0,
   postSettleSnaps: 0,
   unframedScrollClips: 0,
 };
@@ -1363,11 +1366,16 @@ function snapshot(): Snapshot {
       scrollClips.push({ element: scroller, box, sliced });
     }
   }
+  let escapes: { escapes: EdgeEscape[]; framed: number } | null = null;
+  if (animated.size === 0) {
+    const lines: Placed[] = textLines.map((line) => ({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }));
+    escapes = edgeEscapes([...controls, ...lines], new Set(lines));
+  }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
     animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
-    visibility, controls, textLines, borders, scrollClips,
+    visibility, controls, textLines, borders, scrollClips, escapes,
   };
 }
 
@@ -1392,7 +1400,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, postSettle: 0, scrollClip: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -2004,6 +2012,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Overflowing vertical scroll viewports whose rendered text line boxes are sliced mid-glyph at the top or bottom
    * clip edge without a visible physical boundary (border, luminance step, inset divider shadow, or fade affordance).
    */
+  /** Controls and text lines that run past the edge their container draws, where it doesn't clip them (at rest). */
+  function recordEdgeEscapes(sample: Snapshot, atMs: number): void {
+    if (!sample.escapes) return;
+    observed.edge += sample.escapes.framed;
+    for (const { item, container, px, side } of sample.escapes.escapes) {
+      const { x, y, width, height } = container.getBoundingClientRect();
+      record({
+        measure: "containerEdgeEscapes",
+        phase,
+        element: describe(item.element),
+        measurement: `escapes-${side}-edge`,
+        frame,
+        atMs: Math.round(atMs),
+        valuePx: px,
+        before: item.box,
+        after: { x, y, width, height },
+      }, item.element);
+    }
+  }
+
   function recordUnframedScrollClips(sample: Snapshot, atMs: number): void {
     for (const clip of sample.scrollClips) {
       observed.scrollClip += 1;
@@ -2121,6 +2149,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     recordOverlaps(sample, atMs);
     if (previous) recordPostSettleSnaps(previous, sample, atMs);
     recordUnframedScrollClips(sample, atMs);
+    recordEdgeEscapes(sample, atMs);
     pressSinceSample = false;
     discreteInputSinceSample = false;
     prevPrev = previous;
@@ -2195,6 +2224,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["transientDisappearances", observed.transient],
         ["textControlCollisions", observed.textControl],
         ["controlOverlaps", observed.controlOverlap],
+        ["containerEdgeEscapes", observed.edge],
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
       ] as const) {
@@ -2237,6 +2267,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "no visible text line box and sibling interactive control were seen together in a sampled frame";
         } else if (measure === "controlOverlaps" && seen === 0) {
           unmeasured[measure] = "no two visible sibling interactive controls were seen together in a sampled frame";
+        } else if (measure === "containerEdgeEscapes" && seen === 0) {
+          unmeasured[measure] = "no visible control or text line was seen at rest inside a box that draws an edge";
         } else if (measure === "postSettleSnaps" && seen === 0) {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
         } else if (measure === "unframedScrollClips" && seen === 0) {
