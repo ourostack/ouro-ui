@@ -1032,7 +1032,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
   const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
-  const nowMinutes = nowAt?.minutes ?? -1;
+  const nowMinutes = nowAt?.minutes;
   const nowText = useMemo(
     () =>
       formats.time
@@ -1046,7 +1046,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const hourLabelNodes = useMemo(
     () =>
       Array.from({ length: 23 }, (_, index) => index + 1)
-        .filter((hour) => nowMinutes < 0 || todayIndex < 0 || Math.abs(hour * 60 - nowMinutes) > 20)
+        .filter((hour) => nowMinutes === undefined || todayIndex < 0 || Math.abs(hour * 60 - nowMinutes) > 20)
         .map((hour) => (
           <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
             <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
