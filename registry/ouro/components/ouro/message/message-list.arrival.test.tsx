@@ -618,16 +618,27 @@ describe("MessageList arrival", () => {
     } finally {
       computedSpy.mockRestore();
     }
-    // Unmounting mid-microtask after a received tail append never throws on a detached scroller.
+    // Unmounting mid-microtask after a received tail append skips the deferred windowSync completely.
     const host4 = document.createElement("div");
     document.body.append(host4);
     hosts.push(host4);
     const root4 = createRoot(host4);
     roots.push(root4);
     await act(async () => root4.render(renderWindowed(baseWindowed)));
+    const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     flushSync(() => root4.render(renderWindowed([...baseWindowed, { id: "w-unmount", role: "assistant" }])));
     flushSync(() => root4.unmount());
-    await Promise.resolve();
-    await Promise.resolve();
+    let detachedReads = 0;
+    const origComputed4 = window.getComputedStyle.bind(window);
+    const detachedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content4) detachedReads++;
+      return origComputed4(el, pseudo);
+    });
+    try {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect(detachedReads).toBe(0);
+    } finally {
+      detachedSpy.mockRestore();
+    }
   });
 });

@@ -3282,7 +3282,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       windowSync.current(false);
     } else if (now.windowed) {
       queueMicrotask(() => {
-        if (scrollerRef.current === scroller) windowSync.current?.(false);
+        if (scrollerRef.current === scroller) windowSync.current!(false);
       });
     }
   });
