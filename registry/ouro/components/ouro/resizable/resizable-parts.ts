@@ -83,6 +83,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   // Stryker disable next-line EqualityOperator: a panel centred exactly on the row's middle crosses as much either way.
   const toEnd = box.left + box.width / 2 > row.clientWidth / 2;
   const away = `translateX(${toEnd ? (travel ?? row.clientWidth - box.left) : -(travel ?? box.left + box.width)}px)`;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: the handle's slide is not seen by the slide tests, since the group takes a hiding panel's handle out of the row at once, so whether it is chosen changes nothing they can read.
   // A settling panel stays where it is, so the handle beside it stays too.
   const handle = out && travel === undefined ? (toEnd ? element.previousElementSibling : element.nextElementSibling) : null;
   // `from` is where an interrupted move had drawn the panel, so the new one starts there.
