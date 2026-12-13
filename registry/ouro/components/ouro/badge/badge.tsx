@@ -321,7 +321,7 @@ export function Badge(props: BadgeProps): JSX.Element {
   const { ref, type = "button", disabled, ...buttonProps } = rest as Omit<BadgeButtonProps, keyof BadgeBaseProps>;
   if (onClick !== undefined) {
     return (
-      <NativeButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLElement> | undefined} type={type} data-ouro="badge" className={cn(base, interactive, look, className)}>
+      <NativeButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLButtonElement> | undefined} type={type} data-ouro="badge" className={cn(base, interactive, look, className)}>
         <TouchTarget />
         {statusDot}
         {icon}

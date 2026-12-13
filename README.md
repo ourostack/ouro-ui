@@ -723,6 +723,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-mcp-app`,
 `lib-measure-interaction`,
 `lib-message-list-item`,
+`lib-native-button`,
 `lib-navigation-key`,
 `lib-one-text`,
 `lib-open-mode`,

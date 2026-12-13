@@ -58,7 +58,7 @@ describe("NativeButton", () => {
   it("passes a type, a ref and its other props through", async () => {
     let held: HTMLButtonElement | null = null;
     const { container } = await render(
-      <NativeButton type="submit" ref={(el) => (held = el as HTMLButtonElement | null)} aria-label="Go" tabIndex={-1}>
+      <NativeButton type="submit" ref={(el: HTMLButtonElement | null) => (held = el)} aria-label="Go" tabIndex={-1}>
         Go
       </NativeButton>,
     );

@@ -1,9 +1,9 @@
 import type { ButtonHTMLAttributes, JSX, KeyboardEvent, MouseEvent, PointerEvent, Ref } from "react";
 
 export type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ref"> & {
-  ref?: Ref<HTMLButtonElement> | Ref<HTMLElement>;
+  ref?: Ref<HTMLButtonElement> | undefined;
   /** Keeps a disabled button focusable: it sets `aria-disabled` instead of the `disabled` attribute. */
-  focusableWhenDisabled?: boolean;
+  focusableWhenDisabled?: boolean | undefined;
 };
 
 /**
@@ -22,7 +22,7 @@ export function NativeButton({ disabled = false, focusableWhenDisabled = false, 
   return (
     <button
       {...rest}
-      ref={ref as Ref<HTMLButtonElement>}
+      ref={ref}
       type={type}
       disabled={disabled && !focusableWhenDisabled}
       aria-disabled={keep ? true : rest["aria-disabled"]}
