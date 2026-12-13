@@ -1754,8 +1754,16 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * and elements marked data-ouro-allow="overlap").
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
+    // A browser reads a running transform at the moment of each rectangle read, so boxes under one differ by the
+    // time between reads; those pairs are judged when the transform has ended.
+    const moving = (element: Element): boolean => {
+      for (let node: Element | null = element; node; node = node.parentElement) if (sample.transforming.has(node)) return true;
+      return false;
+    };
     for (const [index, control] of sample.controls.entries()) {
+      if (moving(control.element)) continue;
       for (const line of sample.textLines) {
+        if (moving(line.parent)) continue;
         const text = { element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed };
         if (!siblings(text, control)) continue;
         observed.textControl += 1;
@@ -1774,7 +1782,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         }, line.parent);
       }
       for (const other of sample.controls.slice(index + 1)) {
-        if (!siblings(control, other)) continue;
+        if (!siblings(control, other) || moving(other.element)) continue;
         observed.controlOverlap += 1;
         const overlap = controlsCollide(control, other);
         if (!overlap) continue;
