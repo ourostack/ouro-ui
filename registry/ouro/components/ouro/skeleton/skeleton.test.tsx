@@ -287,6 +287,8 @@ describe("Skeleton", () => {
     const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight);
     expect(text.getBoundingClientRect().height).toBeCloseTo(lineHeight, 1);
     expect(text.querySelector(":scope > span > span")!.getBoundingClientRect().height).toBeCloseTo(16 * 0.75, 0);
+    // An app pauses the breathing bars by this mark, never by a bare `span`, which restyles every span on the page.
+    expect(text.querySelector(":scope > span > span")!.hasAttribute("data-ouro-skeleton-bar")).toBe(true);
     const circle = await render(<Skeleton shape="circle" />);
     const rect = circle.getBoundingClientRect();
     expect(rect.width).toBe(40);

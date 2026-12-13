@@ -314,7 +314,7 @@ function atLeastOne(value: number | undefined): number {
 }
 
 function Bar({ className, shimmer }: { className: string | undefined; shimmer: boolean }): JSX.Element {
-  return <span className={cn(fill, !shimmer && still, bar, className)} />;
+  return <span data-ouro-skeleton-bar="" className={cn(fill, !shimmer && still, bar, className)} />;
 }
 
 /**
