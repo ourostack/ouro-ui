@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-13T14:41:17.598Z",
+  "generatedAt": "2026-12-13T14:52:20.839Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
-      "tag": "v1.3.1054",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1054"
+      "tag": "v1.3.1055",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1055"
     },
     "core": {
       "name": "Ouro UI core",
@@ -38,14 +38,14 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1053",
-          "latest": "v1.3.1054",
+          "current": "v1.3.1054",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 588,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/588"
+        "number": 589,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/589"
       }
     },
     {
@@ -62,14 +62,14 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 802,
-        "url": "https://github.com/ourostack/apple-distribution-kit/pull/802"
+        "number": 803,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/803"
       }
     },
     {
@@ -86,21 +86,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1d29f38",
-          "latest": "v1.3.1054",
+          "current": "commit e927512",
+          "latest": "v1.3.1055",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1d29f38",
-          "latest": "v1.3.1054",
+          "current": "commit e927512",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 2607,
-        "url": "https://github.com/ourostack/desk/pull/2607"
+        "number": 2608,
+        "url": "https://github.com/ourostack/desk/pull/2608"
       }
     },
     {
@@ -110,14 +110,14 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1053",
-          "latest": "v1.3.1054",
+          "current": "v1.3.1054",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 1807,
-        "url": "https://github.com/ourostack/factory/pull/1807"
+        "number": 1808,
+        "url": "https://github.com/ourostack/factory/pull/1808"
       }
     },
     {
@@ -127,8 +127,8 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         },
         {
@@ -140,8 +140,8 @@
         }
       ],
       "pr": {
-        "number": 760,
-        "url": "https://github.com/ourostack/flow-review/pull/760"
+        "number": 761,
+        "url": "https://github.com/ourostack/flow-review/pull/761"
       }
     },
     {
@@ -158,14 +158,14 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 823,
-        "url": "https://github.com/ourostack/friends/pull/823"
+        "number": 824,
+        "url": "https://github.com/ourostack/friends/pull/824"
       }
     },
     {
@@ -210,14 +210,14 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 805,
-        "url": "https://github.com/ourostack/hackamore/pull/805"
+        "number": 806,
+        "url": "https://github.com/ourostack/hackamore/pull/806"
       }
     },
     {
@@ -234,14 +234,14 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 1070,
-        "url": "https://github.com/ourostack/housesitter/pull/1070"
+        "number": 1071,
+        "url": "https://github.com/ourostack/housesitter/pull/1071"
       }
     },
     {
@@ -328,8 +328,8 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         },
         {
@@ -341,8 +341,8 @@
         }
       ],
       "pr": {
-        "number": 798,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/798"
+        "number": 799,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/799"
       }
     },
     {
@@ -367,7 +367,7 @@
           "file": "upstream-sources.lock.json",
           "follows": "web",
           "current": "commit 8c44e4a",
-          "latest": "v1.3.1054",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
@@ -384,7 +384,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1026",
-          "latest": "v1.3.1054",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
@@ -407,14 +407,14 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit e927512",
-          "latest": "v1.3.1054",
+          "current": "commit adb97a7",
+          "latest": "v1.3.1055",
           "behind": true
         }
       ],
       "pr": {
-        "number": 868,
-        "url": "https://github.com/ourostack/shepherd/pull/868"
+        "number": 869,
+        "url": "https://github.com/ourostack/shepherd/pull/869"
       }
     },
     {
@@ -446,7 +446,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.535",
-          "latest": "v1.3.1054",
+          "latest": "v1.3.1055",
           "behind": true
         },
         {
