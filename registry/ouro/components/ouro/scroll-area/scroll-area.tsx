@@ -91,40 +91,87 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
   // so the overflow is already marked there. It reads no size itself, so the commit still forces no layout.
   useLayoutEffect(() => {
     const viewport = viewportRef.current!;
-    const update = () => {
-      const scrollsAtAll = viewport.scrollHeight > viewport.clientHeight || viewport.scrollWidth > viewport.clientWidth;
-      // Content inside can already take focus and scroll the viewport to it, so the viewport itself
-      // needs no extra tab stop; axe's scrollable-region-focusable is satisfied either way. Writing
-      // tabIndex is itself a tabindex mutation the observer below watches, so skip the write once the
-      // value already holds, or setting it would retrigger the observer without end.
-      const stop = scrollsAtAll && !viewport.querySelector(focusable) ? 0 : -1;
-      if (viewport.tabIndex !== stop) viewport.tabIndex = stop;
+    let hasFocusable: boolean | null = null;
+    let prev = "";
+    let pauseWatch: MutationObserver | null = null;
+    // Stryker disable next-line BooleanLiteral: initial mount's unpaused update() always resets deferredCheck to false before any pause can read it
+    let deferredCheck = false;
+    let frame = 0;
+    let frameCheck = false;
+    const stopPauseWatch = () => {
+      pauseWatch?.disconnect();
+      pauseWatch = null;
+    };
+    const schedule = (check = true) => {
+      frameCheck ||= check;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        const c = frameCheck;
+        frameCheck = false;
+        update(c);
+      });
+    };
+    const watchHost = (host: Element) => {
+      stopPauseWatch();
+      pauseWatch = new MutationObserver(() => {
+        const still = viewport.closest("[inert], [data-ouro-resizing]");
+        if (still) return void (still !== host && watchHost(still));
+        const wantCheck = deferredCheck;
+        deferredCheck = false;
+        stopPauseWatch();
+        schedule(wantCheck);
+      });
+      pauseWatch.observe(host, { attributes: true, attributeFilter: ["inert", "data-ouro-resizing"] });
+    };
+    const update = (check = true) => {
+      const pausedHost = prev ? viewport.closest("[inert], [data-ouro-resizing]") : null;
+      if (pausedHost) {
+        deferredCheck ||= check;
+        if (!pauseWatch) watchHost(pausedHost);
+        return;
+      }
+      const checkFocusable = check || deferredCheck;
+      deferredCheck = false;
       const hidden = viewport.scrollHeight - viewport.clientHeight;
+      const scrollsAtAll = hidden > 0 || viewport.scrollWidth > viewport.clientWidth;
       const start = Math.max(0, viewport.scrollTop);
       const end = Math.max(0, hidden - start);
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel taller
       const scrolls = hidden > 1 && getComputedStyle(viewport).overflowY !== "hidden";
+      // Stryker disable next-line ConditionalExpression: initial ResizeObserver calls update(true) so hasFocusable is populated before scroll can call update(false)
+      if (scrollsAtAll && (checkFocusable || hasFocusable === null)) hasFocusable = viewport.querySelector(focusable) !== null;
+      // Content inside can already take focus and scroll the viewport to it, so the viewport itself
+      // needs no extra tab stop; axe's scrollable-region-focusable is satisfied either way. Writing
+      // tabIndex is itself a tabindex mutation the observer below watches, so skip the write once the
+      // value already holds, or setting it would retrigger the observer without end.
+      const stop = scrollsAtAll && !hasFocusable ? 0 : -1;
+      if (viewport.tabIndex !== stop) viewport.tabIndex = stop;
+      const s = scrolls ? start : 0;
+      const e = scrolls ? end : 0;
+      const next = `${scrolls ? 1 : 0}|${s}|${e}`;
+      if (next === prev) return;
+      prev = next;
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
-      viewport.toggleAttribute("data-overflow-y-start", scrolls && start > 1);
+      const sOn = scrolls && start > 1;
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
-      viewport.toggleAttribute("data-overflow-y-end", scrolls && end > 1);
-      viewport.style.setProperty("--scroll-area-overflow-y-start", `${scrolls ? start : 0}px`);
-      viewport.style.setProperty("--scroll-area-overflow-y-end", `${scrolls ? end : 0}px`);
+      const eOn = scrolls && end > 1;
+      if (viewport.hasAttribute("data-overflow-y-start") !== sOn) viewport.toggleAttribute("data-overflow-y-start", sOn);
+      if (viewport.hasAttribute("data-overflow-y-end") !== eOn) viewport.toggleAttribute("data-overflow-y-end", eOn);
+      viewport.style.setProperty("--scroll-area-overflow-y-start", `${s}px`);
+      viewport.style.setProperty("--scroll-area-overflow-y-end", `${e}px`);
     };
-    const observer = new ResizeObserver(update);
+    const onScroll = () => update(false);
+    const observer = new ResizeObserver(() => update());
     // Stryker disable next-line CallExpression: the observer fires for the first child's resize too, so a height change reaches update either way
     observer.observe(viewport);
     observer.observe(viewport.firstElementChild!);
-    viewport.addEventListener("scroll", update);
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive scroll listener only hints the browser compositor and changes no observable DOM behaviour
+    viewport.addEventListener("scroll", onScroll, { passive: true });
     // Content can gain or lose focusable elements with no resize (a disabled button turning
     // enabled), which changes whether the viewport itself still needs the tab stop.
     // A burst of changes (a list mounting its rows) reads sizes once, in the next frame, not after each commit.
-    let frame = 0;
-    const content = new MutationObserver(() => {
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        update();
-      });
+    const content = new MutationObserver((records) => {
+      if (records.some((r) => r.target !== viewport || r.attributeName !== "tabindex")) schedule();
     });
     content.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["tabindex", "disabled", "href"] });
     const stopThumbs = drawScrollThumbs(viewport);
@@ -134,10 +181,12 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       observer.disconnect();
       // Stryker disable next-line CallExpression: cleanup only releases an observer on an element that is going away, which nothing can observe
       content.disconnect();
+      // Stryker disable next-line CallExpression: cleanup only disconnects a pause watcher on an element that is going away
+      stopPauseWatch();
       // Stryker disable next-line CallExpression: cleanup only drops a read queued for an element that is going away, which nothing can observe
       cancelAnimationFrame(frame);
       // Stryker disable next-line CallExpression,StringLiteral: cleanup only releases a listener on an element that is going away, which nothing can observe
-      viewport.removeEventListener("scroll", update);
+      viewport.removeEventListener("scroll", onScroll);
       // Stryker disable next-line CallExpression: cleanup only takes away thumbs beside a viewport that is going away with its root, which nothing can observe
       stopThumbs();
     };

@@ -4440,4 +4440,22 @@ describe("MessageList windowing", () => {
     expect(recoverable).toEqual([]);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
+  it.each([300, 600])("lets go of only a few drawn rows in a frame when scrolls of %s px, ten of them, take the view past twice the overscan from them", async (by) => {
+    const { scroller } = await render(<Chat items={conversation(500)} />);
+    const counts: number[] = [messages(scroller).length];
+    const watch = new MutationObserver(() => counts.push(messages(scroller).length));
+    watch.observe(scroller, { childList: true, subtree: true });
+    for (let step = 0; step < 10; step++) await scrollTo(scroller, scroller.scrollTop - by);
+    watch.disconnect();
+    const drops = counts.map((count, index) => (index ? counts[index - 1]! - count : 0));
+    expect(Math.max(...drops)).toBeLessThanOrEqual(4);
+  });
+
+  it("draws no row a far jump never reached, as a drawn band far from the new one is not kept", async () => {
+    const { scroller } = await render(<Chat items={conversation(500)} />);
+    await scrollTo(scroller, 0);
+    const drawn = ids(scroller);
+    expect(drawn[0]).toBe(0);
+    expect(drawn.filter((id) => id > 60 && id < 490)).toEqual([]);
+  });
 });
