@@ -154,10 +154,20 @@ describe("MessageList arrival", () => {
       // Focusing into the list flushes aria-setsize synchronously to 46 on every rendered article.
       articles()[0]!.focus();
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
-      // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
+      // While focus stays inside the list, a new tail arrival updates the focused message's aria-setsize at once and
+      // leaves the others, which each flush when focus reaches them.
+      const focused = articles()[0]!;
+      const others = new Set(articles().slice(1));
+      observer.takeRecords();
+      existingMutations = 0;
       items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
       await act(async () => root.render(view(items)));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      expect(focused.getAttribute("aria-setsize")).toBe("47");
+      expect([...others].every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      await Promise.resolve();
+      expect(existingMutations).toBe(1);
+      articles()[1]!.focus();
+      expect(articles()[1]!.getAttribute("aria-setsize")).toBe("47");
       // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
       (document.activeElement as HTMLElement).blur();
       existingMutations = 0;
