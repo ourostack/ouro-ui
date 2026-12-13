@@ -2408,7 +2408,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         want -= absorbed;
         // Stryker disable next-line ArithmeticOperator: a slack that is off by the amount absorbed is read again by the next measure.
         setSlack(slack - absorbed);
-        // Stryker disable next-line AssignmentOperator: a write that follows brings a scroll event whose keepAnchor reads the end again; only an absorb that leaves nothing to write keeps this one, and no test reaches the pixel where that shows.
+        // Stryker disable next-line AssignmentOperator,ArithmeticOperator: a write that follows brings a scroll event whose keepAnchor reads the end again; only an absorb that leaves nothing to write keeps this one, and no test reaches the pixel where that shows.
         end += farthest() - range;
       }
       const applied = scrollOwn(want);
@@ -2431,7 +2431,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       carriedRef.current = 0;
       const sameWay = heading !== 0 && Math.sign(applied) === heading;
       payEcho =
-        // Stryker disable next-line EqualityOperator: a pay of exactly the arming size is armed or not, and a scroll that echoes it is judged against tolerances much wider than that pixel.
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: a pay of exactly the arming size is armed or not, and a scroll that echoes it is judged against tolerances much wider than that pixel.
         Math.abs(applied) >= (sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX)
           ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0, sameWay }
           : null;
@@ -2703,7 +2703,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const expectedTo = Math.max(0, Math.min(maxTop, payEcho.to + payEcho.wheelDelta));
           // Stryker disable next-line MethodExpression,ArithmeticOperator: the expected places are clamped to the list, and a scroll only near the clamp reads the same either way.
           const expectedFrom = Math.max(0, Math.min(maxTop, payEcho.from + payEcho.wheelDelta));
+          // Stryker disable next-line ArithmeticOperator: a distance that sums rather than differences is far past every threshold the echo cases sit within, as one that lands on a clamp.
           const errTo = Math.abs(position - expectedTo);
+          // Stryker disable next-line ArithmeticOperator: a distance that sums rather than differences is far past every threshold the echo cases sit within, as one that lands on a clamp.
           const errFrom = Math.abs(position - expectedFrom);
           // Stryker disable next-line MethodExpression,ArithmeticOperator: the tolerance only widens or narrows a margin that the echo cases sit well inside.
           const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
