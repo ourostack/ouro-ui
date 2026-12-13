@@ -1131,6 +1131,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         SELECTION_CHANGE_COMMAND,
         () => {
           // The editor's own updates notify this command too, and a format command at the caret must keep its change.
+          // Stryker disable next-line BooleanLiteral: no other handler of this command is registered on the editor, so whether this one stops the chain changes nothing.
           if (window.event?.type !== "selectionchange") return false;
           const selection = $getSelection();
           const before = $getPreviousSelection();
@@ -1143,6 +1144,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
               selection.style = before.style;
             }
           }
+          // Stryker disable next-line BooleanLiteral: no other handler of this command is registered on the editor, so whether this one stops the chain changes nothing.
           return false;
         },
         COMMAND_PRIORITY_HIGH,
