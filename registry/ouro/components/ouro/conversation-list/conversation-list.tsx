@@ -1208,6 +1208,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const list = listRef.current!;
     let found: HTMLElement[] = [];
     let frame = 0;
+    let syncFrame = 0;
     const onScroll = (event: Event) => {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
@@ -1216,6 +1217,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       }
     };
     const onResize = () => {
+      const first = !clips.current;
       // Stryker disable next-line ConditionalExpression: finding the clips again would find the same boxes, which `found` already holds
       if (!clips.current) {
         let scrolls: HTMLElement | undefined;
@@ -1240,8 +1242,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const size = `${innerHeight}:${clips.current.map((clip) => clip.clientHeight).join()}`;
       if (viewSize.current && viewSize.current !== size) scrolled.current = true;
       viewSize.current = size;
-      if (scroller.current!.scrollTop !== 0) flushSync(() => sync.current!());
-      else sync.current!();
+      // Committed inside this callback, a scrolled list resizes the box around it, a shallower depth, and observes the new rows, which WebKit reports as a "ResizeObserver loop" error; the next frame commits it. The first callback fills a restored view before it paints.
+      cancelAnimationFrame(syncFrame);
+      if (scroller.current!.scrollTop !== 0) {
+        if (first) flushSync(() => sync.current!());
+        else syncFrame = requestAnimationFrame(() => flushSync(() => sync.current!()));
+      } else sync.current!();
     };
     const resizes = new ResizeObserver(onResize);
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
@@ -1256,6 +1262,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       found = [];
       // Stryker disable next-line CallExpression: a frame cancelled late observes boxes of a disconnected observer, which does nothing
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(syncFrame);
       document.removeEventListener("scroll", onScroll, { capture: true });
       removeEventListener("resize", onResize);
       resizes.disconnect();

@@ -400,6 +400,52 @@ describe("ConversationList windowing", () => {
     observed.mockRestore();
   });
 
+  it("lets a scrolled observer yield its row update to the next frame, so no commit runs inside a resize delivery", async () => {
+    let commits = 0;
+    const view = await render(<Profiler id="list" onRender={() => commits++}><ConversationList label="Conversations" items={many(200)} onSelect={() => {}} /></Profiler>);
+    await scrollPane(view.pane, 3000);
+    await frames();
+    const slot = view.rows()[0]!.parentElement!;
+    const before = commits;
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    const inDelivery = await new Promise<number>((resolve) => {
+      // Made after the list's own observer, it reports after it in the same delivery.
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        resolve(commits);
+      });
+      after.observe(slot);
+    });
+    expect(inDelivery).toBe(before);
+    await expect.poll(() => commits).toBeGreaterThan(before);
+  });
+
+  it("cancels a row update waiting for a frame when it unmounts, and when another resize takes its place", async () => {
+    const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    await scrollPane(view.pane, 3000);
+    await frames();
+    const request = vi.spyOn(window, "requestAnimationFrame");
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const slot = view.rows()[0]!.parentElement!;
+    const delivered = () =>
+      new Promise<void>((resolve) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          resolve();
+        });
+        after.observe(slot);
+      });
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    await delivered();
+    const first = request.mock.results.at(-1)!.value;
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    await delivered();
+    expect(cancel.mock.calls.map(([id]) => id)).toContain(first);
+    const second = request.mock.results.at(-1)!.value;
+    await act(async () => view.root.unmount());
+    expect(cancel.mock.calls.map(([id]) => id)).toContain(second);
+  });
+
   it("observes the slot of each row it renders, and places the rows below one that is resized outside a render", async () => {
     const observed = vi.spyOn(ResizeObserver.prototype, "observe");
     const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
