@@ -740,6 +740,7 @@ test("container edge escapes: a control or text line running past the edge its c
         ["a wrapped metadata row whose long chip runs past a sidecar's border", sidecar(), /#chip:/, "right"],
         ["the same row right to left", sidecar({ dir: "rtl" }), /#chip:/, "left"],
         ["a long label running out of its own button", `<button id="label" style="width:80px; white-space:nowrap">Send to everyone in the room</button>`, /#label:/, "right"],
+        ["a painted button taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button id="tall" style="height:38px">Next</button></div>`, /#tall:/, "bottom"],
         ["a chip pushed past a card's fixed height", `<div style="height:24px; width:200px; background:#eee"><div style="padding-top:16px"><span id="low">Late</span></div></div>`, /#low:/, "bottom"],
       ]) {
         const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
@@ -752,6 +753,7 @@ test("container edge escapes: a control or text line running past the edge its c
       for (const [label, html] of [
         ["the same sidecar clipping its content", sidecar({ clip: "overflow:hidden" })],
         ["a chip with room to wrap", sidecar({ chip: "Everyone" })],
+        ["a ghost button's hit area taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button style="height:38px; border:0; background:transparent"><span style="display:block; width:16px; height:16px; background:#333"></span></button></div>`],
         ["a badge hung over a card's corner", `<div style="position:relative; width:120px; height:40px; background:#eee"><span style="position:absolute; top:-8px; right:-8px">3</span></div>`],
         ["the long chip, allowed to escape", sidecar({ allow: 'data-ouro-allow="edge-escape"' })],
         ["a long word in a box that draws no edge", `<div style="width:100px"><span style="white-space:nowrap">Everyone-in-the-organisation</span></div><div style="background:#eee">Edge</div>`],

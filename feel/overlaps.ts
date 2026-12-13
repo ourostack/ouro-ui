@@ -128,7 +128,8 @@ export interface EdgeEscape {
 /**
  * The controls and text lines that run past the edge of the box around them that draws one (a sidecar's border, a
  * card's background, a pill's own outline for its label) where that box doesn't clip them, by more than OVERLAP_PX.
- * A text line is judged against its own element first; a control against its parent and up. The walk stops at the
+ * A text line is judged against its own element first; a control that draws its own box against its parent and up (a
+ * ghost control or a transparent hit area shows nothing past the edge; its words are judged as text lines). The walk stops at the
  * first box that draws an edge, and an element on the way that is absolutely or fixed positioned without one (a
  * badge hung over a corner), or transformed (moving), is not judged, nor is one marked data-ouro-allow="edge-escape".
  * `framed` counts the items that had such a box, so a scene with none is unmeasured rather than clean.
@@ -159,6 +160,7 @@ export function edgeEscapes(items: readonly Placed[], texts: ReadonlySet<Placed>
   };
   for (const item of items) {
     if (item.element.closest('[data-ouro-allow~="edge-escape"]')) continue;
+    if (!texts.has(item) && !drawsEdge(getComputedStyle(item.element))) continue;
     const container = containerOf(texts.has(item) ? item.element : item.element.parentElement ?? item.element);
     if (!container) continue;
     framed++;
