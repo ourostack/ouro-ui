@@ -1030,6 +1030,7 @@ export function Command(props: CommandProps): JSX.Element {
                       key={`${item.label}-${itemIndex}`}
                       item={item}
                       platform={platform}
+                      // Stryker disable next-line StringLiteral: any text no label contains marks nothing, as the empty search does.
                       matchQuery={highlightMatches ? query : ""}
                       unreadLabel={unreadLabel}
                       onRun={onRun}
