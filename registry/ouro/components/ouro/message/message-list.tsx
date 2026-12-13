@@ -3353,11 +3353,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: scroller and content sit outside every slot so closest([SLOT]) is already null for them; this skips walking up the tree.
         if (entry.target === scroller || entry.target === content) continue;
         const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: key is never null (getAttribute only
-        // returns null when the attribute is missing, and closest only ever matches an ancestor that carries it), and
-        // nothing after this ever reads dirtySlots.current as a whole or asks it for undefined, only has/delete of a
-        // real key, so forcing this guard true, or swapping && for ||, changes nothing anything after it reads.
-        if (key !== null && key !== undefined) dirty.add(key);
+        // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
+        if (key) dirty.add(key);
       }
       windowSync.current!(false);
     });
