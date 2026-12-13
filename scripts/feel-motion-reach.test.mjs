@@ -420,6 +420,32 @@ test("the motion sweep hovers a control in a stack that folds when the pointer l
   }
 });
 
+test("the motion sweep hovers and presses every link in a hover-opened panel without leaving the menu to close it", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-hover-panel-");
+  const work = scratchDir("feel-motion-hover-panel-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/HoverPanel", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const panel = report.attempts.find((a) => a.story === "feel-reach-fixture/HoverPanel" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(panel, run.output);
+      const links = Object.entries(panel.controls).filter(([name]) => /⇢div>button\[fixture-nav:panel-link\]:[01]$/.test(name));
+      assert.equal(links.length, 2, JSON.stringify(panel));
+      assert.deepEqual(links.map(([, counts]) => [counts.hover ?? 0, counts.click ?? 0]), [[2, 1], [2, 1]], JSON.stringify(panel));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep follows a shifting listbox, keeps outer clear controls, and recovers shifted or parity-flipped chips on reset", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-chips-");
   const work = scratchDir("feel-motion-chips-work-");
