@@ -870,4 +870,31 @@ describe("MessageList carry and reach", () => {
     part.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
     expect(partialCarried()).toBeCloseTo(remaining, 0);
   });
+
+  it("stops following the end as the reader wheels up from the bottom, before the scroll event reports leaving it, so what loads meanwhile does not overwrite the wheel's scroll", async () => {
+    let count = 200;
+    const chat = () => <Chat items={conversation(count)} windowing={false} />;
+    const { scroller, rerender } = await render(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(ROUNDING);
+  });
+
+  it("forgets a wheel turn up once the list follows its end again, so the scroll that brings reads as the end, and what comes next is followed", async () => {
+    const actions = createRef<MessageListActions>();
+    let count = 200;
+    const chat = () => <Chat items={conversation(count)} actionsRef={actions} windowing={false} />;
+    const { scroller, rerender } = await render(chat());
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    await scrollTo(scroller, 0);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+  });
 });
