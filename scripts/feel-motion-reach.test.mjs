@@ -501,6 +501,37 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
   }
 });
 
+test("the motion sweep closes a trigger's own open popup before resting for its tooltip, visiting both the tooltip and the menu items in full", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-tooltip-menu-");
+  const work = scratchDir("feel-motion-tooltip-menu-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/TooltipOnMenuTrigger", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/TooltipOnMenuTrigger" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(attempt, run.output);
+      assert.deepEqual(attempt.incomplete, [], JSON.stringify(attempt.incomplete));
+      // The second button's tooltip is visited in full (3 clicks and keys), not lost when a menu item's close briefly focuses the trigger.
+      const moreTip = Object.entries(attempt.controls).find(([name]) => name.endsWith("button:1⇢div>div:0>div:0"));
+      assert.ok(moreTip && moreTip[1].hover === 2 && moreTip[1].click === 3 && moreTip[1].Tab === 1 && moreTip[1].Enter === 1 && moreTip[1].Space === 1, JSON.stringify(attempt.controls));
+      // Both menu items are still reached after the tooltip visit closed the menu.
+      const menuItems = Object.entries(attempt.controls).filter(([name]) => /button:1⇢div>div:\d+$/.test(name));
+      assert.equal(menuItems.length, 2, JSON.stringify(attempt.controls));
+      assert.ok(menuItems.every(([, counts]) => counts.click === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(menuItems));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep keeps the page when a form stops its submit at the form, and ends a story that leaves the page at once, saying where it went", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-leave-");
   const work = scratchDir("feel-motion-leave-work-");
