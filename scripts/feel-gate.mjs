@@ -31,7 +31,8 @@ export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "caps
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
  * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
- * reads 0, and none leaves. motionSettleJumps leaves out MessageList and ConversationFind until #5667 brings them to 0.
+ * reads 0, and none leaves. motionSettleJumps leaves out ConversationFind until #6115 brings it to 0; MessageList joined
+ * once #5667 brought it to 0.
  */
 export const gatedMotion = {
   motionSettleJumps: [
@@ -43,7 +44,7 @@ export const gatedMotion = {
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
     "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
-    "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
+    "message-list", "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
     "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
     "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "route-progress", "row", "scroll-area", "section-header",
@@ -218,7 +219,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
  */
 export const motionNotCovered = {
   motionSettleJumps: {
-    "conversation-find": "#5667", "message-list": "#5667",
+    "conversation-find": "#6115",
   },
 };
 

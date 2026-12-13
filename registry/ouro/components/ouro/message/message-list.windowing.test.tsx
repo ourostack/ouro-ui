@@ -4445,6 +4445,25 @@ describe("MessageList windowing", () => {
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
+  it.each([300, 600])("lets go of only a few drawn rows in a frame when scrolls of %s px, ten of them, take the view past twice the overscan from them", async (by) => {
+    const { scroller } = await render(<Chat items={conversation(500)} />);
+    const counts: number[] = [messages(scroller).length];
+    const watch = new MutationObserver(() => counts.push(messages(scroller).length));
+    watch.observe(scroller, { childList: true, subtree: true });
+    for (let step = 0; step < 10; step++) await scrollTo(scroller, scroller.scrollTop - by);
+    watch.disconnect();
+    const drops = counts.map((count, index) => (index ? counts[index - 1]! - count : 0));
+    expect(Math.max(...drops)).toBeLessThanOrEqual(4);
+  });
+
+  it("draws no row a far jump never reached, as a drawn band far from the new one is not kept", async () => {
+    const { scroller } = await render(<Chat items={conversation(500)} />);
+    await scrollTo(scroller, 0);
+    const drawn = ids(scroller);
+    expect(drawn[0]).toBe(0);
+    expect(drawn.filter((id) => id > 60 && id < 490)).toEqual([]);
+  });
+
   it("preserves already-mounted pre-widen rows within overscan on frame 1 and widens overscan in bounded 320px per-frame slices", async () => {
     // 1) Pre-widen preservation: prime lastView at 600 px, then mount a 300 px list whose initial guess draws 8 rows
     // (~768 px, well within the 800 px overscan). None of those pre-mounted rows should be evicted on frame 1 only to
