@@ -552,6 +552,7 @@ for (const engine of engines) {
                   await page.mouse.move(way.x, way.y);
                   mark(`locate: hover ${hoveredOn} again`);
                   await call(service, "appears", target);
+                  mark(`after hover; bar now: ${(await call<Target[]>(service, "targets")).filter((t) => /message:(action|menu)/.test(t.target)).map((t) => t.target).join(" | ")}`);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
                   hoverNotShownAgain.add(target);
@@ -688,7 +689,7 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               mark(`reset for ${target} (${ancestors.length} ancestors)`);
               const playError = await call<string | undefined>(service, "reset", story);
-              mark("reset mounted");
+              mark(`reset mounted; bar now: ${(await call<Target[]>(service, "targets")).filter((t) => /message:(action|menu)/.test(t.target)).map((t) => t.target).join(" | ")}`);
               count("reset");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
@@ -701,7 +702,7 @@ for (const engine of engines) {
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
-                mark(`reset pressed ${step.target}`);
+                mark(`reset pressed ${step.target}; bar now: ${(await call<Target[]>(service, "targets")).filter((t) => /message:(action|menu)/.test(t.target)).map((t) => t.target).join(" | ")}`);
                 // A trigger the three presses left shut (as WebKit's menu is when the third press comes while it is still
                 // closing), or an option whose fresh-render selection state has the opposite parity from the exercise's, is
                 // pressed once more to reach the state that revealed the target.
@@ -958,6 +959,7 @@ for (const engine of engines) {
               const missed = await call<string[]>(service, "unoperated");
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
+            mark(`first; bar now: ${first.filter((t) => /message:(action|menu)/.test(t.target)).map((t) => t.target).join(" | ")}`);
             await visit(first, []);
             mark("visited all");
             await settle(page, service, story);
