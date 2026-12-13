@@ -71,6 +71,13 @@ describe("Composer rich editor mount", () => {
     expect(reads).toHaveBeenCalledTimes(1);
   });
 
+  it("puts an unfocused Markdown box's caret at the end of its text", async () => {
+    const editor = await render(<Composer label="Message" format="rich" offsets="markdown" defaultValue="**bold** text" onSend={() => {}} />);
+    const control = editor as unknown as { selectionStart: number; selectionEnd: number };
+    expect(document.activeElement).not.toBe(editor);
+    expect([control.selectionStart, control.selectionEnd]).toEqual([13, 13]);
+  });
+
   it("reads a changed text after the person edits it, and not the text it read before", async () => {
     const editor = await render(<Composer label="Message" format="rich" defaultValue="first" onSend={() => {}} />);
     expect(editor.value).toBe("first");
