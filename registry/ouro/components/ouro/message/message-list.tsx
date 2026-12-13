@@ -2287,7 +2287,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Read from contentEnd() rather than farthest(): drawCarried's negative translate already shrinks scrollHeight by
       // carried, so farthest() - carried double-subtracted it and falsely paid positive carries near the bottom.
       const last = contentEnd() - scroller.clientHeight - carried;
-      // Stryker disable next-line EqualityOperator: a scroll position exactly at the content's drawn edge shows no space either way.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: when carried < 0, last exceeds scrollHeight - clientHeight so top > last is false; when carried > 0, -carried < 0 <= top so top < -carried is false outside WebKit overscroll; equality at the edge shows no space either way.
       const space = (carried > 0 && top > last) || (carried < 0 && top < -carried);
       // A positive carry never exposes blank space at the top; deferring it until scrollTop reaches 0 avoids writing scrollTop
       // mid-flick against WebKit's scrolling thread, and carries within one viewport drain directly on translate at scrollTop 0.
