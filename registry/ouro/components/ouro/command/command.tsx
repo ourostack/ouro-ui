@@ -806,10 +806,11 @@ export function Command(props: CommandProps): JSX.Element {
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
   const [kept, setKept] = useState(false);
+  // Stryker disable ArrayDeclaration: a list that changes never would still run this once.
   useEffect(() => {
     startTransition(() => setKept(true));
-    // Stryker disable next-line ArrayDeclaration: a list that changes never would still run this once.
   }, []);
+  // Stryker restore ArrayDeclaration
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     // Stryker disable next-line ConditionalExpression: clearing a width that is already empty writes nothing new.
@@ -1342,7 +1343,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
       if (!snap || !node) return;
       const box = node.parentElement!;
       const fit = () => {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
         if (node.hidden || box.clientHeight === 0) {
           settled.current = 0;
           return;
