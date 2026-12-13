@@ -2464,6 +2464,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (carriedRef.current !== 0) {
           // A wheel pushing at an end scrolls nothing, so no scroll event says the reader got there.
           // Mid-range, leave pay() to onScroll so passive wheel dispatch never writes scrollTop while WebKit's scrolling thread moves.
+          // Stryker disable next-line EqualityOperator: a wheel event with deltaY 0 never moves the list, and top === 0 or farthest() - 1 are 1px edge tolerances.
           if (((delta < 0 && top <= 0) || (delta > 0 && top >= farthest() - 1)) && nearEnd()) pay();
         }
       }

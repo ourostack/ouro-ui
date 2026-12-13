@@ -659,6 +659,10 @@ describe("MessageList carry and reach", () => {
     onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
     expect(content.style.translate).not.toBe("");
+    // Wheeling UP at the bottom edge with space=true does not take the delta > 0 bottom-edge branch in passive onWheel.
+    fakeTop = currentMax + 1;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    expect(content.style.translate).not.toBe("");
     fakeTop = currentMax - 1;
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
     expect(content.style.translate).toBe("");
@@ -712,6 +716,9 @@ describe("MessageList carry and reach", () => {
     await frame();
     expect(content.style.translate).not.toBe("");
     scroller.scrollTop = 50;
+    // Mid-range passive wheel UP (top = 50 > 0) leaves pay() to onScroll even when nearEnd() is true (top <= 0 guard).
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    expect(content.style.translate).not.toBe("");
     scroller.dispatchEvent(new Event("scroll"));
     expect(content.style.translate).toBe("");
     // Positive carry larger than one viewport (+500 > 400): stays carried at top 50, pays at top 0 via nearTop.
