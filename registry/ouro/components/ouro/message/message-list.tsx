@@ -3319,6 +3319,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     doc.addEventListener("pointerup", release, true);
     // Stryker disable next-line BooleanLiteral: captured, so a release an app stops on its way still lets go; bubbling, it lets go alike where none does.
     doc.addEventListener("pointercancel", release, true);
+    const watched = watchedChildren.current;
+    const dirty = dirtySlots.current;
     // A row growing often changes the content height in the same layout. Mark all changed rows before one window sync.
     const slots = new ResizeObserver((entries) => {
       // A target is usually still its slot's own child; one swapped out for a different element under the same key is
@@ -3331,7 +3333,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // returns null when the attribute is missing, and closest only ever matches an ancestor that carries it), and
         // nothing after this ever reads dirtySlots.current as a whole or asks it for undefined, only has/delete of a
         // real key, so forcing this guard true, or swapping && for ||, changes nothing anything after it reads.
-        if (key !== null && key !== undefined) dirtySlots.current.add(key);
+        if (key !== null && key !== undefined) dirty.add(key);
       }
       windowSync.current!(false);
     });
@@ -3339,10 +3341,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     slots.observe(scroller);
     slots.observe(content);
     // The first layout effect can measure the opening rows before this observer exists.
-    for (const children of watchedChildren.current.values()) for (const child of children) slots.observe(child);
+    for (const children of watched.values()) for (const child of children) slots.observe(child);
     return () => {
       // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-      void (slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), watchedChildren.current.clear(), dirtySlots.current.clear(), tops.current.clear(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      void (slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), watched.clear(), dirty.clear(), tops.current.clear(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
       const pending = dripping.current;
       if (pending !== null) {
         cancelAnimationFrame(pending.frame);
