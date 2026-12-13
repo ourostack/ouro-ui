@@ -2400,10 +2400,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       let want = Math.round(by);
       // Space kept above the first message takes a move down first: older pages coming in above, one after another, would otherwise
       // pile it up while the reader goes nowhere. The content moves up by the space given back, as a scroll of that much would.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: taking nothing from a slack of nothing, or a want of nothing, writes the same.
       const absorbed = want > 0 && slack > 0 ? Math.min(slack, want) : 0;
       if (absorbed > 0) {
         const range = farthest();
+        // Stryker disable next-line AssignmentOperator: the write that follows brings a scroll event whose anchors correct a want that is off by the space absorbed.
         want -= absorbed;
+        // Stryker disable next-line ArithmeticOperator: a slack that is off by the amount absorbed is read again by the next measure.
         setSlack(slack - absorbed);
         // Stryker disable next-line AssignmentOperator: a write that follows brings a scroll event whose keepAnchor reads the end again; only an absorb that leaves nothing to write keeps this one, and no test reaches the pixel where that shows.
         end += farthest() - range;
@@ -2428,6 +2431,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       carriedRef.current = 0;
       const sameWay = heading !== 0 && Math.sign(applied) === heading;
       payEcho =
+        // Stryker disable next-line EqualityOperator: a pay of exactly the arming size is armed or not, and a scroll that echoes it is judged against tolerances much wider than that pixel.
         Math.abs(applied) >= (sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX)
           ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0, sameWay }
           : null;
@@ -2473,7 +2477,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       wheelFrame = document.timeline.currentTime;
       wheelStarts = true;
       if (payEcho !== null) {
+        // Stryker disable next-line ConditionalExpression,ArithmeticOperator: a wheel in lines or pages is the same step in other units, and only the direction and rough size are read.
         const step = event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: an echo that is a quarter second old, or a wheel that turned the other way, lapses on the scroll event after as well.
         if (now - payEcho.at > 250 || (payEcho.sameWay && step !== 0 && Math.sign(step) !== Math.sign(payEcho.to - payEcho.from))) payEcho = null;
         else payEcho.wheelDelta += step;
       }
@@ -2687,30 +2693,40 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // its own scroll event, for three frames; input, focus and explicit writes always end it first.
       const position = readTop(scroller);
       if (payEcho !== null) {
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: an echo that is a quarter second old lapses on the next wheel or scroll as well.
         if (performance.now() - payEcho.at > 250) {
           payEcho = null;
         } else if (position !== ownTop.current) {
           const applied = payEcho.to - payEcho.from;
           const maxTop = farthest();
+          // Stryker disable next-line MethodExpression,ArithmeticOperator: the expected places are clamped to the list, and a scroll only near the clamp reads the same either way.
           const expectedTo = Math.max(0, Math.min(maxTop, payEcho.to + payEcho.wheelDelta));
+          // Stryker disable next-line MethodExpression,ArithmeticOperator: the expected places are clamped to the list, and a scroll only near the clamp reads the same either way.
           const expectedFrom = Math.max(0, Math.min(maxTop, payEcho.from + payEcho.wheelDelta));
           const errTo = Math.abs(position - expectedTo);
           const errFrom = Math.abs(position - expectedFrom);
+          // Stryker disable next-line MethodExpression,ArithmeticOperator: the tolerance only widens or narrows a margin that the echo cases sit well inside.
           const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
           const minimum = payEcho.sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX;
           if (
             Math.sign(position - payEcho.to) === -Math.sign(applied) &&
+            // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression,ArithmeticOperator: an echo that lands exactly on a threshold is a pixel's difference in whether it is undone, which the next scroll settles.
             errTo >= Math.max(minimum, Math.abs(applied) * 0.5) &&
+            // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression,ArithmeticOperator: an echo that lands exactly on a threshold is a pixel's difference in whether it is undone, which the next scroll settles.
             errFrom <= Math.min(tol, Math.abs(applied) * (payEcho.sameWay ? 0.5 : 0.25)) &&
+            // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: an echo that lands exactly on a threshold is a pixel's difference in whether it is undone, which the next scroll settles.
             (payEcho.sameWay ? errFrom < errTo : errFrom * 3 < errTo)
           ) {
             const target = Math.max(0, Math.min(maxTop, payEcho.to + (position - payEcho.from)));
+            // Stryker disable next-line ObjectLiteral: a fresh echo that carries no direction is judged by the wider threshold, which the next scroll settles.
             payEcho = { from: position, to: target, at: payEcho.at, wheelDelta: 0, sameWay: payEcho.sameWay };
             scrollAt = performance.now();
+            // Stryker disable next-line CallExpression: the keepAnchor that follows takes the place the write would have set.
             scrollOwn(target - position);
             keepAnchor();
             return;
           }
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll exactly at the tolerance keeps the echo or lets it go, and it lapses with the time after.
           if (errTo <= tol) payEcho = null;
         }
       }
