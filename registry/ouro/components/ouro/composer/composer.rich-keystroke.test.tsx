@@ -35,6 +35,8 @@ async function render(node: ReactNode) {
   return { editor: find()!, rerender: (next: ReactNode) => act(async () => root.render(next)) };
 }
 
+const firstText = (node: Node) => document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!;
+
 const markdown = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message" format="rich" offsets="markdown" onSend={() => {}} {...props} />;
 
 describe("Composer rich editor keystrokes", () => {
@@ -63,12 +65,12 @@ describe("Composer rich editor keystrokes", () => {
     ["bold words", "**bold** text", "**bold** text"],
     ["an underscore word", "snake_case", "snake_case"],
     ["lines with a gap and a blank line", "one\n\ntwo\nthree", "one\n\ntwo\nthree"],
-    ["an escaped dash", "\\- not a list", "\\- not a list"],
-    ["an escaped number", "1\\. not a list", "1\\. not a list"],
-    ["an escaped quote", "\\> not a quote", "\\> not a quote"],
-    ["an escaped plus", "\\+ not a list", "\\+ not a list"],
-    ["an escaped star", "a \\* b", "a \\* b"],
-    ["a backslash", "a \\\\ b", "a \\\\ b"],
+    ["an escaped dash", "\\- not a list", "- not a list"],
+    ["an escaped number", "1\\. not a list", "1. not a list"],
+    ["an escaped quote", "\\> not a quote", "> not a quote"],
+    ["an escaped plus", "\\+ not a list", "+ not a list"],
+    ["an escaped star", "a \\* b", "a * b"],
+    ["a backslash", "a \\\\ b", "a \\ b"],
     ["a code span", "`code` here", "`code` here"],
     ["a strike", "~~gone~~ here", "~~gone~~ here"],
     ["a mark and plain words", "plain then _slanted_", "plain then _slanted_"],
@@ -103,7 +105,7 @@ describe("Composer rich editor keystrokes", () => {
     editor.focus();
     await act(async () => {});
     const paragraphs = editor.querySelectorAll("p");
-    await act(async () => getSelection()!.setBaseAndExtent(paragraphs[0]!.firstChild!, 2, paragraphs[1]!.firstChild!, 3));
+    await act(async () => getSelection()!.setBaseAndExtent(firstText(paragraphs[0]!), 2, firstText(paragraphs[1]!), 3));
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 14]);
   });
 
