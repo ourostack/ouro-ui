@@ -350,6 +350,8 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isHeight = (value: unknown): value is number => Number.isFinite(value) && (value as number) > 0;
 const isHidden = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
 const DEFAULT_HEIGHT = 240;
+/** A `maxHeight` this large is a fold that never folds: hosts pass one to turn folding off. */
+const UNBOUNDED_HEIGHT = 1_000_000;
 
 /**
  * "Show more" for a long list or a long text. It cuts a list to its first items, clamps text
@@ -659,11 +661,13 @@ function ShowMoreHeight({
   // commits with every other ShowMore's answer before paint (observeFit).
   const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
-  const [fits, setFits] = useState<boolean | null>(() => (fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null);
+  const unbounded = maxHeight >= UNBOUNDED_HEIGHT;
+  const [fits, setFits] = useState<boolean | null>(() => unbounded || ((fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null));
   const contentRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const foldId = useId();
   useLayoutEffect(() => {
+    if (unbounded) return;
     const content = contentRef.current!;
     // Measured once as it starts, and again on every change of size.
     return observeFit(content, () => {
@@ -675,7 +679,7 @@ function ShowMoreHeight({
       remember(fitKey, fit);
       return () => setFits(fit);
     });
-  }, [maxHeight, minHidden, fitKey]);
+  }, [maxHeight, minHidden, fitKey, unbounded]);
   const folded = !expanded && fits !== true;
   const toggle = () => {
     if (expanded) {
