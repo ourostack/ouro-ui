@@ -65,10 +65,10 @@ describe("Composer rich editor input", () => {
     editor.focus();
     editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "ab", bubbles: true, cancelable: true }));
     await expect.poll(() => editor.value).toBe("ab");
-    expect(measures).toBeGreaterThan(0);
+    await expect.poll(() => measures).toBeGreaterThan(0);
     measures = 0;
     await userEvent.keyboard("c");
     await expect.poll(() => editor.value).toBe("abc");
-    expect(measures).toBeGreaterThan(0);
+    await expect.poll(() => measures).toBeGreaterThan(0);
   });
 });
