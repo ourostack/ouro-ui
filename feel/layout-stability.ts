@@ -1683,7 +1683,6 @@ function createWatch(hooks: Hooks): LayoutWatch {
   function recordFadeMaskedJumps(before: Snapshot, after: Snapshot, atMs: number): void {
     if (scrolled(before, after)) return;
     for (const element of after.opacityFades) {
-      if (!before.opacityFades.has(element)) continue;
       const was = before.boxes.get(element);
       const now = after.boxes.get(element);
       if (!was || !now) continue;
