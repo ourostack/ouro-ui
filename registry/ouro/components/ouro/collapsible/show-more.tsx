@@ -350,7 +350,7 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isHeight = (value: unknown): value is number => Number.isFinite(value) && (value as number) > 0;
 const isHidden = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
 const DEFAULT_HEIGHT = 240;
-/** A `maxHeight` this large is a fold that never folds: hosts pass one to turn folding off. */
+/** A `maxHeight` this large is a fold that stays open: hosts pass one to turn folding off. */
 const UNBOUNDED_HEIGHT = 1_000_000;
 
 /**
@@ -660,8 +660,8 @@ function ShowMoreHeight({
   // button and no guess: the ResizeObserver reads after layout and says whether it fits. It starts in a layout effect and
   // commits with every other ShowMore's answer before paint (observeFit).
   const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
   const unbounded = maxHeight >= UNBOUNDED_HEIGHT;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
   const [fits, setFits] = useState<boolean | null>(() => unbounded || ((fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null));
   const contentRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
