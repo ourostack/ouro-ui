@@ -967,6 +967,20 @@ describe("Command match highlighting", () => {
     expect(marks(row("Launch notes"))).toEqual(["Launch"]);
   });
 
+  it("marks the label by the search only for a command with no ranges of its own", async () => {
+    await openPalette({
+      items: [
+        { label: "Launch notes", description: "Notes from the review", highlight: { description: [[0, 5]] }, onSelect: run },
+        { label: "Launch plans", description: "Notes from the review", onSelect: run },
+      ],
+      highlightMatches: true,
+    });
+    await userEvent.type(input(), "launch");
+    await expect.poll(options).toEqual(["Launch notes", "Launch plans"]);
+    expect(marks(row("Launch notes"))).toEqual(["Notes"]);
+    expect(marks(row("Launch plans"))).toEqual(["Launch"]);
+  });
+
   it("marks nothing without highlightMatches, and searches a command's description", async () => {
     await openPalette({ items: recipes });
     await userEvent.type(input(), "busy");

@@ -120,6 +120,18 @@ describe("Command kept mounted: the width an opening holds", () => {
     await expect.poll(() => popup()!.style.width).toBe("");
   });
 
+  it("stops watching a palette that closes before its width was measured", async () => {
+    muteNew = true;
+    await render(<Palette />);
+    await expect.poll(popup).not.toBeNull();
+    await toggle();
+    await expect.poll(() => holder()).toBeDefined();
+    const found = holder()!;
+    expect(found.disconnects).toBe(0);
+    await toggle();
+    expect(found.disconnects).toBe(1);
+  });
+
   it("skips a report of no width, and measures one with no border box from the element", async () => {
     muteNew = true;
     await render(<Palette />);

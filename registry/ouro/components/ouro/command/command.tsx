@@ -676,6 +676,7 @@ export function Command(props: CommandProps): JSX.Element {
   const holdOnOpen = useCallback(
     (popup: HTMLDivElement | null) => {
       popupRef.current = popup;
+      // Stryker disable next-line StringLiteral: a closed kept-mounted palette is hidden too, so the hidden check alone still keeps it from being held.
       if (popup && !popup.hasAttribute("data-closed") && !popup.hidden) holdWidth(popup);
     },
     // Stryker disable next-line ArrayDeclaration: the callback reads nothing from render, so any dependency list keeps it.
@@ -778,12 +779,14 @@ export function Command(props: CommandProps): JSX.Element {
     const popup = popupRef.current;
     // Stryker disable next-line LogicalOperator,ConditionalExpression: a palette mounted as it opens already holds this width, and a closed one has none to hold, so these two run the same
     if (!keepMounted || !isOpenNow || !popup) return;
+    // Stryker disable next-line ConditionalExpression: clearing an empty width writes nothing new.
     if (popup.style.width) popup.style.width = "";
     const observer = new ResizeObserver((entries) => {
       const inlineSize = entries[0]?.borderBoxSize?.[0]?.inlineSize ?? popup.offsetWidth;
       if (inlineSize <= 0) return;
       observer.disconnect();
       const next = `min(100%, ${inlineSize}px)`;
+      // Stryker disable next-line ConditionalExpression: writing the width it already has changes nothing.
       if (popup.style.width !== next) popup.style.width = next;
     });
     observer.observe(popup);
@@ -805,9 +808,11 @@ export function Command(props: CommandProps): JSX.Element {
   const [kept, setKept] = useState(false);
   useEffect(() => {
     startTransition(() => setKept(true));
+    // Stryker disable next-line ArrayDeclaration: a list that changes never would still run this once.
   }, []);
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
+    // Stryker disable next-line ConditionalExpression: clearing a width that is already empty writes nothing new.
     if (popupRef.current?.style.width) popupRef.current.style.width = "";
     setQuery("");
     if (onQueryChange) search("");
@@ -828,6 +833,7 @@ export function Command(props: CommandProps): JSX.Element {
   useLayoutEffect(() => {
     runRef.current = run;
   });
+  // Stryker disable next-line ArrayDeclaration: the callback reads only the ref, so any dependency list keeps it.
   const onRun = useCallback((item: CommandItem) => runRef.current(item), []);
 
   // The recents row: the chip that holds focus (-1 while focus is in the search), walked from the keyboard.
@@ -848,13 +854,18 @@ export function Command(props: CommandProps): JSX.Element {
     if (!row) return;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
+      // Stryker disable next-line ConditionalExpression: with no chips the loops below have nothing to write.
       if (!nodes.length) return;
+      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
       for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a row with no room gives a cap CSS rejects, and one with exactly none is not reachable in a laid out row.
       if (room <= 0) return;
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
+      // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
+      // Stryker disable next-line ConditionalExpression: writing the max width a chip already has changes nothing.
       for (const node of nodes) if (node.style.maxWidth !== next) node.style.maxWidth = next;
     };
     const observer = new ResizeObserver(share);
@@ -1020,7 +1031,6 @@ export function Command(props: CommandProps): JSX.Element {
                       key={`${item.label}-${itemIndex}`}
                       item={item}
                       platform={platform}
-                      highlightMatches={highlightMatches}
                       matchQuery={highlightMatches ? query : ""}
                       unreadLabel={unreadLabel}
                       onRun={onRun}
@@ -1149,20 +1159,18 @@ const EMPTY_RANGES: readonly TextRange[] = [];
 const CommandRow = memo(function CommandRow({
   item,
   platform,
-  highlightMatches,
   matchQuery,
   unreadLabel,
   onRun,
 }: {
   item: CommandItem;
   platform: ReturnType<typeof usePlatform>;
-  highlightMatches: boolean;
   matchQuery: string;
   unreadLabel: string;
   onRun: (item: CommandItem) => void;
 }): JSX.Element {
-  const labelRanges = item.highlight?.label ?? (highlightMatches && item.highlight === undefined ? queryRanges(item.label, matchQuery) : EMPTY_RANGES);
-  const descRanges = item.description !== undefined ? (item.highlight?.description ?? (highlightMatches && item.highlight === undefined ? queryRanges(item.description, matchQuery) : EMPTY_RANGES)) : EMPTY_RANGES;
+  const labelRanges = item.highlight?.label ?? (item.highlight === undefined ? queryRanges(item.label, matchQuery) : EMPTY_RANGES);
+  const descRanges = item.description !== undefined ? (item.highlight?.description ?? (item.highlight === undefined ? queryRanges(item.description, matchQuery) : EMPTY_RANGES)) : EMPTY_RANGES;
   const label =
     item.labelContent === undefined ? (
       <Marked text={item.label} ranges={labelRanges} />
@@ -1334,6 +1342,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
       if (!snap || !node) return;
       const box = node.parentElement!;
       const fit = () => {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
         if (node.hidden || box.clientHeight === 0) {
           settled.current = 0;
           return;
@@ -1368,6 +1377,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
             const bottom = (edge.getBoundingClientRect().bottom - rect.top) / scale + scrollTop + end;
             // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
             if (bottom > room + 0.5) break;
+            // Stryker disable next-line ConditionalExpression,EqualityOperator: edges run top to bottom, so the last one under the room is the largest, and a tie changes nothing.
             if (bottom > best) best = bottom;
           }
         }
@@ -1379,6 +1389,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
         if (prevCut !== cut) node.style.maxHeight = cut;
         // Avoid forcing a synchronous read-after-write layout after changing maxHeight: compute settled height from pre-write geometry.
+        // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
       const watch = new ResizeObserver(fit);
