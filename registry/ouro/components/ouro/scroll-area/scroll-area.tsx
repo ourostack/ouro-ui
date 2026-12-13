@@ -1,9 +1,10 @@
 "use client";
 
-import { type HTMLAttributes, type JSX, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
+import { type HTMLAttributes, type JSX, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { ScrollHeaderContext } from "@/registry/ouro/lib/ouro/scroll-header";
 import { drawScrollThumbs } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -25,6 +26,14 @@ export interface ScrollAreaOwnProps {
    * take focus.
    */
   label?: string | undefined;
+  /**
+   * A header that stays at the top while the content scrolls under it, such as `<PaneHeader flush title="Inbox" />`
+   * or `<PaneHeader floating title="Inbox" />`. The area keeps it sticky inside the scroller, so nothing is measured
+   * or padded to clear it, and a flush `PaneHeader` turns to glass by itself once content passes under. Keyboard focus
+   * scrolls clear of it. Use this instead of a strip above the area, which cuts the content off at a hard edge.
+   * Vertical areas only.
+   */
+  header?: ReactNode;
   /**
    * Keeps a scroll that reaches the area's end from scrolling the page behind it, for a
    * chat thread or a list inside a dialog. Off by default, so a finger that runs out of a
@@ -213,6 +222,64 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
 }
 
 /**
+ * Follows the scroll for a header the area holds: whether content has scrolled under it, and its height as the
+ * viewport's `scroll-padding-top`, so focus and anchors scroll clear of it.
+ */
+function useHeaderSync(viewportRef: { current: HTMLDivElement | null }, headerRef: { current: HTMLDivElement | null }, held: boolean): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const viewport = viewportRef.current!;
+    const header = headerRef.current;
+    if (!header) return;
+    const read = () => setScrolled(viewport.scrollTop > 0);
+    read();
+    viewport.addEventListener("scroll", read, { passive: true });
+    const observer = new ResizeObserver(() => {
+      viewport.style.scrollPaddingTop = `${header.offsetHeight}px`;
+    });
+    observer.observe(header);
+    return () => {
+      viewport.removeEventListener("scroll", read);
+      observer.disconnect();
+      viewport.style.removeProperty("scroll-padding-top");
+      setScrolled(false);
+    };
+  }, [viewportRef, headerRef, held]);
+  return scrolled;
+}
+
+/**
+ * Warns when an opaque, borderless strip sits right above the area in a column, so content cuts off at its edge
+ * where a `header` would let it scroll under glass. Development only.
+ */
+function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, held: boolean): void {
+  const key = useRef({});
+  useEffect(() => {
+    /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
+    if (process.env.NODE_ENV !== "production") {
+      const root = viewportRef.current!.parentElement!;
+      if (held) return;
+      // Read after the frame that draws the area, so the check adds no layout read to the mount.
+      const frame = requestAnimationFrame(() => {
+        const strip = root.previousElementSibling;
+        if (!strip) return;
+        const column = getComputedStyle(root.parentElement!);
+        const look = getComputedStyle(strip);
+        // A computed colour is rgb() when opaque and rgba() or "/ alpha" when not.
+        const shelf =
+          column.display.endsWith("flex") && column.flexDirection === "column" &&
+          !/rgba|\//.test(look.backgroundColor) && look.backdropFilter === "none" && look.borderBottomWidth === "0px" &&
+          strip.getBoundingClientRect().height > 0 && strip.getBoundingClientRect().height <= 120;
+        if (shelf) {
+          devWarn("ScrollArea", "an opaque strip above the area cuts its content off at a hard edge", "<ScrollArea header={<PaneHeader flush title=\"Inbox\" />}>", key.current);
+        }
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [viewportRef, held]);
+}
+
+/**
  * A scrolling region with a thin scrollbar in the theme's color, inside a height you set.
  * It keeps the browser's own scrolling, so touch, the mouse wheel, the keyboard and
  * momentum come with it. Where that scrollbar shows nothing at rest (an overlay scrollbar, as on
@@ -250,8 +317,12 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
  * @claim "It keeps the browser's own scrolling" registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx::ScrollArea > draws a thin native scrollbar in the theme's muted color, and scrolls only the way it is asked to)
  */
 export function ScrollArea(props: ScrollAreaProps): JSX.Element {
-  const { children, orientation: orientationProp = "vertical", label, contain, className, type, maxHeight, height, ...rest } = props;
+  const { children, header, orientation: orientationProp = "vertical", label, contain, className, type, maxHeight, height, ...rest } = props;
   const viewportRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const held = header != null && header !== false;
+  const scrolledUnder = useHeaderSync(viewportRef, headerRef, held);
+  useOpaqueStripCheck(viewportRef, held);
   useUnnamedRegionCheck(viewportRef, label);
   useScrollTabStop(viewportRef);
   const orientation = (orientations as readonly string[]).includes(orientationProp) ? (orientationProp as ScrollAreaOrientation) : "vertical";
@@ -300,7 +371,14 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
           viewports[orientation], scrollbar, contain && "overscroll-contain",
         )}
       >
-        <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>{children}</div>
+        <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
+          {held ? (
+            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow={scrolledUnder ? "overlap" : undefined} data-ouro-allow-why={scrolledUnder ? "scrolls under" : undefined} className="sticky top-0 z-10">
+              <ScrollHeaderContext.Provider value={scrolledUnder}>{header}</ScrollHeaderContext.Provider>
+            </div>
+          ) : null}
+          {children}
+        </div>
       </div>
       {/* The viewport's focus ring, drawn over it, so content that sticks to an edge never covers it. It is
           there only while the viewport has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}

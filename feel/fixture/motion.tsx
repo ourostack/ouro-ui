@@ -29,7 +29,9 @@ for (const [name, Story] of Object.entries(fixtures)) {
 const host = document.getElementById("root")!;
 let root: Root | undefined;
 document.addEventListener("click", (event) => (event.target as Element | null)?.closest?.("a[href]") && event.preventDefault());
-document.addEventListener("submit", (event) => event.preventDefault());
+// Before any handler: a form that stops its submit at the form (Ouro's Form does, so a sheet's form never submits the one it
+// sits in) would otherwise post the page away, and the probe's watch with it.
+document.addEventListener("submit", (event) => event.preventDefault(), { capture: true });
 const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 // A story that declares `ouroCheck.holdIntervals` moves on an interval for as long as it shows (RouteProgress's trickle).
 // Its intervals run while the sweep interacts, and are held once it waits for the story to rest, as Ouro check holds them.
@@ -308,8 +310,61 @@ function received(): { landed: boolean; wentTo?: string } {
   const presses = pressedOn.splice(0);
   if (!was) return { landed: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
-  const first = presses[0]?.on;
-  return { landed: false, wentTo: !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page` };
+  return { landed: false, wentTo: whereWent(presses[0]?.on) };
+}
+
+/** Where a press or a hover that missed its control went. */
+function whereWent(first: Element | undefined): string {
+  return !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page`;
+}
+
+/**
+ * The hover the sweep is judging, and what each move of the pointer since went to, judged as it is made: a hover reaches
+ * its control only on the control, its label or what holds it and no other control, never on what lies under a control
+ * no pointer can hit (a screen reader's close button, `pointer-events: none`).
+ */
+let hoverArmed: { target: string; element: Element | undefined } | undefined;
+const movedOnto: { on: Element; reached: boolean; x: number; y: number }[] = [];
+window.addEventListener("pointermove", (event) => {
+  const on = event.composedPath()[0];
+  if (hoverArmed && event.isTrusted && on instanceof Element) {
+    const element = hoverArmed.element?.isConnected ? hoverArmed.element : find(hoverArmed.target);
+    movedOnto.push({ on, reached: !!element && reaches(element, on), x: event.clientX, y: event.clientY });
+  }
+}, true);
+/** Starts judging a hover of a control. */
+function armHover(target: string): void {
+  const element = find(target) ?? holdersOf.get(target)?.deref();
+  movedOnto.length = 0;
+  hoverArmed = { target, element: element?.isConnected ? element : undefined };
+}
+/**
+ * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
+ * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
+ * the way first) is not the hover. Otherwise, where it went, whether the control has moved off (x, y) or is still being
+ * carried with the pointer on its own component, as the toasts of a stack the pointer left fold back and fan out again when
+ * it returns, and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
+ * its closing transition). One carried with the pointer off its component is not waited for: a popup a hover holds open (a
+ * navigation menu's panel) closes while the pointer waits off it.
+ */
+function hovered(x: number, y: number): { landed: boolean; wentTo?: string; moved?: boolean; gone?: boolean } {
+  const armed = hoverArmed;
+  hoverArmed = undefined;
+  const moves = movedOnto.splice(0).filter((move) => Math.hypot(move.x - x, move.y - y) < 1.5);
+  if (!armed) return { landed: true };
+  if (moves.some(({ reached }) => reached)) return { landed: true };
+  const hit = document.elementFromPoint(x, y);
+  const was = armed.element?.isConnected ? armed.element : find(armed.target);
+  if (!was) return { landed: false, wentTo: whereWent(hit ?? moves[0]?.on), gone: true };
+  if (hit && reaches(was, hit)) return { landed: true };
+  const closing = !operable(was);
+  const outermost = (element: Element) => {
+    let root: Element | undefined;
+    for (let node = element.closest("[data-ouro]"); node; node = node.parentElement?.closest("[data-ouro]") ?? null) root = node;
+    return root;
+  };
+  const onIts = !!hit && !!outermost(was)?.contains(hit);
+  return { landed: false, wentTo: whereWent(moves[0]?.on ?? hit ?? undefined), moved: !closing && (!holds(was, x, y) || (onIts && carried(was))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -420,11 +475,53 @@ async function rest(): Promise<void> {
   }
 }
 
+/**
+ * Buttons that became busy (`aria-busy="true"`) since the story rendered: work a press or a key started, such as a form's
+ * save, whose end (a sheet that closes once it has saved) changes the page. One busy from its first render is no such work,
+ * and a list busy with results on their way (a search) stays where it is, so the sweep goes on over it.
+ */
+const busyButton = 'button[aria-busy="true"], [role=button][aria-busy="true"]';
+let becameBusy = new Set<Element>();
+new MutationObserver((records) => {
+  for (const record of records) {
+    const nodes = record.type === "attributes" ? [record.target] : [...record.addedNodes];
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      for (const element of [node, ...node.querySelectorAll(busyButton)]) if (element.matches(busyButton)) becameBusy.add(element);
+    }
+  }
+}).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-busy"] });
+/** How long the sweep waits for work a press or a key started to end before it goes on. */
+const BUSY_MS = 5000;
+/**
+ * Waits up to `BUSY_MS` for work a press or a key started (an element that became busy) to end, then for the page to
+ * rest, so the next step meets the page that work leaves (a sheet closed once its save ended), not one about to change
+ * under it. Whether there was any.
+ */
+async function busyEnded(): Promise<boolean> {
+  const busy = () => [...becameBusy].some((element) => element.isConnected && element.getAttribute("aria-busy") === "true");
+  if (!busy()) return false;
+  const start = performance.now();
+  while (busy() && performance.now() - start < BUSY_MS) await frame();
+  await rest();
+  return true;
+}
+
 /** How long a story's play function may take before the sweep reports it unfinished: 15 s. */
 const PLAY_DEADLINE_MS = 15_000;
 
-/** Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. */
+/**
+ * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
+ * is busy by then is the story's own state, not work the sweep started.
+ */
 async function mount(name: string): Promise<string | undefined> {
+  const playError = await render(name);
+  await frame();
+  becameBusy = new Set();
+  return playError;
+}
+
+async function render(name: string): Promise<string | undefined> {
   const story = stories.get(name);
   if (!story) throw new Error(`No story ${name}.`);
   holding = false;
@@ -675,19 +772,62 @@ const calls = {
     return element ? reachablePoint(element) ?? null : { x, y };
   },
   /**
+   * Where to hover a control that moved off the point a hover was aimed at (a lightbox's buttons, which follow the picture's
+   * corner): where it is once it has come to rest, up to `REST_MS`; its middle, marked `via`, when something covers it there,
+   * for the pointer to rest on first; or `null` when nothing reaches it. Unlike `aim`, it never scrolls, which would move what
+   * the page moves on a scroll (a navbar that hides).
+   */
+  async repoint(target: string) {
+    let element = find(target);
+    if (!element) return null;
+    await rests(element);
+    element = find(target);
+    if (!element) return null;
+    const point = reachablePoint(element);
+    if (point) return point;
+    // Covered where it rests (the second toast's close under the front toast, once the pointer has left the stack): the
+    // pointer rests on what covers its middle first, as it does to uncover it, and the hover is made where that shows it.
+    if (!element.checkVisibility()) return null;
+    const rect = element.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? { x, y, via: true } : null;
+  },
+  /**
+   * Where to move the pointer out of the way before hovering `target`: for a control a hover showed (`hoveredOn`) or inside
+   * a non-tooltip trigger's body popup, a reachable point on that trigger outside `target`, so moving off `target` does not
+   * leave the hover-held panel and close it; otherwise the page's corner (0, 0).
+   */
+  hoverAway(target: string, hoveredOn?: string) {
+    const element = find(target);
+    if (!element) return { x: 0, y: 0 };
+    const opener = (hoveredOn ? find(hoveredOn) : undefined) ?? (() => {
+      const owner = portalOwner(element);
+      return owner && !owner.hasAttribute("data-base-ui-tooltip-trigger") && operable(owner) ? owner : undefined;
+    })();
+    if (!opener || opener === element || element.contains(opener)) return { x: 0, y: 0 };
+    const point = reachablePoint(opener);
+    if (!point || holds(element, point.x, point.y) || lands(element, point.x, point.y)) return { x: 0, y: 0 };
+    return point;
+  },
+  /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
    * pressed (a composer's Send, off once its message has gone, saying why): up to `delay`, its open delay, and `REST_MS`
    * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
    * only on a fresh hover, which the sweep's rest gives it.
    */
-  async restingTip(target: string, x: number, y: number, delay: number) {
+  async restingTip(target: string, x: number, y: number, delay: number): Promise<string | undefined> {
     const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
     const pressed = find(target);
-    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
-    const start = performance.now();
-    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
-    await settleRunning();
+    if (!trigger || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return undefined;
+    if (!trigger.hasAttribute("data-popup-open")) {
+      const start = performance.now();
+      while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+      await settleRunning();
+    }
+    return trigger.isConnected && trigger.hasAttribute("data-popup-open") && trigger.matches(selector) && operable(trigger) ? describe(trigger) : undefined;
   },
+  /** Whether a control is no longer operable in the page (for example, its single press removed it). */
+  gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
@@ -714,6 +854,9 @@ const calls = {
   arm,
   /** Whether the press since `arm` reached its control, and if not, where it went. */
   received,
+  armHover,
+  /** Whether the hover since `armHover` reached its control, and if not, where it went. */
+  hovered,
   /** Whether the control a name was given to is still in a panel hidden until found, which the page does not draw. */
   undrawn: (target: string) => !find(target) && [...document.querySelectorAll(selector)].some((element) => describe(element) === target && undrawn(element)),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
@@ -766,7 +909,7 @@ const calls = {
     }
     // The next press is judged from here, so it follows this one as closely as before.
     if (rearm) arm(target, false);
-    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), selected: element.getAttribute("aria-selected"), targets: now };
+    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), haspopup: element.hasAttribute("aria-haspopup"), selected: element.getAttribute("aria-selected"), targets: now };
   },
   /** Rebinds a target name to a freshly rendered control whose sibling index shifted after a reset. */
   alias(from: string, to: string) {
@@ -779,10 +922,17 @@ const calls = {
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
+  /** Whether a control currently holds its own popup open (both `aria-expanded="true"` and an `aria-haspopup` value). */
+  popupOpen: (target: string) => {
+    const element = find(target);
+    const haspopup = element?.getAttribute("aria-haspopup");
+    return element?.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== undefined && haspopup !== "false";
+  },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   async locate(target: string, focus: boolean, rest = !focus) {
+    await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
     // motion, up to 1.5s, and look again.
@@ -814,12 +964,15 @@ const calls = {
     }
     // A control the pointer reaches while what holds it still moves (a sheet sliding up, or a scroll a key started) is
     // pressed where it comes to rest, not where it was a moment before: wait for its box to hold still, and one that never
-    // does is not reachable.
+    // does is not reachable. A catalogue's control, pressed at once rather than waited for, waits too while its popup is
+    // still opening (a picker's sheet the sweep opened again), first for the popup to start sliding.
     let moving = false;
     if (point) {
       const after = element.getBoundingClientRect();
       const shifted = Math.hypot(after.x + after.width / 2 - (before.x + before.width / 2), after.y + after.height / 2 - (before.y + before.height / 2)) >= 1;
-      if (rest || (!focus && (shifted || carried(element)))) {
+      if (rest || (!focus && (shifted || carried(element) || !!element.closest("[data-starting-style]")))) {
+        const start = performance.now();
+        while (!rest && element.closest("[data-starting-style]") && performance.now() - start < REST_MS) await frame();
         moving = !(await rests(element));
         point = moving ? undefined : reachablePoint(element);
       }

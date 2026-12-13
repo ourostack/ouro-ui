@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/UntilFoundPress", "--story", "feel-reach-fixture/CoveredOnHover", "--story", "feel-reach-fixture/HiddenInRow", "--story", "feel-reach-fixture/ClosedUntilFound", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/UntilFoundPress", "--story", "feel-reach-fixture/CoveredOnHover", "--story", "feel-reach-fixture/HiddenInRow", "--story", "feel-reach-fixture/ClosedUntilFound", "--story", "feel-reach-fixture/MountsClosed", "--story", "feel-reach-fixture/SlidingCatalogue", "--story", "feel-reach-fixture/PointerlessClose", "--story", "feel-reach-fixture/GoneUnderCover", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 22, run.output);
+    assert.equal(report.selected.length, 26, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -92,18 +92,49 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       assert.deepEqual(Object.values(closed.controls).map((counts) => [counts.hover, counts.click, counts.Tab]), [[2, 3, 1], [2, 3, 1]], JSON.stringify(closed.controls));
       assert.ok((closed.skipped ?? []).some((entry) => /^div:0>div:0>div:2>button:0: in a panel hidden until found, which the page does not draw, so not hovered, pressed or keyed there$/.test(entry)), JSON.stringify(closed.skipped));
       assert.ok((attempt("ClosedUntilFound", "frequent", motion).skipped ?? []).some((entry) => entry.endsWith(">button:0: in a panel hidden until found, which the page does not draw, so not hovered, pressed or keyed there")), run.output);
+      // A code block that mounts in a closed panel after the step before its toggle's is visited in full once the toggle's
+      // press shows it.
+      const mounts = attempt("MountsClosed", "exercise", motion);
+      assert.deepEqual(mounts.incomplete, [], run.output);
+      const block = Object.entries(mounts.controls).find(([name]) => name.endsWith(">pre:0"));
+      assert.ok(block && block[1].hover === 2 && block[1].click === 3, JSON.stringify(mounts.controls));
+      // A catalogue's choice in a panel still sliding up after the sweep opened it again is pressed once it rests, so each
+      // quick press lands on its choice: the first three, and the three more the sweep presses of choices that close it.
+      const sliding = attempt("SlidingCatalogue", "exercise", motion);
+      assert.deepEqual(sliding.incomplete, [], run.output);
+      assert.ok(!(sliding.skipped ?? []).some((entry) => entry.includes("[fixture-sheet:choice]") && entry.includes(" went to ")), JSON.stringify(sliding.skipped));
+      if (motion === "normal") {
+        const picked = Object.entries(sliding.controls).filter(([name]) => name.includes("[fixture-sheet:choice]"));
+        assert.deepEqual(picked.map(([, counts]) => counts.click), Array(6).fill(1), JSON.stringify(sliding.controls));
+      }
+      // A hover counts only if the pointer's hit is the control, its label or what holds only it: a close button no pointer
+      // can hit, in a row with other buttons, is not hovered, and skipped says where each hover went; one in a box that
+      // holds only it is.
+      for (const interaction of ["exercise", "frequent"]) {
+        const pointerless = attempt("PointerlessClose", interaction, motion);
+        assert.deepEqual(pointerless.incomplete, [], run.output);
+        const close = Object.keys(pointerless.controls).find((name) => name.endsWith(">div:0>button:1"));
+        assert.ok(!close || !pointerless.controls[close].hover, JSON.stringify(pointerless.controls));
+        assert.equal((pointerless.skipped ?? []).filter((entry) => />div:0>button:1: its hover \d went to .*, not to it, so it is not counted$/.test(entry)).length, 2, JSON.stringify(pointerless.skipped));
+        assert.equal(Object.entries(pointerless.controls).find(([name]) => name.endsWith(">div:1>button:0"))?.[1].hover, 2, JSON.stringify(pointerless.controls));
+      }
+      // A popup's trigger whose only press went to what covered it, which took it away, never opened its popup: the attempt
+      // says so, so the popup's lost controls are not lost silently.
+      const unopened = attempt("GoneUnderCover", "exercise", motion);
+      assert.ok(unopened.incomplete.some((entry) => /^div:0>div:0>button:0: its press went elsewhere and took it away, so the popup it opens was not visited$/.test(entry)), JSON.stringify(unopened.incomplete));
       // Nor is a button in a panel hidden until found hovered or pressed through the page around it: the sweep renders the
       // story again, with the panel open, so its presses reach it and show the button beside it, which is visited too.
       const foundPress = attempt("UntilFoundPress", "exercise", motion);
       assert.deepEqual(foundPress.incomplete, [], run.output);
       const shownBeside = Object.entries(foundPress.controls).filter(([name]) => name.endsWith(">button:1"));
       assert.ok(shownBeside.length === 1 && shownBeside[0][1].hover === 2 && shownBeside[0][1].click === 3, JSON.stringify(foundPress.controls));
-      // A press that goes to what covers its control, and not to the control or what its own press brought, is not counted,
-      // and skipped names where each went.
+      // A press or a hover that goes to what covers its control, and not to the control or what its own press brought, is not
+      // counted, and skipped names where each went: the first hover reaches the button and draws the card over it, which the
+      // second hover and the presses go to.
       const covered = attempt("CoveredOnHover", "exercise", motion);
       assert.deepEqual(covered.incomplete, [], run.output);
-      assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[2, undefined, undefined]], JSON.stringify(covered.controls));
-      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 3, JSON.stringify(covered.skipped));
+      assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[1, undefined, undefined]], JSON.stringify(covered.controls));
+      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 4, JSON.stringify(covered.skipped));
       // A visually hidden control is the keyboard's, even where a hit on what holds it and other controls too lies under its
       // 1 px box; one inside its label is hovered and pressed on the label, as a person presses a card, which checks it.
       const row = attempt("HiddenInRow", "exercise", motion);
@@ -255,6 +286,8 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const moves = attempt("MovesBeforePress", "exercise", motion);
       assert.deepEqual(moves.incomplete, [], run.output);
       assert.deepEqual(Object.values(moves.controls).map((counts) => counts.click), [3], JSON.stringify(moves.controls));
+      // Its first hover moves it, and the second is made where it went, so both reach it.
+      assert.deepEqual(Object.values(moves.controls).map((counts) => counts.hover), [2], JSON.stringify(moves.controls));
       // A menu item that takes its row away is reached again on a fresh render, through a trigger whose three quick presses
       // left the menu shut: a fourth press opens it, and both items get every key.
       const shut = attempt("ShutWhileClosing", "exercise", motion);
@@ -337,6 +370,108 @@ test("the motion sweep waits for a data-ouro-moving collapse and follows control
   }
 });
 
+test("the motion sweep holds a control that says it has a popup only once open to showing a control", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-late-popup-");
+  const work = scratchDir("feel-motion-late-popup-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/LateEmptyPopup", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // A control that says it has a popup only once open, whose popup shows no control, is incomplete.
+      assert.ok(attempt("LateEmptyPopup", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep waits for a resting tooltip when a capped alike press puts a tooltipped control under the pointer", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-capped-tip-");
+  const work = scratchDir("feel-motion-capped-tip-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/CappedTipTakesPlace", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const capped = report.attempts.find((a) => a.story === "feel-reach-fixture/CappedTipTakesPlace" && a.interaction === "exercise" && a.motion === "normal");
+    assert.ok(capped, run.output);
+    assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
+    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
+    // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and visited in full.
+    assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
+    assert.ok(Object.entries(capped.controls).some(([name, counts]) => /button:1⇢div>div:0>div:0$/.test(name) && counts.hover === 2 && counts.click === 3 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(capped.controls));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-folds-");
+  const work = scratchDir("feel-motion-folds-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/FoldsWhenLeft", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const folds = report.attempts.find((a) => a.story === "feel-reach-fixture/FoldsWhenLeft" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(folds, run.output);
+      // The older card's Dismiss, which the stack shows only while a pointer is over it, gets both hovers.
+      const older = Object.entries(folds.controls).filter(([name]) => /div:0>button:0$/.test(name));
+      assert.deepEqual(older.map(([, counts]) => counts.hover), [2], JSON.stringify(folds));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep hovers and presses every link in a hover-opened panel without leaving the menu to close it", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-hover-panel-");
+  const work = scratchDir("feel-motion-hover-panel-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/HoverPanel", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const panel = report.attempts.find((a) => a.story === "feel-reach-fixture/HoverPanel" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(panel, run.output);
+      const links = Object.entries(panel.controls).filter(([name]) => /⇢div>button\[fixture-nav:panel-link\]:[01]$/.test(name));
+      assert.equal(links.length, 2, JSON.stringify(panel));
+      assert.deepEqual(links.map(([, counts]) => [counts.hover ?? 0, counts.click ?? 0]), [[2, 1], [2, 1]], JSON.stringify(panel));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep follows a shifting listbox, keeps outer clear controls, and recovers shifted or parity-flipped chips on reset", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-chips-");
   const work = scratchDir("feel-motion-chips-work-");
@@ -359,6 +494,159 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
       const removes = Object.entries(chips.controls).filter(([name]) => name.includes("button[fixture-chips:chip-remove]"));
       const fullRemoves = removes.filter(([, counts]) => counts.click === 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1);
       assert.ok(fullRemoves.length >= 2, JSON.stringify(chips.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep closes a trigger's own open popup before resting for its tooltip, visiting both the tooltip and the menu items in full", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-tooltip-menu-");
+  const work = scratchDir("feel-motion-tooltip-menu-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/TooltipOnMenuTrigger", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/TooltipOnMenuTrigger" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(attempt, run.output);
+      assert.deepEqual(attempt.incomplete, [], JSON.stringify(attempt.incomplete));
+      // The second button's tooltip is visited in full (3 clicks and keys), not lost when a menu item's close briefly focuses the trigger.
+      const moreTip = Object.entries(attempt.controls).find(([name]) => name.endsWith("button:1⇢div>div:0>div:0"));
+      assert.ok(moreTip && moreTip[1].hover === 2 && moreTip[1].click === 3 && moreTip[1].Tab === 1 && moreTip[1].Enter === 1 && moreTip[1].Space === 1, JSON.stringify(attempt.controls));
+      // Both menu items are still reached after the tooltip visit closed the menu.
+      const menuItems = Object.entries(attempt.controls).filter(([name]) => /button:1⇢div>div:\d+$/.test(name));
+      assert.equal(menuItems.length, 2, JSON.stringify(attempt.controls));
+      assert.ok(menuItems.every(([, counts]) => counts.click === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(menuItems));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep keeps the page when a form stops its submit at the form, and ends a story that leaves the page at once, saying where it went", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-leave-");
+  const work = scratchDir("feel-motion-leave-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/SubmitStopped", "--story", "feel-reach-fixture/LeavesPage", "--story-timeout", "60", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const of = (story) => report.attempts.filter((a) => a.story === `feel-reach-fixture/${story}`);
+    // The submit the form stops is still cancelled, so every press and key lands on a page that stays: none errs.
+    const stopped = of("SubmitStopped");
+    assert.deepEqual(stopped.filter((a) => a.error).map((a) => a.error), [], run.output);
+    for (const motion of ["normal", "reduced"]) {
+      const exercise = stopped.find((a) => a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(exercise?.incomplete, [], JSON.stringify(exercise));
+      const controls = Object.values(exercise.controls);
+      assert.equal(controls.length, 2, JSON.stringify(exercise.controls));
+      assert.ok(controls.every((counts) => counts.click === 3 && counts.Enter === 1), JSON.stringify(exercise.controls));
+    }
+    // A page left by script ends the story at its first press, naming the address, rather than at the story's time limit.
+    const left = of("LeavesPage");
+    assert.equal(left.length, 1, JSON.stringify(left));
+    assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep presses three more of a catalogue whose choices each close their popup once, the next, the middle and the last", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-gone-");
+  const work = scratchDir("feel-motion-gone-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ClosingCatalogue", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // A catalogue whose choices each close their popup: past the first three, exercised in full, each press costs opening
+      // the popup again, so three more are pressed once, the next, the middle and the last, and skipped names the rest.
+      const catalogue = attempt("ClosingCatalogue", "exercise", motion);
+      assert.deepEqual(catalogue.incomplete, [], run.output);
+      const catalogueChoices = Object.entries(catalogue.controls).filter(([name]) => name.includes("[fixture-picker:choice]"));
+      assert.equal(catalogueChoices.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).length, 3, JSON.stringify(catalogue.controls));
+      const once = catalogueChoices.filter(([, counts]) => counts.click === 1 && !counts.hover && !counts.Tab).map(([name]) => Number(/>span:(\d+)>/.exec(name)?.[1]));
+      assert.deepEqual(once, motion === "normal" ? [3, 8, 13] : [], JSON.stringify(catalogue.controls));
+      assert.equal((catalogue.skipped ?? []).filter((entry) => entry.includes("that were gone after their first press")).length, motion === "normal" ? 8 : 0, JSON.stringify(catalogue.skipped));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep presses the commands of the first three menus that alike buttons open, and lists the rest", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-menus-");
+  const work = scratchDir("feel-motion-menus-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/RowMenus", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/RowMenus" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      // Every row's button is exercised in full, opening and closing its menu.
+      const triggers = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>button\[fixture-rows:trigger\]:0$/.test(name));
+      assert.equal(triggers.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 5, JSON.stringify(attempt.controls));
+      // The commands of the first three rows' menus are exercised in full; those of the last two, the same commands, are listed.
+      const commands = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>div:1>button:\d+$/.test(name));
+      assert.deepEqual(commands.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).map(([name]) => Number(/li:(\d+)/.exec(name)[1])).sort(), [0, 0, 1, 1, 2, 2], JSON.stringify(attempt.controls));
+      assert.equal((attempt.skipped ?? []).filter((entry) => entry.includes("menus of its kind already had their commands exercised in full")).length, 4, JSON.stringify(attempt.skipped));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep goes back to a menu in a bar a hover shows by hovering what showed it, not by pressing the way there", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-bar-");
+  const work = scratchDir("feel-motion-bar-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/BarMenu", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/BarMenu" && a.interaction === "exercise" && a.motion === motion);
+      // Pressing an item hides its bar, so a way back that presses the item first never reaches the menu: the sweep hovers
+      // the item, as a person brings the bar back, and presses More from there, and each choice gets every key.
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      const choices = Object.entries(attempt.controls).filter(([name]) => />span:1>button:\d+$/.test(name));
+      assert.ok(choices.length >= 2 && choices.every(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(attempt.controls));
     }
   } finally {
     rmSync(out, { recursive: true, force: true });

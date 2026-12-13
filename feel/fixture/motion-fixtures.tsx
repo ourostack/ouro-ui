@@ -222,18 +222,40 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
+ * its menu.
+ */
+function RowMenus() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <ul data-ouro="fixture-rows" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <li key={row}>
+          <button type="button" data-ouro-control="fixture-rows" data-ouro-part="trigger" aria-haspopup="menu" aria-expanded={open === row} onClick={() => setOpen(open === row ? null : row)}>Row {row + 1}</button>
+          {open === row && (
+            <div role="menu">
+              {["Up", "Down"].map((command) => <button key={command} type="button" role="menuitem" onClick={() => setOpen(null)}>{command}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
  * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
  * items, each a command of its own.
  */
-function ClosingChoices({ menu = false }: { menu?: boolean }) {
+function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-ouro="fixture-picker">
       <button type="button" onClick={() => setOpen(true)}>Open choices</button>
       {open && (
         <div role={menu ? "menu" : undefined}>
-          {Array.from({ length: 6 }, (_, n) => (
+          {Array.from({ length: count }, (_, n) => (
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
@@ -288,6 +310,15 @@ function BaseMenu() {
 function EmptyMenu() {
   const [open, setOpen] = useState(false);
   return <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Opens nothing</button>;
+}
+
+/**
+ * A button that says it has a popup only while it is open, as a calendar event does once its details show, and whose
+ * popup shows no control: opening it shows nothing to visit, which the sweep says rather than dropping it silently.
+ */
+function LateEmptyPopup() {
+  const [open, setOpen] = useState(false);
+  return <button type="button" aria-haspopup={open ? "dialog" : undefined} aria-expanded={open} onClick={() => setOpen((value) => !value)}>Details</button>;
 }
 
 /**
@@ -490,6 +521,34 @@ function HoverBar() {
         <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
           {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Items with an action bar that a hover shows, as a message list's is: pressing an item selects it and hides the bar until
+ * the pointer comes into an item again. The bar's More opens a menu whose choices close it.
+ */
+function BarMenu() {
+  const [over, setOver] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 360 }}>
+      {[0, 1].map((item) => (
+        <li key={item} tabIndex={0} onPointerEnter={() => setOver(item)} onClick={(event) => { if (event.target === event.currentTarget) setOver(null); }} style={{ height: 80, position: "relative" }}>
+          Item {item}
+          {over === item && (
+            <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+              <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>More</button>
+              {menu && (
+                <span role="menu" style={{ display: "flex", flexDirection: "column" }}>
+                  {["Pin", "Mark unread"].map((label) => <button key={label} type="button" role="menuitem" onClick={() => setMenu(false)}>{label}</button>)}
+                </span>
+              )}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -723,6 +782,156 @@ function TipTakesPlace() {
 }
 
 /**
+ * A menu trigger wrapped in a Tooltip (as a toolbar's More button is): its three presses leave the menu open
+ * (`aria-expanded="true"`), while `Tooltip` keeps itself shut while its trigger's own popup is open. Resting on the
+ * trigger closes the menu with Escape first so the tooltip can open and be visited in full before the menu's items.
+ */
+function TooltipOnMenuTrigger() {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <Tooltip content="First tip">
+        <button type="button">First</button>
+      </Tooltip>
+      <BaseUiMenu.Root>
+        <BaseUiMenu.Trigger
+          render={
+            <Tooltip content="More actions">
+              <button type="button">More</button>
+            </Tooltip>
+          }
+        />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup style={{ background: "var(--popover)", border: "1px solid var(--border)", padding: 4 }}>
+              <BaseUiMenu.Item>Copy</BaseUiMenu.Item>
+              <BaseUiMenu.Item>Paste</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * An enabled tooltipped Quick button placed first in DOM order (so it is visited more than `GROUP_TIMEOUT` before the fourth
+ * alike button is clicked) and visually after the row via flex `order`: pressing Add inserts a static badge before Quick
+ * (shifting Quick's sibling index) and a fourth alike button directly to Quick's left. Pressing that fourth alike button
+ * (capped to one press under the alike rule) removes it and slides the already-visited Quick button under the resting
+ * pointer, where its tooltip opens only after its full `OPEN_DELAY` (as clicking a capped reaction in a reaction bar slides
+ * a shifted quick button under the pointer after `GROUP_TIMEOUT` has elapsed).
+ */
+function CappedTipTakesPlace() {
+  const [stage, setStage] = useState<"idle" | "added" | "removed">("idle");
+  return (
+    <div data-ouro="fixture-reactions" style={{ display: "flex", gap: 8, padding: 48 }}>
+      {stage !== "idle" && <span style={{ order: 1 }}>Kept</span>}
+      <Tooltip content="Slides under pointer">
+        <button type="button" style={{ order: 3 }}>Quick</button>
+      </Tooltip>
+      {["One", "Two", "Three"].map((label) => (
+        <button key={label} type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 1 }}>{label}</button>
+      ))}
+      {stage === "added" && (
+        <button type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 2 }} onClick={() => setStage("removed")}>Four</button>
+      )}
+      {stage === "idle" && (
+        <button type="button" style={{ order: 4 }} onClick={() => setStage("added")}>Add</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A trigger whose portalled panel opens on hover, stays open while the pointer is on the trigger or panel, and closes on
+ * leave with an exiting `pointer-events: none` state, as a navigation menu's hover-opened panel does once its close delay
+ * elapses. A link inside closes the panel when pressed, so the next link is reached by hovering the trigger again; moving
+ * to the page's corner (0, 0) before hovering the link leaves the menu and closes the panel under the pointer.
+ */
+function HoverPanel() {
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const exit = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(exit.current), []);
+  const enter = () => {
+    clearTimeout(exit.current);
+    setLeaving(false);
+    setOpen(true);
+  };
+  const closeNow = () => {
+    clearTimeout(exit.current);
+    setOpen(false);
+    setLeaving(false);
+  };
+  const leave = (event: { relatedTarget: EventTarget | null }) => {
+    const next = event.relatedTarget as Node | null;
+    if (trigger.current?.contains(next) || panel.current?.contains(next)) return;
+    if (!open) return;
+    setOpen(false);
+    setLeaving(true);
+    clearTimeout(exit.current);
+    exit.current = setTimeout(() => setLeaving(false), 200);
+  };
+  return (
+    <div data-ouro="fixture-nav">
+      <button ref={trigger} type="button" data-ouro-control="fixture-nav" data-ouro-part="trigger" aria-expanded={open} aria-controls="hover-panel" onPointerEnter={enter} onPointerLeave={leave} onClick={() => (open ? closeNow() : enter())}>
+        Topics
+      </button>
+      {(open || leaving) && createPortal(
+        <div
+          ref={panel}
+          id="hover-panel"
+          {...(leaving ? { "data-ending-style": "" } : {})}
+          onPointerEnter={enter}
+          onPointerLeave={leave}
+          style={{
+            position: "fixed",
+            left: 24,
+            top: 68,
+            display: "grid",
+            gap: 4,
+            padding: 8,
+            border: "1px solid var(--border)",
+            background: "var(--popover)",
+            pointerEvents: leaving ? "none" : "auto",
+            opacity: leaving ? 0 : 1,
+          }}
+        >
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>First</button>
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>Second</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * Two cards stacked as a toaster stacks its toasts: the older card's Dismiss sits under the newer card until a pointer over
+ * the stack fans it out, and the stack folds again when the pointer leaves it. A hover that goes out of the way first comes
+ * back to a point the folding stack has left, as the second toast's close is left in a toaster.
+ */
+function FoldsWhenLeft() {
+  const [open, setOpen] = useState(false);
+  const card = { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)" } as const;
+  return (
+    <>
+      <style>{".fixture-fold { transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-fold { transition: none; } }"}</style>
+      <div onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, bottom: 40, width: 280, height: 64 }}>
+        <div className="fixture-fold" style={{ ...card, transform: open ? "translateY(-76px)" : "translateY(-8px) scale(0.95)" }}>
+          Older <button type="button">Dismiss</button>
+        </div>
+        <div style={{ ...card, zIndex: 1 }}>
+          Newer <button type="button">Dismiss</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
  * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
  * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
  * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
@@ -874,6 +1083,103 @@ function ClosedUntilFound() {
       <div ref={shut}>
         <button type="button">Never shown</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A Run button, then a tool call's toggle and its output panel, hidden until found while closed, as a tool call group's
+ * is. The output, a code block, arrives in the closed panel after the sweep has read what Run's presses showed (here, on
+ * the first key Run takes), so the step before the toggle's never lists it, and only the toggle's press shows it.
+ */
+function MountsClosed() {
+  const [arrived, setArrived] = useState(false);
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onKeyDown={() => setArrived(true)}>Run</button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Output</button>
+      <div ref={panel}>
+        {arrived && <pre tabIndex={0}>done</pre>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A button that opens a panel sliding up over 300ms, as a picker's sheet does, holding 14 alike choices, each of which
+ * closes the panel: every choice after the catalogue's first 3 is pressed once, after the sweep opened the panel again,
+ * while it still slides. Each choice is short, so a press made before the panel rests goes to what has slid under the
+ * pointer, another choice or the panel.
+ */
+function SlidingCatalogue() {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    setShown(false);
+    if (next) requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  };
+  return (
+    <div>
+      <button type="button" onClick={() => toggle(!open)}>Open picker</button>
+      {open && (
+        <div data-ouro="fixture-sheet" style={{ position: "fixed", insetInline: 0, bottom: 0, height: 600, display: "flex", flexWrap: "wrap", alignContent: "flex-start", padding: 8, background: "var(--background)", transform: shown ? "translateY(0)" : "translateY(100%)", transition: "transform 300ms linear" }}>
+          {Array.from({ length: 14 }, (_, n) => (
+            <div key={n}>
+              <button type="button" data-ouro-control="fixture-sheet" data-ouro-part="choice" style={{ width: 48, height: 12, padding: 0, border: 0, fontSize: 8, lineHeight: "12px" }} onClick={() => toggle(false)}>{n + 1}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A row of two buttons around a close button that no pointer can hit (`pointer-events: none`, see-through until it takes
+ * focus), as a popover's close for screen readers is: a pointer over its box is on the row, which holds the other two.
+ * Beside it, a button no pointer can hit inside a box that holds only it, as a slider's input is in its thumb.
+ */
+function PointerlessClose() {
+  return (
+    <div style={{ display: "flex", gap: 16 }}>
+      <div style={{ display: "flex", gap: 16 }}>
+        <button type="button">Before</button>
+        <button type="button" style={{ width: 80, opacity: 0, pointerEvents: "none" }}>Close</button>
+        <button type="button">After</button>
+      </div>
+      <div style={{ padding: 4 }}>
+        <button type="button" style={{ pointerEvents: "none" }}>Held</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A select's trigger that a closing sheet's backdrop covers once the pointer comes onto it, as an edit sheet's select is
+ * covered when the sheet closes after its save: a press goes to the backdrop, which closes the sheet and takes the trigger
+ * away, so its list never opens.
+ */
+function GoneUnderCover() {
+  const [open, setOpen] = useState(true);
+  const [covered, setCovered] = useState(false);
+  const [listed, setListed] = useState(false);
+  if (!open) return <p>Closed</p>;
+  return (
+    <div style={{ position: "relative", width: 200 }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={listed} onPointerEnter={() => setCovered(true)} onClick={() => setListed(!listed)}>Pick one</button>
+      {listed && (
+        <div role="listbox">
+          {["A", "B"].map((choice) => <div key={choice} role="option" aria-selected="false" tabIndex={-1}>{choice}</div>)}
+        </div>
+      )}
+      {covered && <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} onClick={() => setOpen(false)} />}
     </div>
   );
 }
@@ -1069,6 +1375,24 @@ function ShiftingChips() {
 
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
+/**
+ * A form that posts natively and stops its submit at the form, as Ouro's Form does so that a sheet's form never submits the
+ * one it sits in: the submit never bubbles to the document.
+ */
+function SubmitStopped() {
+  return (
+    <form method="post" onSubmit={(event) => event.stopPropagation()}>
+      <input name="name" aria-label="Name" defaultValue="Pasta" />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+
+/** A button that leaves the page by script, which no guard against a link or a submit cancels. */
+function LeavesPage() {
+  return <button type="button" onClick={() => window.location.assign(`${window.location.pathname}?left`)}>Leave</button>;
+}
+
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
@@ -1098,13 +1422,17 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/OnlyClosing": () => <div data-ending-style=""><button type="button">Leaving</button></div>,
   "feel-reach-fixture/BaseMenu": BaseMenu,
   "feel-reach-fixture/EmptyMenu": EmptyMenu,
+  "feel-reach-fixture/LateEmptyPopup": LateEmptyPopup,
   "feel-reach-fixture/ModalSmooth": () => <Modal jump={false} />,
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
+  "feel-reach-fixture/RowMenus": RowMenus,
+  "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
@@ -1117,14 +1445,20 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
+  "feel-reach-fixture/SubmitStopped": SubmitStopped,
+  "feel-reach-fixture/LeavesPage": LeavesPage,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
   "feel-reach-fixture/PortalBesideLiveRegion": PortalBesideLiveRegion,
   "feel-reach-fixture/Exiting": () => <div><div data-ending-style=""><button type="button">Leaving</button></div><button type="button">Staying</button></div>,
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
+  "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
+  "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
@@ -1133,6 +1467,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
   "feel-reach-fixture/HiddenInRow": HiddenInRow,
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
+  "feel-reach-fixture/MountsClosed": MountsClosed,
+  "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
+  "feel-reach-fixture/PointerlessClose": PointerlessClose,
+  "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,

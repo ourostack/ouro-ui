@@ -54,13 +54,5 @@
     "issue": "https://github.com/ourostack/ouro-ui/issues/3267",
     "owner": "cloud-5136",
     "expiry": "2026-12-05T01:00:00Z"
-  },
-  {
-    "project": "ouro-webkit",
-    "file": "registry/ouro/lib/ouro/use-find-highlights.test.tsx",
-    "title": "useFindHighlights > keeps owing the scroll to a match that was not drawn until it is in view, then stops owing it",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5561",
-    "owner": "arimendelow",
-    "expiry": "2026-12-10T20:35:00Z"
   }
 ]
