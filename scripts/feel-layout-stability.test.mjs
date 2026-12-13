@@ -615,12 +615,29 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
-          "text over a button inside a long running transform is judged when it ends, not mid-flight",
+          "text really over a button inside a running transform is still a collision",
           `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:60px">
              <button id="toggle" style="height:40px; width:200px">Toggle</button>
              <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
            </div></div>`,
           `document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
+          true,
+          /#float:/,
+        ],
+        [
+          "a button the walk reads a moment late inside a running transform is not over text beside it",
+          `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:100px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="note" style="position:absolute; top:60px; left:10px">Note</span>
+           </div></div>`,
+          `const toggle = document.getElementById("toggle");
+           const read = toggle.getBoundingClientRect.bind(toggle);
+           toggle.getBoundingClientRect = () => {
+             const rect = read();
+             if (new Error().stack.includes("rectOf")) return rect;
+             return new DOMRect(rect.x, rect.y + 50, rect.width, rect.height);
+           };
+           document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
           false,
           null,
         ],
