@@ -118,10 +118,26 @@ const gate = values.gate ?? [];
 // The harness's own stories: `feel-fixture/` with --fixtures, and the others (`feel-timeout-fixture/`, `feel-reach-fixture/`) only when --story names them.
 const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
+// DIAG (#5949 probe only): a timestamped step log, written into each attempt and to stderr.
+const callTimes: Record<string, { n: number; ms: number }> = {};
+let marks: [number, string][] = [];
+let markStart = performance.now();
+const mark = (label: string) => {
+  const t = Math.round(performance.now() - markStart);
+  marks.push([t, label]);
+  process.stderr.write(`DIAG ${t} ${label}\n`);
+};
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
-  const reply = await service.send({ type: "call", name, args });
-  if (!reply.ok) throw new Error(`motion.${name} failed in the page: ${reply.error}`);
-  return reply.value as T;
+  const t0 = performance.now();
+  try {
+    const reply = await service.send({ type: "call", name, args });
+    if (!reply.ok) throw new Error(`motion.${name} failed in the page: ${reply.error}`);
+    return reply.value as T;
+  } finally {
+    const entry = (callTimes[name] ??= { n: 0, ms: 0 });
+    entry.n++;
+    entry.ms += Math.round(performance.now() - t0);
+  }
 }
 
 const attempts: Attempt[] = [];
@@ -284,7 +300,7 @@ if (!internal) {
     workerProcesses.track(child);
     let reply: ChildReply | undefined;
     let output = "";
-    child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
+    child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-60000); });
     child.on("message", (message: ChildReply) => { reply = message; });
     return await new Promise((done) => {
       let finished = false;
@@ -452,6 +468,12 @@ for (const engine of engines) {
           currentInteraction = "exercise";
           const attempt: Attempt = { engine, story, motion, interaction: "exercise", actions: {}, incomplete: [] };
           const started = performance.now();
+          markStart = started;
+          marks = [];
+          for (const key of Object.keys(callTimes)) delete callTimes[key];
+          mark(`attempt ${story} ${motion}`);
+          (attempt as any).marks = marks;
+          (attempt as any).callTimes = callTimes;
           const gestures = new Map<string, "range" | "drag">();
           const seen = new Set<string>();
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
@@ -528,6 +550,7 @@ for (const engine of engines) {
                 if (way?.reachable) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
+                  mark(`locate: hover ${hoveredOn} again`);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
@@ -537,6 +560,7 @@ for (const engine of engines) {
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
                 if (!opener?.reachable) continue;
+                mark(`locate: press ancestor ${ancestor.target}`);
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
                 found = await call<Located | undefined>(service, "locate", target, focus, rest);
@@ -662,7 +686,9 @@ for (const engine of engines) {
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
+              mark(`reset for ${target} (${ancestors.length} ancestors)`);
               const playError = await call<string | undefined>(service, "reset", story);
+              mark("reset mounted");
               count("reset");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
@@ -675,6 +701,7 @@ for (const engine of engines) {
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
+                mark(`reset pressed ${step.target}`);
                 // A trigger the three presses left shut (as WebKit's menu is when the third press comes while it is still
                 // closing), or an option whose fresh-render selection state has the opposite parity from the exercise's, is
                 // pressed once more to reach the state that revealed the target.
@@ -758,7 +785,9 @@ for (const engine of engines) {
                   // exercised in full instead, as it is without the cap, rather than counted as out of reach.
                   let unreached = false;
                   try {
+                    mark(`quick ${target.target} [${target.catalogue ?? ""}] depth ${ancestors.length}`);
                     const position = await locate(target.target, ancestors, false, false);
+                    mark("quick located");
                     if (!position?.reachable) {
                       if (alike) unreached = true;
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -794,7 +823,9 @@ for (const engine of engines) {
                 if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
+                  mark(`full ${target.target} [${target.catalogue ?? ""}] depth ${ancestors.length} via ${ancestors.map((a) => a.target).join(" | ")}`);
                   const position = await locate(target.target, ancestors, false);
+                  mark("full located");
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -806,9 +837,11 @@ for (const engine of engines) {
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1)) count("hover", target.target);
+                    mark("hovered x2");
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
+                    mark(`pressed x${presses}`);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     // A popup's trigger whose only press went elsewhere and took it away (a select under a closing sheet)
                     // never opened its popup, so what the popup holds was not visited: said, so its loss is not silent.
@@ -854,7 +887,9 @@ for (const engine of engines) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     if (state.selected === null) {
+                      mark(`children ${revealed.length}: ${revealed.map((r) => r.target).join(" | ")}`);
                       await visit(revealed, [...ancestors, { target: target.target }]);
+                      mark(`back ${target.target}`);
                     } else {
                       const afterNames = new Set(after.map((item) => item.target));
                       const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
@@ -866,6 +901,7 @@ for (const engine of engines) {
                   }
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
+                    mark(`key ${key}`);
                     let located = await locate(target.target, ancestors, true);
                     if (located?.unjudged) {
                       attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
@@ -923,8 +959,10 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            mark("visited all");
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
+            mark("exercise finished");
             attempt.ms = Math.round(performance.now() - started);
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
@@ -979,6 +1017,7 @@ for (const engine of engines) {
             const frequent: Attempt = { engine, story, motion, interaction: "frequent", actions: {}, incomplete: [] };
             currentInteraction = "frequent";
             const frequentStarted = performance.now();
+            mark("frequent start");
             try {
               await page.mouse.move(0, 0);
               const again = await call<{ playError?: string }>(service, "prepare", story);
