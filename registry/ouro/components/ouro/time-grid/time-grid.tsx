@@ -846,11 +846,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       setChipRem(parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip")));
     };
     // Measured here, not only in the observer's callback, but only when a day has events that
-    // might fold: the observer's first notification runs after the layout effect's commit paints,
-    // which would draw every event unfolded for a frame before the fold replaced them. Measuring
-    // now decides the fold before that paint. A grid with no events has nothing to fold, so it
-    // keeps forcing no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) measure();
+    // might fold and the grid is visible (not mounted ahead under [inert]): the observer's first
+    // notification runs after the layout effect's commit paints, which would draw every event
+    // unfolded for a frame before the fold replaced them. Measuring now decides the fold before
+    // that paint. A grid with no events or hidden under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !day.closest("[inert]")) measure();
     return observeSize(day, measure);
     // The day column is replaced when the dates change, so the observer follows it; a change to the
     // events alone still measures, once the ResizeObserver's own notification lands.
@@ -877,8 +877,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       setHourPx((hour * 16) / rem);
     };
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
-    // A grid with no events forces no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) fill();
+    // A grid with no events or mounted ahead under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) fill();
     // The hour drawn changes with the fill, a touch screen's pointer and hourHeight.
     return observeSize([viewport, head, body], fill);
     // The events only decide whether the first measure runs before the first paint; the observer keeps it after.

@@ -3973,4 +3973,22 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(during[1]! - during[0]!).toBe(0);
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
   });
+
+  it("skips synchronous day/fill layout reads while mounted inside an inert ancestor", async () => {
+    let dayReads = 0;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute("data-ouro-time-grid-day")) dayReads++;
+      return origRect.call(this);
+    };
+    try {
+      await render(
+        { view: "week", events: [{ id: "a", title: "Standup", start: at(12, "09:00"), end: at(12, "10:00") }], className: "h-[24rem]" },
+        (grid) => <div inert style={{ height: "384px" }}>{grid}</div>,
+      );
+      expect(dayReads).toBe(0);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
+  });
 });
