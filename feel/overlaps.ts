@@ -86,13 +86,22 @@ export function textCollides(line: Placed, control: Placed): OverlapBox | null {
   return overlap;
 }
 
+/** Whether an element draws an edge someone sees: a border, a painted background, a shadow or a backdrop blur. */
+function drawsEdge(style: CSSStyleDeclaration): boolean {
+  const border = (["Top", "Right", "Bottom", "Left"] as const).some((side) =>
+    Number.parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none" && alphaOf(style[`border${side}Color`]) > 0);
+  return border || alphaOf(style.backgroundColor) > 0 || style.boxShadow !== "none" || (Boolean(style.backdropFilter) && style.backdropFilter !== "none");
+}
+
 /** Whether one box holds the other whole, within half a CSS px. */
 function holds(outer: OverlapBox, inner: OverlapBox): boolean {
   return inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 }
 
 /**
- * Where two visible sibling leaf controls (buttons, fields, links, options) overlap part way, or null: not for a region
+ * Where two visible sibling leaf controls (buttons, fields, links, options) that each draw their box (a border, a fill,
+ * a shadow) overlap part way, or null: a ghost control or a transparent hit area draws nothing where it overlaps, and
+ * its words are textControlCollisions' to judge; not for a region
  * a control marks (a panel, a scroller, a carousel), which a splitter's hit area or a floating button may sit over by
  * design; not for a control wholly inside another's box, as a row's own action sits on the row; not for one around or
  * inside the other, another overlay or fixed layer, or a control on an opaque positioned surface (a panel around it,
@@ -101,6 +110,7 @@ function holds(outer: OverlapBox, inner: OverlapBox): boolean {
 export function controlsCollide(a: Placed, b: Placed): OverlapBox | null {
   if (!siblings(a, b) || !a.element.matches(LEAF_CONTROL) || !b.element.matches(LEAF_CONTROL)) return null;
   if (holds(a.box, b.box) || holds(b.box, a.box)) return null;
+  if (!drawsEdge(getComputedStyle(a.element)) || !drawsEdge(getComputedStyle(b.element))) return null;
   const overlap = overlapOf(a.box, b.box);
   if (!overlap || drawnOver(a.element, a.element.parentElement, b.element, overlap) || drawnOver(b.element, b.element.parentElement, a.element, overlap)) return null;
   return overlap;

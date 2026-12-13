@@ -677,6 +677,11 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
           null,
         ],
         [
+          "a sheet's close button over a drag handle's transparent hit area",
+          `<div style="position:relative; width:300px; margin-top:40px"><button style="width:300px; height:36px; border:0; background:transparent"><span style="display:block; margin:auto; width:36px; height:4px; background:#ccc"></span></button><button style="position:absolute; right:8px; top:-16px; width:32px">X</button></div>`,
+          null,
+        ],
+        [
           "a row's own action sitting wholly inside the row's button",
           `<div style="position:relative; width:300px"><button style="width:300px; height:40px">Row</button><button style="position:absolute; right:8px; top:8px; height:24px">More</button></div>`,
           null,
