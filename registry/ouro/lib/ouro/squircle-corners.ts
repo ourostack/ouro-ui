@@ -89,7 +89,12 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
-        if (!corners.some((c) => c !== null && !isRound(c, rule))) return;
+        if (!corners.some((c) => c !== null && !isRound(c, rule))) {
+          const own = (rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "corner-shape");
+          // A rule that rounds every corner fully draws round in its own layer, so it beats ouro-base's squircle and preflight's alike.
+          if (!own && corners.every((c) => c !== null && isRound(c, rule))) rule.append!({ prop: "corner-shape", value: "round" });
+          return;
+        }
         // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
         // preflight squares every button and input, and a fully round class on one of them must keep its own corners and
         // outline. A native engine still gets corner-shape there, so an element an app rounds inline draws a squircle.
