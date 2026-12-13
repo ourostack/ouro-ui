@@ -473,4 +473,143 @@ describe("MessageList arrival", () => {
       liveObserver.disconnect();
     }
   });
+
+  it("defers received tail-append follow and pinned windowed sync by one microtask so mount-microtask height settles in a single scroll write while keeping user sends and unpinned arrivals synchronous", async () => {
+    const SettlingRow = ({ id, role }: { id: string; role: "assistant" | "user" }) => (
+      // Simulate a row whose mount microtask folds/measures to its final height before paint.
+      <Message id={id} variant="chat" role={role} name={role === "user" ? "Ana" : "Ouro"}>
+        <div
+          ref={(node) => {
+            if (node && node.dataset.settled !== "1") {
+              node.dataset.settled = "1";
+              queueMicrotask(() => {
+                if (node.isConnected) node.style.height = "180px";
+              });
+            }
+          }}
+          style={{ height: 40 }}
+        >
+          {`Message ${id}`}
+        </div>
+      </Message>
+    );
+
+    // 1) Windowed pinned list: a received assistant row that grows in a mount microtask scrolls ONCE straight to its settled height.
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const baseWindowed = Array.from({ length: 25 }, (_, i) => ({ id: `w-${i}`, role: (i % 2 ? "assistant" : "user") as "assistant" | "user" }));
+    const renderWindowed = (rows: Array<{ id: string; role: "assistant" | "user"; settling?: boolean }>) => (
+      <MessageList label="Windowed" springy={false} style={{ height: 300, width: 360 }}>
+        {rows.map((row) =>
+          row.settling ? (
+            <SettlingRow key={row.id} id={row.id} role={row.role} />
+          ) : (
+            <Message key={row.id} id={row.id} variant="chat" role={row.role} name={row.role === "user" ? "Ana" : "Ouro"} style={{ height: 50, boxSizing: "border-box" }}>
+              {row.id}
+            </Message>
+          ),
+        )}
+      </MessageList>
+    );
+    await act(async () => root.render(renderWindowed(baseWindowed)));
+    await frames(2);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const writes: number[] = [];
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => protoTop.get!.call(scroller),
+      set: (value: number) => {
+        const before = protoTop.get!.call(scroller);
+        protoTop.set!.call(scroller, value);
+        const after = protoTop.get!.call(scroller);
+        if (Math.abs(after - before) > 2) writes.push(after);
+      },
+    });
+    try {
+      await act(async () => root.render(renderWindowed([...baseWindowed, { id: "w-incoming", role: "assistant", settling: true }])));
+      await frames(2);
+      // One scroll write straight to the settled 180 px height (not two writes: provisional 40 px then 180 px).
+      expect(writes).toHaveLength(1);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      delete (scroller as { scrollTop?: number }).scrollTop;
+    }
+
+    // 2) Short non-windowed list: a received row whose mount microtask pushes the list past one screen lands at the end before frame 1.
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    await act(async () =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    expect(scroller2.scrollHeight).toBeLessThanOrEqual(scroller2.clientHeight);
+    flushSync(() =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+          <SettlingRow key="s-1" id="s-1" role="assistant" />
+        </MessageList>,
+      ),
+    );
+    // Drain only microtasks (no animation frame / ResizeObserver yet): deferred moves hold() lands at bottom before frame 1.
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(scroller2.scrollHeight).toBeGreaterThan(scroller2.clientHeight);
+    expect(scroller2.scrollHeight - scroller2.scrollTop - scroller2.clientHeight).toBeLessThanOrEqual(1);
+
+    // 3) User sends stay synchronous in moves (even in a short list), and unpinned windowed arrivals keep windowSync synchronous.
+    const host3 = document.createElement("div");
+    document.body.append(host3);
+    hosts.push(host3);
+    const root3 = createRoot(host3);
+    roots.push(root3);
+    await act(async () =>
+      root3.render(
+        <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+          <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+            Hello
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await act(async () =>
+      root3.render(
+        <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+          <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+            Hello
+          </Message>
+          <Message key="u-1" id="u-1" variant="chat" role="user" name="Ana" style={{ height: 120, boxSizing: "border-box" }}>
+            Sent synchronously
+          </Message>
+        </MessageList>,
+      ),
+    );
+    expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
+    // Unmounting mid-microtask after a received tail append never throws on a detached scroller.
+    const host4 = document.createElement("div");
+    document.body.append(host4);
+    hosts.push(host4);
+    const root4 = createRoot(host4);
+    roots.push(root4);
+    await act(async () => root4.render(renderWindowed(baseWindowed)));
+    flushSync(() => root4.render(renderWindowed([...baseWindowed, { id: "w-unmount", role: "assistant" }])));
+    flushSync(() => root4.unmount());
+    await Promise.resolve();
+    await Promise.resolve();
+  });
 });

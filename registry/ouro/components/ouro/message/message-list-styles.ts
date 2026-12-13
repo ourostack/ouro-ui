@@ -1,4 +1,24 @@
-export { OLDER_CHUNK, isFlingKick, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, isFlingKick, isTailAppend, readTop, writeTop, pastEnd };
+
+type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
+
+/**
+ * Whether `next` only appended children at the end while keeping the same windowing mode and no pending reveal.
+ *
+ * @internal
+ * @claim "Whether `next` only appended children at the end" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::isTailAppend > identifies pure tail appends in both whole and windowed modes and rejects every other change)
+ */
+function isTailAppend(last: ListView | null, next: ListView): boolean {
+  return (
+    last !== null &&
+    last.windowed === next.windowed &&
+    last.reach === null &&
+    next.reach === null &&
+    last.keys.length > 0 &&
+    next.keys.length > last.keys.length &&
+    last.keys.every((key, i) => next.keys[i] === key)
+  );
+}
 
 /**
  * How many older messages go into a list in a frame when a page of them comes at once, to keep each frame short. Shared with
