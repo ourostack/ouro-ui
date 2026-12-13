@@ -1,4 +1,4 @@
-ceiling-raise: dashboard-page JavaScript +2276 Base UI 1.9.0 itself, as CI measured this pull request's tree over its base.[^dashboard]
+ceiling-raise: dashboard-page JavaScript +2275 Base UI 1.9.0 itself, as CI measured this pull request's tree over its base.[^dashboard]
 
 ceiling-raise: list-detail-page JavaScript +2430 Base UI 1.9.0 itself, in the same run.[^list]
 
