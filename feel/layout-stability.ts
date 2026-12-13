@@ -2008,10 +2008,6 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
-  /**
-   * Overflowing vertical scroll viewports whose rendered text line boxes are sliced mid-glyph at the top or bottom
-   * clip edge without a visible physical boundary (border, luminance step, inset divider shadow, or fade affordance).
-   */
   /** Controls and text lines that run past the edge their container draws, where it doesn't clip them (at rest). */
   function recordEdgeEscapes(sample: Snapshot, atMs: number): void {
     if (!sample.escapes) return;
@@ -2032,6 +2028,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /**
+   * Overflowing vertical scroll viewports whose rendered text line boxes are sliced mid-glyph at the top or bottom
+   * clip edge without a visible physical boundary (border, luminance step, inset divider shadow, or fade affordance).
+   */
   function recordUnframedScrollClips(sample: Snapshot, atMs: number): void {
     for (const clip of sample.scrollClips) {
       observed.scrollClip += 1;
