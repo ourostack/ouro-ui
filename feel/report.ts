@@ -162,6 +162,7 @@ export const LABELS: Record<string, string> = {
   elevationMismatch: "Surface elevation differs from its level",
   textOffCenter: "Text ink is not vertically centred",
   agentPresence: "Presence indicator on an agent identity",
+  opaqueScrollShelf: "Opaque shelf with no separator above a scrollport or pushing floating glass pills",
 };
 
 function chromeLines(entry: ReportEntry): string[] {

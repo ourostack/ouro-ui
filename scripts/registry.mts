@@ -437,6 +437,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/elevation-mismatch.ts",
   "feel/probe/chrome/label-grouping.ts",
   "feel/probe/chrome/nested-surface.ts",
+  "feel/probe/chrome/opaque-scroll-shelf.ts",
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
