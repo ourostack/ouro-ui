@@ -1390,9 +1390,5 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49053773287/job/150891196708": {
     "status": 200,
     "checked": "2026-12-13"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/49085697857/job/150993962399": {
-    "status": 200,
-    "checked": "2026-12-13"
   }
 }
