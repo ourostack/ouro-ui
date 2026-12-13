@@ -4,7 +4,7 @@ ceiling-raise: nautilus initial JavaScript, gzip bytes +156 The same thumb slide
 
 ceiling-raise: dashboard-page JavaScript +122 The same thumb slide, on the dashboard page: 89,987 bytes as CI job 150871110907 measured this pull request's tree, 122 over its base.[^pages]
 
-ceiling-raise: list-detail-page JavaScript +131 The same thumb slide, on the list-detail page: 89,129 bytes in the same run, 131 over its base.[^pages]
+ceiling-raise: list-detail-page JavaScript +130 The same thumb slide, on the list-detail page: 89,160 bytes in the same run, 130 over its base.[^pages]
 
 ceiling-raise: settings-page JavaScript +100 The same thumb slide, on the settings page: 108,868 bytes in the same run, 100 over its base.[^pages]
 
