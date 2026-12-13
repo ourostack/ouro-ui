@@ -2322,11 +2322,22 @@ describe("Menu and the page's scroll", () => {
         </div>,
       );
       await userEvent.hover(document.querySelector("[data-rest-here]")!);
+      // What the press found, so a press that did not open the menu says where it landed.
+      let landed = "no pointerdown";
+      const note = (event: PointerEvent) => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro='button']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
+      };
+      document.addEventListener("pointerdown", note, { capture: true, once: true });
       const { pressedAt, moving } = await pressDuringScroll("[data-press-here]", { from: 2000, to: 4000, scroll: "underway" });
-      await expect.poll(() => {
-        const open = menu();
-        return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
-      }).toBe(true);
+      document.removeEventListener("pointerdown", note, { capture: true });
+      await expect.poll(
+        () => {
+          const open = menu();
+          return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
+        },
+        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro='button']")?.getAttribute("aria-expanded")})` },
+      ).toBe(true);
       await frame();
       await frame();
       expect(menu()!.hasAttribute("data-open")).toBe(true);
@@ -2352,11 +2363,22 @@ describe("Menu and the page's scroll", () => {
         </div>,
       );
       await userEvent.hover(document.querySelector("[data-rest-here]")!);
+      // What the press found, so a press that did not open the menu says where it landed.
+      let landed = "no pointerdown";
+      const note = (event: PointerEvent) => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro='button']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
+      };
+      document.addEventListener("pointerdown", note, { capture: true, once: true });
       const { pressedAt, moving } = await pressDuringScroll("[data-press-here]", { from: 2000, to: 4000, scroll: "underway" });
-      await expect.poll(() => {
-        const open = menu();
-        return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
-      }).toBe(true);
+      document.removeEventListener("pointerdown", note, { capture: true });
+      await expect.poll(
+        () => {
+          const open = menu();
+          return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
+        },
+        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro='button']")?.getAttribute("aria-expanded")})` },
+      ).toBe(true);
       await frame();
       await frame();
       expect(menu()!.hasAttribute("data-open")).toBe(true);
