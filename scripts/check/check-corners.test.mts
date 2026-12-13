@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -455,14 +455,14 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (...args: Parameters<typeof newContext>) => {
         const context = await newContext(...args);
-        const newPage = context.newPage.bind(context);
-        context.newPage = async () => {
-          const tab = await newPage();
-          const screenshot = tab.screenshot.bind(tab);
-          tab.screenshot = ((shot?: { animations?: string }) => shot?.animations === "disabled"
+        const newCDPSession = context.newCDPSession.bind(context);
+        context.newCDPSession = async (tab) => {
+          const session = await newCDPSession(tab);
+          const send = session.send.bind(session);
+          session.send = ((method: string, params?: unknown) => method === "Page.captureScreenshot"
             ? Promise.reject(new Error("Timeout 10000ms exceeded"))
-            : screenshot(shot as never)) as typeof tab.screenshot;
-          return tab;
+            : send(method as never, params as never)) as typeof session.send;
+          return session;
         };
         return context;
       };
@@ -2030,4 +2030,78 @@ test("watchFreeze settles with a RendererFroze when its ticks stop, and passes w
   } finally {
     clearInterval(moving);
   }
+});
+
+test("cdpPaintCapture sends one fast Page.captureScreenshot clip, falls back to viewport offsets, and bounds hangs by timeout", async () => {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const cdp: PaintCdp = {
+    async send(method, params) {
+      calls.push({ method, params });
+      return { data: "BASE64PNG" };
+    },
+    async detach() {},
+  };
+  assert.equal(await cdpPaintCapture(cdp, { x: 10, y: 20, width: 120, height: 80, pageX: 10, pageY: 1020 }), "BASE64PNG");
+  assert.equal(await cdpPaintCapture(cdp, { x: 5, y: 8, width: 64, height: 48 }), "BASE64PNG");
+  assert.deepEqual(calls, [
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 10, y: 1020, width: 120, height: 80, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 5, y: 8, width: 64, height: 48, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+  ]);
+  const stalled: PaintCdp = { send: () => new Promise(() => {}), detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(stalled, { x: 0, y: 0, width: 20, height: 20 }, 20), /Timeout 20ms exceeded/);
+  const broken: PaintCdp = { send: async () => { throw new Error("target closed"); }, detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(broken, { x: 0, y: 0, width: 20, height: 20 }, 50), /target closed/);
+});
+
+test("check captures scrolled animated squircle paint via CDP on Chromium and falls back to Playwright screenshots on WebKit", async () => {
+  const html = page(
+    `<div style="height: 1000px"></div>` +
+    `<div id="clean" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;overflow:hidden"><span class="spin"></span></div>` +
+    `<div id="leak" style="position:relative;margin-top:24px;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+    `<style>@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { display:block; width:16px; height:16px; background:#06c; animation: spin 0.2s linear infinite; }</style>`,
+  );
+  const webkitFail = page(
+    `<div id="leak" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+  );
+  const folder = site("paint-cdp-and-webkit", { "scrolled.html": html, "webkit-fail.html": webkitFail });
+  const cdpRun = await check({ targets: [folder], pages: "scrolled.html", out: dir("paint-cdp"), sizes: [[390, 844], [3840, 2160]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  const cdpPaint = cdpRun.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.deepEqual(cdpPaint.map((finding) => `${finding.width}:${finding.element}`).sort(), ["3840:div#leak", "390:div#leak"]);
+  const webkitRun = await check({ targets: [folder], pages: "webkit-fail.html", out: dir("paint-webkit"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, engine: "webkit", chromium: webkit, log: quiet });
+  assert.deepEqual(webkitRun.findings.filter((finding) => finding.rule === "squircle-paint").map((finding) => finding.element), ["div#leak"]);
+});
+
+test("hard-corner runs only where ouro-check.json declares rounded corners, naming the theme's radius and the surfaces it rounds too little", async () => {
+  // A theme with Fluent's 6px radius: its menu rounds on the md step and its button on the sm step.
+  const html = page(
+    `<h1>Models</h1><div role="menu" aria-label="Models" class="menu">Opus 5.5</div><button type="button" class="send">Send</button>`,
+    `<style>:root { --radius: 6px } body { background: #f3f3f3 } .menu { box-sizing: border-box; width: 200px; height: 40px; padding: 8px; background: #fff; border-radius: calc(var(--radius) * 0.8) }
+      .send { display: block; margin-top: 16px; width: 96px; height: 40px; border: 0; padding: 0; background: #5b5fc7; color: #fff; font: inherit; border-radius: calc(var(--radius) * 0.6) }</style>`,
+  );
+  const options = { targets: [site("hard-corner", { "index.html": html })], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
+  const square = await check({ ...options, out: dir("hard-corner-square") });
+  assert.deepEqual(square.findings.filter((f) => f.rule === "hard-corner"), [], "a theme that declares no corner family keeps its square corners");
+  const rounded = await check({ ...options, out: dir("hard-corner-rounded"), config: { corners: "rounded" } });
+  assert.deepEqual(rounded.findings.filter((f) => f.rule === "hard-corner").map((f) => [f.element, f.detail]).sort(), [
+    [":root --radius", "6px, so the md step Ouro's fields and listboxes round with draws 4.8px, under 6px: give the theme a --radius of 7.5px or more"],
+    ['button.send "Send"', "its corners 3.6px on a 96×40 control, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+    ['div.menu[role=menu] "Models"', "its corners 4.8px on a 200×40 popup, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+  ]);
+  assert.equal(rounded.shots[0]!.rules, square.shots[0]!.rules + 1);
+});
+
+test("hard-corner holds a popup the walk opens to the rounded theme", async () => {
+  const html = page(
+    `<h1>Models</h1><button id="open" type="button" aria-expanded="false" aria-controls="menu" class="trigger">Opus</button><div id="menu" role="menu" aria-label="Models" class="menu" hidden>Opus 5.5</div>
+    <script>
+      const open = document.getElementById("open");
+      const menu = document.getElementById("menu");
+      open.addEventListener("click", () => { menu.hidden = false; open.setAttribute("aria-expanded", "true"); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") { menu.hidden = true; open.setAttribute("aria-expanded", "false"); } });
+    </script>`,
+    `<style>body { background: #f3f3f3 } .trigger { border: 0; padding: 8px 16px; background: #fff; font: inherit; border-radius: 12px }
+      .menu { margin-top: 8px; width: 200px; padding: 8px; background: #fff; border-radius: 3px }</style>`,
+  );
+  const result = await check({ targets: [site("hard-corner-walk", { "index.html": html })], out: dir("hard-corner-walk"), sizes: [[390, 844]], themes: ["light"], axe: false, config: { corners: "rounded" }, chromium, log: quiet });
+  assert.deepEqual(result.findings.filter((f) => f.rule === "hard-corner").map((f) => f.element), ['opening button#open "Opus": div#menu.menu[role=menu] "Models"']);
 });

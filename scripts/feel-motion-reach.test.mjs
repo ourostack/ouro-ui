@@ -336,3 +336,66 @@ test("the motion sweep waits for a data-ouro-moving collapse and follows control
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep follows a shifting listbox, keeps outer clear controls, and recovers shifted or parity-flipped chips on reset", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-chips-");
+  const work = scratchDir("feel-motion-chips-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ShiftingChips", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const chips = report.attempts.find((a) => a.story === "feel-reach-fixture/ShiftingChips" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(chips.incomplete, [], run.output);
+      assert.ok(!(chips.skipped ?? []).some((entry) => entry.includes("went to")), JSON.stringify(chips.skipped));
+      const clear = Object.entries(chips.controls).find(([name]) => name.includes("button[fixture-chips:clear]"));
+      assert.ok(clear && clear[1].click === 1 && clear[1].Tab === 1 && clear[1].Enter === 1 && clear[1].Space === 1, JSON.stringify(chips.controls));
+      const removes = Object.entries(chips.controls).filter(([name]) => name.includes("button[fixture-chips:chip-remove]"));
+      const fullRemoves = removes.filter(([, counts]) => counts.click === 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1);
+      assert.ok(fullRemoves.length >= 2, JSON.stringify(chips.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep keeps the page when a form stops its submit at the form, and ends a story that leaves the page at once, saying where it went", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-leave-");
+  const work = scratchDir("feel-motion-leave-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/SubmitStopped", "--story", "feel-reach-fixture/LeavesPage", "--story-timeout", "60", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const of = (story) => report.attempts.filter((a) => a.story === `feel-reach-fixture/${story}`);
+    // The submit the form stops is still cancelled, so every press and key lands on a page that stays: none errs.
+    const stopped = of("SubmitStopped");
+    assert.deepEqual(stopped.filter((a) => a.error).map((a) => a.error), [], run.output);
+    for (const motion of ["normal", "reduced"]) {
+      const exercise = stopped.find((a) => a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(exercise?.incomplete, [], JSON.stringify(exercise));
+      const controls = Object.values(exercise.controls);
+      assert.equal(controls.length, 2, JSON.stringify(exercise.controls));
+      assert.ok(controls.every((counts) => counts.click === 3 && counts.Enter === 1), JSON.stringify(exercise.controls));
+    }
+    // A page left by script ends the story at its first press, naming the address, rather than at the story's time limit.
+    const left = of("LeavesPage");
+    assert.equal(left.length, 1, JSON.stringify(left));
+    assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
