@@ -2106,9 +2106,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       end = farthest();
       taken = readTop(scroller);
       if (deferWrite) {
-        const write = () => holdEnd(endAt);
-        if (deferEnd) return write;
-        write();
+        if (deferEnd) return () => holdEnd(endAt);
+        holdEnd(endAt);
       }
       return null;
     };
@@ -2230,8 +2229,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     followEnd();
     keepAnchor();
     open();
-    // The window keeps the reader's place this way too, before it reads where the view is.
-    holdRef.current = (deferEnd = false) => holdWith(deferEnd);
     // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
     stayRef.current = () => {
       pinned.current = false;
@@ -2480,7 +2477,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const hold = () => holdWith(false);
-    const holdWith = (deferEnd: boolean) => {
+    const holdWith = (deferEnd = false) => {
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
@@ -2569,6 +2566,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // change is set (the jump is drawn while its button is), as setting the same value here still costs a render.
       if (jumpOwed() !== (jumpRef.current !== null)) setShowJump(jumpOwed());
     };
+    // The window keeps the reader's place this way too, before it reads where the view is.
+    holdRef.current = holdWith;
     const follow = new ResizeObserver(hold);
     follow.observe(content, { box: "border-box" });
     follow.observe(scroller);
@@ -3357,13 +3356,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
     heardRef.current = lastHeard;
     let speakFrame = 0;
     let speakTimer: ReturnType<typeof setTimeout> | undefined;
-    const queuedSpeech: { message: HTMLElement; authorEl: HTMLElement; fallbackAuthor: string; fallbackText: string }[] = [];
+    const queuedSpeech: [HTMLElement, HTMLElement, string, string][] = [];
     const flushSpeech = () => {
       speakTimer = undefined;
       const batch = queuedSpeech.splice(0);
       if (content.closest("[hidden]")) return;
-      const fresh = batch.map((item) =>
-        labelFor.current(item.authorEl.isConnected ? item.authorEl.innerText : item.fallbackAuthor, item.message.isConnected ? spokenTextOf(item.message) : item.fallbackText),
+      const fresh = batch.map(([message, authorEl, fallbackAuthor, fallbackText]) =>
+        labelFor.current(authorEl.isConnected ? authorEl.innerText : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
       );
       setSpoken((previous) => [...previous, ...fresh.map((text) => ({ id: nextId.current++, text }))].slice(-KEEP_SPOKEN));
     };
@@ -3451,12 +3450,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // read aloud: skip it instead of crashing the lookup below.
         const authorEl = message.querySelector<HTMLElement>("[data-ouro-message-author]");
         if (!authorEl) continue;
-        queuedSpeech.push({
-          message,
-          authorEl,
-          fallbackAuthor: authorEl.textContent.trim(),
-          fallbackText: textOf(message)!,
-        });
+        queuedSpeech.push([message, authorEl, authorEl.textContent.trim(), textOf(message)!]);
         addedSpeech = true;
       }
       waiting = still;
@@ -3597,6 +3591,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The messages' marks: each Tab stop, the control and part they are, and their places. The window runs them before it
     // reads the layout (see the effect that calls it), so each mark is written before a read flushes the styles.
     let sizeStale = false;
+    const flushSize = () => {
+      if (sizeStale) markItems(true);
+    };
     const markItems = (forceSize = false): HTMLElement[] => {
       const list = (tops = topItems(content));
       // In a windowed list a message's place counts the children not drawn: one message each, until one is drawn and
@@ -3696,7 +3693,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
 
     const focusIn = (event: FocusEvent) => {
-      if (sizeStale) markItems(true);
+      flushSize();
       const target = event.target as HTMLElement;
       if (tabbing !== null && current !== null && !scroller.contains(event.relatedTarget as Node | null)) {
         // None when the current message cannot take focus (the app hid it): then where the browser put it.
@@ -3766,7 +3763,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     keyHandler.current = (reactEvent: KeyboardEvent<HTMLElement>) => {
       const event = reactEvent.nativeEvent;
       if (event.defaultPrevented || !scroller.contains(event.target as Node)) return;
-      if (sizeStale) markItems(true);
+      flushSize();
       if (event.key === "Tab") return tab(event);
       const item = event.target as HTMLElement;
       // A key in a control inside a message is the control's.
@@ -3866,9 +3863,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
     sync(true);
     keyboardMark.current = markItems;
-    syncSizeRef.current = () => {
-      if (sizeStale) markItems(true);
-    };
+    syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
       // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
