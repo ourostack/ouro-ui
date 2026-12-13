@@ -248,6 +248,12 @@ describe("Command", () => {
     expect(page.getByRole("option", { name: /^New recipe/ }).element().querySelector('[data-ouro="kbd"]')).not.toBeNull();
   });
 
+  it("numbers its rows in one run across the groups, so the active descendant needs no correcting", async () => {
+    await openPalette();
+    const ids = [...document.querySelectorAll("[data-ouro-command-value]")].map((row) => Number(row.id.slice(row.id.lastIndexOf("-") + 1)));
+    expect(ids).toEqual([0, 1, 2, 3]);
+  });
+
   it("filters by label and keywords, ignoring case and accents, and hides empty groups", async () => {
     await openPalette();
     await userEvent.type(input(), "PASTE");
