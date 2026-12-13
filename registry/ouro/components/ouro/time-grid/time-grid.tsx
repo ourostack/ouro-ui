@@ -98,6 +98,8 @@ const markColor: Record<TimeGridTone | "away", string> = { away: "var(--ouro-awa
 const markTones = [...tones, "away"] as const;
 
 /** The last measure of a grid of this many days: a grid drawn again starts from it, so a window of the same size draws once, measured, not once unmeasured and again after. */
+// Events past the first screen that still draw with it: more than this draws a task later.
+const pastScreenLimit = 8;
 const lastMeasure = new Map<number, { dayWidth: number; hourPx: number; dayRem: number; chipRem: number }>();
 const markStyle = (tone: TimeGridTone | "away"): CSSProperties => ({ backgroundColor: `color-mix(in oklab, ${markColor[tone]} calc(var(--ouro-time-grid-tint) / 2), transparent)` });
 
@@ -794,7 +796,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   }, []);
   const screenFrom = Math.min(nowAt && todayIndex >= 0 && opensAtNow ? nowAt.minutes - 60 : Infinity, Math.min(workingHours.start * 60, firstEvent) - 30);
   const screenTo = screenFrom + ((globalThis.visualViewport?.height ?? 2000) / ((hourPx * dayRem) / 16)) * 60;
-  const onFirstScreen = (placed: { top: number; bottom: number }) => restDrawn || (placed.bottom > screenFrom && placed.top < screenTo);
+  const onScreen = (placed: { top: number; bottom: number }) => placed.bottom > screenFrom && placed.top < screenTo;
+  // A handful past the screen is no batch worth splitting, and drawing them a task late would add them after the first frame.
+  const pastScreen = timed.reduce((count, day) => count + day.filter((placed) => !onScreen(placed)).length, 0);
+  const onFirstScreen = (placed: { top: number; bottom: number }) => restDrawn || pastScreen <= pastScreenLimit || onScreen(placed);
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;

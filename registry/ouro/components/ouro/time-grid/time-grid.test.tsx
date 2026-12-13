@@ -3034,7 +3034,7 @@ describe("TimeGrid", () => {
     expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
   });
 
-  it("draws an event past the first screen a task after the grid, and the events on it at once", async () => {
+  async function firstFrame(listed: TimeGridProps["events"]) {
     await page.viewport(1280, 400);
     const host = document.createElement("div");
     host.style.width = "1000px";
@@ -3042,13 +3042,24 @@ describe("TimeGrid", () => {
     mounted.push(host);
     const root = createRoot(host);
     roots.push(root);
-    const listed = [
-      { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") },
-      { id: "late", title: "Late", start: at(12, "22:00"), end: at(12, "23:00") },
-    ];
     flushSync(() => root.render(<TimeGrid {...base} events={listed} />));
+  }
+  const late = (count: number) => Array.from({ length: count }, (_, index) => {
+      const minutes = 18 * 60 + index * 30;
+      const time = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      return { id: `late${index}`, title: `Late ${index}`, start: at(12, time(minutes)), end: at(12, time(minutes + 30)) };
+    });
+  const morning = { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") };
+
+  it("draws a batch of events past the first screen a task after the grid, and the events on it at once", async () => {
+    await firstFrame([morning, ...late(9)]);
     expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
-    await expect.poll(() => events()).toHaveLength(2);
+    await expect.poll(() => events()).toHaveLength(10);
+  });
+
+  it("draws a handful of events past the first screen with it, so none arrives after the first frame", async () => {
+    await firstFrame([morning, ...late(8)]);
+    expect(events()).toHaveLength(9);
   });
 
   it("renders on a server, which has no viewport to bound the first screen by", () => {
