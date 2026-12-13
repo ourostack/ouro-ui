@@ -339,7 +339,9 @@ function armHover(target: string): void {
  * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
  * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
  * the way first) is not the hover. Otherwise, where it went, and whether the control has moved off (x, y) or is still being
- * carried, as the toasts of a stack the pointer left fold back and fan out again when it returns.
+ * carried with the pointer on its own component, as the toasts of a stack the pointer left fold back and fan out again when
+ * it returns. One carried with the pointer off its component is not waited for: a popup a hover holds open (a navigation
+ * menu's panel) closes while the pointer waits off it.
  */
 function hovered(x: number, y: number): { landed: boolean; wentTo?: string; moved?: boolean } {
   const was = hoverArmed;
@@ -349,7 +351,13 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
   const hit = document.elementFromPoint(x, y);
   if (hit) moves.push({ on: hit, reached: reaches(was, hit), x, y });
   if (moves.some(({ reached }) => reached)) return { landed: true };
-  return { landed: false, wentTo: whereWent(moves[0]?.on), moved: was.isConnected && (!holds(was, x, y) || carried(was)) };
+  const outermost = (element: Element) => {
+    let root: Element | undefined;
+    for (let node = element.closest("[data-ouro]"); node; node = node.parentElement?.closest("[data-ouro]") ?? null) root = node;
+    return root;
+  };
+  const onIts = !!hit && !!outermost(was)?.contains(hit);
+  return { landed: false, wentTo: whereWent(moves[0]?.on), moved: was.isConnected && (!holds(was, x, y) || (onIts && carried(was))) };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
