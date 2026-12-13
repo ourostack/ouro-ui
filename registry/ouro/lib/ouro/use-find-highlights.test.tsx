@@ -316,6 +316,48 @@ describe("useFindHighlights", () => {
       expect(frames).toHaveLength(0);
     });
 
+    it("keeps watching for an overwriting scroll after an in-view redraw, and forgets that landing once a new scroll starts", async () => {
+      const pending = new Map<number, FrameRequestCallback>();
+      let nextId = 0;
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => {
+        pending.set(++nextId, run);
+        return nextId;
+      });
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+        pending.delete(id);
+      });
+      const tick = (count = 1) => {
+        for (let n = 0; n < count; n++) {
+          const due = [...pending.entries()];
+          pending.clear();
+          for (const [, run] of due) run(0);
+        }
+      };
+      const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+      const { host, root } = await mount({ query: "last", current: 0, roomy: true, tall: true, hideLast: true });
+      const view = host.querySelector<HTMLElement>("[data-testid=scroller]")!;
+      // Match enters the DOM out of view -> owed draw starts watch() and scrolls.
+      await act(async () => root.render(<Harness query="last" current={0} roomy tall />));
+      tick();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      scrollTo.mockClear();
+      // Match lands in view at scrollTop = 700 and a DOM mutation redraws while watch() is mid-rest.
+      await act(async () => root.render(<Harness query="last" current={0} roomy tall shortA />));
+      view.scrollTop = 700;
+      tick(2);
+      expect(scrollTo).not.toHaveBeenCalled();
+      // Another scroll lands over find's own before REST frames finish, moving scrollTop away from 700 and out of view.
+      view.scrollTop = 500;
+      tick(9);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      // The recovery scroll restarted watch(), clearing the old 700 landing: scrolling back to 700 while out of view still recovers.
+      scrollTo.mockClear();
+      await act(async () => root.render(<Harness query="last" current={0} tall shortA />));
+      view.scrollTop = 700;
+      tick(9);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+
     it("cancels an owed scroll and settles when a pointer gesture lands before the match is drawn", async () => {
       const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
       const onSettled = vi.fn();
