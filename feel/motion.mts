@@ -25,6 +25,18 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 type Step = { target: string; selected?: string | null };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
+/**
+ * Whether two names are one control's in two places: the same steps, but for one step's sibling index (a list's one action
+ * bar, drawn in the item the pointer is over).
+ */
+function movedBetween(a: string, b: string): boolean {
+  const left = a.split(/(?=>|⇢)/), right = b.split(/(?=>|⇢)/);
+  if (left.length !== right.length) return false;
+  const differ = left.flatMap((step, index) => (step === right[index] ? [] : [index]));
+  if (differ.length !== 1) return false;
+  const [one, two] = [left[differ[0]!]!, right[differ[0]!]!].map((step) => /^(.*):(\d+)$/.exec(step));
+  return !!one && !!two && one[1] === two[1];
+}
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -534,14 +546,40 @@ for (const engine of engines) {
                   hoverNotShownAgain.add(target);
                 }
               }
-              for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
-                if (!opener?.reachable) continue;
-                await page.mouse.click(opener.x, opener.y);
-                await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                if (reached(found)) return found;
+              // The way is opened again from the deepest control on it a pointer reaches now (a menu's own button, while
+              // the bar that holds it is still shown), as a person goes back only as far as they need to, and from the
+              // outermost when that does not bring the control back.
+              // One a hover shows (a message's action bar) is shown again the way a hover showed it, once per walk.
+              let deepest = 0;
+              let hovered = false;
+              for (let index = ancestors.length - 1; index > 0 && deepest === 0; index--) {
+                const step = ancestors[index]!.target;
+                if ((await call<Located | undefined>(service, "locate", step, false))?.reachable) {
+                  deepest = index;
+                  break;
+                }
+                const shower = hoverShownBy.get(step);
+                if (hovered || shower === undefined || hoverNotShownAgain.has(step)) continue;
+                hovered = true;
+                const way = await call<Located | undefined>(service, "locate", shower, false, false);
+                if (!way?.reachable) continue;
+                await page.mouse.move(0, 0);
+                await page.mouse.move(way.x, way.y);
+                await call(service, "appears", step);
+                if ((await call<Located | undefined>(service, "locate", step, false))?.reachable) deepest = index;
               }
+              for (const from of deepest > 0 ? [deepest, 0] : [0]) {
+                for (const ancestor of ancestors.slice(from)) {
+                  const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
+                  if (!opener?.reachable) continue;
+                  await page.mouse.click(opener.x, opener.y);
+                  await paint(page);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
+              }
+              found = await movedHere(target, focus, rest) ?? found;
+              if (reached(found)) return found;
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
               return settled(await reset(target, ancestors, focus, rest));
@@ -659,11 +697,25 @@ for (const engine of engines) {
               await paint(page);
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
+            /**
+             * A control drawn again in another place, as a list's one action bar is in the item the pointer is over: one
+             * control the sweep never met under its name, whose name differs from the one it looks for in one sibling index
+             * alone, is that control.
+             */
+            async function movedHere(target: string, focus: boolean, rest: boolean): Promise<Located | undefined> {
+              const elsewhere = (await call<Target[]>(service, "targets")).filter((item) => !queued.has(item.target) && movedBetween(item.target, target));
+              if (elsewhere.length !== 1) return undefined;
+              await call(service, "alias", target, elsewhere[0]!.target);
+              return await call<Located | undefined>(service, "locate", target, focus, rest);
+            }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
+              // Named as the exercise's first step named them, before the way is opened: a control that keeps its name as it
+              // moves (a list's one action bar, which follows the pointer into another item) is named where the story left it.
+              await call<Target[]>(service, "targets");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
@@ -702,6 +754,7 @@ for (const engine of engines) {
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 }
               }
+              if (found?.absent) found = await movedHere(target, focus, rest) ?? found;
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**
