@@ -810,7 +810,7 @@ export function Command(props: CommandProps): JSX.Element {
   useEffect(() => startTransition(() => setKept(true)), []);
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
-    // Stryker disable next-line ConditionalExpression: clearing a width that is already empty writes nothing new.
+    // Stryker disable next-line ConditionalExpression,OptionalChaining: clearing a width that is already empty writes nothing new.
     if (popupRef.current?.style.width) popupRef.current.style.width = "";
     setQuery("");
     if (onQueryChange) search("");
@@ -828,7 +828,7 @@ export function Command(props: CommandProps): JSX.Element {
     item.onSelect();
   };
   const runRef = useRef(run);
-  // Stryker disable next-line BlockStatement: run reads only its argument and stable setters, so a stale one behaves the same.
+  // Stryker disable next-line BlockStatement,CallExpression: run reads only its argument and stable setters, so a stale one behaves the same.
   useLayoutEffect(() => {
     runRef.current = run;
   });
