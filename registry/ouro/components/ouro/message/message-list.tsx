@@ -2277,7 +2277,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       placed = scroller.scrollTop;
     };
     reopen.current = () => {
-      payEcho = null;
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
       pinned.current = true;
       // Another conversation opens at its end: space the one before kept above its first message goes with it.
@@ -2370,10 +2369,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Scroll position seen at the last wheel or programmatic write, so draining a positive carry at scrollTop 0
     // subtracts whatever distance the browser already scrolled to reach 0 on that wheel step.
     let wheelTop = readTop(scroller);
-    // Guard against WebKit's async scrolling thread delivering a stale pre-pay() scroll position (plus a new wheel's
-    // delta) on the frame right after pay() wrote scrollTop, before the layer-tree commit reaches the compositor.
-    let payEcho: { from: number; to: number; at: number; wheelDelta: number } | null = null;
-    const clampTop = (value: number, maxTop: number) => Math.max(0, Math.min(maxTop, value));
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
     const scrollOwn = (by: number) => {
       const before = readTop(scroller);
@@ -2447,7 +2442,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const unlanded = wheeling && top > 0 && top < farthest() ? Math.round(by) - applied : 0;
       // Stryker disable next-line EqualityOperator: a part of exactly one pixel kept carried or paid with the next write moves nothing on screen that WebKit shows, which keeps whole pixels.
       if (Math.abs(unlanded) >= 1) {
-        payEcho = null;
         carriedRef.current = unlanded;
         drawCarried(content, unlanded);
         // Stryker disable next-line AssignmentOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write, as everywhere else it is paid.
@@ -2455,7 +2449,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return rest();
       }
       carriedRef.current = 0;
-      payEcho = Math.abs(applied) >= 4 ? { from: before, to: top, at: performance.now(), wheelDelta: 0 } : null;
       // What the list's start stops, the part of the move past it, goes above the content instead, so the content stays where the
       // reader sees it.
       setSlack(slack + Math.max(0, -(before + by)));
@@ -2504,10 +2497,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       rest();
       const top = readTop(scroller);
       const delta = event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
-      if (payEcho !== null) {
-        if (now - payEcho.at > 250) payEcho = null;
-        else payEcho.wheelDelta += delta;
-      }
       if (
         // Stryker disable next-line ConditionalExpression,EqualityOperator: when delta >= 0, left = delta + Math.max(0, wheelTop) >= 0 so if (left < 0) is false and the else edge check at top <= 0 is also false.
         delta < 0 &&
@@ -2539,7 +2528,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("wheel", onWheel, { passive: true });
     // When the reader last did something that may scroll the list, besides the wheel (turning), or code asked the list to scroll
     // (scrollTo, scrollBy: a find's smooth scroll to its match, an app's own), which may take frames to get there.
-    const onInput = () => void ((inputAt.current = performance.now()), (wheelTop = readTop(scroller)), (payEcho = null));
+    const onInput = () => void ((inputAt.current = performance.now()), (wheelTop = readTop(scroller)));
     // Stryker disable next-line BooleanLiteral: passive only tells the browser these listeners never cancel the event; onInput never calls preventDefault, so no test can observe it.
     for (const type of ["pointerdown", "keydown", "touchstart"]) scroller.addEventListener(type, onInput, { capture: true, passive: true });
     const asked = (name: "scrollTo" | "scrollBy") => {
@@ -2705,34 +2694,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
       if (event.target !== scroller) return;
       scrollAt = performance.now();
-      const position = readTop(scroller);
-      if (payEcho !== null) {
-        if (scrollAt - payEcho.at > 250) {
-          payEcho = null;
-        } else if (position !== ownTop.current) {
-          const applied = payEcho.to - payEcho.from;
-          const maxTop = farthest();
-          const expectedTo = clampTop(payEcho.to + payEcho.wheelDelta, maxTop);
-          const expectedFrom = clampTop(payEcho.from + payEcho.wheelDelta, maxTop);
-          const errTo = Math.abs(position - expectedTo);
-          const errFrom = Math.abs(position - expectedFrom);
-          const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
-          if (Math.sign(position - payEcho.to) === -Math.sign(applied) && errTo >= Math.max(4, Math.abs(applied) * 0.5) && errFrom <= tol && errFrom * 3 < errTo) {
-            const target = clampTop(payEcho.to + (position - payEcho.from), maxTop);
-            payEcho.to = target;
-            payEcho.from = position;
-            payEcho.wheelDelta = 0;
-            scrollOwn(target - position);
-            keepAnchor();
-            return;
-          }
-          if (errTo <= tol) payEcho = null;
-        }
-      }
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, for three frames; input, focus and explicit writes always end it first.
-      const stray = position - heldTop.current;
+      const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
         return;
@@ -3030,7 +2995,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             before.length !== children.length ||
             // Stryker disable next-line ConditionalExpression,MethodExpression,ArrowFunction: a slot wraps exactly one child, so .some and .every agree over the single element either reads. And a swapped child is observed for the first time this very pass (`slotWatch.current?.observe(child)` above reobserves every current child, every pass), so its own first ResizeObserver notification delivers in a later windowSync call regardless of what regrouping decided here, marking the key dirty and re-measuring it then: a slot that silently regroups converges to the real size one pass later than a slot this directly caught would, and nothing between those two passes ever reads the gap.
             before.some((child, index) => child !== children[index]);
-          if (regrouped) regroupedAny = true;
+          if (regrouped && band?.held.has(key)) regroupedAny = true;
           watchedChildren.current.set(key, children);
           const cached = measured.heights.get(key);
           // Only a child that draws a box has a place to find the others by, and only its top is ever read: until one is
