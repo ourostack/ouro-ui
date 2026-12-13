@@ -870,4 +870,169 @@ describe("MessageList carry and reach", () => {
     part.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
     expect(partialCarried()).toBeCloseTo(remaining, 0);
   });
+
+  it("recovers from a stale async-scroll-thread payEcho revert within 250ms, clears payEcho on settle, expiry, input, and reopen, ignores small carries, and reads clearJump geometry before marking", async () => {
+    const items = (first: number, prefix = "a", count = 40) =>
+      conversation(count).map((item) => ({ ...item, id: `${prefix}-${item.id}` as unknown as number, tall: item.id === 0 ? first : 60 }));
+    const list = (first: number, conv = "a", count = 40) => (
+      <MessageList conversation={conv} label="Conversation" style={{ height: 400, width: 360 }} windowing={false} springy={false}>
+        {items(first, conv, count).map((item) => (
+          <Message key={item.id} id={`pe-${item.id}`} role="assistant" name="Ouro">
+            <div style={{ height: item.tall }} />
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const { scroller, root } = await render(list(200));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    let timeline = 1000;
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    // 1) pay() arms payEcho when |applied| >= 4; a stale revert scroll within 250 ms restores scrollTop + wheelDelta.
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(320)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    const paidTop = scroller.scrollTop;
+    expect(paidTop).toBeCloseTo(620, 0);
+    // Fresh wheel (-20) accumulates into payEcho.wheelDelta, then compositor delivers stale pre-pay position (480 = 500 - 20).
+    clock.now += 20;
+    timeline += 20;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    protoTop.set!.call(scroller, 480);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBeCloseTo(paidTop - 20, 0);
+    // A settled scroll near expectedTo clears payEcho, so a later jump back is not reverted.
+    clock.now += 20;
+    timeline += 20;
+    const settled = scroller.scrollTop - 10;
+    protoTop.set!.call(scroller, settled);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(settled);
+    protoTop.set!.call(scroller, 460);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(460);
+    // A carry under 4 px does not arm payEcho (boundary: |applied| < 4 leaves revert untouched).
+    clock.now += 10_000;
+    timeline += 10_000;
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(322)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    protoTop.set!.call(scroller, 500);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(500);
+    // 2) payEcho expires after 250 ms in both onWheel and onScroll.
+    clock.now += 10_000;
+    timeline += 10_000;
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(440)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    clock.now += 260;
+    timeline += 260;
+    protoTop.set!.call(scroller, 500);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(500);
+    // And expires inside onWheel after > 250 ms.
+    clock.now += 10_000;
+    timeline += 10_000;
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(560)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    clock.now += 260;
+    timeline += 260;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+    protoTop.set!.call(scroller, 500);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(500);
+    // 3) onInput (pointerdown) and reopen (conversation switch) clear an active payEcho.
+    clock.now += 10_000;
+    timeline += 10_000;
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(680)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    scroller.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    protoTop.set!.call(scroller, 500);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(500);
+    // Arm payEcho again and switch conversation (reopen) before reverting to 500.
+    clock.now += 10_000;
+    timeline += 10_000;
+    await scrollTo(scroller, 500);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(800)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    await act(async () => root.render(list(200, "b")));
+    protoTop.set!.call(scroller, 500);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scroller.scrollTop).toBe(500);
+    await settle(scroller);
+    // 4) clearJump reads getBoundingClientRect before marking data-ouro-message-list-jump-guard, and skips unchanged marks.
+    await scrollTo(scroller, scroller.scrollHeight - scroller.clientHeight - 200);
+    // Append one message while scrolled up so jumpRoomRef is mounted for clearJump's read-before-mark path.
+    await act(async () => root.render(list(200, "b", 41)));
+    clock.now += 10_000;
+    timeline += 10_000;
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(320, "b", 41)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    const order: string[] = [];
+    const setAttr = scroller.setAttribute.bind(scroller);
+    const attrSpy = vi.spyOn(scroller, "setAttribute").mockImplementation((name, value) => {
+      if (name === "data-ouro-message-list-jump-guard") order.push(`mark:${value}`);
+      return setAttr(name, value);
+    });
+    const jumpBtn = scroller.closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>("[data-ouro-message-list-jump]")!;
+    const origRect = jumpBtn.getBoundingClientRect.bind(jumpBtn);
+    const rectSpy = vi.spyOn(jumpBtn, "getBoundingClientRect").mockImplementation(() => {
+      order.push("read");
+      return origRect();
+    });
+    try {
+      scroller.dispatchEvent(new Event("scrollend"));
+      vi.advanceTimersByTime(80);
+      expect(content.style.translate).toBe("");
+      // clearJump read geometry before marking data-ouro-message-list-jump-guard, and a second scrollend skips unchanged marks.
+      const readAt = order.indexOf("read");
+      const markAt = order.indexOf("mark:ran");
+      expect(readAt).toBeGreaterThanOrEqual(0);
+      expect(markAt).toBeGreaterThan(readAt);
+      order.length = 0;
+      scroller.dispatchEvent(new Event("scrollend"));
+      vi.advanceTimersByTime(80);
+      expect(order.filter((entry) => entry.startsWith("mark:"))).toEqual([]);
+    } finally {
+      attrSpy.mockRestore();
+      rectSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
