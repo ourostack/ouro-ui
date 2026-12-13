@@ -449,6 +449,7 @@ interface Piece {
 const utcDate = (day: string) => new Date(`${day}T00:00:00Z`);
 // Node's ICU spaces a range with thin (U+2009) and narrow (U+202F) spaces where browsers put plain ones.
 const plainSpaces = (text: string) => text.replace(/[\u2009\u202f]/g, " ");
+const TIME_RANGES = new Map<string, string>();
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 /** Hour and half-hour hairlines, drawn as borders. */
 const hourLines = Array.from({ length: 48 }, (_, index) => ({ at: index * 30, half: index % 2 === 1 }));
@@ -581,10 +582,20 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   // Two times of day. Across midnight Intl would add both dates, so the times are joined instead. Node's ICU spaces a
   // range with thin and narrow spaces where browsers put plain ones, so a server's range would not hydrate: it is
   // written with plain spaces everywhere (plainSpaces).
-  const rangeText = (format: Intl.DateTimeFormat, start: Date, end: Date) =>
-    formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
-      ? plainSpaces(format.formatRange(start, end))
-      : `${format.format(start)} – ${format.format(end)}`;
+  const rangeFormat = useMemo(() => JSON.stringify(formats.time.resolvedOptions()), [formats.time]);
+  const rangeText = (start: Date, end: Date) => {
+    const key = `${rangeFormat}|${start.getTime()}|${end.getTime()}`;
+    let text = TIME_RANGES.get(key);
+    if (text === undefined) {
+      if (TIME_RANGES.size >= 5000) TIME_RANGES.clear();
+      text =
+        formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
+          ? plainSpaces(formats.time.formatRange(start, end))
+          : `${formats.time.format(start)} – ${formats.time.format(end)}`;
+      TIME_RANGES.set(key, text);
+    }
+    return text;
+  };
   // The events cut into what each shown day draws, in the order the arrow keys take them. Laid out once per change
   // to the events, the days or their formats, not on every render (an arrow key, a clock tick, a measure).
   const { pieces, problems, allDay, timed, behind, hasBackground } = useMemo(() => {
@@ -1102,7 +1113,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const start = placed ? toInstant(event.start)! : null;
     const end = placed ? toInstant(event.end!)! : null;
     // The time as the event shows it, for its name: one line shows only the start, so the end follows it there.
-    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(formats.time, start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
+    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
     // Drawn shorter than a line, a piece sets its one line smaller to fit, as a calendar does, so the title shows whole.
     const small = !!placed && placed.end < placed.bottom;
     const content =
@@ -1130,7 +1141,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             {event.title}
           </span>{" "}
           <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`} {...leftOut}>
-            {startAndRest(rangeText(formats.time, start!, end!))}
+            {startAndRest(shownTime!)}
           </span>
           {lines >= 3 && event.description ? (
             <>
@@ -1197,7 +1208,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         content={
           <>
             <span className="block tabular-nums">
-              <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(formats.time, start!, end!)}</span>
+              <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(start!, end!)}</span>
             </span>
             <span dir="auto" className="block font-medium">
               {event.title}
@@ -1258,7 +1269,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   // The time from the earliest start to the latest end of some events.
   const membersRange = (members: ReadonlyArray<{ event: TimeGridEvent }>) =>
-    rangeText(formats.time, new Date(Math.min(...members.map((piece) => toInstant(piece.event.start)!.getTime()))), new Date(Math.max(...members.map((piece) => toInstant(piece.event.end!)!.getTime()))));
+    rangeText(new Date(Math.min(...members.map((piece) => toInstant(piece.event.start)!.getTime()))), new Date(Math.max(...members.map((piece) => toInstant(piece.event.end!)!.getTime()))));
 
   // A stack of a day's background events drawn as one: their count and their time, which opens
   // their list, each item choosing its event as a press on it would.
@@ -1307,7 +1318,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {members.map((piece) => (
             <MenuItem key={piece.key} href={piece.event.href} onClick={() => onEventSelect?.(piece.event, { element: element(), background })}>
               <span dir="auto">{piece.event.title}</span>
-              <span className={mutedClass}> {rangeText(formats.time, toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
+              <span className={mutedClass}> {rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
             </MenuItem>
           ))}
         </Menu>
@@ -1362,7 +1373,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {members.map((piece) => (
             <MenuItem key={piece.key} href={piece.event.href} onClick={() => onEventSelect?.(piece.event, { element: element(), background: false })}>
               <span dir="auto" data-slot="time-grid-menu-title" className="min-w-0 flex-1 truncate">{piece.event.title}</span>
-              <span dir="ltr" data-slot="time-grid-menu-time" className={`${mutedClass} shrink-0 ps-2 [unicode-bidi:isolate]`}>{rangeText(formats.time, toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
+              <span dir="ltr" data-slot="time-grid-menu-time" className={`${mutedClass} shrink-0 ps-2 [unicode-bidi:isolate]`}>{rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
             </MenuItem>
           ))}
         </Menu>
