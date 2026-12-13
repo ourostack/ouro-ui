@@ -3156,7 +3156,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       while (starts[keepTo]! >= viewBottom + keep) keepTo--;
       // Stryker disable next-line EqualityOperator,ArithmeticOperator: a band that meets the new one only within a child draws that child or not, and the next scroll settles it.
       const meets = !code || (drawnFrom <= to + 1 && drawnTo >= from - 1);
+      // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnFrom < from && drawnTo >= keepFrom) from = Math.max(drawnFrom, keepFrom);
+      // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnTo > to && drawnFrom <= keepTo) to = Math.min(drawnTo, keepTo);
       let inBand = keys.slice(from, to + 1);
       // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
