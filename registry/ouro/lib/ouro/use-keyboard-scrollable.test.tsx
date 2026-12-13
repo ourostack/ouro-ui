@@ -308,7 +308,7 @@ function Controls({ outer = false, self = false }: { outer?: boolean; self?: boo
           <span data-off-text="">off</span>
         </div>
         <div contentEditable suppressContentEditableWarning data-on="">
-          <i />
+          <i data-nested="" />
         </div>
       </div>
     </div>
@@ -335,7 +335,7 @@ it("skips typing in a textarea, but not a change to a child list inside an edita
     firstText(host, "[data-area]").data = "typed more";
   })).toBe(0);
   expect(await textChange(<Controls />, (host) => {
-    host.querySelector("[data-on]")!.append(document.createElement("i"));
+    host.querySelector("[data-nested]")!.append(document.createElement("b"));
   })).toBeGreaterThan(0);
 });
 
