@@ -11,7 +11,12 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543"]
+        options: ["4641", "4477", "5543", "r5949test"]
+      pattern:
+        description: Test name pattern (r5949test)
+        required: false
+        default: ""
+        type: string
       repeats:
         description: Repeats in each mode
         required: false
@@ -23,7 +28,8 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    continue-on-error: true
+    timeout-minutes: 120
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -54,6 +60,8 @@ jobs:
           TARGET: ${{ inputs.target }}
           MODE: ${{ matrix.mode }}
           REPEATS: ${{ inputs.repeats }}
+          PROBE_PATTERN: ${{ inputs.pattern }}
+        continue-on-error: true
         run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 900
       - name: Traces of a failure
         if: failure()
