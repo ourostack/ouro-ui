@@ -583,15 +583,16 @@ describe("TimeGrid", () => {
   });
 
   it("words an event's time range once and reuses it across renders, until its time zone changes the wording", async () => {
+    const probe: TimeGridEvent = { id: "probe", title: "Cache probe", start: at(12, "13:17"), end: at(12, "14:23") };
     const formatRange = vi.spyOn(Intl.DateTimeFormat.prototype, "formatRange");
-    const { rerender } = await render({ view: "day", events: [forum] });
+    const { rerender } = await render({ view: "day", events: [probe] });
     const first = formatRange.mock.calls.length;
     expect(first).toBeGreaterThan(0);
-    await rerender({ view: "day", events: [forum], now: "2026-03-12T10:42:00-04:00" });
+    await rerender({ view: "day", events: [probe], now: "2026-03-12T10:42:00-04:00" });
     expect(formatRange.mock.calls.length).toBe(first);
-    await rerender({ view: "day", events: [forum], timeZone: "Europe/London" });
+    await rerender({ view: "day", events: [probe], timeZone: "Europe/London" });
     expect(formatRange.mock.calls.length).toBeGreaterThan(first);
-    expect(plain(named("Thursday").getAttribute("aria-label"))).toContain("2:00 – 3:00 PM");
+    expect(plain(named("Cache probe").getAttribute("aria-label"))).toContain("5:17 – 6:23 PM");
     formatRange.mockRestore();
   });
 
