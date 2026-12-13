@@ -439,6 +439,7 @@ const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "b
 // Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
 const synced = "composer-sync";
 // What an edit that Lexical took from the browser carries, so the box does not report it a second time.
+// Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
 const hadInput = "composer-input";
 // Stryker disable next-line ArrayDeclaration: a list with one constant item runs an effect once, as an empty list does.
 const MOUNT_ONLY: never[] = [];
@@ -1116,11 +1117,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       const key = [editor.getEditorState(), inMarkdown.current, anchorNode, anchorOffset, focusNode, focusOffset];
       const prior = last;
       if (prior && key.every((part, i) => part === prior.key[i])) return prior.read;
-      // When one text node holds all of the Markdown, its offsets already count what the control exposes.
-      if (inMarkdown.current && anchorNode === focusNode && anchorNode?.nodeType === Node.TEXT_NODE && root.contains(anchorNode) && anchorNode.nodeValue === readMarkdown()) {
-        last = { key, read: { value: anchorNode.nodeValue, start: Math.min(anchorOffset, focusOffset), end: Math.max(anchorOffset, focusOffset) } };
-        return last.read;
-      }
       last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy(), readMarkdown()) : readControl(editor) };
       // Stryker disable next-line ConditionalExpression: a Markdown box that stored this entry marks it plain, and the value read only reuses an entry of its own mode, so the store changes nothing it reads
       if (!inMarkdown.current) lastPlain = { state: key[0] as EditorState, value: last.read.value };
@@ -1237,11 +1233,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           const hasEmoji = emoji.current ? splitEmojiText(payload, emoji.current).some((part) => typeof part !== "string") : false;
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
           if (!hasEmoji && !payload.includes("\n")) {
-            // The first letter fits on the empty line: keep Lexical's selection update without measuring every ancestor to scroll it.
-            if (payload.length === 1 && held.current === "" && !editor.isComposing() && selection.isCollapsed()) {
-              const line = selection.anchor.getNode();
-              if ($isParagraphNode(line) && line.isEmpty() && line.getParent() === $getRoot() && $getRoot().getChildrenSize() === 1) $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
-            }
+            // The first letter fits on an empty box: keep Lexical's selection update without measuring every ancestor to scroll it.
+            if (payload.length === 1 && held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
             return false;
           }
           // A line dictation or an input method delivers whole, unlike a key at a time, keeps its line break the way a plain-text paste does: as raw text, not spliced into a text node where it would be lost to whitespace collapsing.
