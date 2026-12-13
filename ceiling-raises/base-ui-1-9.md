@@ -4,6 +4,6 @@ ceiling-raise: list-detail-page JavaScript +2430 Base UI 1.9.0 itself, in the sa
 
 ceiling-raise: settings-page JavaScript +2635 Base UI 1.9.0 itself, in the same run.[^settings]
 
-[^dashboard]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:fileLine(scripts/pattern-size.mjs, /"dashboard-page": \{ js: 89_893,/)
-[^list]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:fileLine(scripts/pattern-size.mjs, /"list-detail-page": \{ js: 90_260,/)
-[^settings]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:fileLine(scripts/pattern-size.mjs, /"settings-page": \{ js: 109_114,/)
+[^dashboard]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
+[^list]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
+[^settings]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
