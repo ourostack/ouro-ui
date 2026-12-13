@@ -6,20 +6,29 @@ const focusKeys = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRig
 /** The marks ouro-base's keyboard-only focus rings read after a press: on the focused element, and on the elements around it. */
 const PRESSED_FOCUS = "data-ouro-pressed-focus";
 const PRESSED_WITHIN = "data-ouro-pressed-within";
+// The elements ouro-base's rules read the within-mark on: the box one or two levels above a field's input, textarea or
+// rich editor, and these field hosts anywhere above what has focus.
+const FIELD_INPUT = "input,textarea,[data-ouro-composer-editor]";
+const PRESSED_WITHIN_HOST = ".ouro-field-cue,[data-ouro-composer-frame],[data-ouro-input-group],[data-ouro-number-field-group]";
 
 // The modality of the last press or key that moves focus, once there has been one.
 let current: "keyboard" | "pointer" | undefined;
 
-// Marks an element that has focus after a press, and the elements around it, and unmarks them after a key that moves
-// focus: attributes on the focused element and its ancestors, so a switch between keyboard and pointer restyles them, not
-// every element a rule on <html> reaches (#2524). The fields' rules read the ancestors' mark rather than a :has() on the
-// focused one, because a :has() on an attribute that changes restyles far more than its subjects (an open X-ray's outlines).
+// Marks an element that has focus after a press, and the field wrappers around it, and unmarks them after a key that moves
+// focus: attributes on the focused element and the ancestors ouro-base's rules read, so a switch between keyboard and
+// pointer restyles them, not every element a rule on <html> reaches (#2524). The fields' rules read the ancestors' mark
+// rather than a :has() on the focused one, because a :has() on an attribute that changes restyles far more than its
+// subjects (an open X-ray's outlines). Only the field wrappers are marked, not every ancestor up to <body>: a mark on the
+// page's own chrome restyles all of it on each press.
 function mark(element: EventTarget | null, pressed = current === "pointer"): void {
   // The page itself holds focus when nothing does; it is no control and draws no ring.
   if (!(element instanceof Element) || element === document.body) return;
   // Forced, toggleAttribute writes only when a mark changes, so a press on an element already marked restyles nothing.
   element.toggleAttribute(PRESSED_FOCUS, pressed);
-  for (let around = element.parentElement; around && around !== document.body; around = around.parentElement) around.toggleAttribute(PRESSED_WITHIN, pressed);
+  const field = element.matches(FIELD_INPUT);
+  // A field's own box is its parent or grandparent; depth counts only for a field.
+  for (let around = element.parentElement, depth = 0; around && around !== document.body; around = around.parentElement)
+    if ((field && ++depth < 3) || around.matches(PRESSED_WITHIN_HOST)) around.toggleAttribute(PRESSED_WITHIN, pressed);
 }
 
 // Written to <html> only after the first press or key: the server HTML and the

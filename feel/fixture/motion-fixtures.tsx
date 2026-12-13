@@ -222,6 +222,28 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
+ * its menu.
+ */
+function RowMenus() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <ul data-ouro="fixture-rows" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <li key={row}>
+          <button type="button" data-ouro-control="fixture-rows" data-ouro-part="trigger" aria-haspopup="menu" aria-expanded={open === row} onClick={() => setOpen(open === row ? null : row)}>Row {row + 1}</button>
+          {open === row && (
+            <div role="menu">
+              {["Up", "Down"].map((command) => <button key={command} type="button" role="menuitem" onClick={() => setOpen(null)}>{command}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
  * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
  * items, each a command of its own.
@@ -726,6 +748,35 @@ function TipTakesPlace() {
         <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
       ) : (
         <button type="button" onClick={() => setSent(true)}>Send</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * An enabled tooltipped Quick button placed first in DOM order (so it is visited more than `GROUP_TIMEOUT` before the fourth
+ * alike button is clicked) and visually after the row via flex `order`: pressing Add inserts a static badge before Quick
+ * (shifting Quick's sibling index) and a fourth alike button directly to Quick's left. Pressing that fourth alike button
+ * (capped to one press under the alike rule) removes it and slides the already-visited Quick button under the resting
+ * pointer, where its tooltip opens only after its full `OPEN_DELAY` (as clicking a capped reaction in a reaction bar slides
+ * a shifted quick button under the pointer after `GROUP_TIMEOUT` has elapsed).
+ */
+function CappedTipTakesPlace() {
+  const [stage, setStage] = useState<"idle" | "added" | "removed">("idle");
+  return (
+    <div data-ouro="fixture-reactions" style={{ display: "flex", gap: 8, padding: 48 }}>
+      {stage !== "idle" && <span style={{ order: 1 }}>Kept</span>}
+      <Tooltip content="Slides under pointer">
+        <button type="button" style={{ order: 3 }}>Quick</button>
+      </Tooltip>
+      {["One", "Two", "Three"].map((label) => (
+        <button key={label} type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 1 }}>{label}</button>
+      ))}
+      {stage === "added" && (
+        <button type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 2 }} onClick={() => setStage("removed")}>Four</button>
+      )}
+      {stage === "idle" && (
+        <button type="button" style={{ order: 4 }} onClick={() => setStage("added")}>Add</button>
       )}
     </div>
   );
@@ -1319,6 +1370,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
+  "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
@@ -1341,6 +1393,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
+  "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
   "feel-reach-fixture/HoverPanel": HoverPanel,
