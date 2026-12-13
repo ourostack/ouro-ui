@@ -491,6 +491,14 @@ describe("TimeGrid date and layout math", () => {
 });
 
 describe("TimeGrid", () => {
+  // First in the file: a grid measured earlier in it seeds the next, as the server never is.
+  it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
+    const events = Array.from({ length: 4 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={events} />);
+    expect(html.match(/data-ouro-event-key/g)).toHaveLength(4);
+    expect(html).not.toContain("time-grid-more");
+  });
+
   it("draws a week of days from the locale's first day, each a list named by its date, today marked", async () => {
     const { grid } = await render({ events: everyDay });
     expect(grid.dataset.view).toBe("week");
@@ -1445,6 +1453,7 @@ describe("TimeGrid", () => {
     expect(plain(titled("Two days").getAttribute("aria-label"))).toBe("Two days, Monday, March 9 – Tuesday, March 10, All day, free");
     expect(plain(titled("Conference").getAttribute("aria-label"))).toBe(`Conference, ${acrossDays(at(10, "09:00"), at(12, "09:00"))}`);
     expect(plain(titled("Whole day").getAttribute("aria-label"))).toBe("Whole day, Friday, All day");
+    await expect.poll(() => events().filter((element) => element.getAttribute("aria-label")!.includes("Release night"))).toHaveLength(2);
     const night = events().filter((element) => element.getAttribute("aria-label")!.includes("Release night"));
     expect(night.map(hours)).toEqual([
       [22, 2],
@@ -3025,11 +3034,38 @@ describe("TimeGrid", () => {
     expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
   });
 
-  it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
-    const events = Array.from({ length: 4 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
-    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={events} />);
-    expect(html.match(/data-ouro-event-key/g)).toHaveLength(4);
-    expect(html).not.toContain("time-grid-more");
+  it("draws an event past the first screen a task after the grid, and the events on it at once", async () => {
+    await page.viewport(1280, 400);
+    const host = document.createElement("div");
+    host.style.width = "1000px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const listed = [
+      { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") },
+      { id: "late", title: "Late", start: at(12, "22:00"), end: at(12, "23:00") },
+    ];
+    flushSync(() => root.render(<TimeGrid {...base} events={listed} />));
+    expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
+    await expect.poll(() => events()).toHaveLength(2);
+  });
+
+  it("renders on a server, which has no viewport to bound the first screen by", () => {
+    vi.stubGlobal("visualViewport", undefined);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const html = renderToString(<TimeGrid {...base} events={[{ id: "late", title: "Late", start: at(12, "22:00"), end: at(12, "23:00") }]} />);
+    expect(html).toContain("Late");
+  });
+
+  it("starts a grid of the same days from the last measure, so it folds as it first draws, not after a second draw", async () => {
+    const crowd = Array.from({ length: 6 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const { host } = await render({ timeZone: "UTC", view: "day", events: crowd });
+    host.style.width = "200px";
+    await act(async () => void (await new Promise((done) => requestAnimationFrame(done))));
+    await expect.poll(() => document.querySelector("[data-slot=time-grid-more-item]")).not.toBeNull();
+    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={crowd} />);
+    expect(html).toContain("time-grid-more");
   });
 
   it("hydrates without a mismatch when the server's engine spaced a time range differently from this browser's", async () => {

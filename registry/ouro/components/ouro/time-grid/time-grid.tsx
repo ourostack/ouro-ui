@@ -96,6 +96,9 @@ export interface TimeGridMark {
  */
 const markColor: Record<TimeGridTone | "away", string> = { away: "var(--ouro-away)", primary: "var(--primary)", secondary: "var(--muted-foreground)", success: "var(--success)", warning: "var(--warning)", destructive: "var(--destructive)" };
 const markTones = [...tones, "away"] as const;
+
+/** The last measure of a grid of this many days: a grid drawn again starts from it, so a window of the same size draws once, measured, not once unmeasured and again after. */
+const lastMeasure = new Map<number, { dayWidth: number; hourPx: number; dayRem: number; chipRem: number }>();
 const markStyle = (tone: TimeGridTone | "away"): CSSProperties => ({ backgroundColor: `color-mix(in oklab, ${markColor[tone]} calc(var(--ouro-time-grid-tint) / 2), transparent)` });
 
 /** One event on a {@link TimeGrid}. */
@@ -737,11 +740,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   }, [behind, labelBackground, laneWidth]);
   // The width of one day and of a rem, which decide how many overlapping events a day can show: the
   // server HTML and the first render draw them all, in steps, until a measure.
-  const [dayWidth, setDayWidth] = useState(0);
+  const [dayWidth, setDayWidth] = useState(() => lastMeasure.get(days.length)?.dayWidth ?? 0);
   // The hour as drawn, in px at a 16px rem, as the events' lines and padding are: the lines an event holds follow it.
-  const [hourPx, setHourPx] = useState(48);
-  const [dayRem, setDayRem] = useState(16);
-  const [chipRem, setChipRem] = useState(2);
+  const [hourPx, setHourPx] = useState(() => lastMeasure.get(days.length)?.hourPx ?? 48);
+  const [dayRem, setDayRem] = useState(() => lastMeasure.get(days.length)?.dayRem ?? 16);
+  const [chipRem, setChipRem] = useState(() => lastMeasure.get(days.length)?.chipRem ?? 2);
+  const remember = (part: Partial<{ dayWidth: number; hourPx: number; dayRem: number; chipRem: number }>) =>
+    void lastMeasure.set(days.length, { dayWidth: 0, hourPx: 48, dayRem: 16, chipRem: 2, ...lastMeasure.get(days.length), ...part });
   const { shown, folds, reserved, stackOf } = useMemo(() => {
     const folds = timed.map((placements) => (dayWidth > 0 ? foldsOf(placements, dayWidth / dayRem, chipRem) : []));
     const folded = new Set(folds.flat().flatMap((fold) => fold.folded.map((placed) => placed.key)));
@@ -776,6 +781,20 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const scrollKey = `${days[0]}:${days.length}`;
   // Where the first event of the days shown starts, in minutes, or the end of the day with none.
   const firstEvent = Math.min(dayLength, ...timed.flatMap((day) => day.map((placed) => placed.top)));
+  // Events past the first screen draw a task after it, so no one batch of DOM work holds the whole week: the window's height bounds
+  // what the first screen holds, at the hour as last drawn, and what it holds draws at once, so none shows late.
+  const [restDrawn, setRestDrawn] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setRestDrawn(true), 0)));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
+  const screenFrom = Math.min(nowAt && todayIndex >= 0 && opensAtNow ? nowAt.minutes - 60 : Infinity, Math.min(workingHours.start * 60, firstEvent) - 30);
+  const screenTo = screenFrom + ((globalThis.visualViewport?.height ?? 2000) / ((hourPx * dayRem) / 16)) * 60;
+  const onFirstScreen = (placed: { top: number; bottom: number }) => restDrawn || (placed.bottom > screenFrom && placed.top < screenTo);
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
@@ -841,9 +860,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const day = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-day]");
     if (!day) return;
     const measure = () => {
-      setDayWidth(day.getBoundingClientRect().width);
-      setDayRem(parseFloat(getComputedStyle(document.documentElement).fontSize));
-      setChipRem(parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip")));
+      const width = day.getBoundingClientRect().width;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const chip = parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip"));
+      setDayWidth(width);
+      setDayRem(rem);
+      setChipRem(chip);
+      remember({ dayWidth: width, dayRem: rem, chipRem: chip });
     };
     // Measured here, not only in the observer's callback, but only when a day has events that
     // might fold: the observer's first notification runs after the layout effect's commit paints,
@@ -875,6 +898,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       if (summaries) root.style.setProperty("--ouro-time-grid-head", `${headHeight}px`);
       root.style.setProperty("--ouro-time-grid-fill", `${fillHeight}px`);
       setHourPx((hour * 16) / rem);
+      remember({ hourPx: (hour * 16) / rem });
     };
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
     // A grid with no events forces no layout while it mounts.
@@ -1577,7 +1601,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     aria-current={index === todayIndex ? "date" : undefined}
                     className="pointer-events-none absolute inset-0 m-0 list-none p-0"
                   >
-                    {placedItems(shown[index]!, clearOfLane[index])}
+                    {placedItems(shown[index]!.filter(onFirstScreen), clearOfLane[index])}
                     {folds[index]!.map((fold) => (fold.shown.length > 0 ? chipItem(fold.folded) : stackItem(fold.folded, false, clearOfLane[index]!.has(fold.folded[0]!.key))))}
                   </ul>
                 ) : null}
