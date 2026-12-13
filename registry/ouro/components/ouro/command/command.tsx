@@ -841,15 +841,14 @@ export function Command(props: CommandProps): JSX.Element {
   // split into their own constants so this selector's text does not itself look like a second,
   // uncontrolled data-ouro-part marker to scripts/control-matrix.mts's source scan.
   const chipsContainer = useRef<HTMLDivElement | null>(null);
-  const [chipsRow, setChipsRow] = useState<HTMLDivElement | null>(null);
   const chipAt = (index: number) => chipsContainer.current!.querySelectorAll<HTMLButtonElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)[index]!;
   const [chip, setChip] = useState(0);
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
-  useLayoutEffect(() => {
-    const row = chipsRow;
+  const setRecentsRef = useCallback((row: HTMLDivElement | null) => {
+    chipsContainer.current = row;
     if (!row) return;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
@@ -866,8 +865,12 @@ export function Command(props: CommandProps): JSX.Element {
     const observer = new ResizeObserver(share);
     observer.observe(row);
     // Stryker disable next-line BlockStatement,ArrowFunction: a leftover observer on a removed row only calls share on a detached node, which a test cannot see.
-    return () => observer.disconnect();
-  }, [chipsRow, recents]);
+    return () => {
+      observer.disconnect();
+      chipsContainer.current = null;
+    };
+    // Stryker disable next-line ArrayDeclaration: the row's observer is renewed when the recents change, so it reads the chips they draw.
+  }, [recents]); // eslint-disable-line react-hooks/exhaustive-deps -- re-shares the chips when the recents change
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
     if (!showRecents || event.key !== "ArrowDown") return;
     // A row the pointer highlighted is walked from, not skipped for the chips.
@@ -933,10 +936,7 @@ export function Command(props: CommandProps): JSX.Element {
         </div>
         {showRecents && (
           <div
-            ref={(node) => {
-              chipsContainer.current = node;
-              setChipsRow(node);
-            }}
+            ref={setRecentsRef}
             data-slot="command-recents"
             data-ouro-command-recents=""
             data-has-options={hasOptions ? "" : undefined}
@@ -1012,7 +1012,7 @@ export function Command(props: CommandProps): JSX.Element {
             snap={!inSheet}
             holding={searching}
           >
-            {(group: Group, index: number) => (
+            {(group: Group, index: number, offset: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
                 {group.label !== undefined && (
                   <Autocomplete.GroupLabel data-ouro-command-group-label="" className={commandGroupLabelClass}>
@@ -1024,6 +1024,7 @@ export function Command(props: CommandProps): JSX.Element {
                     <CommandRow
                       // Two commands may share a label; the position keeps their rows apart.
                       key={`${item.label}-${itemIndex}`}
+                      index={offset + itemIndex}
                       item={item}
                       platform={platform}
                       // Stryker disable next-line StringLiteral: any text no label contains marks nothing, as the empty search does.
@@ -1154,12 +1155,14 @@ const EMPTY_RANGES: readonly TextRange[] = [];
 
 const CommandRow = memo(function CommandRow({
   item,
+  index,
   platform,
   matchQuery,
   unreadLabel,
   onRun,
 }: {
   item: CommandItem;
+  index: number;
   platform: ReturnType<typeof usePlatform>;
   matchQuery: string;
   unreadLabel: string;
@@ -1179,6 +1182,7 @@ const CommandRow = memo(function CommandRow({
   return (
     <Autocomplete.Item
       value={item}
+      index={index}
       data-ouro-command-value={valueOf(item)}
       disabled={item.disabled}
       onClick={() => onRun(item)}
@@ -1322,8 +1326,9 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
-  const empty = Autocomplete.useFilteredItems().length === 0;
+function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
+  const filtered = Autocomplete.useFilteredItems() as readonly Group[];
+  const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
@@ -1407,7 +1412,13 @@ function CommandList({ children, className, holding, snap }: { children: (group:
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.
     [snap],
   );
-  const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
+  // Base UI's active descendant uses one index across all filtered groups. Supplying it avoids correcting guessed indices after mount.
+  const shown: CommandItem[] = [];
+  const offsets = filtered.map((group) => {
+    const offset = shown.length;
+    shown.push(...group.items);
+    return offset;
+  });
   const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
   const loading = holding;
   // While results are on their way, the list never draws shorter than it did: a key's first frame holds the height the last fit saw until the answer
@@ -1438,7 +1449,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
   });
   return (
     <Autocomplete.List ref={list} hidden={empty} className={className}>
-      <Autocomplete.Collection>{children}</Autocomplete.Collection>
+      <Autocomplete.Collection>{(group: Group, index: number) => children(group, index, offsets[index]!)}</Autocomplete.Collection>
     </Autocomplete.List>
   );
 }
