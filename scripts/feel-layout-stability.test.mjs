@@ -588,7 +588,7 @@ test("text-control collisions: visible text overlapping sibling interactive cont
         ],
         [
           "a floating pill's words over a button, in a positioned row that paints nothing itself",
-          `${baseStyle}<div style="position:relative; width:300px; height:120px"><button style="width:300px; height:100px">An attachment</button>
+          `${baseStyle}<div style="position:relative; width:300px; height:120px"><button style="width:300px; height:100px; display:flex; align-items:flex-start">An attachment</button>
              <div style="position:absolute; inset-inline:0; bottom:30px; display:flex; justify-content:center"><button id="jump" style="background:#222; color:#fff; border:0">Jump to latest</button></div>
            </div>`,
           `await frames(2);`,
