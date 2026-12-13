@@ -31,16 +31,26 @@ async function render(node: ReactNode) {
 }
 
 const rich = (props: Partial<React.ComponentProps<typeof Composer>>) => <Composer label="Message" format="rich" onSend={() => {}} {...props} />;
+// A controlled box that keeps what it reports, as an app does.
+function Held({ conversation, start }: { conversation: string; start: string }) {
+  const [value, setValue] = useState(start);
+  const [shown, setShown] = useState(conversation);
+  if (shown !== conversation) {
+    setShown(conversation);
+    setValue(start);
+  }
+  return rich({ conversation, value, onValueChange: setValue });
+}
 const linkForm = () => document.querySelector<HTMLFormElement>("[data-ouro-composer-link]");
 
 describe("Composer rich editor across conversations", () => {
   it("clears undo history when the conversation changes, so undo cannot bring back the last conversation's words", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { editor, rerender } = await render(rich({ conversation: "a", value: "one", onValueChange: () => {} }));
+    const { editor, rerender } = await render(<Held conversation="a" start="one" />);
     editor.focus();
     await userEvent.keyboard("{End}x");
     await expect.poll(() => editor.textContent).toBe("onex");
-    await rerender(rich({ conversation: "b", value: "two", onValueChange: () => {} }));
+    await rerender(<Held conversation="b" start="two" />);
     await expect.poll(() => editor.textContent).toBe("two");
     editor.focus();
     await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
@@ -50,11 +60,11 @@ describe("Composer rich editor across conversations", () => {
 
   it("keeps undo history while the conversation stays", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { editor, rerender } = await render(rich({ conversation: "a", value: "one", onValueChange: () => {} }));
+    const { editor, rerender } = await render(<Held conversation="a" start="one" />);
     editor.focus();
     await userEvent.keyboard("{End}x");
     await expect.poll(() => editor.textContent).toBe("onex");
-    await rerender(rich({ conversation: "a", value: "onex", onValueChange: () => {} }));
+    await rerender(<Held conversation="a" start="one" />);
     await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
     await expect.poll(() => editor.textContent).toBe("one");
   });
