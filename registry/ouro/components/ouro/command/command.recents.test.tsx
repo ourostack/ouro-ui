@@ -42,7 +42,7 @@ describe("Command recents", () => {
         open
         onOpenChange={() => {}}
         recents={[{ label: "Pie", onSelect }, { label: "Soup", onSelect }, { label: "Stew", onSelect }]}
-        items={[{ label: "Bread", onSelect: () => {} }]}
+        items={[{ label: "Bread", onSelect: () => {} }, { label: "Pasta", onSelect: () => {} }]}
       />,
     );
 
