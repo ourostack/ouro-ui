@@ -1447,8 +1447,21 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editor.update(
         () => {
           // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
-          if (value === "") $getRoot().clear().append($createParagraphNode());
-          else $fromMarkdown(value, readingRef.current, undefined, true);
+          if (value === "") {
+            const root = $getRoot();
+            const line = root.getFirstChild();
+            const selection = $getSelection();
+            // Removing the only text leaf leaves the native caret where it was; replacing the paragraph makes Lexical set the selection again, laying out the new message mid-commit.
+            if (focused && !switched && !editor.isComposing() && root.getChildrenSize() === 1 && $isParagraphNode(line) &&
+                line.getChildrenSize() === 1 && !line.getFormat() && !line.getIndent() && !line.getTextFormat() && !line.getTextStyle() &&
+                $isRangeSelection(selection) && selection.isCollapsed() && !selection.format && !selection.style &&
+                selection.anchor.type === "text" && selection.anchor.getNode() === line.getFirstChild()) {
+              line.clear().setDirection(null).selectStart();
+              $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+              return;
+            }
+            root.clear().append($createParagraphNode());
+          } else $fromMarkdown(value, readingRef.current, undefined, true);
           // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
           if (focused) $getRoot().selectEnd();
         },
