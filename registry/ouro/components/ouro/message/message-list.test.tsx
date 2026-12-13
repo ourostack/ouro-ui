@@ -1248,6 +1248,28 @@ describe("MessageList", () => {
     await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
+  it("keeps stay() after a message above the reader changes height, so messages that come are not followed", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items, tall }: { items: Item[]; tall: boolean }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item, index) => <Message key={item.id} role={item.role} name="Ana"><div style={{ paddingBottom: index === 5 && tall ? 6 : 0 }}>{item.text}</div></Message>)}
+      </MessageList>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<List items={items} tall={false} />);
+    await settle(scroller);
+    await act(async () => actions.current!.stay());
+    const top = scroller.scrollTop;
+    await rerender(<List items={items} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBeGreaterThan(top);
+    const held = scroller.scrollTop;
+    await rerender(<List items={[...items, ...history(8, 20)]} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(held);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(100);
+  });
+
   it("ignores stay() before it has opened, following the newest once its messages come", async () => {
     const actions = createRef<MessageListActions>();
     const List = ({ items }: { items: Item[] }) => (
