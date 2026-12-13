@@ -2,7 +2,7 @@ ceiling-raise: home CSS, gzip bytes +177 Message's chat bubbles even their inset
 
 ceiling-raise: nautilus CSS, gzip bytes +177 The same Message rules, on the nautilus page: 62,198 bytes in the same run, 177 over the ceiling of 62,021.[^css]
 
-ceiling-raise: docs-demo CSS, gzip bytes +168 The same Message rules, in the docs demos' shared stylesheet: 66,052 bytes as CI job 150945413403 measured this pull request's tree merged with main, 168 over the ceiling of 65,884 that main's own raises give it.[^e2e]
+ceiling-raise: docs-demo CSS, gzip bytes +175 The same Message rules, in the docs demos' shared stylesheet: 66,080 bytes as CI job 150997201153 measured this pull request's tree merged with main, 175 over the ceiling of 65,905 that main's own raises give it.[^e2e]
 
 ceiling-raise: home initial JavaScript, gzip bytes +134 The class strings that carry those rules in Message's code: 299,476 bytes as CI job 150945413403 measured this pull request's tree, 134 over the ceiling of 299,342.[^e2e]
 
