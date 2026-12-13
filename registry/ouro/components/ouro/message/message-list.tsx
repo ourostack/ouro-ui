@@ -2754,8 +2754,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const estimated = useRef(false);
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
-  // Whether widen() is starting a bounded per-frame overscan expansion.
+  // Whether widen() is starting a bounded per-frame overscan expansion, and whether active drip slices belong to it.
   const chunked = useRef(false);
+  const widenSlice = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const widen = (after = -Infinity) => {
     // Stryker disable next-line ConditionalExpression: a second request in the same frame draws the same rows a frame later.
@@ -3170,6 +3171,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Post-open widen expands overscan in bounded per-frame slices (<= 320 px, at least 1 row) so heavy rows never spike one frame.
       if (chunked.current && wide.current && !farJump.current) {
         chunked.current = false;
+        widenSlice.current = true;
         for (const key of inBand) {
           if (!tops.current.has(key)) {
             arriving.current.add(key);
@@ -3177,8 +3179,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }
         }
       }
-      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by bounded slices, not all at once.
+      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
       if (moved && !code && drewView && wide.current && !farJump.current) {
+        widenSlice.current = false;
         for (const key of inBand) {
           // Only rows whose height is known: drawing one measured later moves the place the reader holds.
           if (!tops.current.has(key) && cacheRef.current.has(`${key}\0${measured.bucket}`)) {
@@ -3201,8 +3204,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
           .map((key, at) => ({ key, off: off(from + at) }))
           .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
           .sort((a, b) => a.off - b.off);
-        // A chunk draws at most OLDER_CHUNK rows, and for scroll-exposed or post-open widen rows at most min(clientHeight, 320) px, with at least one.
-        const dripMaxPx = Math.min(scroller.clientHeight, 320);
+        // A chunk draws at most OLDER_CHUNK rows; post-open widen caps each frame at min(clientHeight, 320) px, while scroll-exposed rows draw up to the view's height.
+        const dripMaxPx = widenSlice.current ? Math.min(scroller.clientHeight, 320) : scroller.clientHeight;
         let reach = 0;
         let chunk = 0;
         for (const { key } of candidates) {
@@ -3214,6 +3217,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           chunk++;
         }
         const later = candidates.slice(chunk).map(({ key }) => key);
+        if (later.length === 0) widenSlice.current = false;
         exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
