@@ -1,4 +1,4 @@
-import { dateFormatter, relativeFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
+import { dateFormatter, relativeFormatter } from "../../../lib/ouro/intl-cache";
 
 const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 3600],

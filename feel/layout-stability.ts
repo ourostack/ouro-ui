@@ -102,6 +102,8 @@ interface ElementVisibility {
 interface ControlSample {
   element: Element;
   box: Box;
+  /** The element's own rectangle as read in the walk, before clipping. */
+  raw: Box;
   overlay: Element | null;
   fixed: Element | null;
 }
@@ -109,6 +111,8 @@ interface ControlSample {
 interface TextLineSample {
   parent: Element;
   box: Box;
+  /** The parent's rectangle as read in the walk. */
+  raw: Box;
   overlay: Element | null;
   fixed: Element | null;
 }
@@ -1242,7 +1246,7 @@ function snapshot(): Snapshot {
     }
     if (style.visibility === "visible" && ownContext.opacity >= TRANSIENT_GONE_OPACITY) {
       if (isOverlapControl(element) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
-        controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+        controls.push({ element, box: visibleInView, raw: box, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
       const textVisible = resolveColor(style.color)[3] > 0 && (!textFillColor || resolveColor(textFillColor)[3] > 0);
@@ -1282,7 +1286,7 @@ function snapshot(): Snapshot {
               const vis = shown(raw, textClips);
               const visInView = vis ? intersect(vis, viewport) : null;
               if (visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX) {
-                textLines.push({ parent: element, box: visInView, overlay, fixed: ownContext.fixed });
+                textLines.push({ parent: element, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
               }
             }
           }
@@ -1762,12 +1766,40 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * and elements marked data-ouro-allow="overlap").
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
+    // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    const sharesTransform = (a: Element, b: Element): boolean => {
+      for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
+      return false;
+    };
+    const rectOf = (element: Element): Box => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+      if (!sharesTransform(a, b)) return [boxA, boxB];
+      let first = rectOf(a);
+      let second = rectOf(b);
+      let again = rectOf(a);
+      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+        first = rectOf(a);
+        second = rectOf(b);
+        again = rectOf(a);
+        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+      }
+      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      return [move(boxA, rawA, first), move(boxB, rawB, second)];
+    };
     for (const [index, control] of sample.controls.entries()) {
       for (const line of sample.textLines) {
         const text = { element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed };
         if (!siblings(text, control)) continue;
         observed.textControl += 1;
-        const overlap = textCollides(text, control);
+        let overlap = textCollides(text, control);
+        if (overlap) {
+          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
+        }
         if (!overlap) continue;
         record({
           measure: "textControlCollisions",
@@ -1784,7 +1816,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
       for (const other of sample.controls.slice(index + 1)) {
         if (!siblings(control, other)) continue;
         observed.controlOverlap += 1;
-        const overlap = controlsCollide(control, other);
+        let overlap = controlsCollide(control, other);
+        if (overlap) {
+          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
+        }
         if (!overlap) continue;
         // The later control in document order is the one that moved onto the other.
         const [first, second] = control.element.compareDocumentPosition(other.element) & Node.DOCUMENT_POSITION_FOLLOWING ? [control, other] : [other, control];
