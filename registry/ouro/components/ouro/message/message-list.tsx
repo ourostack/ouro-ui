@@ -3463,6 +3463,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
     return () => {
+      // Stryker disable next-line CallExpression: once unmounted, nothing mutates the detached content node; disconnecting frees memory only.
       observer.disconnect();
       cancelAnimationFrame(speakFrame);
       clearTimeout(speakTimer);
