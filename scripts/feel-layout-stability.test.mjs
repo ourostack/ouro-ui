@@ -339,6 +339,39 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
   }
 });
 
+test("fade-masked jumps: an element whose box jumps while its opacity fades is a finding, and one whose size eases with the fade, that only fades, or whose ancestor's fade it rides is not, in Chromium and WebKit", async () => {
+  const card = (transition, off) => `<style>body { margin:0 } #card { margin:40px; width:120px; height:36px; background:rgb(0 0 0 / 0.6); transition:${transition} }
+    #card.off { ${off} }</style><div id="card">Card</div>`;
+  const toggle = 'document.getElementById("card").classList.add("off"); await frames(6);';
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, expected] of [
+        ["height jumps as it fades", card("opacity 300ms linear", "opacity:0.2; height:80px"), true],
+        ["it fades and holds its box", card("opacity 300ms linear", "opacity:0.2"), false],
+        ["height eases with the fade", card("opacity 300ms linear, height 300ms linear", "opacity:0.2; height:80px"), false],
+      ]) {
+        const result = await watchScript(page, html, toggle);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "fadeMaskedJumps");
+        assert.equal(found.length, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
+        if (expected) {
+          assert.match(found[0].element, /div#card:0$/, name);
+          assert.equal(found[0].measurement, "box-jump-during-fade", name);
+          assert.equal(found[0].valuePx, 44, name);
+        }
+      }
+      const quiet = await watchScript(page, card("none", "height:80px"), toggle);
+      assert.equal(quiet.measures.fadeMaskedJumps, undefined, `${engine.name()} a jump with no fade`);
+      assert.match(quiet.unmeasured.fadeMaskedJumps, /opacity was transitioning/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("radius snaps: a surface whose corners jump while its background or opacity fades is a finding, and one whose corners hold, animate with the fade or only follow a capsule's height is not, in Chromium and WebKit", async () => {
   const chip = (transition, off, radius = "18px") => `<style>body { margin:0 } #chip { margin:40px; width:120px; height:36px; border:0; border-radius:${radius}; background:rgb(0 0 0 / 0.6); transition:${transition} }
     #chip.off { ${off} }</style><button id="chip">Chip</button>`;

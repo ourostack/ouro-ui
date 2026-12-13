@@ -4,7 +4,7 @@ import { OVERLAP_PX, OVERLAY_LAYER, controlsCollide, edgeEscapes, isOverlapContr
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "fadeMaskedJumps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -176,6 +176,7 @@ const FOCUS_CUT_THRESHOLD_PX = 0.5;
 const TEXT_NUDGE_MAX_PX = 4;
 const PINNED_DRIFT_THRESHOLD_PX = 0.5;
 const RADIUS_SNAP_THRESHOLD_PX = 4;
+const FADE_MASKED_JUMP_PX = 2;
 const CONTROL = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [data-ouro-control]';
 const numbersOf = (value: string): number[] | null => {
   const text = value.trim();
@@ -278,6 +279,7 @@ const MEASURES: LayoutResult["measures"] = {
   containerEdgeEscapes: 0,
   postSettleSnaps: 0,
   unframedScrollClips: 0,
+  fadeMaskedJumps: 0,
 };
 
 function describe(element: Element): string {
@@ -1404,7 +1406,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0, fadeMasked: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -1670,6 +1672,27 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const valuePx = Math.abs(now.drawnPx - was.drawnPx);
       if (was.computed === now.computed || valuePx <= RADIUS_SNAP_THRESHOLD_PX) continue;
       record({ measure: "radiusSnaps", phase, element: describe(element), measurement: "corner-radius-snap-during-fade", frame, atMs: Math.round(atMs), valuePx, before: before.boxes.get(element)!, after: after.boxes.get(element)! }, element);
+    }
+  }
+
+  /**
+   * An element whose opacity is fading whose box moves or resizes by at least 2 CSS px in one frame with no geometry
+   * animation, no transform animation and no scrolling to carry it: the fade hides a layout jump instead of the layout
+   * easing there.
+   */
+  function recordFadeMaskedJumps(before: Snapshot, after: Snapshot, atMs: number): void {
+    if (scrolled(before, after)) return;
+    for (const element of after.opacityFades) {
+      if (!before.opacityFades.has(element)) continue;
+      const was = before.boxes.get(element);
+      const now = after.boxes.get(element);
+      if (!was || !now) continue;
+      const own = (set: Set<Element>) => [...set].some((target) => target === element || target.contains(element));
+      if (own(before.animated) || own(after.animated) || own(before.sliding) || own(after.sliding) || own(before.transforming) || own(after.transforming)) continue;
+      observed.fadeMasked += 1;
+      const valuePx = Math.max(Math.abs(now.x - was.x), Math.abs(now.y - was.y), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
+      if (valuePx < FADE_MASKED_JUMP_PX) continue;
+      record({ measure: "fadeMaskedJumps", phase, element: describe(element), measurement: "box-jump-during-fade", frame, atMs: Math.round(atMs), valuePx, before: was, after: now }, element);
     }
   }
 
@@ -2158,6 +2181,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       recordTextNudges(previous, sample, atMs);
       recordPinnedDrift(previous, sample, atMs);
       recordRadiusSnaps(previous, sample, atMs);
+      recordFadeMaskedJumps(previous, sample, atMs);
     }
     finishing = lastAnimated;
     lastAnimated = sample.animated;
@@ -2263,6 +2287,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["containerEdgeEscapes", observed.edge],
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
+        ["fadeMaskedJumps", observed.fadeMasked],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -2307,6 +2332,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "no visible control or text line was seen at rest inside a box that draws an edge";
         } else if (measure === "postSettleSnaps" && seen === 0) {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
+        } else if (measure === "fadeMaskedJumps" && seen === 0) {
+          unmeasured[measure] = "no element was seen in two frames in a row while its opacity was transitioning without a geometry or transform animation";
         } else if (measure === "unframedScrollClips" && seen === 0) {
           unmeasured[measure] = "no overflowing vertical scroll viewport with visible text content was measured at rest";
         }
