@@ -74,7 +74,7 @@ test("the Feel gate's jobs pass every gated measure to the sweep, and every stor
   assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "postSettleSnaps",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
