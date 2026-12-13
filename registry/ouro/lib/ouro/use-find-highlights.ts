@@ -65,9 +65,14 @@ function useFindHighlights(options: {
   // Another scroll can land over the find's own, so once it comes to rest the match is checked again.
   const watching = useRef(0);
   const tries = useRef(0);
+  // The scrollTop at which the match was already seen in view during the current watch: if the scroller rests there
+  // without being displaced by another scroll, the watch has nothing to correct (#5561); if another scroll moves it
+  // away before REST frames finish, the watch still brings the match back (#6051).
+  const landedAt = useRef(NaN);
   const watch = () => {
     const view = scroller.current!;
     cancelAnimationFrame(watching.current);
+    landedAt.current = NaN;
     let last = view.scrollTop;
     let still = 0;
     const tick = () => {
@@ -77,6 +82,7 @@ function useFindHighlights(options: {
         watching.current = requestAnimationFrame(tick);
         return;
       }
+      if (view.scrollTop === landedAt.current) return;
       if (drawn.current && ++tries.current <= RETRIES) scrollRef.current(true);
     };
     watching.current = requestAnimationFrame(tick);
@@ -87,9 +93,10 @@ function useFindHighlights(options: {
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
     if (move === 0) {
-      cancelAnimationFrame(watching.current);
+      landedAt.current = view.scrollTop;
+      owed.current = false;
       settled.current();
-      return true;
+      return;
     }
     watch();
     const top = view.scrollTop + move;
@@ -98,7 +105,6 @@ function useFindHighlights(options: {
     // to earn the jump pill's room the usual way.
     // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a landing at the end needs no room, and reserving it there anyway is undone at once: the list's handlers read pinned back from the position and clear the room once pinned, so the pill never shows for it.
     if (view.scrollHeight - view.clientHeight - top > 2) reserveJumpRoom(true);
-    return false;
   };
   const scrollRef = useRef(scrollToCurrent);
   useLayoutEffect(
@@ -142,7 +148,7 @@ function useFindHighlights(options: {
       CSS.highlights.set(CURRENT_MATCH, new Highlight(...wanted));
       drawn.current = currentRange;
       // Owed until the match is in view: the list's own scroll to the message can land after this one.
-      if (currentRange && owed.current && scrollRef.current()) owed.current = false;
+      if (currentRange && owed.current) scrollRef.current();
     };
     draw();
     let frame = 0;
