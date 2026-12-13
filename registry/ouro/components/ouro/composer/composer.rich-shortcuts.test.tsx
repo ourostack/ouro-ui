@@ -76,6 +76,34 @@ describe("Composer rich shortcuts", () => {
     expect(editor.querySelector("em")?.textContent).toBe("it");
   });
 
+  // Lexical keeps the plain caret a closed **bold** leaves only for a selectionchange within 200 ms; a loaded page can report the caret later than that (ourostack/ouro-ui#6054). One stamped a second later stands for it.
+  it("keeps typing plain after a typed-out **bold** when the page reports the caret late", async () => {
+    const editor = await render(rich());
+    editor.focus();
+    await userEvent.keyboard("**bold**");
+    await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
+    const late = new Event("selectionchange");
+    Object.defineProperty(late, "timeStamp", { value: performance.now() + 1000 });
+    await act(async () => void document.dispatchEvent(late));
+    await userEvent.keyboard(" and");
+    await expect.poll(() => editor.textContent).toBe("bold and");
+    expect(editor.querySelector("strong")?.textContent).toBe("bold");
+  });
+
+  it("types in bold once the caret moves back into a typed-out bold word", async () => {
+    const editor = await render(rich());
+    editor.focus();
+    await userEvent.keyboard("**bold**");
+    await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
+    // The page's own report of the move can come after the next key, which then keeps the old format; this one comes at once.
+    await act(async () => {
+      document.getSelection()!.collapse(editor.querySelector("strong")!.firstChild, 3);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await userEvent.keyboard("x");
+    await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bolxd");
+  });
+
   it("leaves a dash alone mid-line", async () => {
     const editor = await render(rich());
     editor.focus();

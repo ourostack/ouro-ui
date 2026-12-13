@@ -372,6 +372,39 @@ test("install prep's bringing the cached test app up to the tree is setup, and t
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {6}- name: Add the shipped tests$/m);
 });
 
+test("a container job's Initialize containers step is setup, so a slow image pull stays in the critical path and wall time but leaves the work time alone (#6040)", () => {
+  const slowPull = stepped("browser (1/2)", [
+    ["Set up job", 0.25],
+    ["Initialize containers", 6.5],
+    ["Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 0.5],
+    ["Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115", 0.25],
+    ["Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1", 0.25],
+    ["Run pnpm i --frozen-lockfile", 0.25],
+    ["End-to-end specs", 7],
+    ["Stop containers", 0],
+    ["Complete job", 0],
+  ]);
+  const graph = jobGraph(workflow);
+  const jobs = [job("plan", 0, 0, 1), slowPull, job("ci", 15, 15, 16)];
+  // Work time leaves Initialize containers out; critical path, wall time and runner time still report it.
+  assert.equal(workSeconds(slowPull), 7 * 60);
+  assert.equal(heldSeconds(slowPull), 15 * 60);
+  const critical = criticalPath(jobs, graph).seconds;
+  const work = criticalPath(jobs, graph, { work: true }).seconds;
+  assert.equal(critical, 17 * 60);
+  assert.equal(work, 9 * 60);
+  assert.equal(wallTime(jobs, graph), 16 * 60);
+  assert.equal(runnerTime(jobs, graph), 17 * 60);
+  // A slow pull over the 12 min budget warns instead of failing against main's 10.4 min work baseline,
+  // while a real regression in the test step still fails.
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: critical, workSeconds: work, baselineWorkSeconds: 10.4 * 60 }), { fail: false, warning: "over" });
+  const slowTests = stepped("browser (1/2)", [["Set up job", 0.25], ["Initialize containers", 0.5], ["End-to-end specs", 13.5]]);
+  const regressed = criticalPath([job("plan", 0, 0, 1), slowTests, job("ci", 14.25, 14.25, 15.25)], graph, { work: true }).seconds;
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 16.25 * 60, workSeconds: regressed, baselineWorkSeconds: 10.4 * 60 }), { fail: true, reason: "confirm", warning: null });
+  // ci.yml runs container jobs, whose built-in GitHub Actions setup step is "Initialize containers".
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {4}container:$/m);
+});
+
 test("the plan's yield to the merge queue is a wait for runners: the critical path and the work time leave it out, the runner time keeps it", () => {
   const plan = stepped("plan", [["Set up job", 0.5], ["Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 0.5], ["Yield to the merge queue", 12], ["Run pnpm i --frozen-lockfile", 0.5], ["Plan the tests", 0.5]]);
   assert.deepEqual(waitSteps.map(String), [String(/^Yield to the merge queue$/), String(/^Yield to main's screen-reader lane$/), String(/^Yield to the default branch$/)]);

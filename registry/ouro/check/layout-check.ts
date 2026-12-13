@@ -246,7 +246,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return r.width >= 16 && r.height >= 16 && isSurface(el) && !covered(el, r);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
-  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal')]));
+  // A floating dialog or sheet is its own plane even when it is not modal: the page behind it is judged apart from it.
+  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"], [role="alertdialog"][aria-modal="true"], [data-ouro="sheet"], dialog:modal')]));
   const clips = new Map(surfaces.map((el) => [el, clippingBoxes(el)]));
   const hidden = new Map(surfaces.map((el) => {
     const r = rects.get(el)!;

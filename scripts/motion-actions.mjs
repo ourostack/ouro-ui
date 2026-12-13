@@ -227,7 +227,7 @@ export function dropsAgainst(stories, report, overrides = {}) {
           const excused = marks(skipped, control, action) || marks(incomplete, control, action);
           if (excused && fullElsewhere(control, packed, index)) return;
           const count = now?.counts[action] ?? 0;
-          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action, was: had, now: count, ...(excused ? { named: true } : {}) });
+          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action, was: had, now: count, ...(excused ? { named: true } : {}), ...(!excused && attempt?.incomplete?.length ? { incomplete: attempt.incomplete } : {}) });
         });
       }
     }
@@ -302,9 +302,12 @@ export function guard(baseline, sweeps, now, folders) {
   return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report, baseline.engines)), stale: stale(baseline, now, folders) };
 }
 
-/** The lines that describe `drops`, for a job's log and summary. */
-export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now, named }) =>
-  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, ${named ? "and no other attempt of the story in this run counted it fully, so its skipped or incomplete entry does not excuse it" : "with no skipped or incomplete entry naming it"}`);
+/**
+ * The lines that describe `drops`, for a job's log and summary. A drop no entry names says what the attempt left
+ * incomplete (a popup's trigger whose press went elsewhere), which is where a control that never showed went.
+ */
+export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now, named, incomplete }) =>
+  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, ${named ? "and no other attempt of the story in this run counted it fully, so its skipped or incomplete entry does not excuse it" : `with no skipped or incomplete entry naming it${incomplete ? `; the attempt left incomplete: ${incomplete.join("; ")}` : ""}`}`);
 
 /** What `next` lowers against `previous`: each control it drops or counts less of, by story. */
 export function lowered(previous, next) {

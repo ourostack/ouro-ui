@@ -65,6 +65,23 @@ describe("Button's hover overlay", () => {
   });
 });
 
+describe("Button's hover exit", () => {
+  it("drops the wash and the ring together, leaving no outline behind a plain button's fill", async () => {
+    const host = await mount(<Button variant="plain">Flag</Button>);
+    const button = host.querySelector("button")!;
+    const rest = getComputedStyle(button).borderTopColor;
+    await userEvent.hover(button);
+    await settled(button);
+    expect(getComputedStyle(button).backgroundImage).not.toBe("none");
+    expect(getComputedStyle(button).borderTopColor).not.toBe(rest);
+    await userEvent.unhover(button);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const style = getComputedStyle(button);
+    expect(style.backgroundImage).toBe("none");
+    expect(style.borderTopColor).toBe(rest);
+  });
+});
+
 describe("NavigationRail's hover tokens", () => {
   it("draws no slab under the pointer when --ouro-rail-hover is transparent, and colours the label with --ouro-rail-hover-foreground", async () => {
     const host = await mount(

@@ -1,0 +1,1 @@
+- Scroll thumb: its length is whole pixels, so streaming content no longer moves it by a fraction.
