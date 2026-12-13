@@ -109,6 +109,11 @@ describe("Composer rich editor keystrokes", () => {
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 14]);
   });
 
+  it("strips zero-width characters from words among marks", async () => {
+    const { editor } = await render(markdown({ defaultValue: "one\u200btwo **bold**" }));
+    expect(editor.value).toBe("onetwo **bold**");
+  });
+
   it("strips zero-width characters from plain words", async () => {
     const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
     expect(editor.value).toBe("onetwo");
