@@ -609,7 +609,13 @@ describe("TimeGrid", () => {
 
   it("steps overlapping events over one another in a day too narrow to split, so each keeps a readable width", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
-    await render({ view: "day", events: [forum, focus, third] }, (grid) => <div style={{ width: "272px" }}>{grid}</div>);
+    const lone = { id: "lone", title: "Lone", start: at(12, "15:00"), end: at(12, "16:00") };
+    await render({ view: "day", events: [forum, focus, third, lone] }, (grid) => <div style={{ width: "272px" }}>{grid}</div>);
+    // The steps are meant, so each stepped event says it may overlap and why; an event that overlaps none says nothing of it.
+    const allowsOverlap = (title: string) => (titled(title).closest("li")!.getAttribute("data-ouro-allow") ?? "").split(" ").includes("overlap");
+    expect([forum, focus, third, lone].map((event) => allowsOverlap(event.title))).toEqual([true, true, true, false]);
+    expect(titled(forum.title).closest("li")!.getAttribute("data-ouro-allow-why")).toMatch(/step over one another/);
+    expect(titled(lone.title).closest("li")!.getAttribute("data-ouro-allow-why")).not.toMatch(/step over one another/);
     const widths = () => [forum, focus, third].map((event) => titled(event.title).closest("li")!.getBoundingClientRect().width);
     let last: number[] = [];
     await expect
