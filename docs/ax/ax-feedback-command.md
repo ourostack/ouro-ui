@@ -2,7 +2,9 @@
 
 # ax-feedback-command
 
-The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`, a command the tool adds to its list, so its overview and `help --json` name it and an error the tool did not expect names it as the fix. The person's words go as they wrote them, and words shaped like a secret refuse the feedback; the tool's facts are redacted first (ax-redact).
+The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`. The tool adds it to its command list, so its overview and `help --json` name it, and an error the tool did not expect names it as the fix.
+
+The person's words go as they wrote them, and words shaped like a secret refuse the feedback. Before anything goes, ax-redact takes secrets out of the tool's own facts.
 
 ```sh
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the
@@ -65,7 +67,9 @@ feedbackText("watch never ends after a reply", { tool: "notes", version: "1.2.0"
 
 ### `FeedbackTo`
 
-The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`, a command the tool adds to its list, so its overview and `help --json` name it and an error the tool did not expect names it as the fix. The person's words go as they wrote them, and words shaped like a secret refuse the feedback; the tool's facts are redacted first (ax-redact).
+The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`. The tool adds it to its command list, so its overview and `help --json` name it, and an error the tool did not expect names it as the fix.
+
+The person's words go as they wrote them, and words shaped like a secret refuse the feedback. Before anything goes, ax-redact takes secrets out of the tool's own facts.
 
 ```sh
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the
