@@ -5,6 +5,7 @@ import { URL } from "node:url";
 import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const run = async (css) => (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
 
@@ -181,7 +182,7 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
     .focus-visible\\:outline-2:focus-visible{outline-style:var(--tw-outline-style);outline-width:2px;outline-color:rgb(0, 0, 255)}
   `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       const page = await browser.newPage();
       await page.setContent(`<style>${css}</style><button id="plain">a</button><button id="offset" class="outline-offset-2">b</button><button id="none" class="outline-none">c</button><button id="ring" class="focus-visible:outline-2 outline-offset-2">d</button><button id="inline" class="outline-offset-2" style="outline:3px solid rgb(255, 0, 0)">e</button><button id="clipped" class="focus-visible:outline-2 outline-offset-2 overflow-hidden">f</button><button id="truncated" class="focus-visible:outline-2 outline-offset-2 truncate">g</button>`);

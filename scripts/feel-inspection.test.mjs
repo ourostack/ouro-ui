@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
 if (process.env.OURO_FEEL_TEST_ENGINE && process.env.OURO_FEEL_TEST_ENGINE !== name) continue;
-const launch = () => engine.launch(name === "chromium" && process.env.OURO_FEEL_CHROMIUM ? { executablePath: process.env.OURO_FEEL_CHROMIUM } : {});
+const launch = () => launchBrowser(engine, name === "chromium" && process.env.OURO_FEEL_CHROMIUM ? { executablePath: process.env.OURO_FEEL_CHROMIUM } : {});
 test(`Ouro Feel inspects the final scene without exposing its contents and keeps stop's list measures in ${name}`, async () => {
   const browser = await launch();
   try {

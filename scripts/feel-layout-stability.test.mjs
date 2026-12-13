@@ -4,12 +4,13 @@ import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const probeScript = feelProbeScript(root);
 
 test("Ouro Feel's layout sampler measures boot, toggle, split and capsule changes, skips expected motion, and reports missing targets", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(`<div id="box" style="height:20px"></div>
@@ -131,7 +132,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
 });
 
 test("capsule overflow counts each non-visible computed axis without hiding clipping on the other axis", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(`
@@ -208,7 +209,7 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
 
 test("Ouro Feel counts a scroller that moves its own content after first paint, before any input, and not one that opens there, pays for a change above or answers a person", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
       await page.setContent("<p>ready</p>");
@@ -278,7 +279,7 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
     <div id="bar"><div id="title">Inbox</div><div id="subtitle"><span>Offline</span></div></div><div id="feed"><p id="first" style="margin:0">First</p></div>`;
   const retry = 'document.getElementById("subtitle").insertAdjacentHTML("beforeend", \'<button class="retry">Retry</button>\'); await frames(2);';
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       const nudged = await watchScript(page, bar(""), `document.body.dispatchEvent(new MouseEvent("click", { bubbles: true })); ${retry}`);
@@ -307,7 +308,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
   const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
     for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, change, expected] of [
@@ -344,7 +345,7 @@ test("radius snaps: a surface whose corners jump while its background or opacity
     #chip.off { ${off} }</style><button id="chip">Chip</button>`;
   const toggle = 'document.getElementById("chip").classList.add("off"); await frames(6);';
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, expected] of [
@@ -384,7 +385,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
   </style>
   <div id="frame"><div id="cap">Out of office until Monday</div><div id="editor">Draft</div></div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
@@ -498,7 +499,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
 test("text-control collisions: visible text overlapping sibling interactive controls at rest or mid-animation is a finding, and clean spacing, scroll clipping, truncation, allow-overlap, own labels and overlays are not, in Chromium and WebKit", async () => {
   const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, matchElement] of [
@@ -696,7 +697,7 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
   const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff; white-space:nowrap } .pill { width:90px; overflow:hidden }</style>`;
   const pages = overlapPages();
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, matchElement] of [
@@ -769,7 +770,7 @@ const sidecar = ({ dir = "ltr", clip = "", allow = "", chip = "Everyone-in-the-o
 test("container edge escapes: a control or text line running past the edge its container draws is a finding, either side, out of its own control and past a fixed height, and a clipping box, room to wrap, a hung badge, allow-escape, an edgeless box, hidden or transformed content are not, in Chromium and WebKit", async () => {
   const baseStyle = `<style>body { margin:8px; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, matchElement, side] of [
@@ -821,7 +822,7 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
   </style>
   <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div>${extraBody}</div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement, targetRe] of [
@@ -1073,7 +1074,7 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
   </style>
   <div id="header">Header</div><div id="scroller">${extraInside}<div>${lines}</div></div><div id="footer">Footer</div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [

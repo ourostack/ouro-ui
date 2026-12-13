@@ -795,3 +795,106 @@ export function shortPollTimeouts(path, text) {
   visit(source);
   return found;
 }
+
+/** The Chromium flags that keep macOS from prompting for "Chromium Safe Storage" in Keychain during unattended runs. */
+export const requiredChromiumKeychainFlags = ["--use-mock-keychain", "--password-store=basic"];
+
+/**
+ * Chromium or Chrome launch sites in a source or config file that omit `--use-mock-keychain` or `--password-store=basic`,
+ * as `"line: statement"`:
+ * - Playwright `.launch(...)` and `.launchPersistentContext(...)` calls (excluding `webkit.launch(...)` alone and the
+ *   shared helper `scripts/chromium-launch.mjs`);
+ * - Vitest `@vitest/browser-playwright` `playwright(...)` provider calls;
+ * - Playwright Test `devices["Desktop Chrome"]` project definitions;
+ * - Direct `spawn` / `execFile` / `spawnSync` / `execFileSync` launches of a Chrome/Chromium/Edge binary.
+ */
+export function chromiumKeychainFlags(path, text) {
+  if (path === "scripts/chromium-launch.mjs" || path.endsWith("/chromium-launch.mjs")) return [];
+  const source = parse(path, text);
+  const constants = new Map();
+  const helperImports = new Set();
+  let importsVitestPlaywright = false;
+  let mentionsPlaywright = /playwright|BrowserType|\bchromium\b/.test(text);
+
+  const collect = (node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const spec = node.moduleSpecifier.text;
+      if (spec === "@vitest/browser-playwright") importsVitestPlaywright = true;
+      if (spec.endsWith("/chromium-launch.mjs") || spec === "./chromium-launch.mjs") {
+        const bindings = node.importClause?.namedBindings;
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const el of bindings.elements) {
+            const orig = (el.propertyName ?? el.name).text;
+            if (orig === "CHROMIUM_KEYCHAIN_ARGS" || orig === "chromiumLaunchOptions") helperImports.add(el.name.text);
+          }
+        }
+      }
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      constants.set(node.name.text, node.initializer);
+    }
+    if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      constants.set(node.name.text, node.body);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(source);
+
+  const expand = (node, seen = new Set()) => {
+    if (!node) return "";
+    let out = node.getText(source);
+    const refs = (current) => {
+      if (ts.isIdentifier(current) && !seen.has(current.text)) {
+        if (helperImports.has(current.text)) {
+          seen.add(current.text);
+          out += ` ${requiredChromiumKeychainFlags.join(" ")}`;
+        } else if (constants.has(current.text)) {
+          seen.add(current.text);
+          out += ` ${expand(constants.get(current.text), seen)}`;
+        }
+      }
+      ts.forEachChild(current, refs);
+    };
+    refs(node);
+    return out;
+  };
+  const hasFlags = (node) => {
+    const resolved = expand(node);
+    return requiredChromiumKeychainFlags.every((flag) => resolved.includes(flag));
+  };
+  const lineOf = (node) => `${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${node.getText(source).split("\n")[0].trim()}`;
+
+  const found = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      // 1. Direct Playwright `.launch(...)` / `.launchPersistentContext(...)`
+      if (mentionsPlaywright && ts.isPropertyAccessExpression(callee) && (callee.name.text === "launch" || callee.name.text === "launchPersistentContext")) {
+        const receiver = callee.expression.getText(source).replace(/\s+/g, "");
+        const webkitOnly = receiver === "webkit" || receiver.endsWith(".webkit");
+        const optionsArg = callee.name.text === "launchPersistentContext" ? node.arguments[1] : node.arguments[0];
+        if (!webkitOnly && !hasFlags(optionsArg)) found.push(lineOf(node));
+      }
+      // 2. Vitest `@vitest/browser-playwright` `playwright(...)`
+      if (importsVitestPlaywright && ts.isIdentifier(callee) && callee.text === "playwright") {
+        if (!hasFlags(node.arguments[0])) found.push(lineOf(node));
+      }
+      // 3. Direct `spawn`/`execFile` of a Chrome/Chromium/Edge binary
+      const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+      if (/^(spawn|spawnSync|execFile|execFileSync)$/.test(calleeName) && node.arguments.length >= 2) {
+        const bin = node.arguments[0].getText(source);
+        if (/\b(chrome|chromium|msedge|edge|google-chrome)\b/i.test(bin) && !hasFlags(node.arguments[1])) {
+          found.push(lineOf(node));
+        }
+      }
+    }
+    // 4. Playwright Test `...devices["Desktop Chrome"]` inside a `use: { ... }` object literal
+    if (ts.isSpreadAssignment(node) && /devices\[\s*["']Desktop Chrome["']\s*\]/.test(node.expression.getText(source))) {
+      const obj = node.parent;
+      if (ts.isObjectLiteralExpression(obj) && !hasFlags(obj)) found.push(lineOf(node));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}

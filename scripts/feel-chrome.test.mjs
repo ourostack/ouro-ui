@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { html, judge, markdown } from "../feel/report.ts";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const probe = feelProbeScript(fileURLToPath(new globalThis.URL("..", import.meta.url)));
 const sheet = `<style>
@@ -29,7 +30,7 @@ test("Ouro Feel chrome details survive judging and all report formats with their
 
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   test(`Ouro Feel chrome fixtures in ${engine}: budget, sliced content and a clean pane`, async () => {
-    const browser = await browserType.launch();
+    const browser = await launchBrowser(browserType);
     async function measure(markup, prepare) {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       try {

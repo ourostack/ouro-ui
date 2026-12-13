@@ -10,6 +10,7 @@ import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
+import { launchBrowser } from "../chromium-launch.mjs";
 
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
@@ -104,7 +105,7 @@ describe("Ouro check", () => {
     const stalledChromium = Object.create(chromium, {
       launch: {
         value: async (opts: Parameters<typeof chromium.launch>[0]) => {
-          const launched = await chromium.launch(opts);
+          const launched = await launchBrowser(chromium, opts);
           const realNewContext = launched.newContext.bind(launched);
           launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
             const ctx = await realNewContext(...args);
@@ -225,7 +226,7 @@ describe("Ouro check", () => {
 
   // How many pure blue pixels a picture has, read in the browser.
   const bluePixels = async (file: string) => {
-    const reader = await chromium.launch({ executablePath: browser });
+    const reader = await launchBrowser(chromium, { executablePath: browser });
     try {
       const tab = await reader.newPage();
       return await tab.evaluate(async (src) => {
