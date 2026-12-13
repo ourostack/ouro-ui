@@ -2687,7 +2687,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (nearEnd()) pay();
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
-      if (farthest() === end) keepAnchor(false, true);
+      if (farthest() === end) keepAnchor(undefined, true);
       setShowJump(jumpOwed());
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
@@ -2933,10 +2933,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       try {
       const rounded = keepWhole();
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
-      if (!scrolled) geometry = undefined;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
+        geometry = undefined;
         // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
         // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the top only offsets the heights and places kept for rows not drawn, which are measured again as they draw, so a fraction of a pixel in an estimate never settles into the layout.
         const contentTop = content.getBoundingClientRect().top + paddedRef.current + (toppedRef.current === null ? 0 : parseFloat(toppedRef.current.style.marginTop));
@@ -2957,8 +2957,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
             before === undefined ||
             before.length !== children.length ||
             before.some((child, index) => child !== children[index]);
+          // Stryker disable next-line ConditionalExpression: when regrouped is false, before and children hold the exact same elements so both loops are no-ops and the map already holds them; this guard only skips scanning unchanged slots.
           if (regrouped) {
-            for (const child of before ?? []) if (!children.includes(child)) slotWatch.current?.unobserve(child);
+            for (const child of before ?? []) if (!children.includes(child)) slotWatch.current!.unobserve(child);
             for (const child of children) if (!before?.includes(child)) slotWatch.current?.observe(child);
             watchedChildren.current.set(key, children);
           }

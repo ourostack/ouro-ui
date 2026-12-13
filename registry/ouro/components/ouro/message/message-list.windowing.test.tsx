@@ -4592,8 +4592,11 @@ describe("MessageList windowing", () => {
     await settle(second.scroller);
     const viewTop = second.scroller.getBoundingClientRect().top;
     const targetTop = second.scroller.scrollTop + (c195.getBoundingClientRect().top - viewTop) - 200;
-    await scrollTo(second.scroller, targetTop);
-    await settle(second.scroller);
+    flushSync(() => {
+      second.scroller.scrollTop = targetTop;
+      second.scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(second.scroller.querySelector("#c195")).not.toBeNull();
     expect(second.scroller.querySelector("#c194")).not.toBeNull();
   });
 });
