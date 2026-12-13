@@ -1162,7 +1162,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         background && "z-[9]",
       ),
       onClick: (click: MouseEvent<HTMLElement>) => {
-        if (piece.key !== tabStop || (active !== null && active !== piece.key)) setActive(piece.key);
+        if (piece.key !== tabStop) setActive(piece.key);
         onEventSelect?.(event, { element: click.currentTarget, background });
       },
     };
