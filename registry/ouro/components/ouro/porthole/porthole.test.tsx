@@ -519,6 +519,30 @@ describe("Porthole", () => {
     expect(renders).toBe(1);
   });
 
+  it("sets its width right after its first commit, before any resize observer report", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Porthole label="Status" quiet={false} source={fixed([], { chats: area(Date.now() - 2 * SECOND, Date.now() - 6 * SECOND) })} />));
+    const pill = host.querySelector<HTMLElement>('[data-porthole-part="pill"]')!;
+    expect(pill.style.width).toBe("");
+    await Promise.resolve();
+    expect(pill.style.width).toBe(`${Math.ceil(pill.firstElementChild!.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`);
+  });
+
+  it("leaves nothing to measure when it unmounts before its first measure", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<Porthole label="Status" source={fixed([], { chats: area(Date.now(), Date.now()) })} />));
+    flushSync(() => root.unmount());
+    await Promise.resolve();
+    expect(host.querySelector('[data-ouro="porthole"]')).toBeNull();
+  });
+
   it("gives a line of a fractional width its whole room, rounding the pill up, and never cuts it short", async () => {
     // Letter spacing of a third of a pixel makes the line's width fractional, as a 2x screen's text often is.
     const view = await render(
