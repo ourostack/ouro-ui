@@ -244,7 +244,7 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
   shell.innerHTML = `
     <section><div class="ouro-field-cue"><div data-ouro-number-field-group><div data-ouro-input-group><span><label><input></label></span></div></div></div></section>
     <section><div data-ouro-composer-frame><div><div><button>Send</button><div contenteditable data-ouro-composer-editor></div></div></div></div></section>`;
-  const [fieldSection, composerSection] = [...shell.children] as HTMLElement[];
+  const [fieldSection, composerSection] = [...shell.children] as [HTMLElement, HTMLElement];
   const input = shell.querySelector("input")!;
   const label = input.parentElement!;
   const span = label.parentElement!;
