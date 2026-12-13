@@ -544,7 +544,7 @@ function dropCarried(content: HTMLElement): void {
 /** Strips React's `Children.toArray` prefix (`.$` / `.0:$`) and unescapes `=` and `:` from a child key. */
 function rawKey(childKey: string): string {
   const at = childKey.indexOf("$");
-  return at >= 0 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;
+  return at !== -1 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;
 }
 
 /** The messages in `content`, leaving out any message inside another one. */
@@ -554,15 +554,11 @@ function topItems(content: Element): HTMLElement[] {
   if (found.length <= 1) return [...found];
   const seen = new Set<Element>(found);
   const out: HTMLElement[] = [];
-  for (const item of found) {
-    let nested = false;
+  outer: for (const item of found) {
     for (let parent = item.parentElement!; parent !== content; parent = parent.parentElement!) {
-      if (seen.has(parent)) {
-        nested = true;
-        break;
-      }
+      if (seen.has(parent)) continue outer;
     }
-    if (!nested) out.push(item);
+    out.push(item);
   }
   return out;
 }
@@ -3240,12 +3236,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const meets = !code || (drawnFrom <= to + 1 && drawnTo >= from - 1);
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
-      if (!regroupedAny && wide.current && arriving.current.size === 0 && drawnFrom >= keepFrom && drawnTo <= keepTo && band?.held.size === drawnTo - drawnFrom + 1) {
+      if (!regroupedAny && wide.current && drawnFrom >= keepFrom && drawnTo <= keepTo && band?.held.size === drawnTo - drawnFrom + 1) {
         const margin = over - 60;
-        if ((drawnFrom === 0 || starts[drawnFrom]! <= viewTop - margin) && (drawnTo === keys.length - 1 || starts[drawnTo]! + extent(drawnTo) >= viewBottom + margin)) {
-          from = drawnFrom;
-          to = drawnTo;
-        }
+        if (starts[drawnFrom]! <= viewTop - margin && !keys.slice(from, drawnFrom).some((key) => arriving.current.has(key))) from = Math.max(from, drawnFrom);
+        if (starts[drawnTo]! + extent(drawnTo) >= viewBottom + margin && !keys.slice(drawnTo + 1, to + 1).some((key) => arriving.current.has(key))) to = Math.min(to, drawnTo);
       }
       let inBand = keys.slice(from, to + 1);
       // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.

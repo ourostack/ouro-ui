@@ -4504,10 +4504,11 @@ describe("MessageList windowing", () => {
 
   it("keeps the drawn band stable across small scrolls within the 60px overscan hysteresis margin and skips nested messages in topItems without calling closest", async () => {
     let commits = 0;
-    const list = (
+    const actions = createRef<MessageListActions>();
+    const list = (count = 400) => (
       <Profiler id="hysteresis" onRender={() => void commits++}>
-        <MessageList label="Conversation" springy={false} style={{ height: 400, width: 360 }}>
-          {Array.from({ length: 400 }, (_, id) => (
+        <MessageList actionsRef={actions} label="Conversation" springy={false} style={{ height: 400, width: 360 }}>
+          {Array.from({ length: count }, (_, id) => (
             <Message key={id} id={`h${id}`} role="assistant" name="Ouro" style={{ height: 32, boxSizing: "border-box" }}>
               {`Message ${id}`}
             </Message>
@@ -4515,25 +4516,40 @@ describe("MessageList windowing", () => {
         </MessageList>
       </Profiler>
     );
-    const { scroller } = await render(list);
+    const { scroller, root } = await render(list());
     await scrollTo(scroller, 10_000);
     // Wait for far-jump widening (wide.current = true, overscan 800 px) before measuring hysteresis.
     await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBeGreaterThan(20);
     await settle(scroller);
     const beforeIds = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id);
-    // Each row + gap is 48 px (< 55 px < 60 px hysteresis): a +55 px scroll always crosses a row edge without hysteresis,
-    // yet stays inside the over - 60 (740 px) margin with hysteresis for zero band re-renders.
+    // Each row + gap is 48 px (< 55 px < 60 px hysteresis): scrolling +55 px down or -55 px up crosses a row edge
+    // without hysteresis, yet stays inside the over - 60 (740 px) margin with hysteresis for zero band re-renders.
     commits = 0;
     scroller.scrollTop += 55;
     scroller.dispatchEvent(new Event("scroll"));
     await frame();
     expect(commits).toBe(0);
     expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).toEqual(beforeIds);
+    scroller.scrollTop -= 110;
+    scroller.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect(commits).toBe(0);
+    expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).toEqual(beforeIds);
+    // Appending a tail message while scrolled up keeps the top edge's hysteresis intact instead of mounting rows above.
+    const firstBeforeAppend = beforeIds[0];
+    await act(async () => root.render(list(401)));
+    expect(scroller.querySelector<HTMLElement>('[data-ouro="message"]')!.id).toBe(firstBeforeAppend);
     // Scrolling past the 60 px margin (by 250 px) advances the band cleanly.
     scroller.scrollTop += 250;
     scroller.dispatchEvent(new Event("scroll"));
     await frame();
     expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).not.toEqual(beforeIds);
+    // jumpToNewest clears showJumpRef so scrolling away again still raises the Jump button.
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await scrollTo(scroller, 10_000);
+    expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
     // Nested [data-ouro-message-list-item] elements are excluded by topItems' ancestor walk without calling closest(items).
     const closestSpy = vi.spyOn(Element.prototype, "closest");
     const nested = await render(
