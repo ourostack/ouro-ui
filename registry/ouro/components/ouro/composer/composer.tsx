@@ -1715,9 +1715,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
       frame.style.clipPath = "";
-      frame.style.transition = "";
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
+      // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
+      frame.getBoundingClientRect();
+      frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
       frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
