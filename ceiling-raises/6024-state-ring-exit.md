@@ -1,6 +1,6 @@
-ceiling-raise: home CSS, gzip bytes +102 The state layer's ring now leaves with its wash: 61,983 bytes as CI job 150874971274 measured this pull request's tree, 102 over the 61,881 ceiling.[^ring]
+ceiling-raise: home CSS, gzip bytes +101 The state layer's ring now leaves with its wash: 61,983 bytes as CI job 150891309013 measured this pull request's tree, 101 over the 61,882 ceiling.[^ring]
 
-ceiling-raise: nautilus CSS, gzip bytes +102 The state layer's ring now leaves with its wash: 61,983 bytes as CI job 150874971274 measured this pull request's tree, 102 over the 61,881 ceiling.[^ring]
+ceiling-raise: nautilus CSS, gzip bytes +101 The state layer's ring now leaves with its wash: 61,983 bytes as CI job 150891309013 measured this pull request's tree, 101 over the 61,882 ceiling.[^ring]
 
 ceiling-raise: docs-shell CSS, gzip bytes +96 The state layer's ring now leaves with its wash: 33,104 bytes as CI job 150874971274 measured this pull request's tree, 96 over the 33,008 ceiling.[^ring]
 
