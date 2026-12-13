@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -2624,8 +2624,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
       // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
       const floorMoved = () => floor !== 0 && content.offsetHeight !== floor;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: a change that resizes the list is followed or held by the resize observer in the same frame, and holding when nothing moved finds nothing moved; both only spare the work.
-      if (!heldCommit && (!pinned.current || farthest() !== end || floorMoved())) hold();
+      // A new row can finish measuring in a mount microtask, changing only its styles. In a short list its
+      // initial height can fit, leaving the first scroll to ResizeObserver, after the next frame's callbacks.
+      // Read the settled range once, still before that frame. A send or a reader away from the end stays synchronous.
+      if (pinned.current && newest !== undefined && !seenMessages.has(newest) && newest.getAttribute("data-role") !== "user") {
+        queueMicrotask(() => {
+          // Stryker disable next-line ConditionalExpression,LogicalOperator: a change that resizes the list is followed or held by the resize observer in the same frame, and holding when nothing moved finds nothing moved; both only spare the work.
+          if (scrollerRef.current === scroller && pinned.current && !heldCommit && (farthest() !== end || floorMoved())) hold();
+        });
+      } else if (
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: a change that resizes the list is followed or held by the resize observer in the same frame, and holding when nothing moved finds nothing moved; both only spare the work.
+        !heldCommit && (!pinned.current || farthest() !== end || floorMoved())
+      ) {
+        hold();
+      }
       // The reader's own message follows to the end even scrolled up: its sender already knows what it says, so it never
       // waits behind an older place held while reading. Only a node never drawn before counts: one moved to the end (a
       // reply bumping a post there) leaves the place held, as any other message would.
@@ -3263,7 +3275,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
     }
-    windowSync.current(false);
+    // A whole-list append needs only the growth observers' rounding. In a windowed list the newest child
+    // always draws, so measure it after its mount microtasks: otherwise a row whose mount microtask adjusts
+    // its height scrolls and evicts older rows twice, first at its provisional height and again once settled.
+    if (switched.current || !isTailAppend(last, now) || (now.windowed && !pinned.current)) {
+      windowSync.current(false);
+    } else if (now.windowed) {
+      queueMicrotask(() => {
+        if (scrollerRef.current === scroller) windowSync.current!(false);
+      });
+    }
   });
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
