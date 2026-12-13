@@ -237,23 +237,54 @@ it("marks and unmarks focus that a handler below stops, because it listens to fo
   }
 });
 
-it("marks the elements around pressed focus, up to the body, and unmarks them after a key that moves focus or when focus leaves", () => {
-  const outer = document.body.appendChild(document.createElement("div"));
-  const field = outer.appendChild(document.createElement("label"));
-  const input = field.appendChild(document.createElement("input"));
-  const within = () => [outer, field, document.body].map((element) => element.hasAttribute("data-ouro-pressed-within"));
+it("marks only the field wrappers around pressed focus, not the page's chrome around them, and unmarks them after a key that moves focus or when focus leaves", () => {
+  // The rules that read the mark: a field box one or two levels above its input, a field cue, an input group, a
+  // number field's group and a composer frame anywhere above what has focus.
+  const shell = document.body.appendChild(document.createElement("div"));
+  shell.innerHTML = `
+    <section><div class="ouro-field-cue"><div data-ouro-number-field-group><div data-ouro-input-group><div><span><label><input></label></span></div></div></div></div></section>
+    <section><div data-ouro-composer-frame><div><div><button>Send</button><div contenteditable data-ouro-composer-editor></div></div></div></div></section>`;
+  const [fieldSection, composerSection] = [...shell.children] as [HTMLElement, HTMLElement];
+  const input = shell.querySelector("input")!;
+  const label = input.parentElement!;
+  const span = label.parentElement!;
+  const cue = shell.querySelector(".ouro-field-cue")!;
+  const numberGroup = shell.querySelector("[data-ouro-number-field-group]")!;
+  const inputGroup = shell.querySelector("[data-ouro-input-group]")!;
+  const frame = shell.querySelector("[data-ouro-composer-frame]")!;
+  const button = shell.querySelector("button")!;
+  const editor = shell.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+  const marked = () => [...shell.querySelectorAll("*"), shell].filter((element) => element.hasAttribute("data-ouro-pressed-within"));
   try {
     press("mouse");
     input.focus();
-    expect(within()).toEqual([true, true, false]);
-    expect(input.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    // Two levels up from the input, and every field host above it; the plain wrapper a third level up, the sections and
+    // the shell around them stay unmarked.
+    expect(new Set(marked())).toEqual(new Set([label, span, inputGroup, numberGroup, cue]));
+    expect([span.parentElement!, fieldSection, shell, document.body].some((element) => element.hasAttribute("data-ouro-pressed-within"))).toBe(false);
     key("Tab");
-    expect(within()).toEqual([false, false, false]);
+    expect(marked()).toEqual([]);
     press("mouse");
-    expect(within()).toEqual([true, true, false]);
+    expect(new Set(marked())).toEqual(new Set([label, span, inputGroup, numberGroup, cue]));
     input.blur();
-    expect(within()).toEqual([false, false, false]);
+    expect(marked()).toEqual([]);
+    // A button is no field: only the composer frame around it is marked, not its own wrappers.
+    press("mouse");
+    button.focus();
+    expect(marked()).toEqual([frame]);
+    // The composer's editor is a field: its two nearest wrappers and the frame.
+    editor.focus();
+    expect(new Set(marked())).toEqual(new Set([editor.parentElement, editor.parentElement!.parentElement, frame]));
+    expect(composerSection.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    key("Tab");
+    expect(marked()).toEqual([]);
+    // An input straight in the body marks neither the body nor the page.
+    const bare = document.body.appendChild(document.createElement("input"));
+    press("mouse");
+    bare.focus();
+    expect([document.body, document.documentElement].map((element) => element.hasAttribute("data-ouro-pressed-within"))).toEqual([false, false]);
+    bare.remove();
   } finally {
-    outer.remove();
+    shell.remove();
   }
 });
