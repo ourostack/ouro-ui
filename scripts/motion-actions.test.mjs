@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, actionsFor, baselineFrom, baselinePath, compareBaselines, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
+import { actions, actionsFor, baselineAndEngines, baselineFrom, baselinePath, compareBaselines, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -255,6 +255,25 @@ test("an engine's own counts never fall below the shared ones, on any action or 
   const kept = baselineFrom(timedOut, ["menu"], { [key]: { [item]: "1", [trigger]: "0.2" } });
   assert.deepEqual(kept[key], { [item]: "1", [trigger]: "0.2" });
   assert.deepEqual(overridesFrom(kept, timedOut, ["menu"]), { chromium: { [key]: { [item]: "1", [trigger]: "0.4" } } });
+});
+
+test("a new baseline passes the check of every sweep it was built from, so a control one engine reaches in only some runs keeps the lower count", () => {
+  const absent = { incomplete: ["item: not reachable by pointer: absent from the page"] };
+  const both = (webkit) => report([attempt("chromium", { trigger: counts({ click: 1 }) }), webkit]);
+  // WebKit reaches the item in one run of two; Chromium never shows it.
+  const flaps = [both(attempt("webkit", { trigger: counts({ click: 1 }), item: counts({ click: 1 }) })), both(attempt("webkit", { trigger: counts({ click: 1 }) }, absent))];
+  const flapping = baselineAndEngines(flaps, ["menu"]);
+  assert.deepEqual(flapping.engines, {});
+  assert.deepEqual(flaps.flatMap((swept) => dropsAgainst(flapping.stories, swept, flapping.engines)), []);
+  // Both engines reach it in one run of two: the shared count is the lower one too.
+  const shared = [report([attempt("chromium", { item: counts({ click: 1 }) }), attempt("webkit", { item: counts({ click: 1 }) })]),
+    report([attempt("chromium", { item: counts({}) }, absent), attempt("webkit", { item: counts({}) }, absent)])];
+  const both2 = baselineAndEngines(shared, ["menu"]);
+  assert.deepEqual(both2, { stories: {}, engines: {} });
+  // Where the other attempt of the run counted it fully, the incomplete run is excused, and the higher count stays.
+  const excused = [report([attempt("webkit", { item: counts({ click: 1 }) }), attempt("webkit", { item: counts({ click: 1 }) }, { motion: "reduced" })]),
+    report([attempt("webkit", { item: counts({}) }, absent), attempt("webkit", { item: counts({ click: 1 }) }, { motion: "reduced" })])];
+  assert.equal(baselineAndEngines(excused, ["menu"]).stories["menu/Items normal exercise"][controlKey("item")], "0.1");
 });
 
 test("a skipped or incomplete entry is excused only by another attempt of its own engine that met that engine's own count", () => {

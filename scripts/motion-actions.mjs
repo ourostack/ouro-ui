@@ -162,6 +162,29 @@ export function baselineFrom(reports, components, previous = {}) {
   return Object.fromEntries(Object.keys(stories).sort().map((key) => [key, stories[key]]));
 }
 
+/**
+ * `stories` lowered until none of `reports` drops against them: where a run made less of an action on a control and no
+ * entry excuses it, the count is what that run made, and a control left with no count goes. The rules above keep a count
+ * a run left incomplete when another run counted it fully, but the guard fails that run unless another attempt of the
+ * same run counted it, so a control that is reached in only some runs keeps the lower count rather than failing them.
+ */
+export function passed(stories, reports) {
+  const next = Object.fromEntries(Object.entries(stories).map(([key, controls]) => [key, { ...controls }]));
+  for (let drops = reports.flatMap((report) => dropsAgainst(next, report)); drops.length > 0; drops = reports.flatMap((report) => dropsAgainst(next, report))) {
+    for (const { story, motion, interaction, control, action, now } of drops) {
+      const controls = next[`${story} ${motion} ${interaction}`];
+      const id = controls[control] === undefined ? controlKey(control) : control;
+      // Another report's drop of the same control already took it out.
+      if (controls[id] === undefined) continue;
+      const counts = unpack(controls[id]);
+      counts[actions.indexOf(action)] = Math.min(counts[actions.indexOf(action)], now);
+      if (counts.some((count) => count > 0)) controls[id] = pack(counts);
+      else delete controls[id];
+    }
+  }
+  return Object.fromEntries(Object.entries(next).filter(([, controls]) => Object.keys(controls).length > 0));
+}
+
 /** `stories` with an engine's own counts in place of the shared ones, for each story attempt it overrides. */
 export const withOverrides = (stories, overrides, engine) => ({ ...stories, ...overrides[engine] });
 
@@ -189,13 +212,23 @@ export function overridesFrom(stories, reports, components, previous = {}) {
   const overrides = {};
   for (const engine of new Set([...names, ...Object.keys(previous)])) {
     const kept = Object.fromEntries(Object.entries(previous[engine] ?? {}).filter(([key]) => !components.includes(componentOf(key.split(" ")[0]))));
-    const own = names.includes(engine) ? baselineFrom(reports.map((report) => onlyEngine(report, engine)), components, withOverrides(stories, previous, engine)) : {};
+    const mine = reports.map((report) => onlyEngine(report, engine));
+    const own = names.includes(engine) ? passed(baselineFrom(mine, components, withOverrides(stories, previous, engine)), mine) : {};
     const differs = Object.fromEntries(Object.entries(own).map(([key, controls]) => [key, floored(controls, stories[key])])
       .filter(([key, controls]) => JSON.stringify(controls) !== JSON.stringify(stories[key])));
     const all = Object.fromEntries(Object.entries({ ...kept, ...differs }).sort(([a], [b]) => a.localeCompare(b)));
     if (Object.keys(all).length > 0) overrides[engine] = all;
   }
   return overrides;
+}
+
+/**
+ * The baseline from full sweeps' reports: the shared counts (`baselineFrom`, then `passed`) and each engine's own
+ * (`overridesFrom`), so the new baseline passes the check of every report it was built from.
+ */
+export function baselineAndEngines(reports, components, previous = {}) {
+  const stories = passed(baselineFrom(reports, components, previous.stories), reports);
+  return { stories, engines: overridesFrom(stories, reports, components, previous.engines) };
 }
 
 /**
@@ -422,9 +455,8 @@ async function main(args) {
     const { gatedMotion } = await import("./feel-gate.mjs");
     const swept = dirs.flatMap(reports);
     const previous = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : undefined;
-    const stories = baselineFrom(swept, gatedMotion.motionSettleJumps, previous?.stories);
     // Measured on the sources the sweeps ran: update from reports of this checkout's code.
-    const engines = overridesFrom(stories, swept, gatedMotion.motionSettleJumps, previous?.engines);
+    const { stories, engines } = baselineAndEngines(swept, gatedMotion.motionSettleJumps, previous);
     writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length), engines)));
     console.log(`Wrote ${Object.keys(stories).length} story attempts to ${baselinePath}.`);
     return 0;
