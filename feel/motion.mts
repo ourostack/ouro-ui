@@ -1036,6 +1036,10 @@ for (const engine of engines) {
                       count("typing", target.target);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
+                  // What showed up during the control's turn after its presses' look (rows its keys drew, a field's Enter
+                  // drawing a list) is revealed by it too: visited now, as one step, so the catalogue cap counts it together.
+                  const unvisited = (await call<Target[]>(service, "targets")).filter((item) => !seen.has(item.target) && !queued.has(item.target));
+                  if (unvisited.length > 0) await visit(unvisited, [...ancestors, { target: target.target }]);
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
@@ -1050,6 +1054,10 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            // A control in the page the sweep never queued showed up after its last look: said, so it is no silent loss.
+            for (const item of await call<Target[]>(service, "targets")) {
+              if (!item.undrawn && !seen.has(item.target) && !queued.has(item.target)) attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
+            }
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
             attempt.ms = Math.round(performance.now() - started);

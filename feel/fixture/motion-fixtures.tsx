@@ -222,6 +222,20 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * A field whose Enter draws a list of 14 alike buttons after the press that focused it, as a long conversation draws the
+ * rows a key scrolls to: they show up while the sweep presses the field's keys, after its presses' look at what they revealed.
+ */
+function KeyDraws() {
+  const [drawn, setDrawn] = useState(false);
+  return (
+    <div>
+      <input aria-label="Ask" onKeyDown={(event) => event.key === "Enter" && setDrawn(true)} />
+      {drawn && <AlikeList count={14} />}
+    </div>
+  );
+}
+
+/**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
  */
@@ -1432,6 +1446,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
+  "feel-reach-fixture/KeyDraws": KeyDraws,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
