@@ -243,3 +243,35 @@ it("raises no ResizeObserver loop error when a child changes inside another obse
   expect(grown).toBeGreaterThan(0);
   expect(errors.filter((message) => /ResizeObserver loop/.test(message))).toEqual([]);
 });
+
+function Typing() {
+  const ref = useKeyboardScrollable<HTMLDivElement>(true);
+  return (
+    <div ref={ref} data-scroller="" style={{ height: 100, overflowY: "auto" }}>
+      <div>
+        <p data-plain="">plain</p>
+        <div data-editable="" contentEditable suppressContentEditableWarning>
+          typed
+        </div>
+      </div>
+    </div>
+  );
+}
+
+it("does not observe afresh when text changes inside an editable control, but does for any other text", async () => {
+  const { host } = await render(<Typing />);
+  await frames();
+  const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+  const text = (selector: string) => host.querySelector(selector)!.firstChild as Text;
+  text("[data-editable]").data = "typed more";
+  await frames();
+  expect(observe).not.toHaveBeenCalled();
+  text("[data-plain]").data = "plain, changed";
+  await frames();
+  expect(observe).toHaveBeenCalled();
+  observe.mockClear();
+  text("[data-editable]").data = "typed again";
+  host.querySelector("[data-scroller]")!.append(document.createElement("i"));
+  await frames();
+  expect(observe).toHaveBeenCalled();
+});
