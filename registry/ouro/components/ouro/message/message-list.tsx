@@ -870,6 +870,10 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   const ends = "onscrollend" in scroller;
   // Whether a scroll since the last frame went on with a scroll of the reader's still going.
   let going = false;
+  // Whether a scroll since the last frame began the reader's scroll: it set `scrolling` itself, so no fling was under way.
+  let began = false;
+  // Where the last scrollend left the list. WebKit can send a scroll's scrollend before its scroll event, which then ends nothing.
+  let endedAt: number | null = null;
   let touchY = 0;
   let touchTop = 0;
   let frame = 0;
@@ -930,9 +934,12 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     pushed = 0;
     if (reduced()) return [...moving.keys()].forEach(rest);
     // A move of a list's height or more is a jump (End from far up, a link to an old message), not a scroll, unless it goes on
-    // with the reader's scroll: a fling that a long frame gathered into one scroll event.
-    const kick = isFlingKick(going, scrolling, scrolled, view.height) ? scrolled : 0;
+    // with the reader's scroll: a fling that a long frame gathered into one scroll event. Only a wheel or a finger flings; the
+    // keys scroll in steps under the list's height, so a jump while they lead is a jump.
+    const fling = finger !== null;
+    const kick = isFlingKick(fling && going, fling && scrolling && !began, scrolled, view.height) ? scrolled : 0;
     going = false;
+    began = false;
     const following = moving.size > 0;
     const band = nearby(view);
     const near = new Set(band.map(({ item }) => item));
@@ -1004,10 +1011,16 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   const onScroll = () => {
     const mine = readTop(scroller) === own;
     own = null;
+    const ended = readTop(scroller) === endedAt;
+    endedAt = null;
     if (scrolling || performance.now() <= armedUntil) {
       going ||= scrolling;
-      // Only a scroll of the reader's waits for its scrollend: WebKit sends none after the list's own.
-      if (!mine) scrolling = ends;
+      // Only a scroll of the reader's waits for its scrollend: WebKit sends none after the list's own, and a scroll whose
+      // scrollend came first has ended.
+      if (!mine && !ended) {
+        began ||= !scrolling;
+        scrolling = ends;
+      }
       clearTimeout(quiet);
       if (scrolling) quiet = setTimeout(onScrollEnd, SCROLL_QUIET);
       arm();
@@ -1018,6 +1031,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   function onScrollEnd() {
     clearTimeout(quiet);
     scrolling = false;
+    endedAt = readTop(scroller);
     if (moving.size > 0) ask();
   }
   const onWheel = (event: WheelEvent) => {

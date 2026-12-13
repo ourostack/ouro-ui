@@ -672,6 +672,56 @@ describe("MessageList springs", () => {
     expectAtRest(messages());
   });
 
+  it("treats a jump of the list's height or more as a jump while the keys lead, though the reader's scroll goes on", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, scroller.scrollHeight / 2);
+    const frames = holdFrames();
+    const still = () => messages().every((message) => shiftOf(message) === 0);
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    scroller.scrollTop += 30;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expect(messages().some((message) => shiftOf(message) > 0)).toBe(true);
+    frames.until(still);
+    // Code jumps the list, as a link to an old message does, while the scroll the key began has not ended: the keys scroll in
+    // steps under the list's height, so the jump is no fling and spreads no message.
+    scroller.scrollTop -= scroller.clientHeight + 10;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expect(still()).toBe(true);
+  });
+
+  it("treats a jump of the list's height or more as a jump when it begins the reader's scroll", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, scroller.scrollHeight / 2);
+    const frames = holdFrames();
+    // A wheel turn arms the list, and the first scroll after it is code's jump, its scrollend still to come.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: scroller.getBoundingClientRect().top, bubbles: true }));
+    scroller.scrollTop -= scroller.clientHeight + 10;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expectAtRest(messages());
+  });
+
+  it("leaves no scroll the reader's once its scrollend has come, though WebKit sends the scroll event after it", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, scroller.scrollHeight / 2);
+    const frames = holdFrames();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: scroller.getBoundingClientRect().top, bubbles: true }));
+    scroller.scrollTop -= 30;
+    scroller.dispatchEvent(new Event("scrollend"));
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
+    // The scroll has ended, so the messages rest, and a jump once the wheel no longer arms the list spreads none.
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    frames.step(251);
+    scroller.scrollTop -= scroller.clientHeight + 10;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expectAtRest(messages());
+  });
+
   it("keeps newly visible messages settling through a long fling frame until scrollend", async () => {
     const { scroller, messages } = await render(<Chat count={100} />);
     await scrollInCode(scroller, scroller.scrollHeight / 2);

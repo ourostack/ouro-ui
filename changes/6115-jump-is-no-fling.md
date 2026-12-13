@@ -1,0 +1,1 @@
+- Fixed: a MessageList no longer spreads its messages as if the reader had flung it when code jumps it by its height or more (a link to an old message, an app's scrollIntoView) after a key press, as the first scroll after the reader's input, or after WebKit sent that scroll's scrollend first.
