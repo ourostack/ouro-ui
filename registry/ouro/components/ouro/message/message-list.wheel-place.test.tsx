@@ -15,23 +15,27 @@ afterEach(async () => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const list = (count: number, guarded = false) => (
+  <MessageList label="Conversation" windowing={false} style={{ height: 300, width: 360 }}>
+    {Array.from({ length: count }, (_, id) => (
+      <Message key={id} id={`m${id}`} role="assistant" name="Ana">
+        {`Message ${id}`}
+        {guarded && id === count - 1 ? <span data-base-ui-focus-guard="" tabIndex={0} /> : null}
+      </Message>
+    ))}
+  </MessageList>
+);
+
+let current: Root;
+
 async function mount() {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
+  current = root;
   roots.push(root);
-  await act(async () =>
-    root.render(
-      <MessageList label="Conversation" windowing={false} style={{ height: 300, width: 360 }}>
-        {Array.from({ length: 60 }, (_, id) => (
-          <Message key={id} id={`m${id}`} role="user" name="Ana">
-            {`Message ${id}`}
-          </Message>
-        ))}
-      </MessageList>,
-    ),
-  );
+  await act(async () => root.render(list(60)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   await wait(100);
   return scroller;
@@ -74,6 +78,31 @@ describe("MessageList wheel place", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     await act(async () => {});
     expect(stop(scroller)).not.toBe(before);
+  });
+});
+
+describe("MessageList wheel marks", () => {
+  it("takes a focus guard that arrives out of the Tab order while the wheel turns, and focus is outside the list, only once the wheel rests", async () => {
+    const scroller = await mount();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    await scrollTo(scroller, 200);
+    await act(async () => current.render(list(61, true)));
+    const guard = scroller.querySelector("[data-base-ui-focus-guard]")!;
+    expect(guard.getAttribute("tabindex")).toBe("0");
+    await wait(450);
+    expect(guard.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("takes an arrived focus guard out of the Tab order at once on a Tab, in the middle of a wheel scroll", async () => {
+    const scroller = await mount();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    await scrollTo(scroller, 200);
+    await act(async () => current.render(list(61, true)));
+    const guard = scroller.querySelector("[data-base-ui-focus-guard]")!;
+    expect(guard.getAttribute("tabindex")).toBe("0");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    await act(async () => {});
+    expect(guard.getAttribute("tabindex")).toBe("-1");
   });
 });
 
@@ -134,6 +163,19 @@ describe("createWheelPlaceGate", () => {
     gate.flush();
     expect(placed).toBe(1);
     gate.flush();
+    expect(placed).toBe(1);
+  });
+
+  it("reports a wheel in progress, and places once for any number of held marks at rest", () => {
+    const clock = timers();
+    let placed = 0;
+    const gate = createWheelPlaceGate(() => placed++, { restMs: 320, ...clock });
+    expect(gate.isWheeling()).toBe(false);
+    gate.onWheel();
+    expect(gate.isWheeling()).toBe(true);
+    for (let mark = 0; mark < 20; mark++) gate.markStale();
+    clock.advance(320);
+    expect(gate.isWheeling()).toBe(false);
     expect(placed).toBe(1);
   });
 

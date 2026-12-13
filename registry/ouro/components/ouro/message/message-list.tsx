@@ -683,7 +683,7 @@ function extentOf(slot: Element): { top: number; size: number } {
 }
 
 /**
- * Holds back the roving tabindex's `place()`, which reads layout and writes `tabindex`, while a wheel scroll turns, and runs it at
+ * Holds back the roving tabindex's `place()`, and, with focus outside the list, the marks `sync` writes, while a wheel scroll turns, and runs it at
  * once on a Tab, on focus, or once the wheel rests.
  */
 export function createWheelPlaceGate(
@@ -728,6 +728,10 @@ export function createWheelPlaceGate(
       onPlace();
     },
     flush,
+    isWheeling: () => wheeling,
+    markStale() {
+      stale = true;
+    },
     dispose() {
       if (timer !== null) clearTimer(timer);
       timer = null;
@@ -3758,7 +3762,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // After React's commit, so it reads no layout unless the Tab stop went: reading where messages
     // are here would lay the page out before the browser does, at every new message.
-    const sync = (changed: boolean) => {
+    let marksStale = false;
+    const canDeferMarks = () => wheelPlace.isWheeling() && !scroller.contains(doc.activeElement) && !waiting && !switched.current && focused === null;
+    const sync = (changed: boolean, force = false) => {
+      if (!force && canDeferMarks()) {
+        if (changed) marksStale = true;
+        wheelPlace.markStale();
+        return;
+      }
       // Out of the Tab order, for the list's Tab and the browser's alike (`guards`).
       // Stryker disable next-line StringLiteral: an empty or any other negative tabindex takes a span out of the Tab order too.
       for (const guard of content.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
@@ -3810,8 +3821,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
 
     const focusIn = (event: FocusEvent) => {
-      flushSize();
       wheelPlace.flush();
+      flushSize();
       const target = event.target as HTMLElement;
       if (tabbing !== null && current !== null && !scroller.contains(event.relatedTarget as Node | null)) {
         // None when the current message cannot take focus (the app hid it): then where the browser put it.
@@ -3881,6 +3892,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     keyHandler.current = (reactEvent: KeyboardEvent<HTMLElement>) => {
       const event = reactEvent.nativeEvent;
       if (event.defaultPrevented || !scroller.contains(event.target as Node)) return;
+      wheelPlace.flush();
       flushSize();
       if (event.key === "Tab") return tab(event);
       const item = event.target as HTMLElement;
@@ -3970,7 +3982,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
     };
-    const wheelPlace = createWheelPlaceGate(() => place(tops));
+    const wheelPlace = createWheelPlaceGate(() => {
+      if (marksStale) {
+        marksStale = false;
+        sync(true, true);
+      }
+      place(tops);
+    });
     const tabKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab") return;
       wheelPlace.flush();
@@ -3982,9 +4000,22 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const scrolled = () => wheelPlace.onScroll();
     const onWheel = () => wheelPlace.onWheel();
 
-    sync(true);
-    keyboardMark.current = markItems;
-    syncSizeRef.current = flushSize;
+    sync(true, true);
+    keyboardMark.current = () => {
+      if (canDeferMarks()) {
+        marksStale = true;
+        wheelPlace.markStale();
+        return;
+      }
+      markItems();
+    };
+    syncSizeRef.current = () => {
+      if (marksStale) {
+        marksStale = false;
+        sync(true, true);
+      }
+      flushSize();
+    };
     const observer = new MutationObserver((records) => {
       // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
       // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
