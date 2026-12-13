@@ -275,3 +275,14 @@ it("does not observe afresh when text changes inside an editable control, but do
   await frames();
   expect(observe).toHaveBeenCalled();
 });
+
+it("observes afresh when typing and other text change in the same batch", async () => {
+  const { host } = await render(<Typing />);
+  await frames();
+  const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+  const text = (selector: string) => host.querySelector(selector)!.firstChild as Text;
+  text("[data-editable]").data = "typed in a batch";
+  text("[data-plain]").data = "plain, in a batch";
+  await frames();
+  expect(observe).toHaveBeenCalled();
+});
