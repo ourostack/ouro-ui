@@ -251,17 +251,17 @@ describe("watchSquircleHosts", () => {
     });
     try {
       document.head.append(text, meta, preload);
-      await frame();
+      await Promise.resolve();
       expect(readStyle).not.toHaveBeenCalled();
       style.textContent = ":root { --sq-hosts: }";
       document.head.append(style);
-      await frame();
-      expect(readStyle.mock.calls.length).toBeGreaterThanOrEqual(1);
+      await Promise.resolve();
+      expect(readStyle).toHaveBeenCalled();
       readStyle.mockClear();
-      link.href = `data:text/css,${encodeURIComponent(":root { --sq-hosts: .sq-from-link }")}`;
+      // A stylesheet link without href fires no load event, so only the head MutationObserver can pick it up.
       document.head.append(link);
-      await frame();
-      expect(readStyle.mock.calls.length).toBeGreaterThanOrEqual(1);
+      await Promise.resolve();
+      expect(readStyle).toHaveBeenCalled();
     } finally {
       readStyle.mockRestore();
     }
