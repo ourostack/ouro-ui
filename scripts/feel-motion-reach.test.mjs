@@ -456,3 +456,40 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep names a list's one action bar after a fresh render as it did at first, and goes back to a control from the deepest control on its way in reach", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-walk-");
+  const work = scratchDir("feel-motion-walk-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/TravelingBar", "--story", "feel-reach-fixture/NestedReopen", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === "exercise" && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // The bar's Dismiss, which takes the bar away, is reached again on a fresh render under the name it had at first,
+      // though the way back to it moves the bar into another item: each of its keys is pressed.
+      const bar = attempt("TravelingBar", motion);
+      assert.deepEqual(bar.incomplete, [], run.output);
+      const dismiss = Object.entries(bar.controls).filter(([name]) => name.endsWith(">button:1"));
+      assert.equal(dismiss.length, 1, JSON.stringify(bar.controls));
+      assert.deepEqual([dismiss[0][1].Tab, dismiss[0][1].Enter, dismiss[0][1].Space], [1, 1, 1], JSON.stringify(bar.controls));
+      // A choice that closed only its popup is reached again through the popup's button, still in reach, without shutting
+      // the panel around it and rendering the story afresh.
+      const nested = attempt("NestedReopen", motion);
+      assert.deepEqual(nested.incomplete, [], run.output);
+      assert.equal(nested.actions.reset, undefined, JSON.stringify(nested.actions));
+      const choose = Object.entries(nested.controls).filter(([name]) => name.endsWith(">button:1"));
+      assert.equal(choose.length, 1, JSON.stringify(nested.controls));
+      assert.deepEqual([choose[0][1].Tab, choose[0][1].Enter, choose[0][1].Space], [1, 1, 1], JSON.stringify(nested.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
