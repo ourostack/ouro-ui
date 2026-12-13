@@ -62,7 +62,7 @@ function Chat({
   initialAnchor?: string;
   conversation?: string;
   hasOlder?: boolean;
-  windowing?: boolean;
+  windowing?: boolean | number;
   springy?: boolean;
   /** What to put before the message with this id, such as a day's heading. */
   before?: (id: number) => ReactNode;
@@ -402,6 +402,17 @@ describe("MessageList windowing", () => {
     } finally {
       host.remove();
     }
+  });
+
+  it("windows a list shorter than the default threshold when windowing is a number of children", async () => {
+    const items = conversation(12).map((item) => ({ ...item, tall: 400 }));
+    const whole = await render(<Chat items={items} />);
+    const windowed = await render(<Chat items={items} windowing={4} />);
+    expect(messages(whole.scroller)).toHaveLength(12);
+    expect(messages(windowed.scroller).length).toBeLessThan(12);
+    expect(ids(windowed.scroller).at(-1)).toBe(11);
+    const off = await render(<Chat items={items} windowing={false} />);
+    expect(messages(off.scroller)).toHaveLength(12);
   });
 
   it("draws only the messages near the view of a long conversation, in a list as tall as all of them", async () => {
