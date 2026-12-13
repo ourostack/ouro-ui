@@ -954,6 +954,79 @@ describe("Dialog's top edge while its content changes", () => {
     tops.mockRestore();
   });
 
+  it("writes the popup's top only when it changes", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const real = element.style;
+    const writes: string[] = [];
+    const spy = new Proxy(real, {
+      set(target, key, value) {
+        if (key === "top") writes.push(value);
+        return Reflect.set(target, key, value);
+      },
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    Object.defineProperty(element, "style", { configurable: true, get: () => spy });
+    const viewport = element.parentElement!;
+    const before = viewport.clientWidth;
+    await page.viewport(window.innerWidth - 40, window.innerHeight);
+    await expect.poll(() => viewport.clientWidth).toBeLessThan(before);
+    await nextFrame();
+    await nextFrame();
+    delete (element as { style?: unknown }).style;
+    expect(writes).toEqual([]);
+  });
+
+  it("does not place a popup whose open state was toggled and restored before its frame, as it never moved", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    await act(async () => {
+      element.setAttribute("data-closed", "");
+      element.removeAttribute("data-closed");
+    });
+    await nextFrame();
+    await nextFrame();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    tops.mockRestore();
+  });
+
+  it("cancels the pending placement frame when the popup changes state again and when it unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const requests = vi.spyOn(window, "requestAnimationFrame");
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    const pending = () => requests.mock.results[requests.mock.results.length - 1]!.value as number;
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    const first = pending();
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cancels).toHaveBeenCalledWith(first);
+    const second = pending();
+    cancels.mockClear();
+    await rerender(<div />);
+    expect(cancels).toHaveBeenCalledWith(second);
+    requests.mockRestore();
+    cancels.mockRestore();
+  });
+
   it.each(["full", "reduced", "instant"] as const)("reopens centred before paint without a resize notification, with %s motion", async (motion) => {
     await commands.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
     try {
