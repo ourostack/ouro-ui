@@ -64,13 +64,16 @@ async function settle(nextFrame = frame): Promise<boolean> {
   let quiet = 0;
   const measure = () => `${document.body.querySelectorAll("*").length}:${document.body.textContent?.length ?? 0}`;
   let count = measure();
+  let changed = start;
   while (performance.now() - start < 4000) {
     await nextFrame();
     const now = measure();
     const running = document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState !== "finished");
+    if (now !== count) changed = performance.now();
     quiet = !running && !document.querySelector("[data-ouro-settling]") && now === count ? quiet + 1 : 0;
     count = now;
-    if (quiet >= 3) return true;
+    // A timer-driven stream can pause for a few frames between steps, so a quiet spell is also a stretch of time.
+    if (quiet >= 3 && performance.now() - changed >= 150) return true;
   }
   return false;
 }
