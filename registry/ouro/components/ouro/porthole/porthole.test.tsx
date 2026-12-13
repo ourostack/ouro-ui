@@ -561,7 +561,7 @@ describe("Porthole", () => {
     expect(words.textContent).toBe("Updated less than a minute ago");
   });
 
-  it("sets its width when the size observer first reports, and measures at once after that", async () => {
+  it("has its width before the size observer reports, and measures at once after that", async () => {
     let report = () => {};
     vi.stubGlobal(
       "ResizeObserver",
@@ -578,9 +578,11 @@ describe("Porthole", () => {
       const view = await render(base(fixed()));
       const pill = view.host.querySelector<HTMLElement>('[data-porthole-part="pill"]')!;
       const content = pill.firstElementChild as HTMLElement;
-      expect(pill.style.width).toBe("");
+      const whole = () => `${Math.ceil(content.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`;
+      expect(pill.style.width).toBe(whole());
+      pill.style.width = "";
       report();
-      expect(pill.style.width).toBe(`${Math.ceil(content.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`);
+      expect(pill.style.width).toBe(whole());
       // A new line, and the lines opening, measure again at once, with no observer to report them.
       const before = parseFloat(pill.style.width);
       await view.rerender(base(fixed([item("sync", "working", { label: "Catching up on a great many messages" })])));
