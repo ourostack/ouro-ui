@@ -533,8 +533,10 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
-    // shrunk past zero is a square corner.
-    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "var(--sq-m)" : `var(--sq-m) - ${shift}`})`;
+    // shrunk past zero is a square corner. Keeping 50% (minus shift on an inset layer) beside var(--sq-m) guarantees neither
+    // axis ever crosses half the box even when --sq-m is stale or wider than an axis, and stops a host-sized --sq-m from
+    // having shift subtracted off it.
+    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -574,7 +576,7 @@ const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
 // The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
 function strokeVars(): [string, string][] {
   return [
-    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), var(--sq-m))`]),
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), var(--sq-m), 50%)`]),
     ...STROKE_SIDES.map((side): [string, string] => [`--sq-s-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }
