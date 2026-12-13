@@ -7,6 +7,8 @@ export interface InspectionDetail {
   selector: string;
   rect: { x: number; y: number; width: number; height: number };
   value: number;
+  /** copyHygiene only: the rule the text broke, never the text. */
+  rule?: string;
 }
 
 /** An on-demand inspection. `primary` is meaningful only in the same document. */
@@ -215,6 +217,21 @@ function placed(): { controls: Placed[]; lines: Placed[] } {
   }
   return { controls, lines };
 }
+
+/**
+ * The rules an app opts copy into with data-ouro-feel-copy (a space-separated list of these names, or none for all):
+ * machine identifiers, Markdown no one rendered, and placeholders no one filled, in words written for people.
+ */
+const COPY_RULES: Readonly<Record<string, RegExp>> = {
+  // A colon-separated address with a numeric type (8:orgid:…, 29:…) or a GUID.
+  "protocol-id": /\b\d{1,3}:[a-z]+:[\w.-]{4,}|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+  // Strong or emphasis markers, a link's [text](, a heading's # at the start, or a code span's backticks.
+  "unrendered-markdown": /\*\*\S[^*]*\*\*|__\S[^_]*__|\[[^\]\n]+\]\(|^\s*#{1,6}\s|`[^`\n]+`/,
+  // A template's {name} or {{name}}, a printf %s, or a value a script printed by mistake.
+  placeholder: /\{\{?\s*[\w.]+\s*\}\}?|%[sdif]\b|\[object Object\]|\b(?:undefined|NaN)\b/,
+};
+// Where copy is code, an example of syntax, or what the person typed: never judged.
+const NOT_COPY = 'code, pre, kbd, samp, textarea, input, select, [contenteditable]:not([contenteditable="false"]), [data-ouro-feel-copy="off"]';
 
 /** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
 function lineShown(line: DOMRect): boolean {
@@ -480,6 +497,33 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     else {
       result.measures.disappearedPrimaryControls = missing.length;
       result.details.push(...missing.map((id) => options.previous!.primaryDetails[options.previous!.primary.indexOf(id)]!));
+    }
+  }
+
+  // Copy an app marks as written for people, judged by the rules it names; the report names the rule, never the text.
+  const surfaces = [...document.querySelectorAll("[data-ouro-feel-copy]")].filter((element) => element.getAttribute("data-ouro-feel-copy") !== "off" && visible(element));
+  if (!surfaces.length) unknown("copyHygiene", "no visible surface marked data-ouro-feel-copy was found");
+  else {
+    count("copyHygiene");
+    const judged = new Set<string>();
+    let copyIndex = 0;
+    for (const surface of surfaces) {
+      const named = (surface.getAttribute("data-ouro-feel-copy") ?? "").split(/\s+/).filter((name) => name in COPY_RULES);
+      const rules = named.length ? named : Object.keys(COPY_RULES);
+      const texts = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const parent = node.parentElement;
+        // Each text is judged by the surface nearest it, once, and only where it is copy someone sees.
+        if (!parent || parent.closest("[data-ouro-feel-copy]") !== surface || parent.closest(NOT_COPY) || !node.textContent?.trim() || !visible(parent)) continue;
+        for (const rule of rules) {
+          if (!COPY_RULES[rule]!.test(node.textContent)) continue;
+          const key = `${selector(parent)} ${rule}`;
+          if (judged.has(key)) continue;
+          judged.add(key);
+          result.measures.copyHygiene!++;
+          result.details.push({ measure: "copyHygiene", index: copyIndex++, selector: selector(parent), rect: box(parent), value: 1, rule });
+        }
+      }
     }
   }
 
