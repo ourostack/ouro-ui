@@ -292,9 +292,12 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: chromiumPlaywright(),
                   // WebKit shoots only the subjects that ask for it (`screenshot.webkit`), so its baselines stay few.
-                  instances: [{ browser: "chromium" as const }, { browser: "webkit" as const }],
+                  // Pass Chromium's mock-keychain flags on the Chromium instance alone: Linux WebKit rejects unknown flags.
+                  instances: [
+                    { browser: "chromium" as const, provider: chromiumPlaywright() },
+                    { browser: "webkit" as const, provider: playwright() },
+                  ],
                   commands,
                 },
               },

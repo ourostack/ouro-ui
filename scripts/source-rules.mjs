@@ -862,6 +862,18 @@ export function chromiumKeychainFlags(path, text) {
     const resolved = expand(node);
     return requiredChromiumKeychainFlags.every((flag) => resolved.includes(flag));
   };
+  const hasAnyFlag = (node) => {
+    const resolved = expand(node);
+    return requiredChromiumKeychainFlags.some((flag) => resolved.includes(flag));
+  };
+  const propOf = (obj, name) =>
+    obj?.properties?.find((p) => ts.isPropertyAssignment(p) && p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)?.initializer;
+  const staticBrowserOf = (inst) => {
+    const b = propOf(inst, "browser");
+    if (!b) return null;
+    const raw = ts.isAsExpression(b) ? b.expression : b;
+    return ts.isStringLiteral(raw) ? raw.text : null;
+  };
   const lineOf = (node) => `${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${node.getText(source).split("\n")[0].trim()}`;
 
   const found = [];
@@ -877,7 +889,26 @@ export function chromiumKeychainFlags(path, text) {
       }
       // 2. Vitest `@vitest/browser-playwright` `playwright(...)`
       if (importsVitestPlaywright && ts.isIdentifier(callee) && callee.text === "playwright") {
-        if (!hasFlags(node.arguments[0])) found.push(lineOf(node));
+        // When `playwright(...)` sits directly as `provider:` inside an instance `{ browser: "webkit", provider: ... }`,
+        // it must NOT carry Chromium flags (Linux WebKit rejects unknown CLI options).
+        const prop = ts.isPropertyAssignment(node.parent) && ts.isIdentifier(node.parent.name) && node.parent.name.text === "provider" ? node.parent : null;
+        const owner = prop && ts.isObjectLiteralExpression(prop.parent) ? prop.parent : null;
+        const instBrowser = owner ? staticBrowserOf(owner) : null;
+        if (instBrowser === "webkit") {
+          if (hasAnyFlag(node.arguments[0])) found.push(lineOf(node));
+        } else {
+          const instances = owner && propOf(owner, "instances");
+          if (instances && ts.isArrayLiteralExpression(instances)) {
+            const elements = instances.elements.filter(ts.isObjectLiteralExpression);
+            const inherited = elements.filter((el) => !propOf(el, "provider"));
+            const inheritsChromium = inherited.some((el) => staticBrowserOf(el) !== "webkit");
+            const inheritsWebkit = inherited.some((el) => staticBrowserOf(el) === "webkit");
+            if (inheritsChromium && !hasFlags(node.arguments[0])) found.push(lineOf(node));
+            if (inheritsWebkit && hasAnyFlag(node.arguments[0])) found.push(lineOf(node));
+          } else if (!hasFlags(node.arguments[0])) {
+            found.push(lineOf(node));
+          }
+        }
       }
       // 3. Direct `spawn`/`execFile` of a Chrome/Chromium/Edge binary
       const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
@@ -888,7 +919,23 @@ export function chromiumKeychainFlags(path, text) {
         }
       }
     }
-    // 4. Playwright Test `...devices["Desktop Chrome"]` inside a `use: { ... }` object literal
+    // 4. Vitest `browser: { instances: [...] }` where an instance inherits a shared helper or omits its own Chromium flags
+    if (importsVitestPlaywright && ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "browser" && ts.isObjectLiteralExpression(node.initializer)) {
+      const parentProvider = propOf(node.initializer, "provider");
+      const instances = propOf(node.initializer, "instances");
+      if (instances && ts.isArrayLiteralExpression(instances)) {
+        for (const el of instances.elements) {
+          if (!ts.isObjectLiteralExpression(el)) continue;
+          const b = staticBrowserOf(el);
+          const ownProvider = propOf(el, "provider");
+          const effective = ownProvider ?? parentProvider;
+          if (!effective) continue;
+          if (b === "chromium" && !hasFlags(effective)) found.push(lineOf(el));
+          if (b === "webkit" && hasAnyFlag(effective)) found.push(lineOf(el));
+        }
+      }
+    }
+    // 5. Playwright Test `...devices["Desktop Chrome"]` inside a `use: { ... }` object literal
     if (ts.isSpreadAssignment(node) && /devices\[\s*["']Desktop Chrome["']\s*\]/.test(node.expression.getText(source))) {
       const obj = node.parent;
       if (ts.isObjectLiteralExpression(obj) && !hasFlags(obj)) found.push(lineOf(node));

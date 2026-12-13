@@ -917,10 +917,11 @@ test("chromiumKeychainFlags catches any Chromium or Chrome launch omitting --use
     'const provider = playwright();',
     'const proj = { use: { ...devices["Desktop Chrome"] } };',
     'spawn(edge, ["--no-first-run"]);',
+    'const mixed = { browser: { provider: playwright({ launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } }), instances: [{ browser: "chromium" }, { browser: "webkit" }] } };',
   ].join("\n");
   assert.deepEqual(
     chromiumKeychainFlags("x.ts", bad).map((line) => line.split(":")[0]),
-    ["5", "6", "7", "9", "10", "11"],
+    ["5", "6", "7", "9", "10", "11", "12", "12"],
   );
 
   const good = [
@@ -933,6 +934,7 @@ test("chromiumKeychainFlags catches any Chromium or Chrome launch omitting --use
     'await launchBrowser(chromium);',
     'await chromium.launch({ args: flags });',
     'const provider = playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });',
+    'const mixed = { browser: { instances: [{ browser: "chromium", provider: playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } }) }, { browser: "webkit", provider: playwright() }] } };',
     'const proj = { use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } } };',
     'spawn(edge, ["--no-first-run", "--use-mock-keychain", "--password-store=basic"]);',
   ].join("\n");
