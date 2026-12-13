@@ -829,7 +829,9 @@ export function Command(props: CommandProps): JSX.Element {
     item.onSelect();
   };
   const runRef = useRef(run);
-  runRef.current = run;
+  useLayoutEffect(() => {
+    runRef.current = run;
+  });
   const onRun = useCallback((item: CommandItem) => runRef.current(item), []);
 
   // The recents row: the chip that holds focus (-1 while focus is in the search), walked from the keyboard.
