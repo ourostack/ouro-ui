@@ -1294,7 +1294,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (opened !== current) opening.current = revealSelection;
     // Measures what rendered, moves focus to the row the keyboard reached once it has, keeps a row that must show in
     // view while the heights around it settle, and renders the slots in view; on every render, scroll and resize.
-    sync.current = () => {
+    const settleOpening = () => {
       if (opening.current) {
         opening.current = false;
         const row = controls.current.get(current)?.getBoundingClientRect();
@@ -1304,6 +1304,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           keepInView.current = { key: current, block: "center" };
         }
       }
+    };
+    sync.current = () => {
+      settleOpening();
       const changed = measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
@@ -1341,15 +1344,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       if ((opening.current || keepInView.current) && clips.current) {
         selectionFrame.current = requestAnimationFrame(() => {
           // A switch to a row that is not rendered or already in view needs no reveal, so it measures nothing.
-          if (opening.current) {
-            opening.current = false;
-            const row = controls.current.get(current)?.getBoundingClientRect();
-            const listTop = listRef.current!.getBoundingClientRect().top;
-            const { top, bottom } = view();
-            if (row && (row.top - listTop < top || row.bottom - listTop > bottom)) {
-              keepInView.current = { key: current, block: "center" };
-            }
-          }
+          settleOpening();
           if (keepInView.current) sync.current!();
         });
       }
