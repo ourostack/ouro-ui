@@ -456,3 +456,34 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep presses three more of a catalogue whose choices each close their popup once, the next, the middle and the last", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-gone-");
+  const work = scratchDir("feel-motion-gone-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ClosingCatalogue", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // A catalogue whose choices each close their popup: past the first three, exercised in full, each press costs opening
+      // the popup again, so three more are pressed once, the next, the middle and the last, and skipped names the rest.
+      const catalogue = attempt("ClosingCatalogue", "exercise", motion);
+      assert.deepEqual(catalogue.incomplete, [], run.output);
+      const catalogueChoices = Object.entries(catalogue.controls).filter(([name]) => name.includes("[fixture-picker:choice]"));
+      assert.equal(catalogueChoices.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).length, 3, JSON.stringify(catalogue.controls));
+      const once = catalogueChoices.filter(([, counts]) => counts.click === 1 && !counts.hover && !counts.Tab).map(([name]) => Number(/>span:(\d+)>/.exec(name)?.[1]));
+      assert.deepEqual(once, motion === "normal" ? [3, 8, 13] : [], JSON.stringify(catalogue.controls));
+      assert.equal((catalogue.skipped ?? []).filter((entry) => entry.includes("that were gone after their first press")).length, motion === "normal" ? 8 : 0, JSON.stringify(catalogue.skipped));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
