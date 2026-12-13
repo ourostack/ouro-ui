@@ -791,7 +791,7 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
            await Promise.all(box.getAnimations().map((a) => a.finished));
            await frames(2);
            box.style.transition = "none";
-           box.style.height = "118px";
+           box.style.height = "119.2px";
            box.style.borderColor = "#a1a1aa";
            ring.style.display = "none";
            await frames(6);`,
@@ -812,7 +812,7 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
            await Promise.all(box.getAnimations().map((a) => a.finished));
            await frames(2);
            box.style.transition = "none";
-           box.style.height = "118px";
+           box.style.height = "119.2px";
            box.style.borderColor = "#a1a1aa";
            ring.style.display = "none";
            await frames(6);`,
