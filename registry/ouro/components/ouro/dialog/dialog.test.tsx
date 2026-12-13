@@ -922,6 +922,38 @@ describe("Dialog's top edge while its content changes", () => {
     expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
   });
 
+  it("reads the viewport's padding once per viewport height, however often its content resizes", async () => {
+    const { rerender } = await render(<KeptSteps open height={80} />);
+    await settled();
+    const viewport = dialogPopup()!.parentElement!;
+    await nextFrame();
+    await nextFrame();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await rerender(<KeptSteps open height={240} />);
+    await expect.poll(() => box().height).toBeGreaterThan(200);
+    await rerender(<KeptSteps open height={120} />);
+    await expect.poll(() => box().height).toBeLessThan(200);
+    await nextFrame();
+    expect(styles.mock.calls.filter(([node]) => node === viewport)).toHaveLength(0);
+    styles.mockRestore();
+  });
+
+  it("places a reopened popup a frame later, forcing no layout read in the reopening itself", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await rerender(<KeptSteps open={false} height={240} />);
+    await expect.poll(() => element.hidden).toBe(true);
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    element.hidden = false;
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    await expect.poll(() => tops.mock.contexts.filter((node) => node === element).length).toBeGreaterThan(0);
+    tops.mockRestore();
+  });
+
   it.each(["full", "reduced", "instant"] as const)("reopens centred before paint without a resize notification, with %s motion", async (motion) => {
     await commands.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
     try {
