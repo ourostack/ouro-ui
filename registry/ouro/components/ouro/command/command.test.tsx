@@ -248,6 +248,12 @@ describe("Command", () => {
     expect(page.getByRole("option", { name: /^New recipe/ }).element().querySelector('[data-ouro="kbd"]')).not.toBeNull();
   });
 
+  it("numbers its rows in one run across the groups, so the active descendant needs no correcting", async () => {
+    await openPalette();
+    const ids = [...document.querySelectorAll("[data-ouro-command-value]")].map((row) => Number(row.id.slice(row.id.lastIndexOf("-") + 1)));
+    expect(ids).toEqual([0, 1, 2, 3]);
+  });
+
   it("filters by label and keywords, ignoring case and accents, and hides empty groups", async () => {
     await openPalette();
     await userEvent.type(input(), "PASTE");
@@ -965,6 +971,20 @@ describe("Command match highlighting", () => {
     await expect.poll(options).toEqual(["한글 notes", "Launch notes"]);
     expect(marks(row("한글 notes"))).toEqual(["notes"]);
     expect(marks(row("Launch notes"))).toEqual(["Launch"]);
+  });
+
+  it("marks the label by the search only for a command with no ranges of its own", async () => {
+    await openPalette({
+      items: [
+        { label: "Launch notes", description: "Notes from the review", highlight: { description: [[0, 5]] }, onSelect: run },
+        { label: "Launch plans", description: "Notes from the review", onSelect: run },
+      ],
+      highlightMatches: true,
+    });
+    await userEvent.type(input(), "launch");
+    await expect.poll(options).toEqual(["Launch notes", "Launch plans"]);
+    expect(marks(row("Launch notes"))).toEqual(["Notes"]);
+    expect(marks(row("Launch plans"))).toEqual(["Launch"]);
   });
 
   it("marks nothing without highlightMatches, and searches a command's description", async () => {

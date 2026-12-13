@@ -815,14 +815,19 @@ const calls = {
    * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
    * only on a fresh hover, which the sweep's rest gives it.
    */
-  async restingTip(target: string, x: number, y: number, delay: number) {
+  async restingTip(target: string, x: number, y: number, delay: number): Promise<string | undefined> {
     const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
     const pressed = find(target);
-    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
-    const start = performance.now();
-    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
-    await settleRunning();
+    if (!trigger || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return undefined;
+    if (!trigger.hasAttribute("data-popup-open")) {
+      const start = performance.now();
+      while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+      await settleRunning();
+    }
+    return trigger.isConnected && trigger.hasAttribute("data-popup-open") && trigger.matches(selector) && operable(trigger) ? describe(trigger) : undefined;
   },
+  /** Whether a control is no longer operable in the page (for example, its single press removed it). */
+  gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
@@ -917,6 +922,12 @@ const calls = {
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
+  /** Whether a control currently holds its own popup open (both `aria-expanded="true"` and an `aria-haspopup` value). */
+  popupOpen: (target: string) => {
+    const element = find(target);
+    const haspopup = element?.getAttribute("aria-haspopup");
+    return element?.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== undefined && haspopup !== "false";
+  },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),

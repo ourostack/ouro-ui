@@ -202,7 +202,8 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       // observer's first height (the style attribute lands), and for the box's only transition (height) to clear:
       // getAnimations() also lists one for a moment after it ends in WebKit, which keeps this waiting through that.
       const crossfade = list.current.querySelector<HTMLElement>("[data-site-crossfade]");
-      if (crossfade && (crossfade.style.height === "" || crossfade.getAnimations().length > 0)) return false;
+      const pane = crossfade?.querySelector<HTMLElement>("[data-site-pane]:not([inert])");
+      if (crossfade && (crossfade.style.height === "" || crossfade.getAnimations().length > 0 || (pane && Math.abs(crossfade.offsetHeight - pane.offsetHeight) > 1))) return false;
       scroller.scrollTop = 0;
       const box = scroller.getBoundingClientRect();
       const spot = link.getBoundingClientRect();

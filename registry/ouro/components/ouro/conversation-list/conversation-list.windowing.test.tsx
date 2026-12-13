@@ -673,6 +673,47 @@ describe("ConversationList windowing", () => {
     expect(middle()).toBeLessThan(1);
   });
 
+  it("measures no rows when the open conversation switches to one in view, or to one not rendered", async () => {
+    const { pane, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        reads++;
+        return descriptor.get!.call(this);
+      },
+    });
+    try {
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBe(0);
+      expect(pane.scrollTop).toBe(0);
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c400" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
+    }
+  });
+
+  it("brings a rendered conversation that opens below the view to the middle of it", async () => {
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const box = (id: string) => rows().find((row) => titleOf(row) === id)!.getBoundingClientRect();
+    pane.style.height = `${box("c3").bottom - pane.getBoundingClientRect().top}px`;
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(rows().some((row) => titleOf(row) === "c8")).toBe(true);
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c8" onSelect={() => {}} />);
+    await expect
+      .poll(() => {
+        const row = pane.querySelector('[aria-current="true"]')!.getBoundingClientRect();
+        const view = pane.getBoundingClientRect();
+        return Math.abs((row.top + row.bottom) / 2 - (view.top + view.bottom) / 2);
+      })
+      .toBeLessThan(1);
+  });
+
   it("leaves the view where it is when a list grows long, or long again after another conversation opened", async () => {
     const { pane, rerender, list } = await render(<ConversationList label="Conversations" items={many(20)} selectedId="c15" onSelect={() => {}} />);
     expect(pane.scrollTop).toBe(0);
