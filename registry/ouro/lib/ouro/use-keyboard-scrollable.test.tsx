@@ -286,3 +286,14 @@ it("observes afresh when typing and other text change in the same batch", async 
   await frames();
   expect(observe).toHaveBeenCalled();
 });
+
+it("observes afresh when text changes and is then removed before the batch is delivered", async () => {
+  const { host } = await render(<Typing />);
+  await frames();
+  const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+  const text = host.querySelector("[data-plain]")!.firstChild as Text;
+  text.data = "gone";
+  text.remove();
+  await frames();
+  expect(observe).toHaveBeenCalled();
+});
