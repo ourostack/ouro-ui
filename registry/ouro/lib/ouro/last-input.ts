@@ -8,8 +8,8 @@ const PRESSED_FOCUS = "data-ouro-pressed-focus";
 const PRESSED_WITHIN = "data-ouro-pressed-within";
 // The elements ouro-base's rules read the within-mark on: the box one or two levels above a field's input, textarea or
 // rich editor, and these field hosts anywhere above what has focus.
-const FIELD_INPUT = "input, textarea, [data-ouro-composer-editor]";
-const PRESSED_WITHIN_HOST = ".ouro-field-cue, [data-ouro-composer-frame], [data-ouro-input-group], [data-ouro-number-field-group]";
+const FIELD_INPUT = "input,textarea,[data-ouro-composer-editor]";
+const PRESSED_WITHIN_HOST = ".ouro-field-cue,[data-ouro-composer-frame],[data-ouro-input-group],[data-ouro-number-field-group]";
 
 // The modality of the last press or key that moves focus, once there has been one.
 let current: "keyboard" | "pointer" | undefined;
@@ -26,11 +26,9 @@ function mark(element: EventTarget | null, pressed = current === "pointer"): voi
   // Forced, toggleAttribute writes only when a mark changes, so a press on an element already marked restyles nothing.
   element.toggleAttribute(PRESSED_FOCUS, pressed);
   const field = element.matches(FIELD_INPUT);
-  let depth = 0;
-  for (let around = element.parentElement; around && around !== document.body; around = around.parentElement) {
-    depth++;
-    if ((field && depth <= 2) || around.matches(PRESSED_WITHIN_HOST)) around.toggleAttribute(PRESSED_WITHIN, pressed);
-  }
+  // A field's own box is its parent or grandparent; depth counts only for a field.
+  for (let around = element.parentElement, depth = 0; around && around !== document.body; around = around.parentElement)
+    if ((field && ++depth < 3) || around.matches(PRESSED_WITHIN_HOST)) around.toggleAttribute(PRESSED_WITHIN, pressed);
 }
 
 // Written to <html> only after the first press or key: the server HTML and the
