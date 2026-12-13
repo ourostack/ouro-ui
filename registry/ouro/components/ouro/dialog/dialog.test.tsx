@@ -1158,6 +1158,32 @@ describe("motion", () => {
     expect(end.opacity).toBe("0");
   });
 
+  it("still fades and scales in when its starting style is gone before the popup first draws", async () => {
+    await render(
+      <Dialog title="Edit recipe" trigger={<Button>Edit</Button>}>
+        Body
+      </Dialog>,
+    );
+    // A starved runner clears the starting style before the popup mounts, so the popup is first drawn without it.
+    const set = Element.prototype.setAttribute;
+    vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name: string, value: string) {
+      if (name !== "data-starting-style") set.call(this, name, value);
+    });
+    try {
+      await userEvent.click(trigger());
+      await expect.poll(() => dialogPopup()).not.toBeNull();
+      const element = dialogPopup()!;
+      expect(element.hasAttribute("data-starting-style")).toBe(false);
+      const entering = element.getAnimations().find((animation) => animation.effect?.getKeyframes().some((frame) => frame.opacity === "0"));
+      expect(entering).toBeDefined();
+      expect(entering!.effect!.getComputedTiming().duration).toBe(300);
+      await entering!.finished;
+      expect(getComputedStyle(element).opacity).toBe("1");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("reads its enter and exit timing from the --ouro-dialog tokens, on the popup and the backdrop", async () => {
     const root = document.documentElement.style;
     root.setProperty("--ouro-dialog-duration", "320ms");

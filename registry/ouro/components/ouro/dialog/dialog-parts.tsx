@@ -273,6 +273,24 @@ export function DialogPopupUnchecked({
 }
 
 /**
+ * Plays the enter when the popup first draws open without its starting style: a starved runner can clear that
+ * attribute before the popup mounts, and then no transition starts. The timing is the popup's own transition, so the
+ * tokens, reduced motion and an instant dialog read as they do for it.
+ */
+function enter(popup: HTMLElement): void {
+  if (!popup.hasAttribute("data-open") || popup.hasAttribute("data-starting-style")) return;
+  const style = getComputedStyle(popup);
+  const properties = style.transitionProperty.split(", ");
+  const duration = parseFloat(style.transitionDuration) * 1000;
+  if (!duration) return;
+  const scales = properties.includes("transform");
+  popup.animate(scales ? { opacity: [0, 1], transform: ["scale(0.96)", "none"] } : { opacity: [0, 1] }, {
+    duration,
+    easing: style.transitionTimingFunction.split(/,\s(?![^(]*\))/)[0],
+  });
+}
+
+/**
  * Keeps an open dialog's top edge where it opened while its content grows or shrinks, as a macOS sheet does, so a
  * dialog whose steps tick by grows downward instead of moving as a whole. It opens centred, moves up only as far as
  * it must to stay inside the screen's margin, and centres itself again for a window of a new size.
@@ -304,6 +322,7 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
       popup.style.top = `${natural > lowest ? 0 : Math.min(held, lowest) - natural}px`;
     };
     place();
+    enter(popup);
     const content = new ResizeObserver(place);
     content.observe(popup);
     const screen = new ResizeObserver(place);
