@@ -88,4 +88,21 @@ describe("Composer rich editor across conversations", () => {
     await rerender(<Controlled conversation="b" />);
     expect(composerDrafts.has("a")).toBe(false);
   });
+
+  it("keeps a controlled box's own text out of the stored draft of the next conversation", async () => {
+    composerDrafts.set("b", "stored");
+    const { editor, rerender } = await render(rich({ conversation: "a", value: "typed", onValueChange: () => {}, defaultValue: "own" }));
+    await rerender(rich({ conversation: "b", value: "typed", onValueChange: () => {}, defaultValue: "own" }));
+    expect(composerDrafts.has("a")).toBe(false);
+    await rerender(rich({ conversation: "b", defaultValue: "own" }));
+    await expect.poll(() => editor.textContent).toBe("own");
+  });
+
+  it("keeps and restores the drafts of an uncontrolled box across conversations", async () => {
+    const { editor, rerender } = await render(rich({ conversation: "a", defaultValue: "one" }));
+    await rerender(rich({ conversation: "b", defaultValue: "two" }));
+    expect(composerDrafts.get("a")).toBe("one");
+    await rerender(rich({ conversation: "a", defaultValue: "two" }));
+    await expect.poll(() => editor.textContent).toBe("one");
+  });
 });

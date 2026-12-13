@@ -484,7 +484,7 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
     onFocus: (event) => {
       // A held match that no longer reads from the text (a box reused for another conversation) is read again; one that does keeps its place, as a browser may move the caret on focus.
       const { match } = state;
-      if (match !== null && event.currentTarget.value.slice(match.start + 1, match.start + 1 + match.query.length) !== match.query) state.evaluate(event.currentTarget);
+      if (match !== null && !event.currentTarget.value.startsWith(match.query, match.start + 1)) state.evaluate(event.currentTarget);
       state.setFocused(true);
       own.onFocus?.(event);
     },

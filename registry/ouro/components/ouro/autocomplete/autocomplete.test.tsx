@@ -240,6 +240,19 @@ describe("Autocomplete", () => {
     await expect.poll(listbox).toBeNull();
   });
 
+  it("keeps the list open on focus when the trigger follows other words", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+  });
+
   it("filters by what follows the trigger, and shows No matches when nothing does", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>
