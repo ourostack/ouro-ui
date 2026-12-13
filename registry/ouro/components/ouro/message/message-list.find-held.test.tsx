@@ -1,6 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
@@ -22,9 +22,11 @@ vi.mock("./message-list-parts", async (importOriginal) => {
 const roots: Root[] = [];
 const hosts: Element[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const host of hosts.splice(0)) host.remove();
 });
+afterAll(() => chunk.release());
 
 function mount(): { root: Root; host: HTMLElement } {
   const host = document.createElement("div");
@@ -54,17 +56,27 @@ describe("MessageList find, at the list's opening", () => {
   });
 
   it("is a Tab stop while it holds its messages, and hands focus to a message once they show", async () => {
+    // Hold the cap's timer so a slow runner cannot let the 300 ms hold expire before focus is checked (#6049).
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { root, host } = mount();
-    flushSync(() => root.render(chat()));
-    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    expect(getComputedStyle(content).visibility).toBe("hidden");
-    expect(scroller.getAttribute("tabindex")).toBe("0");
-    await act(async () => scroller.focus());
-    expect(document.activeElement).toBe(scroller);
-    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
-    expect(scroller.hasAttribute("tabindex")).toBe(false);
-    expect(content.contains(document.activeElement)).toBe(true);
+    try {
+      flushSync(() => root.render(chat()));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      expect(getComputedStyle(content).visibility).toBe("hidden");
+      expect(scroller.getAttribute("tabindex")).toBe("0");
+      await act(async () => scroller.focus());
+      expect(document.activeElement).toBe(scroller);
+      await act(async () => vi.advanceTimersByTime(299));
+      expect(getComputedStyle(content).visibility).toBe("hidden");
+      expect(document.activeElement).toBe(scroller);
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(getComputedStyle(content).visibility).toBe("visible");
+      expect(scroller.hasAttribute("tabindex")).toBe(false);
+      expect(content.contains(document.activeElement)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves axe no scrollable region out of keyboard reach while it holds its messages", async () => {
@@ -82,16 +94,25 @@ describe("MessageList find, at the list's opening", () => {
   });
 
   it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {
+    // Hold the cap's timer across the first animation frame so a slow frame cannot let the 300 ms hold expire early (#6049).
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { root, host } = mount();
-    flushSync(() => root.render(chat()));
-    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    expect(getComputedStyle(content).visibility).toBe("hidden");
-    const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content).visibility)));
-    expect(firstFrame).toBe("hidden");
-    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
-    // The code is still held: the find has drawn no match, and its scroll is still owed.
-    expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
-    expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
+    try {
+      flushSync(() => root.render(chat()));
+      const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      expect(getComputedStyle(content).visibility).toBe("hidden");
+      const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content).visibility)));
+      expect(firstFrame).toBe("hidden");
+      await act(async () => vi.advanceTimersByTime(299));
+      expect(getComputedStyle(content).visibility).toBe("hidden");
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(getComputedStyle(content).visibility).toBe("visible");
+      // The code is still held: the find has drawn no match, and its scroll is still owed.
+      expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
+      expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
     // Released, the code comes and the find draws its match, inside the test rather than after it.
     chunk.release();
     await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
