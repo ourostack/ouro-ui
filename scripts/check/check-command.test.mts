@@ -263,12 +263,15 @@ module.exports = { chromium: { launch: async (options) => {
     // A press setting JSON leaves unchecked: a string would read as its letters, and 0 presses would turn inp off.
     for (const [config, message] of [
       [{ cornerChecks: false }, /"cornerChecks" takes true/],
+      [{ corners: "square" }, /"corners" takes "rounded", for a theme that draws rounded corners; leave it out for one with square corners/],
+      [{ corners: true }, /"corners" takes "rounded"/],
       [{ skipPaint: ["/"] }, /"skipPaint" takes pages, each with the reason/],
       [{ skipPaint: { "/": " " } }, /"skipPaint" takes pages, each with the reason/],
       [{ windowRadius: -1 }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowRadius: "32" }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowBounds: { x: 0, y: -52, width: 390, height: 352 } }, /"windowBounds" also needs "windowRadius"/],
       [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 0, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
+      [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 390, height: 0 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowRadius: 48, windowBounds: { x: "0", y: -52, width: 390, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowInsets: { top: 52, right: 0, bottom: 0, left: 0 } }, /"windowInsets" also needs "windowRadius"/],
       [{ windowRadius: 48, windowInsets: { top: -1, right: 0, bottom: 0, left: 0 } }, /"windowInsets" takes non-negative top, right, bottom and left/],

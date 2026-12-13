@@ -92,6 +92,24 @@ for (const fixture of [
   { title: "screen-reader-only text clipped to zero area", html: '<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden title</h1>', measure: "clippedTextLines", expected: 0, details: 0 },
   { title: "white splitter on white", html: '<div role="separator" style="width:1px;height:30px;background:white"></div>', measure: "invisibleSeparators" },
   { title: "raw large count", html: '<span data-ouro-feel-count>1284 secret</span>', measure: "unformattedLargeCounts" },
+  { title: "a control a negative margin pulls over its sibling", html: '<div style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button style="height:32px;margin-inline-start:-40px">secret</button></div>', measure: "controlOverlaps" },
+  { title: "the same pull right to left", html: '<div dir="rtl" style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button style="height:32px;margin-inline-start:-40px">secret</button></div>', measure: "controlOverlaps" },
+  { title: "a row's own action inside the row's button", html: '<div style="position:relative;width:300px"><button style="width:300px;height:40px">secret</button><button style="position:absolute;right:8px;top:8px;height:24px">secret</button><button>secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "a ghost button pulled over a painted one", html: '<div style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button style="height:32px;margin-inline-start:-40px;border:0;background:transparent">secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "controls spaced by a gap", html: '<div style="display:flex;gap:8px"><button>secret</button><button>secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "a pulled control allowed to overlap", html: '<div style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button data-ouro-allow="overlap" style="height:32px;margin-inline-start:-40px">secret</button><button>secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "text floating over a sibling button", html: '<div style="position:relative;width:240px;height:60px"><button style="height:40px;width:200px">secret</button><span style="position:absolute;z-index:1;top:10px;left:10px">secret</span></div>', measure: "textControlCollisions" },
+  { title: "a floating label over the scroller region a control marks", html: '<div style="position:relative;width:300px"><div data-ouro-control="scroller" tabindex="0" style="height:120px;overflow:auto"><p style="margin:0">secret</p></div><span style="position:absolute;top:40px;left:80px">secret</span></div><button>secret</button>', measure: "textControlCollisions", expected: 0, details: 0 },
+  { title: "a long chip running past a sidecar's border", html: '<aside style="width:200px;border:1px solid #ccc"><div style="display:flex;flex-wrap:wrap;gap:4px"><span>secret</span><span style="white-space:nowrap">secret-secret-secret-secret-secret-secret</span></div></aside>', measure: "containerEdgeEscapes" },
+  { title: "the same chip right to left", html: '<aside dir="rtl" style="width:200px;border:1px solid #ccc"><div style="display:flex;flex-wrap:wrap;gap:4px"><span>secret</span><span style="white-space:nowrap">secret-secret-secret-secret-secret-secret</span></div></aside>', measure: "containerEdgeEscapes" },
+  { title: "the same chip in a sidecar that clips it", html: '<aside style="width:200px;border:1px solid #ccc;overflow:hidden"><div style="display:flex;flex-wrap:wrap;gap:4px"><span>secret</span><span style="white-space:nowrap">secret-secret-secret-secret-secret-secret</span></div></aside>', measure: "containerEdgeEscapes", expected: 0, details: 0 },
+  { title: "a badge hung over a card's corner", html: '<div style="position:relative;width:120px;height:40px;background:#eee">secret<span style="position:absolute;top:-8px;right:-8px">secret</span></div>', measure: "containerEdgeEscapes", expected: 0, details: 0 },
+  { title: "a floating pill's words over a button in a positioned row that paints nothing", html: '<div style="position:relative;width:300px;height:120px"><button style="width:300px;height:100px;display:flex;align-items:flex-start">secret</button><div style="position:absolute;inset-inline:0;bottom:30px;display:flex;justify-content:center"><button style="background:#222;color:#fff;border:0">secret</button></div></div>', measure: "textControlCollisions", expected: 0, details: 0 },
+  { title: "a status line on a loading skeleton's bone", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><span style="position:absolute;top:0;left:20px">secret</span></div>', measure: "textOverSkeleton" },
+  { title: "a status line floating between a pane's bones", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><p style="position:absolute;top:48px;left:20px;margin:0">secret</p></div>', measure: "textOverSkeleton" },
+  { title: "an error over a pane of bones", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><p role="alert" style="position:absolute;top:48px;left:20px;margin:0">secret</p></div>', measure: "textOverSkeleton", expected: 0, details: 0 },
+  { title: "text beside a skeleton", html: '<div style="display:flex;gap:8px"><div data-ouro="skeleton" style="width:40px;height:40px;background:#e4e4e7"></div><span>secret</span></div>', measure: "textOverSkeleton", expected: 0, details: 0 },
+  { title: "text on an opaque panel drawn over a sibling button", html: '<div style="position:relative;width:240px;height:60px"><button style="height:40px;width:200px">secret</button><div style="position:absolute;z-index:10;top:10px;left:0;background:#fff;padding:4px">secret</div></div>', measure: "textControlCollisions", expected: 0, details: 0 },
 ]) {
   test(`Ouro Feel finds ${fixture.title} in ${name}`, async () => {
     const browser = await launch();
@@ -129,6 +147,10 @@ for (const fixture of [
   { title: "revealable partial line at a vertical scroll edge", html: '<div style="height:30px;overflow:auto;line-height:20px"><div style="height:25px"></div>secret<div style="height:50px"></div></div>', candidates: 0 },
   { title: "non-revealable partial line in a scroll container", html: '<div style="position:relative;height:30px;overflow:auto;line-height:20px"><div style="position:absolute;top:-8px">secret</div><div style="height:100px"></div></div>', candidates: 1 },
   { title: "plain text without clipping", html: '<div>secret</div>', candidates: 0 },
+  { title: "text an inner scroller reveals under a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="position:fixed;inset:0;display:flex"><div style="flex:1;overflow-y:auto;line-height:20px"><div style="height:290px"></div>secret<div style="height:200px"></div></div></div>', candidates: 0 },
+  { title: "text an inner scroller reveals inside an outer clip that holds the scroller", html: '<div style="width:100px;height:60px;overflow:hidden"><div style="height:40px;overflow-y:auto;line-height:20px"><div style="height:30px"></div>secret<div style="height:80px"></div></div></div>', candidates: 0 },
+  { title: "text a scroll-locked root clips with no inner scroller", html: '<style>html{overflow:hidden}</style><div style="position:fixed;top:290px;left:0;line-height:20px">secret</div>', candidates: 1 },
+  { title: "text a plain clip loses beside a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 1 },
   { title: "a page with no text", html: '<div style="width:20px;height:20px"></div>', candidates: 0 },
   { title: "a cut line whose clip box is offscreen", html: '<div style="position:fixed;left:-100px;top:0;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 0 },
   { title: "a line cut by an inner clip and left unseen by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 0 },
@@ -151,6 +173,75 @@ for (const fixture of [
     }
   });
 }
+
+test(`Ouro Feel leaves control overlaps unmeasured with fewer than two controls, and text collisions without a control or edge escapes without a box that draws an edge in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+    await page.setContent('<body style="background:white"><p>secret</p><button>secret</button></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const one = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.equal(one.measures.controlOverlaps, undefined);
+    assert.match(one.unmeasured.controlOverlaps, /two visible sibling interactive controls/);
+    assert.equal(one.measures.textControlCollisions, 0);
+    await page.setContent('<body style="background:white"><p>secret</p></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const none = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.match(none.unmeasured.textControlCollisions, /sibling interactive control/);
+    assert.match(none.unmeasured.containerEdgeEscapes, /inside a box that draws an edge/);
+    assert.doesNotMatch(JSON.stringify([one, none]), /secret/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test(`Ouro Feel judges copy an app marks for people by the rules it names, and leaves code, examples, fields and unmarked text alone, without copying the text, in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 600 } });
+    await page.setContent(`<body style="background:white">
+      <section data-ouro-feel-copy>
+        <p id="id">Shared with 8:orgid:secret-1234</p>
+        <p id="guid">Ref 1b4e28ba-2fa1-11d2-883f-0016d3cca427 secret</p>
+        <p id="strong">The **secret** plan</p>
+        <p id="link">See [secret](https://example.com/secret</p>
+        <h2 id="heading"># Secret heading</h2>
+        <p id="template">Hello {name}, secret</p>
+        <p id="printed">Total: undefined secret</p>
+        <p id="clean">A plain secret sentence for people.</p>
+        <p>Run <code>**secret**</code> or <kbd>{name}</kbd></p>
+        <pre>[secret](https://example.com) and 8:orgid:secret-1234</pre>
+        <input value="**secret** {name}">
+        <div data-ouro-feel-copy="off"><p>Raw **secret** 8:orgid:secret-1234</p></div>
+      </section>
+      <section data-ouro-feel-copy="placeholder"><p id="scoped">Only {count} secret, not 8:orgid:secret-1234 or **secret**</p></section>
+      <section><p>Unmarked **secret** 8:orgid:secret-1234 {name}</p></section>
+    </body>`);
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const result = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    const found = result.details.filter((detail) => detail.measure === "copyHygiene");
+    const at = (id) => `p:nth-of-type(${["id", "guid", "strong", "link"].indexOf(id) + 1})`;
+    const rules = found.map((detail) => detail.rule).sort();
+    assert.deepEqual(rules, ["placeholder", "placeholder", "placeholder", "protocol-id", "protocol-id", "unrendered-markdown", "unrendered-markdown", "unrendered-markdown"]);
+    assert.equal(result.measures.copyHygiene, 8);
+    assert.equal(result.unmeasured.copyHygiene, undefined);
+    for (const [id, rule] of [["id", "protocol-id"], ["guid", "protocol-id"], ["strong", "unrendered-markdown"], ["link", "unrendered-markdown"]]) {
+      assert.ok(found.some((detail) => detail.selector.endsWith(`section:nth-of-type(1) > ${at(id)}`) && detail.rule === rule), `${id} ${JSON.stringify(found)}`);
+    }
+    assert.ok(found.some((detail) => /h2:nth-of-type\(1\)$/.test(detail.selector) && detail.rule === "unrendered-markdown"));
+    // The surface that names only placeholder judges only that.
+    assert.deepEqual(found.filter((detail) => detail.selector.includes("section:nth-of-type(2)")).map((detail) => detail.rule), ["placeholder"]);
+    assert.ok(found.every((detail) => !detail.selector.includes("section:nth-of-type(3)") && !/code|kbd|pre|input|div/.test(detail.selector)), JSON.stringify(found));
+    assert.doesNotMatch(JSON.stringify(result), /secret|orgid|1b4e28ba|\{name\}/);
+    await page.setContent('<body style="background:white"><p>secret</p></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const none = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.equal(none.measures.copyHygiene, undefined);
+    assert.match(none.unmeasured.copyHygiene, /data-ouro-feel-copy/);
+  } finally {
+    await browser.close();
+  }
+});
 
 test(`Ouro Feel checks revealability at a scrolled position in ${name}`, async () => {
   const browser = await launch();

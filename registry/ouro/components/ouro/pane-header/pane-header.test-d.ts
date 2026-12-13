@@ -7,6 +7,10 @@ import { PaneHeader, type PaneHeaderProps } from "@/registry/ouro/components/our
 expectTypeOf<object>().toExtend<PaneHeaderProps>();
 expectTypeOf<{ title: "Calendar"; controls: null; actions: null; className: "px-4" }>().toExtend<PaneHeaderProps>();
 expectTypeOf<ComponentProps<typeof PaneHeader>>().toEqualTypeOf<PaneHeaderProps>();
+expectTypeOf<{ flush: true; scrolled: boolean }>().toExtend<PaneHeaderProps>();
+expectTypeOf<PaneHeaderProps["flush"]>().toEqualTypeOf<boolean | undefined>();
+expectTypeOf<PaneHeaderProps["scrolled"]>().toEqualTypeOf<boolean | undefined>();
+expectTypeOf<{ scrolled: "yes" }>().not.toExtend<PaneHeaderProps>();
 
 // Guessed props name the fix.
 expectTypeOf<{ heading: "x" }>().not.toExtend<PaneHeaderProps>();

@@ -19,28 +19,36 @@ function watchSquircleHosts(): () => void {
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
+  const visit = (node: Node, fn: (element: Element) => void): void => {
+    if (!(node instanceof Element)) return;
+    if (node.matches(selector)) fn(node);
+    node.querySelectorAll(selector).forEach(fn);
+  };
   const take = (element: Element) => sizes.observe(element);
+  const drop = (element: Element) => sizes.unobserve(element);
   const read = (): void => {
     const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
-    if (listed === selector) return;
-    document.querySelectorAll(listed).forEach(take);
+    if (!listed) return;
     selector = listed;
+    document.querySelectorAll(selector).forEach(take);
+    added.observe(document, { childList: true, subtree: true });
+    document.removeEventListener("load", read, true);
   };
   const added = new MutationObserver((records) => {
-    if (!selector) read();
-    if (!selector) return;
-    for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) {
-        if (!(node instanceof Element)) continue;
-        if (node.matches(selector)) take(node);
-        node.querySelectorAll(selector).forEach(take);
-      }
+    if (!selector) return read();
+    for (const { addedNodes, removedNodes } of records) {
+      removedNodes.forEach((node) => visit(node, drop));
+      addedNodes.forEach((node) => visit(node, take));
     }
   });
   read();
-  added.observe(document, { childList: true, subtree: true });
+  if (!selector) {
+    added.observe(document.head, { childList: true });
+    document.addEventListener("load", read, true);
+  }
   return () => {
     added.disconnect();
     sizes.disconnect();
+    document.removeEventListener("load", read, true);
   };
 }

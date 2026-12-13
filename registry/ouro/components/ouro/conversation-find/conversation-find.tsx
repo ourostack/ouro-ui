@@ -58,12 +58,14 @@ export interface ConversationFindProps extends Rest {
  * from anywhere on the page while the bar is open, and Escape closes it and puts focus back where it was before the bar opened.
  * A step never moves focus out of the box; the list brings the current match into view. The place is a polite status
  * announced once per change. The bar draws and counts nothing itself: pass what a MessageList's `onFindMatches` reports as
- * `count` and `current`, and `query` and `current` back to its `find` prop.
+ * `count` and `current`, and `query` and `current` back to its `find` prop. An app that opens the conversation from a search result knows
+ * the message the hit is in: it passes that message to the list as `initialAnchor`, with `find`, so the list opens at the hit.
  *
  * Use MessageList's own `find` for the highlighting and the count; use ConversationFind for the box that drives it. Use TextField
  * `type="search"` instead when the search is for a list of things and not for the text of one conversation.
  *
  * @group Chat
+ * @claim "it passes that message to the list as `initialAnchor`" test/find-open-anchor.test.tsx verify:testExists(test/find-open-anchor.test.tsx::ConversationFind/LongConversation, opened at its search hit, shows the hit from its first frame and never its newest message)
  * @claim "Enter and Shift+Enter in the box step to the next and previous match" registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx::ConversationFind > steps with Enter and Shift+Enter in the find box, wrapping round past either end)
  * @claim "F3 and Shift+F3 and Cmd+G or Ctrl+G with Shift do the same" registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx::ConversationFind > steps with F3 and Shift+F3 and with Cmd or Ctrl+G, from outside the box too)
  * @claim "Escape closes it and puts focus back where it was" registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-find/conversation-find.test.tsx::ConversationFind > closes with Escape and returns focus to where it came from)

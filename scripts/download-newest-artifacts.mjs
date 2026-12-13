@@ -4,16 +4,60 @@
 // twice and failed on the stale copy's 404 (#3933). Here a name's newest copy wins and an older one is
 // the fallback only when the newer cannot be read after a few tries of its own.
 //
-//   node scripts/download-newest-artifacts.mjs <prefix> <dir>
+//   node scripts/download-newest-artifacts.mjs [--flat] <prefix> <dir>
 //
 // Reads GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID. Each artifact is unzipped into <dir>/<name>/,
-// as actions/download-artifact does with merge-multiple off. Needs `actions: read`.
+// as actions/download-artifact does with merge-multiple off, or with --flat straight into <dir>, as it
+// does with merge-multiple on. Needs `actions: read`. It unzips in Node, so a job in a container with no
+// unzip program can use it.
 import { Buffer } from "node:buffer";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { inflateRawSync } from "node:zlib";
+
+/**
+ * The files of a zip, read from its central directory: path and contents, directories left out.
+ * @param {Buffer} zip
+ * @returns {{ path: string, data: Buffer }[]}
+ */
+export function zipFiles(zip) {
+  let end = zip.length - 22;
+  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  if (end < 0) throw new Error("not a zip: no end of central directory");
+  const count = zip.readUInt16LE(end + 10);
+  let at = zip.readUInt32LE(end + 16);
+  const files = [];
+  for (let i = 0; i < count; i += 1) {
+    if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error("not a zip: bad central directory entry");
+    const method = zip.readUInt16LE(at + 10);
+    const size = zip.readUInt32LE(at + 20);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const extraLength = zip.readUInt16LE(at + 30);
+    const commentLength = zip.readUInt16LE(at + 32);
+    const local = zip.readUInt32LE(at + 42);
+    const path = zip.toString("utf8", at + 46, at + 46 + nameLength);
+    at += 46 + nameLength + extraLength + commentLength;
+    if (path.endsWith("/")) continue;
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const raw = zip.subarray(start, start + size);
+    if (method !== 0 && method !== 8) throw new Error(`${path}: zip method ${method} is not supported`);
+    files.push({ path, data: method === 0 ? raw : inflateRawSync(raw) });
+  }
+  return files;
+}
+
+/** Writes a zip's files under `to`, refusing a path that climbs out of it. */
+export function unzipTo(zip, to) {
+  const base = resolve(to);
+  for (const { path, data } of zipFiles(zip)) {
+    const file = resolve(base, path);
+    if (!file.startsWith(base + sep)) throw new Error(`${path} would leave ${to}`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, data);
+  }
+}
 
 /**
  * The artifacts to try for each name that starts with `prefix`, newest first. Expired ones are left out.
@@ -79,7 +123,7 @@ async function readWithRetry(io, id) {
  * @param {{ list: () => Promise<any[]>, fetchZip: (id: number) => Promise<Buffer | null>, wait?: (ms: number) => Promise<void>, unzip: (zip: Buffer, to: string) => void }} io
  * @returns {Promise<string[]>} the names downloaded, sorted
  */
-export async function downloadNewest(io, prefix, dir) {
+export async function downloadNewest(io, prefix, dir, { flat = false } = {}) {
   const names = newestPerName(await io.list(), prefix);
   for (const [name, copies] of [...names].sort(([a], [b]) => a.localeCompare(b))) {
     let done = false;
@@ -89,7 +133,7 @@ export async function downloadNewest(io, prefix, dir) {
         console.warn(`${name} (artifact ${copy.id}) cannot be read; trying the copy before it`);
         continue;
       }
-      io.unzip(zip, join(dir, name));
+      io.unzip(zip, flat ? dir : join(dir, name));
       done = true;
       break;
     }
@@ -100,10 +144,12 @@ export async function downloadNewest(io, prefix, dir) {
 
 /* istanbul ignore next @preserve -- runs only on CI, with the network */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [prefix, dir] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const flat = args[0] === "--flat";
+  const [prefix, dir] = flat ? args.slice(1) : args;
   const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
   if (!prefix || !dir || !GH_TOKEN || !GITHUB_REPOSITORY || !GITHUB_RUN_ID) {
-    console.error("usage: GH_TOKEN=… GITHUB_REPOSITORY=… GITHUB_RUN_ID=… node scripts/download-newest-artifacts.mjs <prefix> <dir>");
+    console.error("usage: GH_TOKEN=… GITHUB_REPOSITORY=… GITHUB_RUN_ID=… node scripts/download-newest-artifacts.mjs [--flat] <prefix> <dir>");
     process.exit(2);
   }
   const names = await downloadNewest(
@@ -114,17 +160,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         return response.ok ? Buffer.from(await response.arrayBuffer()) : null;
       },
       unzip: (zip, to) => {
-        rmSync(to, { recursive: true, force: true });
+        if (!flat) rmSync(to, { recursive: true, force: true });
         mkdirSync(to, { recursive: true });
-        const file = `${to}.zip`;
-        writeFileSync(file, zip);
-        const result = spawnSync("unzip", ["-q", "-o", file, "-d", to], { stdio: "inherit" });
-        rmSync(file, { force: true });
-        if (result.status !== 0) throw new Error(`unzip of ${file} failed`);
+        unzipTo(zip, to);
       },
     },
     prefix,
     dir,
+    { flat },
   );
   console.log(`Downloaded ${names.length} artifacts: ${names.join(", ")}`);
 }

@@ -22,6 +22,14 @@ test('every rubric class has an id, a title and a question', () => {
   assert.equal(new Set(RUBRIC.classes.map((c) => c.id)).size, RUBRIC.classes.length);
 });
 
+test('the critic judges cold-launch and loading frames from the first one, and words on a loading skeleton are a class its detector guards', () => {
+  const prompt = promptFor([frame('s1-f001')], { craft: '' });
+  assert.match(prompt, /Judge cold-launch, boot and loading frames, from the first one, by the same bar as a settled screen/);
+  assert.match(prompt, /a loading skeleton on its own is not a defect, but words on it are/);
+  assert.match(prompt, /- loading-overlay-clutter: Words on a loading skeleton\./);
+  assert.equal(RUBRIC.classes.find((c) => c.id === 'loading-overlay-clutter')?.detector, 'textOverSkeleton');
+});
+
 test("the critic reads its principles from Ouro's design craft, and the prompt carries them", () => {
   const craft = principles();
   assert.match(craft, /Find the one thing/);
