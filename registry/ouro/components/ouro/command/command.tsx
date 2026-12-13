@@ -1373,8 +1373,8 @@ function CommandList({ children, className, holding, snap }: { children: (group:
             const bottom = (edge.getBoundingClientRect().bottom - rect.top) / scale + scrollTop + end;
             // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
             if (bottom > room + 0.5) break;
-            // Stryker disable next-line ConditionalExpression,EqualityOperator: edges run top to bottom, so the last one under the room is the largest, and a tie changes nothing.
-            if (bottom > best) best = bottom;
+            // Stryker disable next-line MethodExpression: edges run top to bottom, so the last one under the room is the largest and either bound gives it.
+            best = Math.max(best, bottom);
           }
         }
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
