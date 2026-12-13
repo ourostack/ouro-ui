@@ -130,6 +130,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         }
       }
       // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
+      // It also keeps the border layer's overlap at 1px: its held circle already sits closer to a capsule, so a radius-scaled seam would widen a translucent rim.
       const holds = new Map<Node, Set<string>>();
       root.walkRules((rule) => {
         if (skipped(rule) || !(rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "--sq-hold")) return;
@@ -139,7 +140,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       });
       for (const [parent, set] of holds) {
         const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
-        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
+        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }, { prop: "--sq-seam", value: "1px" }] }] });
       }
       if (selectors.size + lone.size + native.size + nativeLone.size === 0) {
         // A stroke alone still reads --sq-m, so it needs the property's initial value.
@@ -645,12 +646,16 @@ function ringHost(): object[] {
 
 /**
  * The host's padding box, from its rounded border's inner edge: the layer starts where that border stops, overlapping it by
- * SEAM along the arcs (a host may shrink it with --sq-seam, as a state wash does so it is not painted twice there) so the background cannot show between them, and stays inside the padding box, which an
- * overflow: hidden host clips to.
+ * seam(k) along the arcs (a host may override it with --sq-seam, as a state wash does so it is not painted twice there) so
+ * the background cannot show between them, and stays inside the padding box, which an overflow: hidden host clips to.
+ * Shrinking a circle's radius by s shifts its arc outward by (1 - cos θ) * s, which thins as the radius grows; scaling the
+ * default seam with the corner radius (at least 1px) closes the subpixel anti-aliasing seam on larger controls such as Select.
+ * @claim "Shrinking a circle's radius by s" scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: the border layer's overlap with the padding box is --sq-seam, scaling with the corner radius by default, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (bdw))
  */
 function paddingBox(): string {
   const [t, r, b, l] = DRAWN;
-  const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
+  const seam = (k: string) => `var(--sq-seam, max(1px, 0.14 * min(var(--sq-${k}), 50%)))`;
+  const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${seam(k)})`;
   const x = (offset: string, far: boolean) => (far ? `calc(100% - ${r} - ${offset})` : `calc(${l} + ${offset})`);
   const y = (offset: string, far: boolean) => (far ? `calc(100% - ${b} - ${offset})` : `calc(${t} + ${offset})`);
   const arc = (k: string, w: string, h: string) => `of ${inner(k, w)} ${inner(k, h)} cw`;
@@ -662,8 +667,6 @@ function paddingBox(): string {
     `vline to ${y(inner("tl", t), false)}`, `arc to ${x(inner("tl", l), false)} ${y("0px", false)} ${arc("tl", l, t)}`, "close",
   ].join(", ");
 }
-
-const SEAM = "var(--sq-seam, 1px)";
 
 /** The border's inner corners: the border's colour between the rounded border's inner edge and the inner squircle. */
 function borderLayer(): object[] {
