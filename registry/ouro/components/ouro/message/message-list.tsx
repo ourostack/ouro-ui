@@ -2203,8 +2203,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held.current = false;
       return reachesEnd;
     };
-    const open = (mounting?: boolean): boolean => {
-      if (content.querySelector(items) === null) return false;
+    const open = (mounting?: boolean) => {
+      if (content.querySelector(items) === null) return;
       opened = true;
       // Every message already drawn as the list opens counts as known, so one later moved to the end (not just sent)
       // is told apart from a genuinely new one.
@@ -2217,7 +2217,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (pinned.current) followEnd();
         // Stryker disable next-line CallExpression: on empty-to-nonempty open the same commit's follow/windowSync runs hold() -> keepAnchor() right after.
         pendingEndRef.current = keepAnchor(mounting);
-        return true;
+        return;
       }
       // In the middle of the view, or its top at the view's top when it is taller. The springs are at rest as it opens.
       const reachesEnd = centre(target);
@@ -2230,10 +2230,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       pinned.current = reachesEnd;
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
-      return true;
     };
     followEnd();
-    if (!open(true)) pendingEndRef.current = keepAnchor(true);
+    open(true);
+    // Stryker disable next-line ConditionalExpression: open(true) already ran keepAnchor(true) when messages were present, so running it again when opened is true only repeats the same endAt read.
+    if (!opened) pendingEndRef.current = keepAnchor(true);
     // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
     stayRef.current = () => {
       pinned.current = false;
@@ -2624,7 +2625,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
-      if (!opened) return void open();
+      if (!opened) return open();
       const newest = [...content.querySelectorAll<HTMLElement>(items)].at(-1);
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
       // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
