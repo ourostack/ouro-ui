@@ -242,7 +242,7 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
   // number field's group and a composer frame anywhere above what has focus.
   const shell = document.body.appendChild(document.createElement("div"));
   shell.innerHTML = `
-    <section><div class="ouro-field-cue"><div data-ouro-number-field-group><div data-ouro-input-group><span><label><input></label></span></div></div></div></section>
+    <section><div class="ouro-field-cue"><div data-ouro-number-field-group><div data-ouro-input-group><div><span><label><input></label></span></div></div></div></div></section>
     <section><div data-ouro-composer-frame><div><div><button>Send</button><div contenteditable data-ouro-composer-editor></div></div></div></div></section>`;
   const [fieldSection, composerSection] = [...shell.children] as [HTMLElement, HTMLElement];
   const input = shell.querySelector("input")!;
@@ -258,9 +258,10 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
   try {
     press("mouse");
     input.focus();
-    // Two levels up from the input, and every field host above it; the sections and the shell around them stay unmarked.
+    // Two levels up from the input, and every field host above it; the plain wrapper a third level up, the sections and
+    // the shell around them stay unmarked.
     expect(new Set(marked())).toEqual(new Set([label, span, inputGroup, numberGroup, cue]));
-    expect([fieldSection, shell, document.body].some((element) => element.hasAttribute("data-ouro-pressed-within"))).toBe(false);
+    expect([span.parentElement!, fieldSection, shell, document.body].some((element) => element.hasAttribute("data-ouro-pressed-within"))).toBe(false);
     key("Tab");
     expect(marked()).toEqual([]);
     press("mouse");
@@ -277,6 +278,12 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
     expect(composerSection.hasAttribute("data-ouro-pressed-within")).toBe(false);
     key("Tab");
     expect(marked()).toEqual([]);
+    // An input straight in the body marks neither the body nor the page.
+    const bare = document.body.appendChild(document.createElement("input"));
+    press("mouse");
+    bare.focus();
+    expect([document.body, document.documentElement].map((element) => element.hasAttribute("data-ouro-pressed-within"))).toEqual([false, false]);
+    bare.remove();
   } finally {
     shell.remove();
   }
