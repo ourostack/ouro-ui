@@ -24,13 +24,13 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
     const update = () => {
-      const states = [...elements].map((icon) => [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon)] as const);
+      const states = [...elements].map((icon) => [icon, !shown.get(icon) || icon.closest("[inert]") != null || !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true })] as const);
       states.forEach(([icon, hidden]) => icon.toggleAttribute(paused, hidden));
     };
     const mutations = new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName !== paused)) frame ||= window.requestAnimationFrame(tick);
+      if (records.some(({ attributeName, target }) => attributeName !== paused && (attributeName === "inert" || !(target as Element).closest("[inert]")))) frame ||= window.requestAnimationFrame(tick);
     });
-    mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
+    mutations.observe(document.documentElement, { attributes: true, childList: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
       entries.forEach(({ target, contentRect: { width, height } }) => shown.set(target, width * height));
       update();

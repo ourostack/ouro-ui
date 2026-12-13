@@ -132,6 +132,33 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it("reads no visibility for an icon inside an inert subtree, nor for changes made inside one", async () => {
+    const [icon, other] = render("<div><svg></svg></div><svg></svg>");
+    await frames();
+    const inside = icon!.parentElement!;
+    inside.inert = true;
+    await frames();
+    expect(running(icon!)).toBe(false);
+    const read = vi.spyOn(other!, "checkVisibility");
+    inside.setAttribute("data-state", "busy");
+    inside.append(document.createElement("span"));
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+    inside.inert = false;
+    await frames();
+    expect(read).toHaveBeenCalled();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("does not check visibility for a change to text", async () => {
+    const [icon] = render("<p>one</p><svg></svg>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    host.querySelector("p")!.firstChild!.textContent = "two";
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("tracks visibility controlled by siblings and replacement stylesheets", async () => {
     const [icon] = render('<style>.closed + .panel {opacity:0}</style><div class="closed"></div><div class="panel"><svg></svg></div>');
     const sibling = host.querySelector<HTMLElement>(".closed")!;
