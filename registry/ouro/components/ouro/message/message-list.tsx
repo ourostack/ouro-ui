@@ -2304,7 +2304,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A positive carry never exposes blank space at the top; deferring it until scrollTop reaches 0 avoids writing scrollTop
       // mid-flick against WebKit's scrolling thread, and carries within one viewport drain directly on translate at scrollTop 0.
       // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
-      const nearTop = heading <= 0 && (carried < 0 ? top < edge() : carried > scroller.clientHeight && top <= 0);
+      const nearTop = heading <= 0 && (carried < 0 ? top < edge() - carried : carried > scroller.clientHeight && top <= 0);
       // Stryker disable next-line EqualityOperator: a scroll position exactly at the margin pays a frame sooner or later, and moves nothing on screen either way.
       const nearBottom = heading >= 0 && top > last - edge();
       return space || nearTop || nearBottom;
@@ -2395,31 +2395,39 @@ export function MessageList(props: MessageListProps): JSX.Element {
       dropCarried(content);
       // In whole pixels: WebKit drops the fraction of a scroll position written to it, so a carry of 3,499.99 px moved the
       // reader's place a whole pixel there (ourostack/ouro-ui#2648).
-      const applied = scrollOwn(Math.round(by));
+      let want = Math.round(by);
+      // Space kept above the first message takes a move down first: older pages coming in above, one after another, would otherwise
+      // pile it up while the reader goes nowhere. The content moves up by the space given back, as a scroll of that much would.
+      const absorbed = want > 0 && slack > 0 ? Math.min(slack, want) : 0;
+      if (absorbed > 0) {
+        want -= absorbed;
+        setSlack(slack - absorbed);
+      }
+      const applied = scrollOwn(want);
       // Stryker disable next-line CallExpression: left where it held the view, the mark is moved to the content's end by the keepAnchor the write's scroll event brings.
       holdEnd(contentEnd());
       // A scroll position written while the wheel turns may land in part there, and the rest settles frames later against the
       // reader. Where no end stopped the write, what has not landed stays carried, drawn by the translate, until a later write lands it.
       const top = readTop(scroller);
       // Stryker disable next-line ConditionalExpression,EqualityOperator: at the end a write that was stopped leaves its rest drawn by the translate only until the wheel rests, where the next pay finds nothing to land and lets it go.
-      const unlanded = wheeling && top > 0 && top < farthest() ? Math.round(by) - applied : 0;
+      const unlanded = wheeling && top > 0 && top < farthest() ? want - applied : 0;
       // Stryker disable next-line EqualityOperator: a part of exactly one pixel kept carried or paid with the next write moves nothing on screen that WebKit shows, which keeps whole pixels.
       if (Math.abs(unlanded) >= 1) {
         payEcho = null;
         carriedRef.current = unlanded;
         drawCarried(content, unlanded);
         // Stryker disable next-line AssignmentOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write, as everywhere else it is paid.
-        taken += applied;
+        taken += applied + absorbed;
         return rest();
       }
       carriedRef.current = 0;
       payEcho = Math.abs(applied) >= PAY_ECHO_MIN_PX ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0 } : null;
       // What the list's start stops, the part of the move past it, goes above the content instead, so the content stays where the
       // reader sees it.
-      setSlack(slack + Math.max(0, -(before + by)));
+      setSlack(slack + Math.max(0, -(before + want)));
       // The anchors sit where they did in the content, which a scroll does not move: only the list's own scroll since they were
       // taken is left out of the reader's, so a change waiting for the resize observer is still held.
-      taken += applied;
+      taken += applied + absorbed;
       letGo();
     };
     // Pays once the wheel has rested: after the rest, in a frame, so a page drawing nothing still begins one to tell by.

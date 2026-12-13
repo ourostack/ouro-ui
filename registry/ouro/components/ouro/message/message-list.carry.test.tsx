@@ -686,7 +686,7 @@ describe("MessageList carry and reach", () => {
     // Wheel DOWN at scrollTop 0 with negative carry does not pay inside passive onWheel (delta < 0 guard).
     await act(async () => root.render(<Chat items={items(200, 20)} windowing={false} springy={false} />));
     await settle(scroller);
-    await scrollTo(scroller, 150);
+    await scrollTo(scroller, 250);
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
     await act(async () => root.render(<Chat items={items(140, 20)} windowing={false} springy={false} />));
     await frame();
@@ -875,7 +875,7 @@ describe("MessageList carry and reach", () => {
 describe("MessageList paying into a stale scroll echo", () => {
   // The list pays what it carried (a message above the reader grew by `words`), then WebKit's scroll thread delivers the scroll
   // position from before the pay, before the wheel's own event: returns where the pay put the list, and where the list ends up.
-  async function echo(words: number, more: number, step = 0) {
+  async function echo(words: number, more: number, step = 0, mode = 0, late = 0) {
     const { scroller, root } = await render(<Chat items={conversation(500)} />);
     await scrollTo(scroller, 3000);
     const reading = firstVisible(scroller);
@@ -896,7 +896,9 @@ describe("MessageList paying into a stale scroll echo", () => {
     await frame();
     const to = scroller.scrollTop;
     // No wheel event has reached the main thread: the scroll lands where the list was before the pay.
-    if (step !== 0) await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: step })));
+    now += late;
+    const deltaY = mode === 1 ? step / 40 : mode === 2 ? step / scroller.clientHeight : step;
+    if (step !== 0) await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode: mode })));
     await act(async () => void (scroller.scrollTop = from + step));
     await frame();
     await frame();
@@ -916,8 +918,50 @@ describe("MessageList paying into a stale scroll echo", () => {
     expect(Math.abs(after - to)).toBeLessThanOrEqual(ROUNDING);
   });
 
-  it("keeps a wheel step that reached the main thread after the pay, as part of where the list goes back to", async () => {
-    const { to, after } = await echo(100, 200, -30);
-    expect(Math.abs(after - (to - 30))).toBeLessThanOrEqual(ROUNDING);
+  it.each([
+    ["pixels", 0, -30],
+    ["lines", 1, -40],
+    ["pages", 2, -200],
+  ])("keeps a wheel step in %s that reached the main thread after the pay, as part of where the list goes back to", async (_, mode, step) => {
+    const { to, after } = await echo(100, 200, step, mode);
+    expect(Math.abs(after - (to + step))).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("leaves a scroll alone once the pay is long past", async () => {
+    const { from, after } = await echo(100, 200, -30, 0, 300);
+    expect(after).toBe(from - 30);
+  });
+});
+
+describe("MessageList paying at the top", () => {
+  const rows = (from: number, to: number, tall = 100) => Array.from({ length: to - from }, (_, at) => ({ id: from + at, text: "", tall }));
+
+  it("pays a carry of rows that came in above once the reader is within the margin of them, as it does at the bottom", async () => {
+    const chat = (first: number) => <Chat items={rows(10, 300).map((item) => (item.id === 10 ? { ...item, tall: first } : item))} windowing={false} springy={false} />;
+    const { scroller, rerender } = await render(chat(400));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const shrunk = 300;
+    await scrollTo(scroller, shrunk + scroller.clientHeight / 8);
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(100));
+    expect(content.style.translate).toBe("");
+  });
+
+  it("takes rows that came in above out of the space kept above the first message before it scrolls, so older pages do not pile it up", async () => {
+    const chat = (from: number, shrunk: boolean) => (
+      <Chat items={rows(from, 300).map((item) => (item.id === 100 ? { ...item, tall: shrunk ? 20 : 300 } : item))} windowing={false} springy={false} />
+    );
+    const { scroller, rerender } = await render(chat(100, false));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 100);
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(100, true));
+    const kept = parseFloat(content.style.marginBlockStart);
+    expect(kept).toBeGreaterThan(100);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(94, true));
+    expect(parseFloat(content.style.marginBlockStart)).toBeLessThan(kept - 100);
   });
 });
