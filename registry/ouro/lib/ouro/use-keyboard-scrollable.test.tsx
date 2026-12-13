@@ -282,9 +282,11 @@ it("observes afresh when typing and other text change in the same batch", async 
   const observe = vi.spyOn(ResizeObserver.prototype, "observe");
   const text = (selector: string) => host.querySelector(selector)!.firstChild as Text;
   text("[data-editable]").data = "typed in a batch";
+  text("[data-editable]").data = "typed again in a batch";
   text("[data-plain]").data = "plain, in a batch";
   await frames();
-  expect(observe).toHaveBeenCalled();
+  await frames();
+  expect(observe).toHaveBeenCalledTimes(2);
 });
 
 it("observes afresh when text changes and is then removed before the batch is delivered", async () => {
