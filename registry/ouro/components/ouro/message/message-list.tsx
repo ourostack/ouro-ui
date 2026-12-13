@@ -2676,6 +2676,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const keepWholeRef = useRef<() => boolean>(undefined);
   const toppedRef = useRef<HTMLElement | null>(null);
   const paddedRef = useRef(0);
+  const basePadRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2847,7 +2848,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
       if (nextPad !== prevPad) {
-        content.style.paddingTop = nextPad > 0 ? `${parseFloat(getComputedStyle(content).paddingTop) - prevPad + nextPad}px` : "";
+        if (nextPad > 0) {
+          // Where padding reads in whole pixels the applied fraction reads rounded, so only the growth over the padding read before any was applied is taken off.
+          const computed = parseFloat(getComputedStyle(content).paddingTop);
+          if (prevPad === 0) basePadRef.current = computed;
+          const applied = prevPad === 0 ? 0 : Math.max(0, computed - basePadRef.current);
+          content.style.paddingTop = `${computed - applied + nextPad}px`;
+        } else content.style.paddingTop = "";
         if (nextPad > 0) grown = true;
         paddedRef.current = nextPad;
       }
@@ -3000,7 +3007,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line ConditionalExpression: a list drawn whole measures no slot to place a band by, and draws every child whatever the band says.
       if (!windowed) {
-        if (rounded) followEndRef.current!();
+        if (rounded && !scrolled) followEndRef.current!();
         return;
       }
       // Where each child starts, with the gap before it, from a slot drawn, which is where it is: the space kept for the
