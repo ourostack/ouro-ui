@@ -1052,7 +1052,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
           </span>
         )),
-    [nowMinutes, todayIndex, formats.hour, markedMutedClass],
+    [nowMinutes, todayIndex, formats.hour],
   );
   const pieceByKey = useMemo(() => new Map(pieces.map((piece) => [piece.key, piece])), [pieces]);
   const dayHeaderNodes = useMemo(
@@ -1078,7 +1078,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
             </div>
           )),
-    [days, todayIndex, coveredCursor?.day, markOf, markedMutedClass, formats.dayNumber, formats.weekdayShort],
+    [days, todayIndex, coveredCursor?.day, markOf, formats.dayNumber, formats.weekdayShort],
   );
   const daySummaryNodes = useMemo(
     () => renderDaySummary ? (
@@ -1091,7 +1091,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               ))}
             </>
           ) : null,
-    [renderDaySummary, days, markOf, markedMutedClass, formats.fullDay],
+    [renderDaySummary, days, markOf, formats.fullDay],
   );
 
   const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
