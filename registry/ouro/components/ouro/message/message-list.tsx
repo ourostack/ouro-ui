@@ -2755,7 +2755,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
   // Whether widen() is starting a bounded per-frame overscan expansion, and whether active drip slices belong to it.
+  // Stryker disable next-line BooleanLiteral: initial value only matters before wide.current becomes true; widen() always sets chunked.current = true when setting wide.current = true.
   const chunked = useRef(false);
+  // Stryker disable next-line BooleanLiteral: widen() always sets widenSlice.current = true before adding widen keys to exposed, and reader scrolls always reset it to false before adding scroll-exposed keys.
   const widenSlice = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const widen = (after = -Infinity) => {
@@ -3166,6 +3168,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
       // Never evict already-mounted pre-widen rows within overscan on frame 1 only to remount them one frame later on widen().
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: band === null implies !wide.current on frame 1 (widen() runs only after a band commits), and when near === from, Math.max(from, keepFrom) equals from since keepFrom <= from.
       if (band === null && pinned.current && !wide.current && near < from) from = Math.max(near, keepFrom);
       let inBand = keys.slice(from, to + 1);
       // Post-open widen expands overscan in bounded per-frame slices (<= 320 px, at least 1 row) so heavy rows never spike one frame.
@@ -3173,6 +3176,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         chunked.current = false;
         widenSlice.current = true;
         for (const key of inBand) {
+          // Stryker disable next-line ConditionalExpression: candidates below already filters !drawn.has(key), so adding an already-drawn key here changes nothing.
           if (!tops.current.has(key)) {
             arriving.current.add(key);
             exposed.current.add(key);
@@ -3217,6 +3221,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           chunk++;
         }
         const later = candidates.slice(chunk).map(({ key }) => key);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: reader scrolls reset widenSlice.current = false before adding scroll-exposed keys, so clearing it when widening finishes only avoids stale state between widenings.
         if (later.length === 0) widenSlice.current = false;
         exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);

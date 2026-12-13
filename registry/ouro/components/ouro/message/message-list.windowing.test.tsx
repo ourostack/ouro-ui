@@ -4518,7 +4518,7 @@ describe("MessageList windowing", () => {
       });
       const afterFirstSlice = messages(scroller2).length;
       expect(afterFirstSlice - initialCount).toBeGreaterThanOrEqual(1);
-      expect(afterFirstSlice - initialCount).toBeLessThanOrEqual(4);
+      expect(afterFirstSlice - initialCount).toBeLessThanOrEqual(3);
       // Full overscan still lands once subsequent slices complete.
       frames.release();
       await settle(scroller2);
