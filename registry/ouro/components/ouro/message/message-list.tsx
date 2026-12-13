@@ -1522,13 +1522,27 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // A find opens at its match, which the find layer scrolls to once its code is here: until it says that scroll has come
   // (or that there is no match), the list's first scroll is still to come, so its scroll thumb waits rather than showing
   // at the place it is about to leave. Set after hydration, so the server's HTML matches the client's.
+  // If the reader gestures on the scroller before that scroll lands (such as dragging after HOLD_FIND reveals the list),
+  // their gesture takes ownership of the viewport: once the find layer arrives, it still counts and highlights matches
+  // without yanking the list away. A later change to `find` asks for a fresh scroll.
   const [findSettled, setFindSettled] = useState(false);
+  const [findTaken, setFindTaken] = useState<string | null>(null);
+  const findKey = hasFind ? `${find.query}\0${find.current}` : null;
   useLayoutEffect(() => {
     if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;
     scroller.toggleAttribute(scrollOwed, true);
-    return () => scroller.removeAttribute(scrollOwed);
-  }, [hasFind, findSettled]);
+    const take = () => {
+      setFindTaken(findKey);
+      setFindSettled(true);
+    };
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const type of gestures) scroller.addEventListener(type, take, { passive: true });
+    return () => {
+      scroller.removeAttribute(scrollOwed);
+      for (const type of gestures) scroller.removeEventListener(type, take);
+    };
+  }, [hasFind, findSettled, findKey]);
   // The hold (see `findHeld`): `visibility` keeps the layout the find measures and scrolls, and leaves the messages out of the
   // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's. Meanwhile no message
   // can take focus, so the list itself is the Tab stop, and the effect that hands focus to a message once it has them waits.
@@ -3949,7 +3963,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onMarks={setFindMarks}
           request={requestRef}
           reserveJumpRoom={setJumpRoom}
-          onSettled={() => setFindSettled(true)}
+          scroll={findTaken !== findKey}
+          onSettled={() => {
+            setFindSettled(true);
+            setFindTaken(null);
+          }}
         />
       ) : null}
     </div>
