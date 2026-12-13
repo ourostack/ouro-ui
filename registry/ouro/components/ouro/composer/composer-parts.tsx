@@ -1348,6 +1348,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         COMMAND_PRIORITY_HIGH,
       ),
       editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
+        // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
         if (!dirtyElements.size && !dirtyLeaves.size) return;
         const markdown = readMarkdown();
         showEmpty.current(markdown === "");
