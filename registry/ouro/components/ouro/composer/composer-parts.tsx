@@ -801,10 +801,8 @@ function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: num
   return low;
 }
 // The Markdown, with the selection's ends as offsets into it.
-function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, cachedMarkdown?: string) {
+function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, value: string) {
   if (plainMarkdownIfSimple(editor) !== null) return readControl(editor);
-  // Stryker disable next-line LogicalOperator: the cache holds the Markdown this state converts to, which toMarkdown would read again.
-  const value = cachedMarkdown ?? toMarkdown(editor);
   const points = editor.read((): Point[] | undefined => {
     const selection = $currentSelection(editor);
     return $isRangeSelection(selection) ? [selection.anchor, selection.focus].map((point): Point => [point.key, point.offset, point.type]) : undefined;
@@ -1305,7 +1303,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           if (given !== undefined) {
             // The Markdown goes in once this update has ended, as the editorRef's setRangeText puts it in.
             queueMicrotask(() => {
-              const { start, end } = readMarkdownControl(editor, copy());
+              const { start, end } = readMarkdownControl(editor, copy(), readMarkdown());
               putMarkdown(given, start, end);
             });
             return true;

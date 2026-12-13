@@ -48,6 +48,12 @@ describe("Composer rich editor keystrokes", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("puts the caret of an unfocused box holding marks at the end of its Markdown", async () => {
+    const { editor } = await render(markdown({ defaultValue: "some **bold** words" }));
+    expect(editor.value).toBe("some **bold** words");
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([19, 19]);
+  });
+
   it("puts a plain box's Markdown offset at the same text offset, held within the text", async () => {
     const { editor } = await render(markdown({ defaultValue: "plain words" }));
     editor.focus();
