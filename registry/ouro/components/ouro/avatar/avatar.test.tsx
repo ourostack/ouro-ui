@@ -1051,8 +1051,7 @@ describe("Avatar presence", () => {
       expect(center.y).toBeGreaterThan(0);
       expect(getComputedStyle(dots[index]!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
       // The ring is the avatar cut away, so the glyph fills the whole dot.
-      const glyph = dots[index]!.querySelector("svg")!.getBoundingClientRect();
-      expect(glyph.width).toBe(dot.width);
+      expect(dots[index]!.tagName.toLowerCase()).toBe("svg");
     }
   });
 
@@ -1161,6 +1160,19 @@ describe("Avatar presence", () => {
     expect(surface(dotted!).getAttribute("data-ouro-bite")).toBe("");
   });
 
+  it("draws the dot as one svg with no box around it, and an unknown presence as that svg with nothing in it", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" presence="busy" presenceLabel="Busy" />
+        <Avatar name="Ben Ito" presence="unknown" presenceLabel="Presence unknown" />
+      </>,
+    );
+    const [busy, unknown] = [...host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')];
+    expect(busy!.querySelectorAll("*")).toHaveLength(3);
+    expect(unknown!.querySelectorAll("*")).toHaveLength(2);
+    expect(busy!.querySelector("[data-ouro-avatar-presence]")!.parentElement).toBe(busy);
+  });
+
   it("moves to the other corner right to left", async () => {
     const { host } = await render(
       <div dir="rtl">
@@ -1188,7 +1200,7 @@ describe("Avatar presence", () => {
         ))}
       </>,
     );
-    const glyphs = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg")];
+    const glyphs = [...host.querySelectorAll<HTMLElement>("svg[data-ouro-avatar-presence]")];
     expect(glyphs).toHaveLength(states.length);
     // Every state draws different marks, so none relies on color alone.
     expect(new Set(glyphs.map((glyph) => glyph.innerHTML.replace(/ class="[^"]*"/g, ""))).size).toBe(states.length);
@@ -1237,7 +1249,7 @@ describe("Avatar presence", () => {
         <Avatar name="Ben Ito" presence="busy" presenceLabel="Busy" />
       </div>,
     );
-    const [away, busy] = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg [data-ouro-presence-shape]")];
+    const [away, busy] = [...host.querySelectorAll<HTMLElement>("svg[data-ouro-avatar-presence] [data-ouro-presence-shape]")];
     // The overridden state draws the app's color, not the shipped warning tone.
     expect(getComputedStyle(away!).fill).toBe(amber);
     expect(getComputedStyle(away!).fill).not.toBe(token("warning"));

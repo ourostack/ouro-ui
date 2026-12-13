@@ -1,0 +1,1 @@
+- Changed: [An Avatar draws its presence dot as one svg with no box around it, so a list of people styles fewer elements](registry/ouro/components/ouro/avatar/avatar.test.tsx "verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar presence > draws the dot as one svg with no box around it, and an unknown presence as that svg with nothing in it)")

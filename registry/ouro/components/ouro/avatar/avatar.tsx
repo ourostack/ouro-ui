@@ -550,7 +550,7 @@ const dotFill = "M16.0 8.0L16.0 9.1L16.0 10.1L15.9 11.3L15.8 12.5L15.4 13.7L14.7
 const dotRing = "M15.0 8.0L15.0 8.9L15.0 9.9L14.9 10.9L14.8 11.9L14.5 13.0L13.9 13.9L13.0 14.5L11.9 14.8L10.9 14.9L9.9 15.0L8.9 15.0L8.0 15.0L7.1 15.0L6.1 15.0L5.1 14.9L4.1 14.8L3.0 14.5L2.1 13.9L1.5 13.0L1.2 11.9L1.1 10.9L1.0 9.9L1.0 8.9L1.0 8.0L1.0 7.1L1.0 6.1L1.1 5.1L1.2 4.1L1.5 3.0L2.1 2.1L3.0 1.5L4.1 1.2L5.1 1.1L6.1 1.0L7.1 1.0L8.0 1.0L8.9 1.0L9.9 1.0L10.9 1.1L11.9 1.2L13.0 1.5L13.9 2.1L14.5 3.0L14.8 4.1L14.9 5.1L15.0 6.1L15.0 7.1Z";
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
-function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
+function PresenceGlyph({ presence, plain, className }: { presence: AvatarPresence; plain: boolean; className: string }): JSX.Element {
   // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
   // 40px up: at the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
   // 16-unit viewBox's units so it still anti-aliases to a crisp, bold edge rather than fading, as
@@ -559,7 +559,7 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
   // filled rect rather than a stroke for the same reason, at every size, as it always was.
   const line = { fill: "none", strokeWidth: plain ? 2.5 : 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
+    <svg data-ouro-avatar-presence="" viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
       {presence === "available" && (
         <>
           <path data-ouro-presence-shape="" d={dotFill} className={available} />
@@ -848,12 +848,12 @@ export function Avatar(props: AvatarProps): JSX.Element {
         </span>
       )}
       {presence && (
-        <span
-          data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
-        >
-          {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
-        </span>
+        // The dot's own svg is the positioned element, with no box around it: a list of people pays for every element an avatar draws.
+        <PresenceGlyph
+          presence={presence}
+          plain={plainSizes.includes(size)}
+          className={cn("pointer-events-none absolute box-border block", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
+        />
       )}
     </span>
   );
