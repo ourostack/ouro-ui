@@ -6,6 +6,7 @@ import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { scrollPositions } from "./scroll-rest.ts";
@@ -526,6 +527,12 @@ export async function settle(): Promise<void> {
     // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
     const load = sheetLoad();
     if (load !== undefined) await load.catch(() => undefined);
+    // A surface whose first scroll is still to come (MessageList waiting for its find layer to load and bring its match into
+    // view) has not settled yet: reading or dragging it before that scroll lands sees its unopened end, or catches the scroll
+    // mid-gesture (#6039).
+    await vi.waitFor(() => {
+      if (document.querySelector(`[${scrollOwed}]`)) throw new Error("a surface still owes its first scroll");
+    }, waitOptions);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
@@ -543,7 +550,7 @@ export async function settle(): Promise<void> {
     before = after;
     if (scrolled && unsettled.length === 0) scrolling++;
     else round++;
-    if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]")) {
+    if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]") && !document.querySelector(`[${scrollOwed}]`)) {
       if (++quiet === 2) return;
       continue;
     }
