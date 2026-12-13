@@ -547,13 +547,38 @@ for (const engine of engines) {
                   hoverNotShownAgain.add(target);
                 }
               }
-              for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
-                if (!opener?.reachable) continue;
-                await page.mouse.click(opener.x, opener.y);
-                await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                if (reached(found)) return found;
+              // A control on the way that a hover showed (a message's action bar, whose menu holds the control) is
+              // brought back as a person brings it back, by hovering what showed it, and the way is opened from there,
+              // not from the outermost, whose press may take the bar away; from the outermost when that does not work.
+              let from = 0;
+              let fromAt: Located | undefined;
+              for (let index = ancestors.length - 1; index > 0; index--) {
+                const step = ancestors[index]!.target;
+                const shower = hoverShownBy.get(step);
+                if (shower === undefined || hoverNotShownAgain.has(step)) continue;
+                fromAt = await call<Located | undefined>(service, "locate", step, false);
+                const way = fromAt?.reachable ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
+                if (way?.reachable) {
+                  await page.mouse.move(0, 0);
+                  await page.mouse.move(way.x, way.y);
+                  // It may show a moment after the pointer arrives: up to 1.5 s.
+                  const shownBy = performance.now() + 1500;
+                  while (!(fromAt = await call<Located | undefined>(service, "locate", step, false, true))?.reachable && performance.now() < shownBy) await paint(page);
+                }
+                if (fromAt?.reachable) from = index;
+                break;
+              }
+              for (const start of from > 0 ? [from, 0] : [0]) {
+                for (const [index, ancestor] of ancestors.entries()) {
+                  if (index < start) continue;
+                  // The control a hover brought back is pressed where it was found, while the hover still holds it.
+                  const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
+                  if (!opener?.reachable) continue;
+                  await page.mouse.click(opener.x, opener.y);
+                  await paint(page);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
