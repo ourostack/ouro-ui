@@ -1051,7 +1051,7 @@ test("pages-clear.sh skips a deployments listing that is not a clean sha list, i
 test("every job in pages.yml has timeout-minutes, so a hung step frees the pages concurrency group instead of blocking every later run (#3375)", () => {
   const pages = workflow("pages.yml");
   const jobs = pages.split(/^jobs:\n/m)[1].split(/\n(?= {2}[\w-]+:\n)/);
-  assert.ok(jobs.length >= 3, "tip, build and deploy are all present");
+  assert.equal(jobs.length, 1, "tip check, build and deploy share one job so Pages queues for a single runner (#6064)");
   for (const job of jobs) {
     const id = job.match(/^ {2}([\w-]+):/)[1];
     assert.match(job, /^ {4}timeout-minutes: \d+$/m, `${id} has no timeout-minutes, so a hung step could block the pages concurrency group for the default six hours`);
@@ -1062,11 +1062,18 @@ test("Pages clears a deployment still in progress before it deploys, and deploys
   const deploy = workflow("pages.yml").split("\n  deploy:\n")[1];
   const steps = deploy.slice(deploy.indexOf("    steps:"));
   assert.match(deploy, /^ {6}url: \$\{\{ steps\.again\.outputs\.page_url \|\| steps\.deployment\.outputs\.page_url \}\}$/m);
-  const clear = steps.indexOf('- run: scripts/pages-clear.sh "$GITHUB_SHA"');
-  const first = steps.indexOf("- id: deployment\n        continue-on-error: true\n        uses: actions/deploy-pages@");
+  const upload = steps.indexOf("uses: actions/upload-pages-artifact@");
+  const clear = steps.indexOf('run: scripts/pages-clear.sh "$GITHUB_SHA"');
+  const first = steps.indexOf("- id: deployment\n        if: steps.tip.outputs.current == 'true'\n        continue-on-error: true\n        uses: actions/deploy-pages@");
   const again = steps.indexOf("- id: again\n        if: steps.deployment.outcome == 'failure'\n        uses: actions/deploy-pages@");
-  assert.ok(clear > 0 && first > clear && again > first, "clear, deploy, then deploy again only after a refusal");
-  assert.match(steps, /- if: steps\.deployment\.outcome == 'failure'\n {8}run: \|\n[^\n]*\n {10}scripts\/pages-clear\.sh "\$GITHUB_SHA"\n/);
+  assert.ok(upload > 0 && clear > upload && first > clear && again > first, "upload, clear, deploy, then deploy again only after a refusal");
+  assert.match(steps, /- if: steps\.deployment\.outcome == 'failure'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}GH_REPO: \$\{\{ github\.repository \}\}\n {8}run: \|\n[^\n]*\n {10}scripts\/pages-clear\.sh "\$GITHUB_SHA"\n/);
+});
+
+test("Release's pages job timeout leaves headroom over a queued Pages deploy and the 15-minute live namespace wait (#6064)", () => {
+  const pagesJob = workflow("release.yml").split(/^ {2}pages:\n/m)[1].split(/^ {2}publish:\n/m)[0];
+  const timeout = Number(pagesJob.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
+  assert.ok(timeout >= 45 && timeout <= 60, `release.yml pages timeout-minutes is ${timeout}`);
 });
 
 test("scheduled-failure.sh comments with the text it is given, and says \"Failed again\" by default", () => {
