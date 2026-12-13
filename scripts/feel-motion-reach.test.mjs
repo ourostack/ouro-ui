@@ -565,3 +565,33 @@ test("the motion sweep presses three more of a catalogue whose choices each clos
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep presses the commands of the first three menus that alike buttons open, and lists the rest", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-menus-");
+  const work = scratchDir("feel-motion-menus-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/RowMenus", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/RowMenus" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      // Every row's button is exercised in full, opening and closing its menu.
+      const triggers = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>button\[fixture-rows:trigger\]:0$/.test(name));
+      assert.equal(triggers.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 5, JSON.stringify(attempt.controls));
+      // The commands of the first three rows' menus are exercised in full; those of the last two, the same commands, are listed.
+      const commands = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>div:1>button:\d+$/.test(name));
+      assert.deepEqual(commands.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).map(([name]) => Number(/li:(\d+)/.exec(name)[1])).sort(), [0, 0, 1, 1, 2, 2], JSON.stringify(attempt.controls));
+      assert.equal((attempt.skipped ?? []).filter((entry) => entry.includes("menus of its kind already had their commands exercised in full")).length, 4, JSON.stringify(attempt.skipped));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
