@@ -582,6 +582,9 @@ describe("MessageList carry and reach", () => {
     expect(carriedPx()).toBeCloseTo(200, 0);
     fakeTop = null;
     delete (scroller as { scrollTop?: number }).scrollTop;
+    // Flush the native scroll event queued by protoTop.set(0) before draining, so only onWheel's windowSync shrinks the band.
+    await frame();
+    expect(carriedPx()).toBeCloseTo(200, 0);
     // Drain the remaining 200 px at scrollTop 0: windowSync drops bottom rows now past keepTo.
     const countBefore = ids(scroller).length;
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
