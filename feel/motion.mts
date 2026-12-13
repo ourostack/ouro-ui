@@ -20,7 +20,7 @@ type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: bool
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
-type Hovered = Landing & { moved?: boolean };
+type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 type Step = { target: string; selected?: string | null };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
@@ -63,6 +63,17 @@ function sample(targets: Target[]): boolean[] {
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
 /** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
 const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
+/**
+ * Of the controls of one kind still to press once, those pressed: the next, the middle and the last (`ALIKE` of them).
+ * Used for a kind whose first `ALIKE` were each gone after their first press, so each press of another costs opening its
+ * way again (an emoji its picker closes after).
+ */
+function spread(names: string[]): Set<string> {
+  if (names.length <= ALIKE) return new Set(names);
+  return new Set(Array.from({ length: ALIKE }, (_, n) => names[Math.round((n * (names.length - 1)) / (ALIKE - 1))]!));
+}
+/** Why a control of a kind whose presses each close their way is not pressed, once `ALIKE` more of it were pressed once. */
+const goneReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind that were gone after their first press, and ${ALIKE} more of it (the next, the middle and the last) are pressed once: not pressed, since each press closes its way again`;
 /** Why a control in a panel hidden until found is not visited. */
 const undrawnReason = "in a panel hidden until found, which the page does not draw, so not hovered, pressed or keyed there";
 /** Why a control that moved after the sweep found it at rest is not pressed. */
@@ -473,6 +484,8 @@ for (const engine of engines) {
           // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
           // pressed once instead.
           const alikeGone = new Map<string, number>();
+          // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
+          const goneChosen = new Map<string, Set<string>>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -629,11 +642,19 @@ for (const engine of engines) {
              * it went, without scrolling (the fixture's `repoint`). `record`'s `skipped` says where a hover that did not reach
              * it went.
              */
-            async function hover(target: string, at: { x: number; y: number }, record: Attempt, n: number): Promise<boolean> {
+            async function hover(
+              target: string,
+              at: { x: number; y: number },
+              record: Attempt,
+              n: number,
+              away: { x: number; y: number } = { x: 0, y: 0 },
+              ancestors: Step[] = [],
+            ): Promise<boolean> {
               // Judged from before the pointer leaves, so it is away no longer than before: what the control's hover shows (a
-              // tooltip) has no more time to close.
+              // tooltip) has no more time to close. For a control inside a hover-opened popup, `away` stays on its trigger so
+              // moving off the control does not close the panel.
               await call(service, "armHover", target);
-              await page.mouse.move(0, 0);
+              await page.mouse.move(away.x, away.y);
               await page.mouse.move(at.x, at.y);
               await paint(page);
               let got = await call<Hovered>(service, "hovered", at.x, at.y);
@@ -652,6 +673,21 @@ for (const engine of engines) {
                   await page.mouse.move(to.x, to.y);
                   await paint(page);
                   got = await call<Hovered>(service, "hovered", to.x, to.y);
+                }
+              } else if (!got.landed && got.gone && (hoverShownBy.has(target) || ancestors.length > 0)) {
+                // A control whose hover-held popup closed while the pointer was away: reopen the way to it, then hover it
+                // directly from its trigger without moving out of the menu again.
+                const reopened = await locate(target, ancestors, false);
+                if (reopened?.reachable) {
+                  at.x = reopened.x;
+                  at.y = reopened.y;
+                  const freshAway = await call<{ x: number; y: number }>(service, "hoverAway", target, hoverShownBy.get(target) ?? restedOn.get(target));
+                  away.x = freshAway.x;
+                  away.y = freshAway.y;
+                  await call(service, "armHover", target);
+                  await page.mouse.move(reopened.x, reopened.y);
+                  await paint(page);
+                  got = await call<Hovered>(service, "hovered", reopened.x, reopened.y);
                 }
               }
               if (!got.landed) (record.skipped ??= []).push(`${target}: its hover ${n} went to ${got.wentTo}, not to it, so it is not counted`);
@@ -755,6 +791,15 @@ for (const engine of engines) {
                   ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
                 if (!exercised[index] || alike) {
                   seen.add(target.target);
+                  // A kind whose first `ALIKE` each closed their way: `ALIKE` more are pressed once, spread over the rest.
+                  const kind = target.catalogue;
+                  if (motion === "normal" && kind !== undefined && !target.command && (alikeGone.get(kind) ?? 0) >= ALIKE) {
+                    if (!goneChosen.has(kind)) goneChosen.set(kind, spread(targets.slice(index).filter((item) => item.catalogue === kind && !item.command && (item.target === target.target || !seen.has(item.target))).map((item) => item.target)));
+                    if (!goneChosen.get(kind)!.has(target.target)) {
+                      (attempt.skipped ??= []).push(goneReason(target.target));
+                      continue;
+                    }
+                  }
                   // Under reduced motion no settle is judged, so the press that would catch one is not made.
                   if (motion === "reduced") {
                     (attempt.skipped ??= []).push(alike
@@ -810,10 +855,12 @@ for (const engine of engines) {
                   }
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
-                    await page.mouse.move(0, 0);
+                    // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
+                    const away = await call<{ x: number; y: number }>(service, "hoverAway", target.target, hoverShownBy.get(target.target) ?? restedOn.get(target.target));
+                    await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
-                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1)) count("hover", target.target);
+                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
