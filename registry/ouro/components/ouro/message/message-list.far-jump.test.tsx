@@ -230,12 +230,23 @@ it("does not ask for another widening frame after the far-jump band widens", asy
   try {
     flushSync(() => jump(scroller, scroller.scrollTop - 4000));
     expect(outsideView(scroller).length).toBe(0);
+    // Drain the bounded 320 px widening slices until the full overscan band has landed.
+    for (let step = 0; step < 10; step++) {
+      const before = requests;
+      flushSync(() => {
+        frames.step();
+        vi.runOnlyPendingTimers();
+      });
+      if (requests === before) break;
+    }
+    expect(outsideView(scroller).length).toBeGreaterThan(0);
+    // Once widened, no further widening or drip frames are requested.
+    const settled = requests;
     flushSync(() => {
       frames.step();
       vi.runOnlyPendingTimers();
     });
-    expect(outsideView(scroller).length).toBeGreaterThan(0);
-    expect(requests).toBe(1);
+    expect(requests).toBe(settled);
   } finally {
     window.requestAnimationFrame = request;
     vi.useRealTimers();
