@@ -26,7 +26,6 @@ import { observeSize } from "@/registry/ouro/lib/ouro/size-observer";
 import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { renamedTones } from "@/registry/ouro/lib/ouro/tones";
-import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { addDays } from "@/registry/ouro/components/ouro/calendar/calendar-styles";
 import { inBrowser, onServer, subscribeNever } from "@/registry/ouro/components/ouro/local-date/local-date-styles";
@@ -407,11 +406,11 @@ const ownLines = "Its title, time and description are lines of their own, each d
 // mid-word ("11:00 AM –…"); the full range stays in the text.
 function startAndRest(range: string) {
   const split = /\s[–-]\s/.exec(range);
-  // Each piece is its own element, so one that wraps out of its line is an element wholly out of view.
+  // The start is the line's first item and the end an element of its own, so an end that wraps out of the line is wholly out of view.
   if (!split) return <span>{range}</span>;
   return (
     <>
-      <span>{range.slice(0, split.index)}</span>
+      {range.slice(0, split.index)}
       <span data-slot="time-grid-event-time-end" className="ms-1">{range.slice(split.index)}</span>
     </>
   );
@@ -450,9 +449,9 @@ const utcDate = (day: string) => new Date(`${day}T00:00:00Z`);
 const plainSpaces = (text: string) => text.replace(/[\u2009\u202f]/g, " ");
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 /** Hour and half-hour hairlines, drawn as borders. */
-const hourLines = Array.from({ length: 48 }, (_, index) => ({ at: index * 30, half: index % 2 === 1 }));
-const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-border";
-const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-[color-mix(in_oklab,var(--border)_50%,transparent)]";
+// One node per hour: its own line at the top, its half-hour line the ::after (an hour's border is 1px, so the half line sits 1px short of half).
+const hourLines = Array.from({ length: 24 }, (_, index) => index * 60);
+const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-border after:absolute after:inset-x-0 after:top-[calc(var(--ouro-time-grid-hour)/2-1px)] after:border-0 after:border-t after:border-solid after:border-[color-mix(in_oklab,var(--border)_50%,transparent)] after:content-['']";
 
 /** A length in minutes as a share of the grid's hour height. */
 // Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
@@ -1110,7 +1109,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     };
     const body = (
       <>
-        <TouchTarget />
         {bar ? (
           <span aria-hidden="true" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
         ) : (
@@ -1235,7 +1233,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               onFocus={() => setActive(key)}
               className={cn(eventClass, eventHitClass, toneBarClass.secondary, backgroundFillClass, statusClass.busy, timedClass, "z-[9]")}
             >
-              <TouchTarget />
               <span className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
                 <span className={`${lineClass} font-medium`} {...leftOut}>
                   <span>{stackLabel(stack.length)}</span>
@@ -1295,7 +1292,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               onFocus={() => setActive(key)}
               className={cn(eventClass, eventHitClass, toneBarClass.secondary, backgroundFillClass, statusClass.busy, timedClass, "inset-x-0 z-[9] items-start justify-center whitespace-nowrap px-0 text-center")}
             >
-              <TouchTarget />
               <span aria-hidden="true" dir="ltr" data-slot="time-grid-more-count" className="min-w-0 font-medium [unicode-bidi:isolate]">{`+${members.length}`}</span>
             </button>
           }
@@ -1431,8 +1427,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           ) : null}
           <div aria-hidden="true" className="relative">
             {hourLabels.map((hour) => (
-              <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
-                <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
+              <span key={hour} dir="ltr" data-slot="time-grid-hour-label" className={`absolute right-2 rtl:right-auto rtl:left-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums [unicode-bidi:isolate] ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
+                {formats.hour.format(Date.UTC(2026, 0, 1, hour))}
               </span>
             ))}
             {nowAt && todayIndex >= 0 ? (
@@ -1445,8 +1441,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             ) : null}
           </div>
           <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-y-0 end-0 start-(--ouro-time-grid-gutter)">
-            {hourLines.map((line) => (
-              <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
+            {hourLines.map((at) => (
+              <span key={at} data-slot="time-grid-line" className={hourLineClass} style={{ top: minutesTall(at) }} />
             ))}
           </div>
           {days.map((day, index) => {
