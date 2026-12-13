@@ -119,3 +119,64 @@ export function controlsCollide(a: Placed, b: Placed): OverlapBox | null {
   if (!overlap || drawnOver(a.element, a.element.parentElement, b.element, overlap) || drawnOver(b.element, b.element.parentElement, a.element, overlap)) return null;
   return overlap;
 }
+
+/** An element that escapes the edge its container draws: how far past it, and on which side. */
+export interface EdgeEscape {
+  item: Placed;
+  container: Element;
+  px: number;
+  side: "left" | "right" | "top" | "bottom";
+}
+
+/**
+ * The controls and text lines that run past the edge of the box around them that draws one (a sidecar's border, a
+ * card's background, a pill's own outline for its label) where that box doesn't clip them, by more than OVERLAP_PX.
+ * A text line is judged against its own element first; a control that draws its own box against its parent and up (a
+ * ghost control or a transparent hit area shows nothing past the edge; its words are judged as text lines). The walk stops at the
+ * first box that draws an edge, and an element on the way that is absolutely or fixed positioned without one (a
+ * badge hung over a corner), or transformed (moving), is not judged, nor is one marked data-ouro-allow="edge-escape".
+ * `framed` counts the items that had such a box, so a scene with none is unmeasured rather than clean.
+ */
+export function edgeEscapes(items: readonly Placed[], texts: ReadonlySet<Placed>): { escapes: EdgeEscape[]; framed: number } {
+  const escapes: EdgeEscape[] = [];
+  let framed = 0;
+  const containers = new Map<Element, Element | null>();
+  const containerOf = (from: Element): Element | null => {
+    const path: Element[] = [];
+    let found: Element | null = null;
+    for (let node: Element | null = from; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+      const known = containers.get(node);
+      if (known !== undefined) {
+        found = known;
+        break;
+      }
+      path.push(node);
+      const style = getComputedStyle(node);
+      if (drawsEdge(style)) {
+        found = node;
+        break;
+      }
+      if (style.position === "absolute" || style.position === "fixed" || style.transform !== "none" || style.display === "contents") break;
+    }
+    for (const node of path) containers.set(node, found);
+    return found;
+  };
+  for (const item of items) {
+    if (item.element.closest('[data-ouro-allow~="edge-escape"]')) continue;
+    if (!texts.has(item) && !drawsEdge(getComputedStyle(item.element))) continue;
+    const container = containerOf(texts.has(item) ? item.element : item.element.parentElement ?? item.element);
+    if (!container) continue;
+    framed++;
+    const style = getComputedStyle(container);
+    const edge = container.getBoundingClientRect();
+    const past = [
+      ["left", style.overflowX === "visible" ? edge.left - item.box.x : 0],
+      ["right", style.overflowX === "visible" ? item.box.x + item.box.width - edge.right : 0],
+      ["top", style.overflowY === "visible" ? edge.top - item.box.y : 0],
+      ["bottom", style.overflowY === "visible" ? item.box.y + item.box.height - edge.bottom : 0],
+    ] as const;
+    const [side, px] = past.reduce((worst, next) => (next[1] > worst[1] ? next : worst));
+    if (px > OVERLAP_PX) escapes.push({ item, container, px, side });
+  }
+  return { escapes, framed };
+}
