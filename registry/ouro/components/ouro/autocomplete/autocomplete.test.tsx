@@ -222,6 +222,24 @@ describe("Autocomplete", () => {
     expect(glyph.textContent).toBe("🎉");
   });
 
+  it("reads the match again on focus, so words that changed while it was away do not reopen an old list", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(view.control, "hello");
+      view.control.setSelectionRange(5, 5);
+    });
+    await act(async () => view.control.focus());
+    await expect.poll(listbox).toBeNull();
+  });
+
   it("filters by what follows the trigger, and shows No matches when nothing does", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>

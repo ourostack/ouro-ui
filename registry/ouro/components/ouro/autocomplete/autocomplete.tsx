@@ -482,6 +482,7 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
       own.onSelect?.(event);
     },
     onFocus: (event) => {
+      if (state.match !== null) state.evaluate(event.currentTarget);
       state.setFocused(true);
       own.onFocus?.(event);
     },
