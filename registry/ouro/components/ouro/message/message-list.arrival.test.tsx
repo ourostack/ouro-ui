@@ -593,6 +593,11 @@ describe("MessageList arrival", () => {
     const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const content3 = scroller3.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     let contentStyleReads = 0;
+    let scrolledInSameMicrotask = false;
+    const afterMoves = new MutationObserver(() => {
+      scrolledInSameMicrotask = scroller3.scrollTop > 0;
+    });
+    afterMoves.observe(content3, { childList: true, subtree: true });
     const origComputed = window.getComputedStyle.bind(window);
     const computedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
       if (el === content3) contentStyleReads++;
@@ -612,10 +617,13 @@ describe("MessageList arrival", () => {
         ),
       );
       for (let i = 0; i < 6; i++) await Promise.resolve();
+      // A user send runs hold() synchronously inside moves(), before any deferred queueMicrotask.
+      expect(scrolledInSameMicrotask).toBe(true);
       // On a non-windowed tail append, only moves -> hold() -> keepWhole() runs (no extra deferred windowSync pass).
       expect(contentStyleReads).toBe(1);
       expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
     } finally {
+      afterMoves.disconnect();
       computedSpy.mockRestore();
     }
     // Unmounting mid-microtask after a received tail append skips the deferred windowSync completely.
