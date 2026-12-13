@@ -847,9 +847,8 @@ export function Command(props: CommandProps): JSX.Element {
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
-  const setRecentsRef = useCallback((row: HTMLDivElement | null) => {
+  const setRecentsRef = useCallback((row: HTMLDivElement) => {
     chipsContainer.current = row;
-    if (!row) return;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
       // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
