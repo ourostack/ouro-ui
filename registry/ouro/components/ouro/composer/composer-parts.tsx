@@ -1234,7 +1234,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
           if (!hasEmoji && !payload.includes("\n")) {
             // The first letter fits on an empty box: keep Lexical's selection update without measuring every ancestor to scroll it.
-            if (payload.length === 1 && held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
+            if (held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
             return false;
           }
           // A line dictation or an input method delivers whole, unlike a key at a time, keeps its line break the way a plain-text paste does: as raw text, not spliced into a text node where it would be lost to whitespace collapsing.
