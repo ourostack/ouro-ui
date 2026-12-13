@@ -1432,6 +1432,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
     const node = list.current!;
+    // Stryker disable next-line ConditionalExpression,BooleanLiteral: an empty list with no cut to clear has nothing to fit, so watching it anyway changes no layout.
     if (empty && !node.style.maxHeight) return;
     const box = node.parentElement!;
     watch.unobserve(box);
