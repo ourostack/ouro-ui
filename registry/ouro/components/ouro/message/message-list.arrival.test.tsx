@@ -173,12 +173,14 @@ describe("MessageList arrival", () => {
       items = [{ id: "older-1", text: "Older history" }, ...items];
       await act(async () => root.render(view(items)));
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "50")).toBe(true);
-      // Jumping to newest flushes stale aria-setsize synchronously, and a second call when clean skips re-walking content.
+      // Jumping to newest flushes stale aria-setsize synchronously (before any async scroll event or render),
+      // and a second call when clean skips re-walking content.
       items = [...items, { id: "arrived-jump", text: "Before jump" }];
       await act(async () => root.render(view(items)));
       expect(articles()[0]!.getAttribute("aria-setsize")).toBe("50");
-      await act(async () => actions.current!.jumpToNewest());
+      actions.current!.jumpToNewest();
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "51")).toBe(true);
+      await act(async () => {});
       const walkSpy = vi.spyOn(content, "querySelectorAll");
       actions.current!.jumpToNewest();
       expect(walkSpy).not.toHaveBeenCalled();

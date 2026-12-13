@@ -2210,6 +2210,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!target) {
         pinned.current = atBottom();
         if (pinned.current) followEnd();
+        // Stryker disable next-line CallExpression: on mount keepAnchor() ran one line before open(), and on empty-to-nonempty open the same commit's follow/windowSync runs hold() -> keepAnchor() right after.
         keepAnchor();
         return;
       }
