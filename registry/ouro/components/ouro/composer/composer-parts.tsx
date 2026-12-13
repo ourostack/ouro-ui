@@ -638,15 +638,11 @@ const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
 function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
   return editor.getEditorState().read(() => {
     const children = $getRoot().getChildren();
-    if (children.length === 0) return "";
     let out = "";
-    for (let i = 0; i < children.length; i++) {
-      const block = children[i]!;
+    for (const [i, block] of children.entries()) {
       if (!$isParagraphNode(block)) return null;
-      const leaves = block.getChildren();
       let line = "";
-      for (let j = 0; j < leaves.length; j++) {
-        const node = leaves[j]!;
+      for (const node of block.getChildren()) {
         if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
         if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;

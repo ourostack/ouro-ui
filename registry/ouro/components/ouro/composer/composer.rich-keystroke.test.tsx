@@ -145,6 +145,35 @@ describe("Composer rich editor keystrokes", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  // The copy of the editor that offsets in Markdown are worked in: a box of plain words has no use for it.
+  const countCopyUpdates = () => {
+    const original = proto.update;
+    const seen = { count: 0 };
+    vi.spyOn(proto, "update").mockImplementation(function (this: unknown, ...args: Parameters<Updater>) {
+      if ((this as { _config: { namespace: string } })._config.namespace === "ouro-composer-offsets") seen.count++;
+      return original.apply(this, args);
+    });
+    return seen;
+  };
+  const caretIn = async (defaultValue: string) => {
+    const seen = countCopyUpdates();
+    const { editor } = await render(markdown({ defaultValue }));
+    editor.focus();
+    await act(async () => {});
+    (editor as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(1, 2);
+    await act(async () => {});
+    void [editor.selectionStart, editor.selectionEnd, editor.value];
+    return seen.count;
+  };
+
+  it.each(["words", "a - b", "a > b", "a. b", "1.5 x", "-x", "a 12. b", "x\n\ny", "one \u200b two"])("works plain %j without a copy of the editor", async (text) => {
+    expect(await caretIn(text)).toBe(0);
+  });
+
+  it.each(["\\- a", "\\* a", "\\+ a", "1\\. a", "12\\. a", "\\> a", "words\n\n\\- a", "\u00a0\\- a"])("works %j in a copy of the editor, as it reads like a block", async (text) => {
+    expect(await caretIn(text)).toBeGreaterThan(0);
+  });
+
   it("strips zero-width characters from plain words", async () => {
     const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
     expect(editor.value).toBe("onetwo");
