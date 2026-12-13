@@ -2028,7 +2028,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const endMark = endMarkRef.current!;
     let endHeld = 0;
     const holdEnd = (px: number) => {
-      pendingEndRef.current = null;
       // Stryker disable next-line ConditionalExpression: only spares writing the values the mark already holds.
       if (px === endHeld) return;
       endHeld = px;
@@ -2042,7 +2041,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const browserAnchors = () => getComputedStyle(scroller).overflowAnchor === "auto";
     // The content's top without keepWhole's rounding padding, so releasing that padding on unpin never reads as content moving above the view.
     const contentOrigin = () => content.getBoundingClientRect().top + paddedRef.current;
-    const keepAnchor = (deferEnd = false): (() => void) | null => {
+    const keepAnchor = (deferEnd?: boolean): (() => void) | null => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
       // again. Left alone, what was taken before it was hidden is still good once it is shown and the resize observer runs.
@@ -2468,16 +2467,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     let heldCommit = false;
-    const finishAnchor = (defer: boolean) => {
-      const write = keepAnchor(defer);
-      if (write) pendingEndRef.current = write;
+    const finishAnchor = (defer?: boolean) => {
+      pendingEndRef.current = keepAnchor(defer);
       if (defer) {
         heldCommit = true;
         queueMicrotask(() => void (heldCommit = false));
       }
     };
     const hold = () => holdWith(false);
-    const holdWith = (deferEnd = false) => {
+    const holdWith = (deferEnd?: boolean) => {
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
@@ -3364,6 +3362,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const fresh = batch.map(([message, authorEl, fallbackAuthor, fallbackText]) =>
         labelFor.current(authorEl.isConnected ? authorEl.innerText : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
       );
+      // Stryker disable next-line UpdateOperator: React keys only need uniqueness, so incrementing and decrementing are equivalent.
       setSpoken((previous) => [...previous, ...fresh.map((text) => ({ id: nextId.current++, text }))].slice(-KEEP_SPOKEN));
     };
     const scheduleSpeech = () => {
@@ -3590,11 +3589,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // The messages' marks: each Tab stop, the control and part they are, and their places. The window runs them before it
     // reads the layout (see the effect that calls it), so each mark is written before a read flushes the styles.
+    // Stryker disable next-line BooleanLiteral: sync(true) on mount runs markItems() while pinned, setting sizeStale false before any listener reads it.
     let sizeStale = false;
     const flushSize = () => {
       if (sizeStale) markItems(true);
     };
-    const markItems = (forceSize = false): HTMLElement[] => {
+    const markItems = (forceSize?: boolean): HTMLElement[] => {
       const list = (tops = topItems(content));
       // In a windowed list a message's place counts the children not drawn: one message each, until one is drawn and
       // found to hold none (what starts the conversation) or more.
@@ -3612,7 +3612,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // aria-posinset unchanged; deferring aria-setsize rewrites on those rows avoids mutating every rendered article
       // on each arrival and flushes synchronously on focus, keyboard navigation, prepend, or return to bottom.
       const deferSize = !forceSize && windowed && !pinned.current && !scroller.contains(doc.activeElement);
-      if (!deferSize) sizeStale = false;
+      sizeStale = false;
       // How many messages of each child came before, in order.
       const within = new Map<string, number>();
       list.forEach((item, index) => {

@@ -141,53 +141,58 @@ describe("MessageList arrival", () => {
     });
     observer.observe(content, { subtree: true, attributes: true, attributeFilter: ["aria-setsize"] });
     try {
-      for (let count = 0; count < 5; count++) {
+      for (let count = 0; count < 6; count++) {
         items = [...items, { id: `arrived-${count}`, text: `Incoming ${count}` }];
         await act(async () => root.render(view(items)));
         await frames(2);
       }
-      await expect.poll(() => live.textContent).toContain("Incoming 4");
+      await expect.poll(() => live.textContent).toContain("Incoming 5");
+      expect(live.children.length).toBe(5);
       expect(existingMutations).toBe(0);
       expect(Math.abs(scroller.scrollTop - topBefore)).toBeLessThanOrEqual(1);
-      expect(document.getElementById("arrived-4")).not.toBeNull();
-      // Focusing into the list flushes aria-setsize synchronously to 45 on every rendered article.
+      expect(document.getElementById("arrived-5")).not.toBeNull();
+      // Focusing into the list flushes aria-setsize synchronously to 46 on every rendered article.
       articles()[0]!.focus();
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "45")).toBe(true);
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
       // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
       items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
       await act(async () => root.render(view(items)));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
       // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
       (document.activeElement as HTMLElement).blur();
       existingMutations = 0;
       const beforeKey = new Set<Element>(articles());
       items = [...items, { id: "arrived-key", text: "Key flush arrival" }];
       await act(async () => root.render(view(items)));
-      expect([...beforeKey].every((node) => node.getAttribute("aria-setsize") === "46")).toBe(true);
+      expect([...beforeKey].every((node) => node.getAttribute("aria-setsize") === "47")).toBe(true);
       articles()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "48")).toBe(true);
       // Prepending an older message shifts positions and updates aria-setsize immediately even unfocused.
       items = [...items, { id: "arrived-prepend", text: "Before prepend" }];
       await act(async () => root.render(view(items)));
       items = [{ id: "older-1", text: "Older history" }, ...items];
       await act(async () => root.render(view(items)));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "49")).toBe(true);
-      // Jumping to newest flushes stale aria-setsize synchronously.
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "50")).toBe(true);
+      // Jumping to newest flushes stale aria-setsize synchronously, and a second call when clean skips re-walking content.
       items = [...items, { id: "arrived-jump", text: "Before jump" }];
       await act(async () => root.render(view(items)));
-      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("49");
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("50");
       await act(async () => actions.current!.jumpToNewest());
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "50")).toBe(true);
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "51")).toBe(true);
+      const walkSpy = vi.spyOn(content, "querySelectorAll");
+      actions.current!.jumpToNewest();
+      expect(walkSpy).not.toHaveBeenCalled();
+      walkSpy.mockRestore();
       // Scrolling back to the bottom via scroll event flushes stale aria-setsize synchronously.
       scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
       scroller.dispatchEvent(new Event("scroll"));
       await frames(4);
       items = [...items, { id: "arrived-bottom", text: "Before bottom scroll" }];
       await act(async () => root.render(view(items)));
-      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("50");
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("51");
       scroller.scrollTop = scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "51")).toBe(true);
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "52")).toBe(true);
     } finally {
       observer.disconnect();
     }
@@ -280,11 +285,12 @@ describe("MessageList arrival", () => {
 
   it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
     let commits = 0;
-    const view = (items: { id: string; text: string }[]) => (
+    const labelSpy = vi.fn((author: string, text: string) => `${author}: ${text}`);
+    const view = (items: { id: string; text: string; author?: string }[]) => (
       <Profiler id="arrival-perf" onRender={() => void commits++}>
-        <MessageList label="Channel" springy={false} style={{ height: 400, width: 360 }}>
+        <MessageList label="Channel" newMessageLabel={labelSpy} springy={false} style={{ height: 400, width: 360 }}>
           {items.map((item) => (
-            <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            <Message key={item.id} id={item.id} role="assistant" name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
               {item.text}
             </Message>
           ))}
@@ -296,7 +302,7 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    let items: { id: string; text: string; author?: string }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
     await act(async () => root.render(view(items)));
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
@@ -315,39 +321,65 @@ describe("MessageList arrival", () => {
       await new Promise((resolve) => setTimeout(resolve));
     };
     try {
-      // 1) Single arrival while scrolled up: 1 commit (no extra setHeard re-render) and 0 synchronous innerText reads.
+      // 1) Single arrival while scrolled up: 1 commit even after macrotasks (no extra setHeard re-render) and 0 synchronous innerText reads.
       const held = holdFrames();
       try {
         commits = 0;
         innerTextSpy.mockClear();
+        labelSpy.mockClear();
         items = [...items, { id: "s-40", text: "First deferred" }];
         flushSync(() => root.render(view(items)));
-        await Promise.resolve();
-        await Promise.resolve();
+        await flushTasks();
         expect(commits).toBe(1);
         expect(innerTextSpy).not.toHaveBeenCalled();
         expect(spoken).toEqual([]);
         // 2) Second arrival while speakFrame is pending coalesces into the same scheduled frame.
+        const rafSpy = vi.spyOn(window, "requestAnimationFrame");
         items = [...items, { id: "s-41", text: "Second deferred" }];
         flushSync(() => root.render(view(items)));
         await Promise.resolve();
+        expect(rafSpy).not.toHaveBeenCalled();
+        rafSpy.mockRestore();
         expect(innerTextSpy).not.toHaveBeenCalled();
         // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
         held.step(16);
+        const timerRafSpy = vi.spyOn(window, "requestAnimationFrame");
         items = [...items, { id: "s-42", text: "Third deferred" }];
         flushSync(() => root.render(view(items)));
         await Promise.resolve();
+        expect(timerRafSpy).not.toHaveBeenCalled();
+        timerRafSpy.mockRestore();
       } finally {
         held.release();
       }
       await expect.poll(() => spoken.length).toBe(3);
       expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ouro: Third deferred"]);
       expect(innerTextSpy).toHaveBeenCalled();
+      // 2b) Multi-message burst on a windowed scrolled-up list drops the intermediate row via setHeard and trims fallback author text.
+      const heldBurst = holdFrames();
+      try {
+        spoken.length = 0;
+        labelSpy.mockClear();
+        items = [
+          ...items,
+          { id: "burst-a", text: "Burst first", author: "  Ouro  " },
+          { id: "burst-b", text: "Burst second" },
+        ];
+        flushSync(() => root.render(view(items)));
+        await flushTasks();
+        expect(document.getElementById("burst-a")).toBeNull();
+        expect(document.getElementById("burst-b")).not.toBeNull();
+      } finally {
+        heldBurst.release();
+      }
+      await expect.poll(() => spoken.length).toBe(2);
+      expect(spoken).toEqual(["Ouro: Burst first", "Ouro: Burst second"]);
       // 3) Hiding the container before flushSpeech fires drops queued speech without reading innerText.
       const heldHidden = holdFrames();
       try {
         spoken.length = 0;
         innerTextSpy.mockClear();
+        labelSpy.mockClear();
         items = [...items, { id: "s-43", text: "Hidden before flush" }];
         flushSync(() => root.render(view(items)));
         await Promise.resolve();
@@ -358,12 +390,14 @@ describe("MessageList arrival", () => {
       }
       await flushTasks();
       expect(spoken).toEqual([]);
+      expect(labelSpy).not.toHaveBeenCalled();
       expect(innerTextSpy).not.toHaveBeenCalled();
       host.hidden = false;
-      // 4) Unmounting while speakFrame is pending cancels the frame without reading innerText.
+      // 4) Unmounting while speakFrame is pending cancels the frame without announcing or reading innerText.
       const heldUnmountFrame = holdFrames();
       try {
         innerTextSpy.mockClear();
+        labelSpy.mockClear();
         items = [...items, { id: "s-44", text: "Cancel frame on unmount" }];
         flushSync(() => root.render(view(items)));
         await Promise.resolve();
@@ -373,8 +407,9 @@ describe("MessageList arrival", () => {
         heldUnmountFrame.release();
       }
       await flushTasks();
+      expect(labelSpy).not.toHaveBeenCalled();
       expect(innerTextSpy).not.toHaveBeenCalled();
-      // 5) Unmounting while speakTimer is pending cancels the timer without reading innerText.
+      // 5) Unmounting while speakTimer is pending cancels the timer without announcing or reading innerText.
       const host2 = document.createElement("div");
       document.body.append(host2);
       hosts.push(host2);
@@ -386,11 +421,12 @@ describe("MessageList arrival", () => {
       ];
       await act(async () => root2.render(view(short)));
       await frames(2);
-      // Also verify an unwindowed 2-message burst triggers only 1 commit (no wasted setHeard render).
+      // Also verify an unwindowed 2-message burst triggers only 1 commit even after macrotasks (no wasted setHeard render).
       const heldUnmountTimer = holdFrames();
       try {
         commits = 0;
         innerTextSpy.mockClear();
+        labelSpy.mockClear();
         flushSync(() =>
           root2.render(
             view([
@@ -400,8 +436,7 @@ describe("MessageList arrival", () => {
             ]),
           ),
         );
-        await Promise.resolve();
-        await Promise.resolve();
+        await flushTasks();
         expect(commits).toBe(1);
         heldUnmountTimer.step(16);
         flushSync(() => root2.unmount());
@@ -409,6 +444,7 @@ describe("MessageList arrival", () => {
         heldUnmountTimer.release();
       }
       await flushTasks();
+      expect(labelSpy).not.toHaveBeenCalled();
       expect(innerTextSpy).not.toHaveBeenCalled();
     } finally {
       liveObserver.disconnect();
