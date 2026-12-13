@@ -482,3 +482,32 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep goes back to a control from the deepest control on its way in reach, without a fresh render", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-deepest-");
+  const work = scratchDir("feel-motion-deepest-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/NestedReopen", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/NestedReopen" && a.interaction === "exercise" && a.motion === motion);
+      // A choice that closed only its popup is reached again through the popup's button, still in reach, without shutting
+      // the panel around it and rendering the story afresh.
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      assert.equal(attempt.actions.reset, undefined, JSON.stringify(attempt.actions));
+      const choose = Object.entries(attempt.controls).filter(([name]) => name.endsWith(">button:1"));
+      assert.equal(choose.length, 1, JSON.stringify(attempt.controls));
+      assert.deepEqual([choose[0][1].Tab, choose[0][1].Enter, choose[0][1].Space], [1, 1, 1], JSON.stringify(attempt.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
