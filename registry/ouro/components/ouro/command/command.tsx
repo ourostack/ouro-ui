@@ -828,6 +828,7 @@ export function Command(props: CommandProps): JSX.Element {
     item.onSelect();
   };
   const runRef = useRef(run);
+  // Stryker disable next-line BlockStatement: run reads only its argument and stable setters, so a stale one behaves the same.
   useLayoutEffect(() => {
     runRef.current = run;
   });
