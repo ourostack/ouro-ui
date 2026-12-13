@@ -1454,6 +1454,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const showJumpRef = useRef(false);
+  useLayoutEffect(() => {
+    showJumpRef.current = showJump;
+  }, [showJump]);
   // Whether a message has arrived while scrolled away from the bottom, so the newest drawn row could reach the pill: the
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
@@ -1993,7 +1996,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line BooleanLiteral: the list holds where its end was when last measured, which is where this scrolls it, so it follows there anyway; this covers an end that moved since.
     pinned.current = true;
     toBottom();
-    showJumpRef.current = false;
     setShowJump(false);
     syncSizeRef.current!();
   };
@@ -3201,10 +3203,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const meets = !code || (drawnFrom <= to + 1 && drawnTo >= from - 1);
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
-      if (!regroupedAny && wide.current && drawnFrom >= keepFrom && drawnTo <= keepTo && band?.held.size === drawnTo - drawnFrom + 1) {
+      if (!regroupedAny && wide.current && drawnFrom >= keepFrom && drawnTo <= keepTo) {
         const margin = over - 60;
-        if (starts[drawnFrom]! <= viewTop - margin && !keys.slice(from, drawnFrom).some((key) => arriving.current.has(key))) from = Math.max(from, drawnFrom);
-        if (starts[drawnTo]! + extent(drawnTo) >= viewBottom + margin && !keys.slice(drawnTo + 1, to + 1).some((key) => arriving.current.has(key))) to = Math.min(to, drawnTo);
+        // Stryker disable next-line EqualityOperator: a child that sits at the exact 60 px hysteresis pixel draws or not, and the next scroll corrects it.
+        if (starts[drawnFrom]! <= viewTop - margin) from = Math.max(from, drawnFrom);
+        // Stryker disable next-line EqualityOperator: a child that sits at the exact 60 px hysteresis pixel draws or not, and the next scroll corrects it.
+        if (starts[drawnTo]! + extent(drawnTo) >= viewBottom + margin) to = Math.min(to, drawnTo);
       }
       let inBand = keys.slice(from, to + 1);
       // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
@@ -3935,7 +3939,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // The reserve exists to keep the jump pill off the newest message, not to keep the pill up once a key has reached it.
         if (goal === list.at(-1) && boxOf(goal).bottom <= view.bottom - footHeightRef.current) {
           setJumpRoom(false);
-          showJumpRef.current = false;
           setShowJump(false);
         }
       }
