@@ -200,7 +200,7 @@ interface Row {
 /** A check mark, in the text color. */
 function CheckIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg data-slot="model-picker-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 8.5l3.5 3.5L13 4.5" />
     </svg>
   );
@@ -360,7 +360,7 @@ function hideGuardRoles(holder: HTMLSpanElement | null): (() => void) | undefine
 }
 
 interface SubmenuProps {
-  part: string;
+  marks: Marks;
   /** What the row chooses, which names its menu too. */
   label: string;
   /** The choice now, shown at the row's end. */
@@ -378,7 +378,7 @@ interface SubmenuProps {
 }
 
 /** A row of the first menu that opens its choices beside it, on hover, a press or the arrow key; on a phone, a sheet with a Back row at its top. */
-function Submenu({ part, label, value, sheet, backLabel, className, filter, onPress, inset, children }: SubmenuProps): JSX.Element {
+function Submenu({ marks, label, value, sheet, backLabel, className, filter, onPress, inset, children }: SubmenuProps): JSX.Element {
   // Owned here, so the Back row can close only this menu.
   const [open, setOpen] = useState(false);
   // A list opens on the side of its row with more room, so a list opened from a list carries on away from the menus
@@ -400,13 +400,12 @@ function Submenu({ part, label, value, sheet, backLabel, className, filter, onPr
       <BaseMenu.SubmenuTrigger
         ref={rowRef}
         data-slot="model-picker-row"
-        data-ouro-control="model-picker"
-        data-ouro-part={part}
+        {...marks}
         openOnHover={!sheet}
         className={cn(rowClass, inset && "ps-8")}
         onClick={onPress}
       >
-        <span className="shrink-0">{label}</span>
+        <span data-slot="model-picker-row-label" className="shrink-0">{label}</span>
         <span data-slot="model-picker-row-value" className={rowValueClass}>
           {value}
         </span>
@@ -426,8 +425,10 @@ function Submenu({ part, label, value, sheet, backLabel, className, filter, onPr
   return filter ? <BaseMenu.FilterProvider {...filter}>{menu}</BaseMenu.FilterProvider> : menu;
 }
 
+type Marks = { "data-ouro-control": "model-picker"; "data-ouro-part": string };
+
 /** A row to choose, with a check on the chosen one; choosing it closes the menus. */
-const choice = (part: string) =>
+const choice = (marks: Marks) =>
   function ChoiceRow(entry: Row): JSX.Element {
     return (
       <BaseMenu.RadioItem
@@ -437,8 +438,7 @@ const choice = (part: string) =>
         label={entry.name}
         disabled={entry.off}
         closeOnClick
-        data-ouro-control="model-picker"
-        data-ouro-part={part}
+        {...marks}
         className={choiceClass}
       >
         <BaseMenu.RadioItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
@@ -470,7 +470,7 @@ interface ModelItemsProps {
  * models marked `more` (but the chosen one) wait under a More models row at the end.
  */
 function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onValueChange, searchable, query, searchPlaceholder, emptyLabel, footer }: ModelItemsProps): JSX.Element {
-  const row = choice("option");
+  const row = choice({ "data-ouro-control": "model-picker", "data-ouro-part": "option" });
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
   const radios = (groups: Groups) => (
@@ -495,7 +495,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       {rest.length > 0 && (
         <>
           <BaseMenu.Separator data-slot="model-picker-separator" className={separatorClass} />
-          <Submenu part="more-models" label={moreLabel} sheet={sheet} backLabel={backLabel} className={popupWidthClass} inset>
+          <Submenu marks={{ "data-ouro-control": "model-picker", "data-ouro-part": "more-models" }} label={moreLabel} sheet={sheet} backLabel={backLabel} className={popupWidthClass} inset>
             {radios(rest)}
           </Submenu>
         </>
@@ -803,11 +803,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       <Surface sheet={sheet} label={label} className={effortShown || contextShown ? menuWidthClass : listWidth} finalFocus={returnTo.finalFocus}>
         {effortShown || contextShown ? (
           <>
-            <Submenu part="model" label={label} value={name} sheet={sheet} backLabel={backLabel} className={listWidth} filter={filter} onPress={pressModelRow}>
+            <Submenu marks={{ "data-ouro-control": "model-picker", "data-ouro-part": "model" }} label={label} value={name} sheet={sheet} backLabel={backLabel} className={listWidth} filter={filter} onPress={pressModelRow}>
               {list}
             </Submenu>
             {effortShown && (
-              <Submenu part="effort" label={effortLabel} value={effortShown.name} sheet={sheet} backLabel={backLabel} className={popupWidthClass}>
+              <Submenu marks={{ "data-ouro-control": "model-picker", "data-ouro-part": "effort" }} label={effortLabel} value={effortShown.name} sheet={sheet} backLabel={backLabel} className={popupWidthClass}>
                 <BaseMenu.RadioGroup
                   value={effortShown.value}
                   onValueChange={(next: string) => {
@@ -815,12 +815,12 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
                     onEffortChange?.(next);
                   }}
                 >
-                  {efforts.map(choice("effort-option"))}
+                  {efforts.map(choice({ "data-ouro-control": "model-picker", "data-ouro-part": "effort-option" }))}
                 </BaseMenu.RadioGroup>
               </Submenu>
             )}
             {contextShown && (
-              <Submenu part="context-window" label={contextWindowLabel} value={contextShown.name} sheet={sheet} backLabel={backLabel} className={popupWidthClass}>
+              <Submenu marks={{ "data-ouro-control": "model-picker", "data-ouro-part": "context-window" }} label={contextWindowLabel} value={contextShown.name} sheet={sheet} backLabel={backLabel} className={popupWidthClass}>
                 <BaseMenu.RadioGroup
                   value={contextShown.value}
                   onValueChange={(next: string) => {
@@ -828,7 +828,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
                     onContextWindowChange?.(next);
                   }}
                 >
-                  {windows.map(choice("context-window-option"))}
+                  {windows.map(choice({ "data-ouro-control": "model-picker", "data-ouro-part": "context-window-option" }))}
                 </BaseMenu.RadioGroup>
               </Submenu>
             )}

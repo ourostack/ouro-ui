@@ -369,7 +369,7 @@ const markClass =
  *
  * @internal
  */
-const ownMarkClass = "inline-flex size-3.5 shrink-0 items-center justify-center [&>svg]:size-full";
+const ownMarkClass = "inline-flex size-ouro-3_5 shrink-0 items-center justify-center [&>svg]:size-full";
 
 /**
  * The search at the top of the model list: no box, only a hairline under it across the menu, 44px tall with a 16px

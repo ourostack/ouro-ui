@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
 
@@ -371,7 +372,7 @@ describe("ModelPicker", () => {
     const { host, trigger } = await render(<Composer label="Ask" onSend={() => {}} actions={<Kept models={models} start="haiku-5" />} />);
     const text = host.querySelector("textarea")!;
     text.focus();
-    await userEvent.keyboard("{Tab}");
+    await pressTab();
     expect(document.activeElement).toBe(trigger());
     await userEvent.keyboard("{ArrowDown}");
     await settled(popup);
@@ -402,7 +403,7 @@ describe("ModelPicker", () => {
   it("is named ModelPicker in its development message for a menu outside every landmark, and X-ray names its menu for it", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
     await open(trigger());
-    expect(itemFor(popup()!)).toBe("model-picker");
+    expect(itemFor(popup()!.getAttribute("data-ouro")!)).toBe("model-picker");
   });
 
   it("keeps focus on its button when it was opened from the button itself, in a Composer too", async () => {
