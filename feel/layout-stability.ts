@@ -1,10 +1,10 @@
 import { moves, type Box } from "./transition-check.ts";
-import { OVERLAP_PX, OVERLAY_LAYER, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, type EdgeEscape, type Placed } from "./overlaps.ts";
+import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -88,6 +88,8 @@ interface Snapshot {
   scrollClips: ScrollClipSample[];
   /** Controls and text lines running past the edge of the box around them, and how many had such a box (at rest). */
   escapes: { escapes: EdgeEscape[]; framed: number } | null;
+  /** Loading skeleton bones on screen. */
+  skeletons: ControlSample[];
 }
 
 interface ElementVisibility {
@@ -274,6 +276,7 @@ const MEASURES: LayoutResult["measures"] = {
   containerEdgeEscapes: 0,
   postSettleSnaps: 0,
   unframedScrollClips: 0,
+  textOverSkeleton: 0,
 };
 
 function describe(element: Element): string {
@@ -1093,6 +1096,7 @@ function snapshot(): Snapshot {
   const visibility = new Map<Element, ElementVisibility>();
   const controls: ControlSample[] = [];
   const textLines: TextLineSample[] = [];
+  const skeletons: ControlSample[] = [];
   const borders = new Map<Element, BorderWidths>();
   const vScrollCandidates = new Set<HTMLElement>();
   const rawLinesByScroller = new Map<HTMLElement, Box[]>();
@@ -1244,6 +1248,9 @@ function snapshot(): Snapshot {
       if (isOverlapControl(element) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
         controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
+      if (element.matches(SKELETON) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
+        skeletons.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+      }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
       const textVisible = resolveColor(style.color)[3] > 0 && (!textFillColor || resolveColor(textFillColor)[3] > 0);
       if (hasDirectText && textVisible && !/^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(element.tagName)) {
@@ -1375,7 +1382,7 @@ function snapshot(): Snapshot {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
     animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
-    visibility, controls, textLines, borders, scrollClips, escapes,
+    visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
 }
 
@@ -1400,7 +1407,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0, skeleton: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -1762,6 +1769,24 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * and elements marked data-ouro-allow="overlap").
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
+    if (sample.skeletons.length > 0) {
+      for (const line of sample.textLines) {
+        observed.skeleton += 1;
+        const over = textOverSkeleton({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }, sample.skeletons);
+        if (!over) continue;
+        record({
+          measure: "textOverSkeleton",
+          phase,
+          element: describe(line.parent),
+          measurement: over.floating ? "text-floats-over-skeleton-pane" : "text-overlaps-skeleton",
+          frame,
+          atMs: Math.round(atMs),
+          valuePx: Math.min(over.overlap.width, over.overlap.height),
+          before: line.box,
+          after: over.skeleton.box,
+        }, line.parent);
+      }
+    }
     for (const [index, control] of sample.controls.entries()) {
       for (const line of sample.textLines) {
         const text = { element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed };
@@ -2227,6 +2252,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["containerEdgeEscapes", observed.edge],
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
+        ["textOverSkeleton", observed.skeleton],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -2273,6 +2299,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
         } else if (measure === "unframedScrollClips" && seen === 0) {
           unmeasured[measure] = "no overflowing vertical scroll viewport with visible text content was measured at rest";
+        } else if (measure === "textOverSkeleton" && seen === 0) {
+          unmeasured[measure] = "no visible text line was seen with a loading skeleton in a sampled frame";
         }
       }
       for (const measure of Object.keys(measures) as Finding["measure"][]) {
