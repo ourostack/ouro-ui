@@ -42,7 +42,7 @@ describe("Composer rich editor keystrokes", () => {
     const { editor } = await render(markdown({ defaultValue: "plain words\nsecond line" }));
     const update = vi.spyOn(proto, "update");
     expect(editor.value).toBe("plain words\nsecond line");
-    expect([editor.selectionStart, editor.selectionEnd]).toEqual([0, 0]);
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([23, 23]);
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -61,7 +61,7 @@ describe("Composer rich editor keystrokes", () => {
     ["a list", "- item", "- item"],
     ["a quote", "> quoted", "> quoted"],
     ["bold words", "**bold** text", "**bold** text"],
-    ["an escaped mark", "snake\\_case", "snake\\_case"],
+    ["an underscore word", "snake_case", "snake_case"],
   ])("keeps the Markdown of %s", async (_name, defaultValue, expected) => {
     const { editor } = await render(markdown({ defaultValue }));
     expect(editor.value).toBe(expected);
@@ -72,24 +72,20 @@ describe("Composer rich editor keystrokes", () => {
     editor.focus();
     await act(async () => {});
     const text = editor.querySelector("strong")!.firstChild!;
-    const select = async (from: number, to: number) => {
+    const offsetsAfter = async (from: number, to: number) => {
       await act(async () => getSelection()!.setBaseAndExtent(text, from, text, to));
-    };
-    const readOffsets = async () => {
       const update = vi.spyOn(proto, "update");
       const read = [editor.selectionStart, editor.selectionEnd];
       const count = update.mock.calls.length;
       update.mockRestore();
       return { read, count };
     };
-    await select(2, 2);
-    await expect.poll(async () => (await readOffsets()).read).toEqual([4, 4]);
-    const caret = (await readOffsets()).count;
-    await select(1, 3);
-    await expect.poll(async () => (await readOffsets()).read).toEqual([3, 5]);
-    const range = (await readOffsets()).count;
-    expect(caret).toBeGreaterThan(0);
-    expect(range).toBe(caret * 2);
+    const caret = await offsetsAfter(2, 2);
+    expect(caret.read).toEqual([4, 4]);
+    const range = await offsetsAfter(1, 3);
+    expect(range.read).toEqual([3, 5]);
+    expect(caret.count).toBeGreaterThan(0);
+    expect(range.count).toBe(caret.count * 2);
   });
 
   it("clears a focused box to empty without scrolling the box into view", async () => {
