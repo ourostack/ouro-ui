@@ -319,7 +319,7 @@ describe("OuroProvider strictCsp", () => {
   it("draws its children on the first commit and keeps Base UI parts style-free once the CSP provider has loaded", async () => {
     const scroll = scrollStyles();
     const container = await mount(<OuroProvider strictCsp>{area}</OuroProvider>);
-    expect(container.querySelector("[data-ouro-test-area]") ?? container.firstElementChild).not.toBeNull();
+    expect(container.firstElementChild).not.toBeNull();
     await expect.poll(() => scrollStyles()).toBe(scroll);
   });
 
