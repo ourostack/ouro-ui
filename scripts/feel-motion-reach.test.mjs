@@ -679,3 +679,31 @@ test("the motion sweep visits what a control's keys drew, three in full and the 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep leaves more of a sampled catalogue that a key drew to its sample, and says so", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-keymore-");
+  const work = scratchDir("feel-motion-keymore-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/KeyMore", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/KeyMore" && a.interaction === "exercise" && a.motion === "normal");
+    // Each of the first three's Tab drew one more button of their kind: none of the three is pressed, and each is named.
+    assert.deepEqual(attempt.incomplete, [], run.output);
+    const items = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture:item]"));
+    assert.equal(items.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 3, JSON.stringify(attempt.controls));
+    assert.equal(items.filter(([, counts]) => counts.click === 1 && !counts.Tab).length, 11, JSON.stringify(attempt.controls));
+    assert.equal(items.length, 14, JSON.stringify(attempt.controls));
+    const left = (attempt.skipped ?? []).filter((entry) => entry.includes("alike to the controls of its kind the sweep visited, drawn after their look"));
+    assert.equal(left.length, 3, JSON.stringify(attempt.skipped));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});

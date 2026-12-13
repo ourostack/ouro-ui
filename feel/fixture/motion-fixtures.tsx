@@ -236,6 +236,23 @@ function KeyDraws() {
 }
 
 /**
+ * 14 alike buttons, each of whose Tab draws one more, as a long list draws the next row a key scrolls to: more of a kind
+ * the sweep already sampled, which it leaves to that sample.
+ */
+function KeyMore() {
+  const [count, setCount] = useState(14);
+  return (
+    <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+      {Array.from({ length: count }, (_, n) => (
+        <div key={n}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" onKeyDown={(event) => event.key === "Tab" && setCount((drawn) => drawn + 1)}>Item {n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
  */
@@ -1447,6 +1464,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
+  "feel-reach-fixture/KeyMore": KeyMore,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,

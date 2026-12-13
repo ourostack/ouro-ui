@@ -1036,9 +1036,13 @@ for (const engine of engines) {
                       count("typing", target.target);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
-                  // What showed up during the control's turn after its presses' look (rows its keys drew, a field's Enter
-                  // drawing a list) is revealed by it too: visited now, as one step, so the catalogue cap counts it together.
-                  const unvisited = (await call<Target[]>(service, "targets")).filter((item) => !seen.has(item.target) && !queued.has(item.target));
+                  // What showed up during the control's turn after its presses' look (a list a field's Enter drew) is revealed
+                  // by it too: visited now, as one step, so the catalogue cap counts it together. More of a kind already
+                  // queued (a list's rows a key scrolled to) is left to the catalogue's sample, or every row of a long list
+                  // would be visited in turn.
+                  const met = new Set(catalogues.values());
+                  const unvisited = (await call<Target[]>(service, "targets"))
+                    .filter((item) => !seen.has(item.target) && !queued.has(item.target) && (item.catalogue === undefined || !met.has(item.catalogue)));
                   if (unvisited.length > 0) await visit(unvisited, [...ancestors, { target: target.target }]);
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
@@ -1055,8 +1059,11 @@ for (const engine of engines) {
             }
             await visit(first, []);
             // A control in the page the sweep never queued showed up after its last look: said, so it is no silent loss.
+            const met = new Set(catalogues.values());
             for (const item of await call<Target[]>(service, "targets")) {
-              if (!item.undrawn && !seen.has(item.target) && !queued.has(item.target)) attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
+              if (item.undrawn || seen.has(item.target) || queued.has(item.target)) continue;
+              if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
+              else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
             }
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
