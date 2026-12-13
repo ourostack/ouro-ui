@@ -394,6 +394,32 @@ test("the motion sweep holds a control that says it has a popup only once open t
   }
 });
 
+test("the motion sweep waits for a resting tooltip when a capped alike press puts a tooltipped control under the pointer", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-capped-tip-");
+  const work = scratchDir("feel-motion-capped-tip-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/CappedTipTakesPlace", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const capped = report.attempts.find((a) => a.story === "feel-reach-fixture/CappedTipTakesPlace" && a.interaction === "exercise" && a.motion === "normal");
+    assert.ok(capped, run.output);
+    assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
+    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
+    // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and visited in full.
+    assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
+    assert.ok(Object.entries(capped.controls).some(([name, counts]) => /button:1⇢div>div:0>div:0$/.test(name) && counts.hover === 2 && counts.click === 3 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(capped.controls));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-folds-");
   const work = scratchDir("feel-motion-folds-work-");
@@ -533,6 +559,36 @@ test("the motion sweep presses three more of a catalogue whose choices each clos
       const once = catalogueChoices.filter(([, counts]) => counts.click === 1 && !counts.hover && !counts.Tab).map(([name]) => Number(/>span:(\d+)>/.exec(name)?.[1]));
       assert.deepEqual(once, motion === "normal" ? [3, 8, 13] : [], JSON.stringify(catalogue.controls));
       assert.equal((catalogue.skipped ?? []).filter((entry) => entry.includes("that were gone after their first press")).length, motion === "normal" ? 8 : 0, JSON.stringify(catalogue.skipped));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep presses the commands of the first three menus that alike buttons open, and lists the rest", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-menus-");
+  const work = scratchDir("feel-motion-menus-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/RowMenus", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/RowMenus" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      // Every row's button is exercised in full, opening and closing its menu.
+      const triggers = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>button\[fixture-rows:trigger\]:0$/.test(name));
+      assert.equal(triggers.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 5, JSON.stringify(attempt.controls));
+      // The commands of the first three rows' menus are exercised in full; those of the last two, the same commands, are listed.
+      const commands = Object.entries(attempt.controls).filter(([name]) => /ul:0>li:\d+>div:1>button:\d+$/.test(name));
+      assert.deepEqual(commands.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).map(([name]) => Number(/li:(\d+)/.exec(name)[1])).sort(), [0, 0, 1, 1, 2, 2], JSON.stringify(attempt.controls));
+      assert.equal((attempt.skipped ?? []).filter((entry) => entry.includes("menus of its kind already had their commands exercised in full")).length, 4, JSON.stringify(attempt.skipped));
     }
   } finally {
     rmSync(out, { recursive: true, force: true });

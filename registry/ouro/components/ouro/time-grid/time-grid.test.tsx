@@ -3638,6 +3638,50 @@ describe("TimeGrid day summaries", () => {
   });
 });
 
+describe("TimeGrid memoized chrome", () => {
+  it("draws the day summaries again only when a day or the summary changes, not on a render with the same props", async () => {
+    const summary = vi.fn((day: string) => <span>{day}</span>);
+    const events = [forum];
+    const { rerender } = await render({ view: "work-week", events, renderDaySummary: summary });
+    const drawn = summary.mock.calls.length;
+    expect(drawn).toBeGreaterThan(0);
+    await rerender({ view: "work-week", events, renderDaySummary: summary });
+    expect(summary).toHaveBeenCalledTimes(drawn);
+    await rerender({ view: "work-week", events, renderDaySummary: (day) => summary(day) });
+    expect(summary.mock.calls.length).toBeGreaterThan(drawn);
+  });
+
+  it("commits nothing when an event that already holds the tab stop is pressed", async () => {
+    let commits = 0;
+    const { grid } = await render({ events: [forum] }, (tree) => <Profiler id="grid" onRender={() => commits++}>{tree}</Profiler>);
+    const first = grid.querySelector<HTMLElement>("[data-ouro-event-key]")!;
+    expect(first.tabIndex).toBe(0);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const before = commits;
+    await act(async () => first.click());
+    expect(commits).toBe(before);
+  });
+
+  it("follows the clock and the marked days when they change on a rerender", async () => {
+    const { grid, rerender } = await render({ view: "day", now: at(12, "10:20"), markedDays: { "2026-03-12": { label: "Holiday" } } });
+    const label = () => plain(grid.querySelector("[data-slot='time-grid-now-text']")!.textContent);
+    const hours = () => [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden]:not([data-slot=time-grid-lines]) > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    const marks = () => [...grid.querySelectorAll("[data-slot='time-grid-mark-label']")].map((span) => span.textContent);
+    expect(label()).toBe("10:20");
+    expect(marks()).toEqual(["Holiday"]);
+    expect(hours()).toHaveLength(22);
+    expect(hours()).not.toContain("10 AM");
+    await rerender({ view: "day", now: at(12, "15:45"), markedDays: { "2026-03-12": { label: "Offsite" } } });
+    expect(label()).toBe("3:45");
+    expect(marks()).toEqual(["Offsite"]);
+    expect(hours()).toHaveLength(22);
+    expect(hours()).toContain("10 AM");
+    expect(hours()).not.toContain("4 PM");
+    await rerender({ view: "day", now: undefined, markedDays: { "2026-03-12": { label: "Offsite" } } });
+    expect(hours()).toHaveLength(23);
+  });
+});
+
 describe("TimeGrid mount reads", () => {
   it("measures a populated grid before writing its sizing, without another synchronous layout read", () => {
     const host = document.createElement("div");
