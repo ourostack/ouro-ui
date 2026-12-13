@@ -2173,6 +2173,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Every message node drawn so far, so a message moved to the end (a reply bumping a post) is told from one that is
     // new there (the reader's own, just sent): only a node never drawn before counts as new.
     const seenMessages = new WeakSet<Element>();
+    // Slot keys already in the list, so an existing user message revealed by removing newer rows never reads as a send.
+    let seenKeys = new Set<string>();
     // The message `initialAnchor` names, if the list draws it: by id, else the first message of the child with that key.
     const anchored = (): HTMLElement | undefined => {
       const id = anchorFor.current;
@@ -2204,6 +2206,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Every message already drawn as the list opens counts as known, so one later moved to the end (not just sent)
       // is told apart from a genuinely new one.
       for (const node of content.querySelectorAll<HTMLElement>(items)) seenMessages.add(node);
+      seenKeys = new Set(viewRef.current.keys);
       const target = anchored();
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
@@ -2632,10 +2635,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (newest !== undefined) {
         const known = seenMessages.has(newest);
         seenMessages.add(newest);
+        const slot = newest.closest(`[${SLOT}]`);
+        const oldSlot = slot !== null && seenKeys.has(slot.getAttribute(SLOT)!);
         // `node === newest` would never add a case `node instanceof Element && node.contains(newest)` does not: newest
         // is always an Element (it answers getAttribute above), and a node contains itself, so an exact match is
         // already a self-contained one.
-        if (!pinned.current && !known && newest.getAttribute("data-role") === "user" && records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.contains(newest)))) {
+        if (
+          !pinned.current &&
+          !known &&
+          newest.getAttribute("data-role") === "user" &&
+          records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.contains(newest) && (!oldSlot || !node.contains(slot))))
+        ) {
           // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; followEnd's toBottom already puts the scroller at the live bottom, so the next atBottom() or hold() reads its own geometry (farthest() - scrollTop) and recomputes the same pinned value regardless of this assignment.
           pinned.current = true;
           owed = 0;
@@ -2646,6 +2656,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           setShowJump(false);
         }
       }
+      seenKeys = new Set(viewRef.current.keys);
     });
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {

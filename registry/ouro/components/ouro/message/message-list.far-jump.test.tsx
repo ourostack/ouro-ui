@@ -605,3 +605,81 @@ it("draws one row of those a reader's scroll exposed when the first is taller th
   // The first row is taller than the view and still draws, none fewer.
   expect(c).toBeGreaterThanOrEqual(1);
 });
+
+it("keeps the reader's place when deleting trailing rows reveals an existing unmounted user message, while still following newly sent user messages", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const renderList = (ids: number[]) => (
+    <MessageList label="Conversation" style={{ height: 300 }}>
+      {ids.map((id) => (
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"}>
+          {`Message ${id}: ${"step ".repeat(12)}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  const frames = holdFrames();
+  try {
+    const initial = Array.from({ length: 200 }, (_, id) => id);
+    await act(async () => root.render(renderList(initial)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    // Jump up before any widen frame fires moves(), so only open()'s key set knows m194 already existed.
+    flushSync(() => jump(scroller, 0));
+    expect(scroller.querySelector("#m194")).toBeNull();
+    await act(async () => root.render(renderList(initial.slice(0, 195))));
+    expect(scroller.querySelector("#m194")).not.toBeNull();
+    expect(scroller.scrollTop).toBeLessThan(100);
+  } finally {
+    frames.release();
+  }
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  // Append a later user+assistant pair with keys absent at open() so only moves() records them, then scroll far up and remove the assistant.
+  flushSync(() => jump(scroller, scroller.scrollHeight));
+  const withPair = [...Array.from({ length: 195 }, (_, id) => id), 200, 201];
+  await act(async () => root.render(renderList(withPair)));
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector("#m200")).toBeNull();
+  await act(async () => root.render(renderList(withPair.slice(0, -1))));
+  expect(scroller.querySelector("#m200")).not.toBeNull();
+  expect(scroller.scrollTop).toBeLessThan(100);
+  // A brand-new user message appended while scrolled up still follows to the end.
+  await act(async () => root.render(renderList([...withPair.slice(0, -1), 202])));
+  await expect.poll(() => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(4);
+});
+
+it("follows a user message appended inside an already-mounted last slot while scrolled up", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const ids = Array.from({ length: 199 }, (_, id) => id);
+  const renderList = (withReply: boolean) => (
+    <MessageList label="Conversation" style={{ height: 300 }}>
+      {ids.map((id) => (
+        <Message key={id} id={`m${id}`} role="assistant" name="Ouro">
+          {`Message ${id}: ${"step ".repeat(12)}`}
+        </Message>
+      ))}
+      <div key="tail">
+        <Message id="t0" role="assistant" name="Ouro">
+          Opening reply
+        </Message>
+        {withReply && (
+          <Message id="t1" role="user" name="You">
+            Follow-up inside the same slot
+          </Message>
+        )}
+      </div>
+    </MessageList>
+  );
+  await act(async () => root.render(renderList(false)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector("#m0")).not.toBeNull();
+  await act(async () => root.render(renderList(true)));
+  await expect.poll(() => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(4);
+});
