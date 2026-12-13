@@ -648,6 +648,7 @@ function ringHost(): object[] {
  * the background cannot show between them, and stays inside the padding box, which an overflow: hidden host clips to.
  * Shrinking a circle's radius by s shifts its arc outward by (1 - cos θ) * s, which thins as the radius grows; scaling the
  * default seam with the corner radius (at least 1px) closes the subpixel anti-aliasing seam on larger controls such as Select.
+ * @claim "Shrinking a circle's radius by s" scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: the border layer's overlap with the padding box is --sq-seam, scaling with the corner radius by default, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (bdw))
  */
 function paddingBox(): string {
   const [t, r, b, l] = DRAWN;
