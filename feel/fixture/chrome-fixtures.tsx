@@ -120,6 +120,105 @@ const fixtures: Record<string, ReactNode> = {
       <input id="far-toolbar-control" data-ouro-control="toolbar" style={{ position: "absolute", right: 8, top: 48 }} />
     </div>
   ),
+  "shelf-opaque-cliff": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-pushed-floating-pills": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderBottom: "1px solid var(--border)" }}>
+        <span>Sidebar bar</span>
+      </div>
+      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+        <header style={{ position: "absolute", insetInline: 0, top: 0, display: "flex", justifyContent: "space-between", padding: 12, zIndex: 2 }}>
+          <div style={{ height: 44, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 9999, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+            Design review
+          </div>
+        </header>
+        <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 600, padding: "72px 12px 12px" }}>Scrolled thread body</div>
+        </div>
+      </div>
+    </div>
+  ),
+  "shelf-unexplained-allow": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div data-ouro-allow="opaque-scroll-shelf" style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-bordered-toolbar": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderBottom: "1px solid var(--border)" }}>
+        <span>Toolbar</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-shadowed-bar": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", boxShadow: "var(--shadow-sm)" }}>
+        <span>Formatting</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-glass-blur": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 16px", background: "color-mix(in oklab, var(--background) 80%, transparent)", backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderBottom: "1px solid var(--border)" }}>
+        <span>Calendar</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 16px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-mask-fade": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)", maskImage: "linear-gradient(to bottom, transparent, black 24px)", WebkitMaskImage: "linear-gradient(to bottom, transparent, black 24px)" }}>
+        <div style={{ height: 600, padding: "24px 12px 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-floating-over-scrollport": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <header style={{ position: "absolute", insetInline: 0, top: 0, display: "flex", justifyContent: "space-between", padding: 12, zIndex: 2 }}>
+        <div style={{ height: 44, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 9999, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+          Design review
+        </div>
+      </header>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "72px 12px 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-allowed": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="intentional flush surface above a custom canvas" style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
 };
 
 export function ChromeFixture({ name }: { name: string }) {
