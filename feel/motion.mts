@@ -63,6 +63,8 @@ function sample(targets: Target[]): boolean[] {
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
 /** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
 const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
+/** Why a command in a menu an alike control opens is not pressed, once `ALIKE` of its kind had theirs exercised in full. */
+const menuReason = (target: string) => `${target}: in the menu of a control whose kind already opened ${ALIKE} menus, so ${ALIKE} menus of its kind already had their commands exercised in full: listed, not pressed`;
 /**
  * Of the controls of one kind still to press once, those pressed: the next, the middle and the last (`ALIKE` of them).
  * Used for a kind whose first `ALIKE` were each gone after their first press, so each press of another costs opening its
@@ -484,6 +486,9 @@ for (const engine of engines) {
           // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
           // pressed once instead.
           const alikeGone = new Map<string, number>();
+          // For each kind of alike control (a list's rows' handles), the ones whose menus' commands the attempt exercised in
+          // full: once `ALIKE` have, another's menu holds the same commands, and they are listed rather than pressed.
+          const commandMenus = new Map<string, Set<string>>();
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
           const count = (name: string, target?: string) => {
@@ -794,6 +799,19 @@ for (const engine of engines) {
                   seen.add(target.target);
                   (attempt.skipped ??= []).push(`${target.target}: ${undrawnReason}`);
                   continue;
+                }
+                // The commands of a menu an alike control opens (a row's handle) are those `ALIKE` of its kind opened before.
+                const opener = ancestors.at(-1)?.target;
+                const openerKind = target.command && opener !== undefined ? catalogues.get(opener) : undefined;
+                if (opener !== undefined && openerKind !== undefined) {
+                  const menus = commandMenus.get(openerKind) ?? new Set<string>();
+                  commandMenus.set(openerKind, menus);
+                  if (!menus.has(opener) && menus.size >= ALIKE) {
+                    seen.add(target.target);
+                    (attempt.skipped ??= []).push(menuReason(target.target));
+                    continue;
+                  }
+                  menus.add(opener);
                 }
                 // A menu's items are each a command of their own (move up, move to the end), not alike choices: none is capped.
                 const alike = exercised[index] && target.catalogue !== undefined && !target.command &&

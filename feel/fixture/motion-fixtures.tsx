@@ -222,6 +222,28 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
+ * its menu.
+ */
+function RowMenus() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <ul data-ouro="fixture-rows" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <li key={row}>
+          <button type="button" data-ouro-control="fixture-rows" data-ouro-part="trigger" aria-haspopup="menu" aria-expanded={open === row} onClick={() => setOpen(open === row ? null : row)}>Row {row + 1}</button>
+          {open === row && (
+            <div role="menu">
+              {["Up", "Down"].map((command) => <button key={command} type="button" role="menuitem" onClick={() => setOpen(null)}>{command}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
  * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
  * items, each a command of its own.
@@ -1380,6 +1402,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
+  "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { scanStoryViolations } from "./story-axe";
@@ -170,5 +171,36 @@ it("points at the owner again to bring back a trigger that mounts only while it 
     expect(text).toBe("");
   } finally {
     hover.mockRestore();
+  }
+});
+
+it("keeps a Select open when the pointer release arrives after Base UI's 400ms option-release window (#6057)", async () => {
+  await page.viewport(390, 844);
+  const SelectStory = () => (
+    <Select
+      label="Course"
+      name="course"
+      placeholder="Choose a course"
+      options={[
+        { value: "starter", label: "Starter" },
+        { value: "main", label: "Main" },
+        { value: "side", label: "Side" },
+        { value: "dessert", label: "Dessert" },
+      ]}
+    />
+  );
+  const originalClick = userEvent.click;
+  const click = vi.spyOn(userEvent, "click").mockImplementation((target, options) =>
+    // A loaded WebKit runner can pause >400ms between mousedown and mouseup (job 150909371933 saw 463ms);
+    // Base UI's Select opens over the trigger on mousedown and commits the option under the pointer on
+    // mouseup once its 400ms SELECTED_DELAY fires unless the page's clock is held across the press.
+    originalClick.call(userEvent, target, { ...options, delay: 450 }),
+  );
+  try {
+    const { phases, text } = await scanStoryViolations("Select/Playground", SelectStory);
+    expect(phases).toContain('with "Course" open');
+    expect(text).toBe("");
+  } finally {
+    click.mockRestore();
   }
 });
