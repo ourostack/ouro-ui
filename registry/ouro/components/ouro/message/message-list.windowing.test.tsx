@@ -805,13 +805,14 @@ describe("MessageList windowing", () => {
   });
 
   it.each([
-    { when: "near the bottom, turning up, the end it turns toward being the top", from: -50, by: -50, tall: 39, pays: false },
-    { when: "near the bottom, turning down toward it", from: -50, by: 50, tall: 39, pays: true },
-    { when: "near the top, turning down, a message above shrinking, which would show space above the first", from: 110, by: 50, tall: 39, pays: true },
-    { when: "at the top, turning down, a message above growing, which shows no space", from: 20, by: 20, tall: 100, pays: false },
-  ])("while the wheel turns, $when, pays a change above at once only when it says so ($pays)", async ({ from, by, tall, pays }) => {
-    // 60px messages, one of which changes size: a row drawn in place of the space kept for it, unlike the estimate.
-    let items = conversation(500).map((item) => ({ ...item, tall: 60 }));
+    { when: "near the bottom, turning up, the end it turns toward being the top", from: -50, by: -50, initial: 60, tall: 39, pays: false },
+    { when: "near the bottom, turning down toward it", from: -50, by: 50, initial: 60, tall: 39, pays: true },
+    { when: "near the top, turning down, a message above shrinking past the scroll position, which would show space above the first", from: 110, by: 50, initial: 200, tall: 20, pays: true },
+    { when: "near the top, turning down, a small shrink above that leaves content above the view", from: 110, by: 50, initial: 60, tall: 39, pays: false },
+    { when: "at the top, turning down, a message above growing, which shows no space", from: 20, by: 20, initial: 60, tall: 100, pays: false },
+  ])("while the wheel turns, $when, pays a change above at once only when it says so ($pays)", async ({ from, by, initial, tall, pays }) => {
+    // Messages where one above the view changes size: a row drawn in place of the space kept for it, unlike the estimate.
+    let items = conversation(500).map((item) => ({ ...item, tall: item.id === 0 ? initial : 60 }));
     const { scroller, root } = await render(<Chat items={items} springy={false} />);
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     // Where the wheel's scroll ends: from the bottom, below 0. It starts `by` before that.
@@ -1052,11 +1053,16 @@ describe("MessageList windowing", () => {
     await older();
     expect(scroller.scrollTop).toBe(300);
     expect(content.style.translate).not.toBe("");
-    // The reader scrolls on toward the top, the wheel still turning: the scroll position takes what was held before they reach it.
+    // The reader scrolls past the top margin toward the top while the wheel turns: positive carries stay on translate
+    // mid-flick instead of writing scrollTop, and pay once the scroll reaches the top.
     await act(async () => void (scroller.scrollTop = 40));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    expect(scroller.scrollTop).toBe(40);
+    await act(async () => void (scroller.scrollTop = 0));
     await expect.poll(() => content.style.translate).toBe("");
     expect(scroller.scrollTop).toBeGreaterThan(1000);
-    expect(Math.abs(laid(reading.message) - reading.top - 260)).toBeLessThanOrEqual(ROUNDING);
+    expect(Math.abs(laid(reading.message) - reading.top - 300)).toBeLessThanOrEqual(ROUNDING);
     // A wheel that reaches the top pays before its scroll is reported (a wheel at the top scrolls nothing, so reports none), and
     // what goes in above in the same task, before that report, is held from where the list scrolled itself to.
     await scrollTo(scroller, 400);
@@ -1066,20 +1072,25 @@ describe("MessageList windowing", () => {
     expect(content.style.translate).not.toBe("");
     from -= 20;
     await act(async () => {
-      scroller.scrollTop = 90;
+      scroller.scrollTop = 0;
       turn();
       expect(content.style.translate).toBe("");
       root.render(chat());
     });
     expect(scroller.scrollTop).toBeGreaterThan(1000);
     expect(content.style.translate).not.toBe("");
-    expect(Math.abs(laid(reading.message) - reading.top - 310)).toBeLessThanOrEqual(ROUNDING);
-    // The wheel rests, and near the bottom what goes in above is paid at once, so the bottom never shows empty space.
+    expect(Math.abs(laid(reading.message) - reading.top - 400)).toBeLessThanOrEqual(ROUNDING);
+    // The wheel rests; near the bottom, turning up away from the end keeps what went in above carried while content still
+    // reaches past the view's bottom, and turning down toward the end pays at once so the bottom never shows empty space.
     now += 10_000;
     await expect.poll(() => content.style.translate).toBe("");
     await scrollTo(scroller, scroller.scrollHeight - scroller.clientHeight - 60);
     const nearBottom = scroller.scrollTop;
     turn();
+    await older();
+    expect(content.style.translate).not.toBe("");
+    expect(scroller.scrollTop).toBe(nearBottom);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20 }));
     await older();
     expect(content.style.translate).toBe("");
     expect(scroller.scrollTop).toBeGreaterThan(nearBottom + 1000);
@@ -1114,15 +1125,15 @@ describe("MessageList windowing", () => {
       get: () => own.get!.call(scroller),
       set: (value: number) => {
         const at = own.get!.call(scroller);
-        own.set!.call(scroller, at + (value - at) * (value === 40 ? 1 : lands));
+        own.set!.call(scroller, at + (value - at) * (value === 0 ? 1 : lands));
       },
     });
     onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
-    // The reader nears the top while the wheel turns: the carry is paid, and the write lands in part.
-    await act(async () => void (scroller.scrollTop = 40));
+    // The reader reaches the top while the wheel turns: the carry is paid, and the write lands in part.
+    await act(async () => void (scroller.scrollTop = 0));
     await expect.poll(() => content.style.translate).not.toBe(held);
     const carriedPx = (value: string) => -Number(/(-?[\d.]+)px$/.exec(value)![1]);
-    const landed = scroller.scrollTop - 40;
+    const landed = scroller.scrollTop;
     expect(landed).toBeGreaterThan(0);
     expect(carriedPx(content.style.translate)).toBeCloseTo(Math.round(carriedPx(held)) - landed, 3);
     // What goes in above meanwhile is still held, so the reader's place stays: the part landed moved the anchors with it.
@@ -1572,15 +1583,28 @@ describe("MessageList windowing", () => {
     return { scroller, content, clock, rerender };
   }
 
-  it("lets the space above the first message go as soon as the wheel's scroll has ended at the top, though a slow wheel's turns come far apart", async () => {
+  it("keeps the space above the first message at the top while a slow wheel is still turning, and lets it go once its turn window ends", async () => {
     const { scroller, content, clock } = await spaceOverFirst();
-    // The wheel turns again at the top 300ms later, a gap that would keep it counted as turning for 600ms after that turn.
-    clock.now += 300;
+    const space = content.offsetTop;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    // A slow frame mid-burst: 120 ms between wheel events gives a 240 ms turning window (> WHEEL_REST = 80 ms).
+    clock.now += 120;
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-    // Its scroll has ended, as the browser says, and 200ms pass with no more turns: past the rest, short of twice the gap.
     scroller.dispatchEvent(new Event("scrollend"));
+    // 105 ms later, endSoon's 80 ms timer has fired while turning() is still true: top slack stays held.
+    clock.now += 105;
+    vi.advanceTimersByTime(105);
+    await frame();
+    expect(content.offsetTop).toBe(space);
+    // Once past twice the wheel gap (turning() becomes false), rest() releases the top slack cleanly.
     clock.now += 200;
-    await expect.poll(() => content.offsetTop).toBe(0);
+    await expect
+      .poll(() => {
+        vi.advanceTimersByTime(100);
+        return content.offsetTop;
+      })
+      .toBe(0);
     expect(scroller.scrollTop).toBe(0);
   });
 

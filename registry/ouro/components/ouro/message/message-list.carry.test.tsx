@@ -148,15 +148,15 @@ describe("MessageList carry and reach", () => {
       get: () => own.get!.call(scroller),
       set: (value: number) => {
         const at = own.get!.call(scroller);
-        own.set!.call(scroller, at + (value - at) * (value === 40 ? 1 : lands));
+        own.set!.call(scroller, at + (value - at) * (value === 0 ? 1 : lands));
       },
     });
     onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
-    // The reader nears the top while the wheel turns: the carry is paid, and the write lands in part.
-    await act(async () => void (scroller.scrollTop = 40));
+    // The reader reaches the top while the wheel turns: the carry is paid, and the write lands in part.
+    await act(async () => void (scroller.scrollTop = 0));
     await expect.poll(() => content.style.translate).not.toBe(held);
     const carriedPx = (value: string) => -Number(/(-?[\d.]+)px$/.exec(value)![1]);
-    const landed = scroller.scrollTop - 40;
+    const landed = scroller.scrollTop;
     expect(landed).toBeGreaterThan(0);
     expect(carriedPx(content.style.translate)).toBeCloseTo(Math.round(carriedPx(held)) - landed, 3);
     // What goes in above meanwhile is still held, so the reader's place stays: the part landed moved the anchors with it.
@@ -450,5 +450,383 @@ describe("MessageList carry and reach", () => {
     await expect.poll(() => older().length).toBeGreaterThan(0);
     frames.release();
     await settle(scroller);
+  });
+
+  it("defers positive carries past the top margin, drains carries within one viewport on translate at scrollTop 0 without stretching springs or writing scrollTop, and pays any remainder at rest", async () => {
+    const items = (firstHeight: number) => conversation(60).map((item) => ({ ...item, tall: item.id === 0 ? firstHeight : 60 }));
+    const { scroller, root } = await render(<Chat items={items(60)} windowing springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const carriedPx = () => {
+      const match = /(-?[\d.]+)px$/.exec(content.style.translate);
+      return match ? -Number(match[1]) : 0;
+    };
+    await scrollTo(scroller, 145);
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const ownDesc = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+    let writes = 0;
+    let counting = true;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => ownDesc.get!.call(scroller),
+      set: (value: number) => {
+        if (counting) writes++;
+        ownDesc.set!.call(scroller, value);
+      },
+    });
+    onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
+    const stepWheel = (dy: number, nextTop: number | null, deltaMode = 0) => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: dy, deltaMode, bubbles: true }));
+      if (nextTop !== null) {
+        protoTop.set!.call(scroller, nextTop);
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+    };
+    // Start an upward wheel burst and grow row 0 above the view by +100 px (<= clientHeight 400).
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(160)} windowing springy={false} />));
+    await frame();
+    const initialCarry = carriedPx();
+    expect(Math.abs(initialCarry - 100)).toBeLessThanOrEqual(2);
+    expect(writes).toBe(0);
+    // Step down across edge() (100 px) to 0 without any mid-flick scrollTop writes.
+    for (const pos of [100, 55, 10, 0]) {
+      stepWheel(-45, pos);
+      await frame();
+    }
+    expect(writes).toBe(0);
+    expect(scroller.scrollTop).toBe(0);
+    expect(carriedPx()).toBeCloseTo(initialCarry, 1);
+    // First wheel at scrollTop 0 subtracts the 10 px the browser just scrolled to reach 0 (left = -45 + 10 = -35).
+    stepWheel(-45, null);
+    expect(carriedPx()).toBeCloseTo(initialCarry - 35, 1);
+    // Line-mode wheel (deltaMode 1 -> 40 px) drains 40 px.
+    stepWheel(-1, null, 1);
+    expect(carriedPx()).toBeCloseTo(initialCarry - 75, 1);
+    // Page-mode wheel (deltaMode 2 -> clientHeight 400 px) drains the remainder cleanly to 0 with no scrollTop writes.
+    stepWheel(-1, null, 2);
+    expect(content.style.translate).toBe("");
+    expect(writes).toBe(0);
+    expect(scroller.scrollTop).toBe(0);
+    // With springy={true}, pushing up at scrollTop 0 does not stretch messages while positive carry > 0, and stretches once drained to 0.
+    const springyList = await render(<Chat items={items(60)} windowing={false} springy />);
+    await scrollTo(springyList.scroller, 120);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const springContent = springyList.scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    springyList.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => springyList.root.render(<Chat items={items(160)} windowing={false} springy />));
+    await expect.poll(() => springContent.style.translate).not.toBe("");
+    const springFrames = holdFrames();
+    protoTop.set!.call(springyList.scroller, 0);
+    springyList.scroller.dispatchEvent(new Event("scroll"));
+    springyList.scroller.dispatchEvent(new Event("scrollend"));
+    springFrames.step(16);
+    springFrames.until(() => springyList.scroller.querySelector("[data-ouro-settling]") === null);
+    expect(springContent.style.translate).not.toBe("");
+    expect(messages(springyList.scroller).every((m) => m.style.transform === "")).toBe(true);
+    // Wheel up at scrollTop 0 while carried > 0: atEnd(-45) is false so springs stay at rest while translate drains.
+    springyList.scroller.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    springyList.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
+    springFrames.step(16);
+    expect(messages(springyList.scroller).every((m) => m.style.transform === "")).toBe(true);
+    // Drain the remaining carry to 0, then push up again: atEnd(-45) is now true so springs stretch.
+    springyList.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, deltaMode: 2, bubbles: true }));
+    expect(springContent.style.translate).toBe("");
+    springyList.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
+    springFrames.step(16);
+    expect(messages(springyList.scroller).some((m) => m.style.transform !== "")).toBe(true);
+    springFrames.release();
+    vi.useRealTimers();
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    // Verify wheelTop subtraction skips drain when browser already scrolled more than delta (left >= 0),
+    // pointerdown (onInput) resets wheelTop, negative overscroll does not over-drain, and drain calls windowSync.
+    counting = false;
+    delete (scroller as { scrollTop?: number }).scrollTop;
+    // Scroll to 650 so band.to lands just below 1850 px (2150 px after row 0 grows +300), then step to 160 under
+    // reader input so reader.code is false (keep = 2 * OVERSCAN = 1600): draining 200 -> 0 drops keepTo to 2000.
+    await scrollTo(scroller, 650);
+    clock.now += 10_000;
+    await settle(scroller);
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    protoTop.set!.call(scroller, 160);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frame();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(460)} windowing springy={false} />));
+    await frame();
+    expect(carriedPx()).toBeCloseTo(300, 0);
+    // Move directly to 0 while wheelTop is still 160: delta -30 has left = -30 + 160 = +130 >= 0, so no drain.
+    protoTop.set!.call(scroller, 0);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+    expect(carriedPx()).toBeCloseTo(300, 0);
+    // Move wheelTop back to 160, drop to 0, then fire pointerdown (onInput) which resets wheelTop to 0.
+    protoTop.set!.call(scroller, 160);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+    protoTop.set!.call(scroller, 0);
+    scroller.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -50, bubbles: true }));
+    expect(carriedPx()).toBeCloseTo(250, 0);
+    // Negative rubber-band scrollTop (-10) clamped by Math.max(0, wheelTop) does not over-drain.
+    let fakeTop: number | null = -10;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => (fakeTop === null ? ownDesc.get!.call(scroller) : fakeTop),
+      set: (value: number) => ownDesc.set!.call(scroller, value),
+    });
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+    expect(carriedPx()).toBeCloseTo(240, 0);
+    fakeTop = 0;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    expect(carriedPx()).toBeCloseTo(200, 0);
+    fakeTop = null;
+    delete (scroller as { scrollTop?: number }).scrollTop;
+    // Drain the remaining 200 px at scrollTop 0: windowSync drops bottom rows now past keepTo.
+    const countBefore = ids(scroller).length;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+    await frame();
+    expect(content.style.translate).toBe("");
+    expect(ids(scroller).length).toBeLessThan(countBefore);
+    // Partial drain followed by rest pays the remaining carry into scrollTop without moving the visible anchor.
+    await scrollTo(scroller, 145);
+    clock.now += 10_000;
+    await settle(scroller);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(600)} windowing springy={false} />));
+    await frame();
+    protoTop.set!.call(scroller, 0);
+    scroller.dispatchEvent(new Event("scroll"));
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+    await frame();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+    await frame();
+    const anchor = firstVisible(scroller);
+    clock.now += 10_000;
+    await expect.poll(() => content.style.translate).toBe("");
+    expect(Math.abs(anchor.message.getBoundingClientRect().top - anchor.top)).toBeLessThanOrEqual(ROUNDING);
+    expect(scroller.scrollTop).toBeGreaterThan(50);
+  });
+
+  it("checks nearEnd and passive wheel edges accurately for positive and negative carries at both ends", async () => {
+    const items = (first: number, last: number) =>
+      conversation(40).map((item) => ({ ...item, tall: item.id === 0 ? first : item.id === 39 ? last : 60 }));
+    const { scroller, root } = await render(<Chat items={items(200, 200)} windowing={false} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    // Scrolling away from the end with nothing carried leaves the floor mark held until a change (nearEnd returns false for 0).
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    scroller.scrollTop = max - 300;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("held");
+    await settle(scroller);
+    // Near bottom, heading UP: growing row 0 stays carried when top <= last; growing row 0 while shrinking row 39 so top > last pays via space.
+    await scrollTo(scroller, scroller.scrollHeight - scroller.clientHeight - 40);
+    const nearBottom = scroller.scrollTop;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(300, 200)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    expect(scroller.scrollTop).toBe(nearBottom);
+    await act(async () => root.render(<Chat items={items(380, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).toBe("");
+    clock.now += 10_000;
+    await settle(scroller);
+    // Bottom edge in onWheel: mid-range (farthest - 2) does not pay in passive wheel; at farthest - 1 wheel-down pays immediately.
+    const bottom = scroller.scrollHeight - scroller.clientHeight;
+    await scrollTo(scroller, bottom - 10);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(480, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    const ownDesc = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+    const currentMax = scroller.scrollHeight - scroller.clientHeight;
+    let fakeTop: number | null = currentMax - 2;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => (fakeTop === null ? ownDesc.get!.call(scroller) : fakeTop),
+      set: (value: number) => {
+        if (fakeTop !== null) fakeTop = value;
+        ownDesc.set!.call(scroller, value);
+      },
+    });
+    onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+    expect(content.style.translate).not.toBe("");
+    fakeTop = currentMax - 1;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+    expect(content.style.translate).toBe("");
+    fakeTop = null;
+    delete (scroller as { scrollTop?: number }).scrollTop;
+    clock.now += 10_000;
+    await settle(scroller);
+    // Near top (60 < edge), heading DOWN: small negative carry (-20, top >= 20) stays carried; deeper shrink (-120, top < 120) pays via space.
+    await act(async () => root.render(<Chat items={items(200, 20)} windowing={false} springy={false} />));
+    await settle(scroller);
+    await scrollTo(scroller, 60);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(180, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    await act(async () => root.render(<Chat items={items(60, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).toBe("");
+    clock.now += 10_000;
+    await settle(scroller);
+    // Wheel DOWN at scrollTop 0 with negative carry does not pay inside passive onWheel (delta < 0 guard).
+    await act(async () => root.render(<Chat items={items(200, 20)} windowing={false} springy={false} />));
+    await settle(scroller);
+    await scrollTo(scroller, 150);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(140, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    fakeTop = 0;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => (fakeTop === null ? ownDesc.get!.call(scroller) : fakeTop),
+      set: (value: number) => ownDesc.set!.call(scroller, value),
+    });
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+    expect(content.style.translate).not.toBe("");
+    fakeTop = null;
+    delete (scroller as { scrollTop?: number }).scrollTop;
+  });
+
+  it("cancels pending restFrame on re-arm and pay, routes endSoon through rest after a late wheel scroll, and resets wheelTop on scrollOwn", async () => {
+    const items = (first: number) => conversation(40).map((item) => ({ ...item, tall: item.id === 0 ? first : 60 }));
+    const { scroller, root } = await render(<Chat items={items(260)} windowing={false} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    await scrollTo(scroller, 300);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let timeline = 1000;
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    // 1) rest() cancels a pending restFrame when re-armed before the queued frame runs.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(360)} windowing={false} springy={false} />));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    const frames = holdFrames();
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
+    // 80 ms timer fires and queues restFrame; re-arm rest() via wheel before the frame paints.
+    vi.advanceTimersByTime(80);
+    cancelSpy.mockClear();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    expect(cancelSpy).toHaveBeenCalled();
+    timeline += 16;
+    frames.step(16);
+    expect(content.style.translate).not.toBe("");
+    // Past rest on a later timeline frame, the re-armed timer queues restFrame and pays cleanly.
+    timeline += 200;
+    frames.step(200);
+    vi.advanceTimersByTime(80);
+    timeline += 16;
+    frames.step(16);
+    expect(content.style.translate).toBe("");
+    frames.release();
+    // 2) pay() cancels a pending restFrame when called directly while turning() is false.
+    clock.now += 10_000;
+    timeline += 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(420)} windowing={false} springy={false} />));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    const payFrames = holdFrames();
+    const payCancelSpy = vi.spyOn(window, "cancelAnimationFrame");
+    vi.advanceTimersByTime(80);
+    payCancelSpy.mockClear();
+    // Advance clock past turning() without stepping payFrames so restFrame stays queued until pay() cancels it.
+    clock.now += 10_000;
+    timeline += 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    await act(async () => root.render(<Chat items={items(480)} windowing={false} springy={false} />));
+    await expect.poll(() => content.style.translate).toBe("");
+    expect(payCancelSpy).toHaveBeenCalled();
+    payFrames.release();
+    vi.useRealTimers();
+    await settle(scroller);
+    // 3) endSoon() pays once a late wheel scroll ends after an earlier rest finished, releasing top slack.
+    await act(async () => root.render(<Chat items={items(260)} windowing={false} springy={false} />));
+    await settle(scroller);
+    await scrollTo(scroller, 100);
+    timeline += 10_000;
+    clock.now += 10_000;
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(20)} windowing={false} springy={false} />));
+    await expect.poll(() => content.offsetTop).toBeGreaterThan(100);
+    expect(scroller.scrollTop).toBe(0);
+    const slack = content.offsetTop;
+    // Move into (0, slack) and let the wheel rest: slack stays held and no rest timer remains.
+    scroller.scrollTop = Math.floor(slack / 2);
+    scroller.dispatchEvent(new Event("scroll"));
+    timeline += 10_000;
+    clock.now += 10_000;
+    vi.advanceTimersByTime(200);
+    await frame();
+    expect(content.offsetTop).toBe(slack);
+    // Start a wheel turn whose rest() fires before the browser's late scroll arrives within WHEEL_START.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, bubbles: true }));
+    timeline += 100;
+    clock.now += 100;
+    vi.advanceTimersByTime(80);
+    await frame();
+    expect(content.offsetTop).toBe(slack);
+    // Late native scroll reaches 0 within WHEEL_START (sets wheelScrolling = true), then scrollend triggers endSoon() -> pay().
+    const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+    scroller.scrollTop = 0;
+    await scrolled;
+    expect(content.offsetTop).toBe(slack);
+    scroller.dispatchEvent(new Event("scrollend"));
+    vi.advanceTimersByTime(80);
+    await frame();
+    expect(content.offsetTop).toBe(0);
+    vi.useRealTimers();
+    // 4) scrollOwn updates wheelTop: after a partial mid-wheel pay lands scrollTop at > 0 leaving <= clientHeight carried,
+    // a subsequent browser scroll back to 0 subtracts that landed scrollTop instead of over-draining from stale wheelTop 0.
+    let from = 100;
+    const large = () => <Chat items={conversation(300 - from, from)} windowing={false} springy={false} />;
+    const part = await render(large());
+    const partContent = part.scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const partOwn = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    await scrollTo(part.scroller, 300);
+    clock.now += 10_000;
+    await settle(part.scroller);
+    part.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    from -= 10;
+    await part.rerender(large());
+    const partialCarried = () => {
+      const m = /(-?[\d.]+)px$/.exec(partContent.style.translate);
+      return m ? -Number(m[1]) : 0;
+    };
+    const initial = partialCarried();
+    expect(initial).toBeGreaterThan(part.scroller.clientHeight);
+    Object.defineProperty(part.scroller, "scrollTop", {
+      configurable: true,
+      get: () => partOwn.get!.call(part.scroller),
+      set: (value: number) => {
+        const at = partOwn.get!.call(part.scroller);
+        partOwn.set!.call(part.scroller, value === 0 ? 0 : at + Math.round((value - at) * 0.6));
+      },
+    });
+    onTestFinished(() => void delete (part.scroller as { scrollTop?: number }).scrollTop);
+    // Reset wheelTop to 0 via pointerdown at scrollTop 0, then let onScroll trigger pay() so ONLY scrollOwn updates wheelTop.
+    partOwn.set!.call(part.scroller, 0);
+    part.scroller.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    part.scroller.dispatchEvent(new Event("scroll"));
+    const remaining = partialCarried();
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(part.scroller.clientHeight);
+    expect(part.scroller.scrollTop).toBeGreaterThan(100);
+    // Browser scrolls back to 0 and fires a -45 wheel: scrollOwn set wheelTop > 100 so left = -45 + wheelTop > 0 and nothing over-drains.
+    partOwn.set!.call(part.scroller, 0);
+    part.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
+    expect(partialCarried()).toBeCloseTo(remaining, 0);
   });
 });

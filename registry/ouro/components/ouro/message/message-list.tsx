@@ -852,7 +852,7 @@ function reducesMotion(motion: OuroMotion | undefined): boolean {
  * conversation costs what a short one does, reads their boxes, then writes their transforms.
  * @claim "One frame loop for the whole" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves only the messages in or near view, reading as few in a thousand as in fifty, on one frame loop)
  */
-function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boolean): Springs {
+function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boolean, carried: () => number): Springs {
   const moving = new Map<HTMLElement, SpringState>();
   let list = topItems(content);
   // The scroll position the springs last followed, less the list's own scrolling since.
@@ -997,7 +997,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   // Whether the list is at the end it is being pushed toward: the top for `delta` up, the bottom for down.
   const atEnd = (delta: number) => {
     // Stryker disable next-line EqualityOperator: a push of 0 moves nothing, whichever end it is checked against.
-    if (delta < 0) return readTop(scroller) <= 0;
+    if (delta < 0) return readTop(scroller) <= 0 && carried() <= 0;
     return readTop(scroller) >= pastEnd(scroller) - 1;
   };
 
@@ -1913,7 +1913,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   }, [motion]);
   useLayoutEffect(() => {
     if (!springy) return;
-    const handle = springs(scrollerRef.current!, contentRef.current!, () => reducesMotion(motionRef.current));
+    const handle = springs(scrollerRef.current!, contentRef.current!, () => reducesMotion(motionRef.current), () => carriedRef.current);
     springsRef.current = handle;
     return () => {
       handle.stop();
@@ -2261,10 +2261,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Whether the wheel turned since the last scroll that was not the list's own: the turn's scroll, which may not have begun yet.
     // Stryker disable next-line BooleanLiteral: before any turn, the last turn is never under WHEEL_START ago, so no scroll counts as one's either way.
     let wheelStarts = false;
-    // Whether the wheel's own scroll goes on, or it turned within the rest: the wheel still turning, short of a slow wheel's longer wait.
-    const scrolling = () => wheelScrolling || performance.now() - wheelAt < WHEEL_REST || document.timeline.currentTime === wheelFrame;
-    // Stryker disable next-line EqualityOperator: a turn exactly twice the gap ago counts as turning or not, and the next frame decides either way.
-    const turning = () => scrolling() || performance.now() - wheelAt < 2 * wheelGap;
+    // Whether the wheel's own scroll goes on, or it turned within the rest or twice a slow wheel's gap: the wheel still turning.
+    // Stryker disable next-line EqualityOperator: a turn exactly at the rest or twice the gap counts as turning or not, and the next frame decides either way.
+    const turning = () => wheelScrolling || performance.now() - wheelAt < Math.max(WHEEL_REST, 2 * wheelGap) || document.timeline.currentTime === wheelFrame;
     let resting: ReturnType<typeof setTimeout> | undefined;
     let restFrame = 0;
     // How close to an end, in px, the reader comes before the scroll position takes what is carried: a few frames of a fast wheel.
@@ -2276,18 +2275,27 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // in reach. Not near the other: a wheel turned up from the bottom is near the bottom for its first frames, and a scroll
     // position written then stops it.
     const nearEnd = () => {
-      const top = readTop(scroller);
       const carried = carriedRef.current;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: when carried is 0 every branch below is false; returning early only spares reading scrollTop and contentEnd on every scroll.
+      if (carried === 0) return false;
       // A pixel or two carried (rows drawn a rounding apart) waits for the rest while the wheel's own scroll goes on: written now,
       // it would stop that scroll short of where the reader sent it, for a move no one sees.
       // Stryker disable next-line EqualityOperator: a carry of exactly two pixels waits or is paid, either too small to see.
       if (wheelScrolling && Math.abs(carried) < 2) return false;
+      const top = readTop(scroller);
       // Where the view's bottom meets the bottom of what is drawn, drawn up by what is carried.
-      const last = farthest() - carried;
+      // Read from contentEnd() rather than farthest(): drawCarried's negative translate already shrinks scrollHeight by
+      // carried, so farthest() - carried double-subtracted it and falsely paid positive carries near the bottom.
+      const last = contentEnd() - scroller.clientHeight - carried;
+      // Stryker disable next-line EqualityOperator: a scroll position exactly at the content's drawn edge shows no space either way.
+      const space = (carried > 0 && top > last) || (carried < 0 && top < -carried);
+      // A positive carry never exposes blank space at the top; deferring it until scrollTop reaches 0 avoids writing scrollTop
+      // mid-flick against WebKit's scrolling thread, and carries within one viewport drain directly on translate at scrollTop 0.
+      // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
+      const nearTop = heading <= 0 && (carried < 0 ? top < edge() : carried > scroller.clientHeight && top <= 0);
       // Stryker disable next-line EqualityOperator: a scroll position exactly at the margin pays a frame sooner or later, and moves nothing on screen either way.
-      const space = (carried > 0 && top > last - edge()) || (carried < 0 && top < edge() - carried);
-      // Stryker disable next-line EqualityOperator: a scroll position exactly at the margin pays a frame sooner or later, and moves nothing on screen either way.
-      return space || (heading <= 0 && top < edge()) || (heading >= 0 && top > last - edge());
+      const nearBottom = heading >= 0 && top > last - edge();
+      return space || nearTop || nearBottom;
     };
     // Space kept above the first message, in px: the part of what was carried down that the scroll position could not take, as the
     // list's start stopped it. A reader whose wheel brings them to the top faster than the rows above were paid (a slowed page
@@ -2304,25 +2312,28 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,CallExpression: the keepAnchor that follows every change of the space moves the mark to the content's end as well.
       if (moved) holdEnd(contentEnd());
     };
+    // Scroll position seen at the last wheel or programmatic write, so draining a positive carry at scrollTop 0
+    // subtracts whatever distance the browser already scrolled to reach 0 on that wheel step.
+    let wheelTop = readTop(scroller);
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
     const scrollOwn = (by: number) => {
       const before = readTop(scroller);
       writeTop(scroller, before + by);
-      ownTop.current = readTop(scroller);
+      ownTop.current = wheelTop = readTop(scroller);
       held.current = false;
       const applied = readTop(scroller) - before;
       springsRef.current?.moved(applied);
       return applied;
     };
     // Lets the space go once the wheel rests: at the very top, where nothing on screen needs holding (the step that reached
-    // it already replaced the view), as soon as the wheel's own scroll has ended, since a slow wheel's later turn up there scrolls
-    // nothing, and waiting for it would leave the space showing and then move the rows the reader has stopped on; past it, the
-    // content moves up by it as the scroll position does, so nothing on screen moves. Short of it (the reader scrolled back up,
-    // into the space, but not to its very top) the space stays, since letting it go there would move a message they can see.
+    // it already replaced the view), once turning() finishes (including twice a slow wheel's gap, so a slow frame mid-burst
+    // never drops top slack against the wheel); past it, the content moves up by it as the scroll position does, so nothing
+    // on screen moves. Short of it (the reader scrolled back up, into the space, but not to its very top) the space stays,
+    // since letting it go there would move a message they can see.
     const release = () => {
       const top = readTop(scroller) === 0;
       // Stryker disable next-line EqualityOperator: a reader exactly the space's height down lets it go now or at their next scroll, and nothing on screen moves either way.
-      if (slack === 0 || (top ? scrolling() : turning()) || (!top && readTop(scroller) < slack)) return;
+      if (slack === 0 || turning() || (!top && readTop(scroller) < slack)) return;
       // Scrolled while the space still holds the scroll range, then the space goes.
       const range = farthest();
       const gone = slack;
@@ -2341,6 +2352,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const pay = () => {
       // Stryker disable next-line CallExpression: a rest left waiting pays nothing once this has paid, and a carry since starts it again.
       clearTimeout(resting);
+      cancelAnimationFrame(restFrame);
       const by = carriedRef.current;
       // Once the wheel rests, the end the list is not following is held no more: what was carried goes first, so nothing is pulled.
       const letGo = () => {
@@ -2395,13 +2407,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const rest = () => {
       // Stryker disable next-line CallExpression: a second rest left waiting pays once the wheel rests, as this one does, and the later of the two then pays nothing.
       clearTimeout(resting);
-      // Still turning, the space at the very top may already go (release), once the wheel's own scroll has ended.
+      cancelAnimationFrame(restFrame);
+      // Still turning, re-arm until both wheelScrolling and the 2 * wheelGap burst window finish.
       resting = setTimeout(
         () =>
           (restFrame = requestAnimationFrame(() => {
             // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
             if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
-            return turning() ? (release(), rest()) : pay();
+            return turning() ? rest() : pay();
           })),
         WHEEL_REST,
       );
@@ -2428,15 +2441,32 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: a floor set to the height it already holds writes nothing.
       if (height > Math.max(floor, scroller.clientHeight)) setFloor(height);
       rest();
-      // A wheel pushing at an end scrolls nothing, so no scroll event says the reader got there.
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: with nothing carried, paying pays nothing; the check only spares reading the layout on every turn of the wheel.
-      if (carriedRef.current !== 0 && nearEnd()) pay();
+      const top = readTop(scroller);
+      const delta = event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
+      // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
+      if (delta < 0 && top <= 0 && carriedRef.current > 0 && carriedRef.current <= scroller.clientHeight) {
+        const left = delta + Math.max(0, wheelTop);
+        if (left < 0) {
+          const next = Math.max(0, carriedRef.current + left);
+          carriedRef.current = next;
+          if (next > 0) drawCarried(content, next);
+          else dropCarried(content);
+          // Stryker disable next-line BooleanLiteral: draining translate moves nothing the window measures, so measuring again only costs the time.
+          windowSync.current!(true);
+        }
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: with nothing carried, nearEnd() is false; checking first spares reading scrollHeight on every wheel turn.
+      } else if (carriedRef.current !== 0) {
+        // A wheel pushing at an end scrolls nothing, so no scroll event says the reader got there.
+        // Mid-range, leave pay() to onScroll so passive wheel dispatch never writes scrollTop while WebKit's scrolling thread moves.
+        if (((delta < 0 && top <= 0) || (delta > 0 && top >= farthest() - 1)) && nearEnd()) pay();
+      }
+      wheelTop = readTop(scroller);
     };
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only tells the browser the listener never cancels the wheel; no test can observe it.
     scroller.addEventListener("wheel", onWheel, { passive: true });
     // When the reader last did something that may scroll the list, besides the wheel (turning), or code asked the list to scroll
     // (scrollTo, scrollBy: a find's smooth scroll to its match, an app's own), which may take frames to get there.
-    const onInput = () => void (inputAt.current = performance.now());
+    const onInput = () => void ((inputAt.current = performance.now()), (wheelTop = readTop(scroller)));
     // Stryker disable next-line BooleanLiteral: passive only tells the browser these listeners never cancel the event; onInput never calls preventDefault, so no test can observe it.
     for (const type of ["pointerdown", "keydown", "touchstart"]) scroller.addEventListener(type, onInput, { capture: true, passive: true });
     const asked = (name: "scrollTo" | "scrollBy") => {
@@ -2660,7 +2690,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let ended = 0;
     const endSoon = () => {
       clearTimeout(ended);
-      ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump()), WHEEL_REST);
+      ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump(), turning() ? rest() : pay()), WHEEL_REST);
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
