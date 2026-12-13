@@ -334,9 +334,10 @@ jobs:
     permissions:
       actions: write # deploy Pages
       contents: read # resolve the tag's commit SHA and read the release
-    # The Pages deploy (5 minutes) and the check of what it serves, waiting up to 15 minutes: 20,
-    # and 1.5 times that 30 (scripts/workflows.test.mjs).
-    timeout-minutes: 30
+    # A Pages run (possibly queued behind an in-flight deploy plus runner contention) and the live
+    # namespace check (--wait 900, up to 15 minutes): 45 minutes leaves headroom without holding a
+    # hung watcher for hours (#6064).
+    timeout-minutes: 45
     env:
       TAG: v${{ inputs.version }}
     steps:

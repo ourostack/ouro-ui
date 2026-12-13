@@ -651,7 +651,15 @@ for (const engine of engines) {
               await paint(page);
               let got = await call<Hovered>(service, "hovered", at.x, at.y);
               if (!got.landed && got.moved) {
-                const to = await call<{ x: number; y: number } | null>(service, "repoint", target);
+                let to = await call<{ x: number; y: number; via?: boolean } | null>(service, "repoint", target);
+                // A control the pointer's way out covered again (a toast behind the front one, once the stack folded) is
+                // reached as a person reaches it: the pointer comes onto what covers it, which shows it, then onto it.
+                if (to?.via) {
+                  await page.mouse.move(to.x, to.y);
+                  await paint(page);
+                  to = await call<{ x: number; y: number; via?: boolean } | null>(service, "repoint", target);
+                  if (to?.via) to = null;
+                }
                 if (to) {
                   await call(service, "armHover", target);
                   await page.mouse.move(to.x, to.y);

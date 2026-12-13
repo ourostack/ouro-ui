@@ -394,6 +394,32 @@ test("the motion sweep holds a control that says it has a popup only once open t
   }
 });
 
+test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-folds-");
+  const work = scratchDir("feel-motion-folds-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/FoldsWhenLeft", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const folds = report.attempts.find((a) => a.story === "feel-reach-fixture/FoldsWhenLeft" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(folds, run.output);
+      // The older card's Dismiss, which the stack shows only while a pointer is over it, gets both hovers.
+      const older = Object.entries(folds.controls).filter(([name]) => /div:0>button:0$/.test(name));
+      assert.deepEqual(older.map(([, counts]) => counts.hover), [2], JSON.stringify(folds));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep follows a shifting listbox, keeps outer clear controls, and recovers shifted or parity-flipped chips on reset", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-chips-");
   const work = scratchDir("feel-motion-chips-work-");
