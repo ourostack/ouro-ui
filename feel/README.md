@@ -84,10 +84,10 @@ The final scene's probe report includes `offscreenOverlays`, `clippedTextLines`,
 Mark copy written for people with `data-ouro-feel-copy`, and `inspect()` reports `copyHygiene`: each element in it whose words break a rule the surface names, once per rule, with its structural selector and the rule's name, never the words.[^copy] Name rules as a space-separated list, or none for all of them:
 
 - `protocol-id`: a machine identifier, such as a colon-separated address with a numeric type (`8:orgid:…`) or a GUID.
-- `unrendered-markdown`: Markdown no one rendered, such as `**strong**`, a link's `[text](`, a heading's `#` at the start or a code span's backticks.
-- `placeholder`: a template field no one filled (`{name}`, `{{count}}`, `%s`), or a value a script printed by mistake (`undefined`, `NaN`, `[object Object]`).
+- `unrendered-markdown`: Markdown left as typed, such as `**strong**`, a link's `[text](`, a heading's `#` at the start or a code span's backticks.[^copy]
+- `placeholder`: a template field left unfilled (`{name}`, `{{count}}`, `%s`), or a value a script printed by mistake (`undefined`, `NaN`, `[object Object]`).[^copy]
 
-Code, preformatted examples, keys, sample output, fields and editable text inside a marked surface are not judged, nor is anything marked `data-ouro-feel-copy="off"`; text no surface marks is never judged, so a surface that shows identifiers or Markdown on purpose leaves the rule out, or stays unmarked. A scene with no visible marked surface leaves `copyHygiene` unmeasured.[^copy]
+Code, preformatted examples, keys, sample output, fields and editable text inside a marked surface are skipped, as is anything marked `data-ouro-feel-copy="off"`, and only marked text is judged, so a surface that shows identifiers or Markdown on purpose leaves the rule out, or stays unmarked.[^copy] A scene with no visible marked surface leaves `copyHygiene` unmeasured.[^copy]
 
 For a width comparison, inspect before resizing, then inspect again after the page settles. For a separator drag, inspect at rest before dragging, then pass that exact inspection object as `previous` after the drag settles; do not JSON-round-trip the baseline. Supply the final pointer position in viewport CSS pixels. Call `watch` before the second inspection when the findings should also appear in `stop`'s report:
 
