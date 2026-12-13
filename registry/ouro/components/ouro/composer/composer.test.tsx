@@ -1741,6 +1741,8 @@ describe("Composer expanded motion", () => {
       expect(getComputedStyle(ring).display).toBe("none");
       // The move's hold on the border fade is let go.
       expect(frame.style.transition).toBe("");
+      // The edge's colours came back before the fade did, so no border colour is fading in from the move's transparent.
+      expect(frame.getAnimations().filter((animation) => animation instanceof CSSTransition && /^border.*color/.test(animation.transitionProperty))).toEqual([]);
       // At rest the frame draws its own edge again, as it did before the move.
       const after = getComputedStyle(frame);
       expect(`${after.borderTopStyle} ${after.borderTopWidth}`).toBe(border);
