@@ -934,8 +934,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     // A move of a list's height or more is a jump (End from far up, a link to an old message), not a scroll, unless it goes on
     // with the reader's scroll: a fling that a long frame gathered into one scroll event. Only a wheel or a finger flings; the
     // keys scroll in steps under the list's height, so a jump while they lead is a jump.
-    const fling = finger !== null;
-    const kick = isFlingKick(fling && going, fling && scrolling, scrolled, view.height) ? scrolled : 0;
+    const kick = isFlingKick(finger !== null && (going || scrolling), false, scrolled, view.height) ? scrolled : 0;
     going = false;
     const following = moving.size > 0;
     const band = nearby(view);
@@ -1008,7 +1007,8 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   const onScroll = () => {
     const mine = readTop(scroller) === own;
     own = null;
-    const ended = readTop(scroller) === endedAt;
+    // Only for the keys' or code's scrolling: a finger's or wheel's late fling scroll goes on, as #3741 keeps it.
+    const ended = finger === null && readTop(scroller) === endedAt;
     endedAt = null;
     if (scrolling || performance.now() <= armedUntil) {
       going ||= scrolling;
