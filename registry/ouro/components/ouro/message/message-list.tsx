@@ -2446,6 +2446,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
       if (delta < 0 && top <= 0 && carriedRef.current > 0 && carriedRef.current <= scroller.clientHeight) {
         const left = delta + Math.max(0, wheelTop);
+        // Stryker disable next-line EqualityOperator: when left is 0, carriedRef.current + 0 leaves the carry and translate unchanged.
         if (left < 0) {
           const next = Math.max(0, carriedRef.current + left);
           carriedRef.current = next;
@@ -2454,11 +2455,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // Stryker disable next-line BooleanLiteral: draining translate moves nothing the window measures, so measuring again only costs the time.
           windowSync.current!(true);
         }
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: with nothing carried, nearEnd() is false; checking first spares reading scrollHeight on every wheel turn.
-      } else if (carriedRef.current !== 0) {
-        // A wheel pushing at an end scrolls nothing, so no scroll event says the reader got there.
-        // Mid-range, leave pay() to onScroll so passive wheel dispatch never writes scrollTop while WebKit's scrolling thread moves.
-        if (((delta < 0 && top <= 0) || (delta > 0 && top >= farthest() - 1)) && nearEnd()) pay();
+      } else {
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: with nothing carried, nearEnd() is false; checking first spares reading scrollHeight on every wheel turn.
+        if (carriedRef.current !== 0) {
+          // A wheel pushing at an end scrolls nothing, so no scroll event says the reader got there.
+          // Mid-range, leave pay() to onScroll so passive wheel dispatch never writes scrollTop while WebKit's scrolling thread moves.
+          if (((delta < 0 && top <= 0) || (delta > 0 && top >= farthest() - 1)) && nearEnd()) pay();
+        }
       }
       wheelTop = readTop(scroller);
     };
