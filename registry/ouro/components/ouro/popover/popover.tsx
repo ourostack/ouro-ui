@@ -21,7 +21,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
-import { popoverCloseClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
+import { popoverCloseClass, popoverGlassClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
 
 export type { PopoverAlign, PopoverSide } from "@/registry/ouro/components/ouro/popover/popover-parts";
 
@@ -100,6 +100,13 @@ export interface PopoverBaseProps {
    * @claim "`modal={false}` leaves the page scrolling" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover modal > with modal={false}, leaves the page scrolling and its controls live: a click outside reaches them and closes the popover)
    */
   modal?: boolean | undefined;
+  /**
+   * Draws the popover as glass: the theme's glass tint over what is behind it, blurred, with the glass rim as its edge,
+   * for a popover that floats over rich content such as a picture or a calendar. It turns solid, with a defined edge,
+   * under reduced transparency or more contrast. The bottom sheet keeps its solid fill.
+   * @default false
+   */
+  glass?: boolean | undefined;
   /**
    * The body. It scrolls when the popover is taller than the space beside the trigger. Its focus ring is drawn over
    * the content, so a header that sticks to the top never hides an edge of it.
@@ -220,6 +227,7 @@ export function Popover(props: PopoverProps): JSX.Element {
     align: alignProp,
     presentation: presentationProp = "popover",
     modal = true,
+    glass = false,
     children,
     className,
     trigger,
@@ -329,9 +337,11 @@ export function Popover(props: PopoverProps): JSX.Element {
               hasHeader && "grid grid-cols-[minmax(0,1fr)_fit-content(45%)]",
               hasHeader && (hasDescriptionRow ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"),
               "pt-[calc(var(--ouro-gap-min)+4px)]!",
+              glass && popoverGlassClass,
               className,
             )}
             data-ouro-presentation="popover"
+            {...(glass ? { "data-ouro-glass": "" } : {})}
             {...(modal ? { "data-ouro-modal": "" } : {})}
             {...(controlled
               ? {

@@ -723,6 +723,9 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+function readPlainValue(editor: LexicalEditor): string {
+  return editor.read(() => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n")));
+}
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
     const leaves = $leaves($getRoot());
@@ -966,7 +969,9 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     // value and selection before the editor answers them; the editor draws its own lines in their place.
     const focused = document.activeElement === root;
     const typed = root as unknown as { value: string; selectionStart: number; selectionEnd: number };
-    const before = { text: typed.value, start: typed.selectionStart, end: typed.selectionEnd };
+    const before = focused
+      ? { text: typed.value, start: typed.selectionStart, end: typed.selectionEnd }
+      : { text: typed.value, start: 0, end: 0 };
     held.current = before.text;
     // Some sequences never fire compositionend after an input method commits a word (ourostack/ouro-ui#3843): a plain insertText while composition is still open is the only other signal that word landed, so a later Enter's stale isComposing is not trusted past it.
     let composing = false;
@@ -1033,13 +1038,23 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     };
     root.addEventListener("drop", dropPictures);
     root.addEventListener("dragover", overPictures);
-    editor.setRootElement(root);
     editorRef.current = editor;
     // A copy of the editor that Markdown offsets are worked out in, made when first asked.
     let scratch: LexicalEditor | undefined;
     // Stryker disable next-line ObjectLiteral,StringLiteral,BlockStatement: the copy only receives the editor's own state and writes a mark into it, so its options, namespace and error handler are never read
     const copy = () => (scratch ??= createEditor({ namespace: "ouro-composer-offsets", nodes: NODES, onError: /* istanbul ignore next @preserve -- the copy only writes text into states that already hold */ (error) => { throw error; } }));
-    // One editor state and one DOM selection read the same every time, and an app reads value, selectionStart and
+    // Value reads depend only on the Lexical editor state and format mode; keeping them separate from selectionStart/selectionEnd
+    // avoids calling window.getSelection() (which forces synchronous layout on a dirty DOM) or running scratch markdown offset passes.
+    let lastValue: { state: EditorState; markdown: boolean; value: string } | undefined;
+    const readValue = () => {
+      const state = editor.getEditorState();
+      const markdown = inMarkdown.current;
+      if (lastValue && lastValue.state === state && lastValue.markdown === markdown) return lastValue.value;
+      const value = markdown ? toMarkdown(editor) : readPlainValue(editor);
+      lastValue = { state, markdown, value };
+      return value;
+    };
+    // One editor state and one DOM selection read the same every time, and an app reads selectionStart and
     // selectionEnd one after another, as often as it likes on each key: each pair is read once.
     let last: { key: unknown[]; read: ReturnType<typeof readControl> } | undefined;
     const read = () => {
@@ -1049,10 +1064,12 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       const prior = last;
       if (prior && key.every((part, i) => part === prior.key[i])) return prior.read;
       last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy()) : readControl(editor) };
+      // Stryker disable next-line ConditionalExpression: a Markdown box that stored this entry marks it plain, and the value read only reuses an entry of its own mode, so the store changes nothing it reads
+      if (!inMarkdown.current) lastValue = { state: key[0] as EditorState, markdown: false, value: last.read.value };
       return last.read;
     };
     Object.defineProperties(root, {
-      value: { configurable: true, get: () => read().value },
+      value: { configurable: true, get: readValue },
       selectionStart: { configurable: true, get: () => read().start },
       selectionEnd: { configurable: true, get: () => read().end },
     });
@@ -1121,6 +1138,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       }
       if ($outdentCaretLine($getSelection() as RangeSelection, code)) event.preventDefault();
     };
+    // Stryker disable next-line BooleanLiteral: nothing reports before the root is attached, as the first state carries the synced tag, so the start value is never read
+    let attaching = false;
     const stops = [
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
@@ -1263,7 +1282,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           lastPictures.current = key;
           picturesReport.current?.(pictures);
         }
-        if (tags.has(synced) || markdown === held.current) return;
+        if (attaching || tags.has(synced) || markdown === held.current) return;
         held.current = markdown;
         report.current(markdown);
         rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
@@ -1277,6 +1296,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // A box the person isn't in keeps out of the page's selection, which would move focus into it.
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
+    // Attach the DOM root after initial markdown state is built so Lexical's initial update never calls window.getSelection() on a dirty DOM (forcing synchronous layout on mount/reveal).
+    // Stryker disable next-line BooleanLiteral: the editor's own listener sees no change while the root attaches to a state it already holds, so this guard is never read
+    attaching = true;
+    try {
+      editor.setRootElement(root);
+    } finally {
+      attaching = false;
+    }
     if (focused) {
       const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
