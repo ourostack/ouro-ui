@@ -1239,8 +1239,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         <li
           key={placed.key}
           className="pointer-events-auto absolute"
-          data-ouro-allow="near-miss lone-word"
-          data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch. ${ownLines}`}
+          // In a day too narrow to split, an event in a group of overlapping events steps over the one before it on purpose.
+          data-ouro-allow={placed.columns > 1 ? "near-miss lone-word overlap" : "near-miss lone-word"}
+          data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch${placed.columns > 1 ? ", and in a day too narrow to split, events that overlap in time step over one another" : ""}. ${ownLines}`}
           style={{
             top: minutesTall(placed.top),
             height,

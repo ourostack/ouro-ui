@@ -58,6 +58,29 @@ describe("Command recents", () => {
     await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
   });
 
+  it("watches the recents row anew when the recents change, and lets the old watch go", async () => {
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command
+            title="Go to"
+            open
+            onOpenChange={() => {}}
+            recents={labels.map((label) => ({ label, onSelect: () => {} }))}
+            items={[{ label: "Bread", onSelect: () => {} }]}
+          />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
+    await show(["Pie"]);
+    const row = document.querySelector("[data-ouro-command-recents]")!;
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const released = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    await show(["Pie", "Soup"]);
+    expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
+    expect(released).toHaveBeenCalled();
+  });
+
   it("asks for a fit again when only loading, the number of rows or which rows they are changes, and not when a render brings the same rows", async () => {
     const bread = { label: "Bread", onSelect: () => {} };
     const cake = { label: "Cake", onSelect: () => {} };
