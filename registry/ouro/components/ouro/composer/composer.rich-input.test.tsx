@@ -59,7 +59,7 @@ describe("Composer rich editor input", () => {
     let measures = 0;
     const measure = Range.prototype.getBoundingClientRect;
     vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) {
-      if (this.collapsed && editor.contains(this.startContainer)) measures += 1;
+      if (editor.contains(this.startContainer)) measures += 1;
       return measure.call(this);
     });
     editor.focus();
