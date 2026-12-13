@@ -413,8 +413,8 @@
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "7cae9f069a98eb6bdc36cff31150bfe8f8f2c997",
-      "at": "2026-12-13T06:30:43.326Z",
+      "commit": "e580c9914590dc9e2c1224644c465bc4b2ee0f49",
+      "at": "2026-12-13T07:21:35.332Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
@@ -424,8 +424,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "7cae9f069a98eb6bdc36cff31150bfe8f8f2c997",
-      "at": "2026-12-13T06:30:49.565Z",
+      "commit": "e580c9914590dc9e2c1224644c465bc4b2ee0f49",
+      "at": "2026-12-13T07:21:41.868Z",
       "total": 13,
       "paths": [
         "docs/bundle-declared-tools.md",
@@ -444,8 +444,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "7cae9f069a98eb6bdc36cff31150bfe8f8f2c997",
-      "at": "2026-12-13T06:30:56.120Z",
+      "commit": "e580c9914590dc9e2c1224644c465bc4b2ee0f49",
+      "at": "2026-12-13T07:21:48.352Z",
       "total": 11,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -462,8 +462,8 @@
       ]
     },
     "bindAx": {
-      "commit": "7cae9f069a98eb6bdc36cff31150bfe8f8f2c997",
-      "at": "2026-12-13T06:31:02.619Z",
+      "commit": "e580c9914590dc9e2c1224644c465bc4b2ee0f49",
+      "at": "2026-12-13T07:21:54.871Z",
       "total": 5,
       "paths": [
         "src/ouro-ax/component.ts",
@@ -474,8 +474,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "7cae9f069a98eb6bdc36cff31150bfe8f8f2c997",
-      "at": "2026-12-13T06:31:09.161Z",
+      "commit": "e580c9914590dc9e2c1224644c465bc4b2ee0f49",
+      "at": "2026-12-13T07:22:01.347Z",
       "total": 1,
       "paths": [
         "src/ouro-ax/ax-claims.ts"
@@ -484,8 +484,8 @@
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "7a01b0d2401e97675dbeafd87837687c3e1682cf",
-      "at": "2026-12-13T06:31:25.361Z",
+      "commit": "bbf25b9bb83b45e404389c4d4ecbd7041a7a1480",
+      "at": "2026-12-13T07:22:18.112Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -517,8 +517,8 @@
       ]
     },
     "bindAx": {
-      "commit": "7a01b0d2401e97675dbeafd87837687c3e1682cf",
-      "at": "2026-12-13T06:31:43.668Z",
+      "commit": "bbf25b9bb83b45e404389c4d4ecbd7041a7a1480",
+      "at": "2026-12-13T07:22:24.560Z",
       "total": 5,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -529,10 +529,11 @@
       ]
     },
     "ax-mcp": {
-      "commit": "7a01b0d2401e97675dbeafd87837687c3e1682cf",
-      "at": "2026-12-13T06:31:50.094Z",
+      "commit": "bbf25b9bb83b45e404389c4d4ecbd7041a7a1480",
+      "at": "2026-12-13T07:22:31.071Z",
       "total": 3,
       "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
         "xray/report.json",
         "xray-desk-web/report.json"
       ]
@@ -731,8 +732,8 @@
   },
   "ourostack/ouro-ui": {
     "registry/ouro/components/ouro path:site": {
-      "commit": "dc8715a3ab97d05e1119355dc2109c2aff7162c1",
-      "at": "2026-12-13T06:32:51.560Z",
+      "commit": "650d0f2e8af3ae0e3c712c7c16a9fcc382eb19a5",
+      "at": "2026-12-13T07:22:44.147Z",
       "total": 251,
       "paths": [
         "site/src/copy.ts",
@@ -838,8 +839,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "dc8715a3ab97d05e1119355dc2109c2aff7162c1",
-      "at": "2026-12-13T06:33:04.554Z",
+      "commit": "650d0f2e8af3ae0e3c712c7c16a9fcc382eb19a5",
+      "at": "2026-12-13T07:22:50.560Z",
       "total": 139,
       "paths": [
         "changes/core-0-18-3.md",
@@ -945,8 +946,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "dc8715a3ab97d05e1119355dc2109c2aff7162c1",
-      "at": "2026-12-13T06:33:11.015Z",
+      "commit": "650d0f2e8af3ae0e3c712c7c16a9fcc382eb19a5",
+      "at": "2026-12-13T07:22:57.035Z",
       "total": 40,
       "paths": [
         "registry/ouro/ax/ax-command.ts",
@@ -992,8 +993,8 @@
       ]
     },
     "bindAx": {
-      "commit": "dc8715a3ab97d05e1119355dc2109c2aff7162c1",
-      "at": "2026-12-13T06:33:17.476Z",
+      "commit": "650d0f2e8af3ae0e3c712c7c16a9fcc382eb19a5",
+      "at": "2026-12-13T07:23:03.940Z",
       "total": 30,
       "paths": [
         "registry/ouro/ax/component.ts",
@@ -1029,8 +1030,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "dc8715a3ab97d05e1119355dc2109c2aff7162c1",
-      "at": "2026-12-13T06:33:23.966Z",
+      "commit": "650d0f2e8af3ae0e3c712c7c16a9fcc382eb19a5",
+      "at": "2026-12-13T07:23:22.106Z",
       "total": 24,
       "paths": [
         "docs/ax/ax-mcp.md",
@@ -1160,6 +1161,45 @@
       "at": "2026-12-13T06:34:20.063Z",
       "total": 1,
       "paths": []
+    }
+  },
+  "ourostack/flow-review": {
+    "defineCommand": {
+      "commit": "412cbcde0add10ed918b899bf875b156891e37c5",
+      "at": "2026-12-13T07:24:04.076Z",
+      "total": 11,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
+        "lib/ouro-ui/registry/ouro/ax/xray.kit.mts",
+        "lib/ouro-ui/registry/ouro/ax/flows.kit.mts",
+        "lib/cli.mjs",
+        "lib/ouro-ui/registry/ouro/ax/example-cli.ts",
+        "lib/ouro-ui/registry/ouro/ax/feedback-command.ts",
+        "lib/ouro-ui/registry/ouro/ax/lint.ts",
+        "actions/flow-review.actions.mts",
+        "lib/ouro-ui/registry/ouro/ax/flows.ts",
+        "tools/ouro-actions/ouro-actions.mts",
+        "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "bindAx": {
+      "commit": "412cbcde0add10ed918b899bf875b156891e37c5",
+      "at": "2026-12-13T07:24:10.229Z",
+      "total": 4,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/component.ts",
+        "actions/generated/web.ts",
+        "tools/ouro-actions/ouro-actions.mts",
+        "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "412cbcde0add10ed918b899bf875b156891e37c5",
+      "at": "2026-12-13T07:24:16.701Z",
+      "total": 1,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
+      ]
     }
   },
   "ourostack/apple-distribution-kit": {
