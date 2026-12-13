@@ -3669,13 +3669,16 @@ describe("TimeGrid memoized chrome", () => {
     const marks = () => [...grid.querySelectorAll("[data-slot='time-grid-mark-label']")].map((span) => span.textContent);
     expect(label()).toBe("10:20");
     expect(marks()).toEqual(["Holiday"]);
-    const covered = hours().length;
+    expect(hours()).toHaveLength(22);
+    expect(hours()).not.toContain("10 AM");
     await rerender({ view: "day", now: at(12, "15:45"), markedDays: { "2026-03-12": { label: "Offsite" } } });
     expect(label()).toBe("3:45");
     expect(marks()).toEqual(["Offsite"]);
-    expect(hours().length).toBe(covered);
+    expect(hours()).toHaveLength(22);
+    expect(hours()).toContain("10 AM");
+    expect(hours()).not.toContain("4 PM");
     await rerender({ view: "day", now: undefined, markedDays: { "2026-03-12": { label: "Offsite" } } });
-    expect(hours().length).toBeGreaterThan(0);
+    expect(hours()).toHaveLength(23);
   });
 });
 
