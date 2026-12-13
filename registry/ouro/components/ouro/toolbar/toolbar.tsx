@@ -517,7 +517,7 @@ function outerWidth(element: HTMLElement): number {
   return element.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
 }
 
-/** Whether the root sits in a `display: none` subtree, where its boxes have no size and it is not resized. */
+/** Whether the root sits in a `display: none` subtree, where its boxes are empty and the observer reports it anyway. */
 function undisplayed(root: HTMLElement): boolean {
   return root.getClientRects().length === 0 && root.clientWidth === 0;
 }
