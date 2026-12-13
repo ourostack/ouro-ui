@@ -587,6 +587,15 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "a raised bar of a row's actions drawn over the row's words",
+          `${baseStyle}<div style="position:relative; width:300px; height:48px"><p id="preview" style="margin:0; padding-top:24px">A long preview of the latest message in this row</p>
+             <div style="position:absolute; z-index:1; top:8px; right:8px; display:flex; background:#fff; box-shadow:0 1px 2px #0003"><button>Archive</button></div>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
           "a floating label over the scroller region a control marks",
           `${baseStyle}<div style="position:relative; width:300px">
              <div data-ouro-control="scroller" tabindex="0" style="height:120px; overflow:auto"><p style="margin:0">Message one</p><p style="margin:0">Message two</p></div>

@@ -71,8 +71,9 @@ export function siblings(a: Placed, b: Placed): boolean {
 /**
  * Where a visible text line (`line.element` is the element holding the text) overlaps a sibling leaf control, or null:
  * not for a region a control marks (a scroller, a carousel), which a floating label may sit over by design; not for a
- * control around or inside the text, another overlay or fixed layer, a field's own mirror text behind it, or text on
- * an opaque positioned surface drawn over the control.
+ * control around or inside the text, another overlay or fixed layer, a field's own mirror text behind it, text on an
+ * opaque positioned surface drawn over the control, or a control on one drawn over the text (a raised bar of a row's
+ * actions).
  */
 export function textCollides(line: Placed, control: Placed): OverlapBox | null {
   if (!siblings(line, control) || !control.element.matches(LEAF_CONTROL)) return null;
@@ -82,7 +83,7 @@ export function textCollides(line: Placed, control: Placed): OverlapBox | null {
     if (hidden && field?.contains(hidden)) return null;
   }
   const overlap = overlapOf(line.box, control.box);
-  if (!overlap || drawnOver(line.element, line.element, control.element, overlap)) return null;
+  if (!overlap || drawnOver(line.element, line.element, control.element, overlap) || drawnOver(control.element, control.element.parentElement, line.element, overlap)) return null;
   return overlap;
 }
 
