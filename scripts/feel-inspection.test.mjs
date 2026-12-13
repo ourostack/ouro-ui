@@ -92,6 +92,12 @@ for (const fixture of [
   { title: "screen-reader-only text clipped to zero area", html: '<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden title</h1>', measure: "clippedTextLines", expected: 0, details: 0 },
   { title: "white splitter on white", html: '<div role="separator" style="width:1px;height:30px;background:white"></div>', measure: "invisibleSeparators" },
   { title: "raw large count", html: '<span data-ouro-feel-count>1284 secret</span>', measure: "unformattedLargeCounts" },
+  { title: "a control a negative margin pulls over its sibling", html: '<div style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button style="height:32px;margin-inline-start:-40px">secret</button></div>', measure: "controlOverlaps" },
+  { title: "the same pull right to left", html: '<div dir="rtl" style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button style="height:32px;margin-inline-start:-40px">secret</button></div>', measure: "controlOverlaps" },
+  { title: "controls spaced by a gap", html: '<div style="display:flex;gap:8px"><button>secret</button><button>secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "a pulled control allowed to overlap", html: '<div style="display:flex;width:300px"><button style="width:160px;height:32px">secret</button><button data-ouro-allow="overlap" style="height:32px;margin-inline-start:-40px">secret</button><button>secret</button></div>', measure: "controlOverlaps", expected: 0, details: 0 },
+  { title: "text floating over a sibling button", html: '<div style="position:relative;width:240px;height:60px"><button style="height:40px;width:200px">secret</button><span style="position:absolute;z-index:1;top:10px;left:10px">secret</span></div>', measure: "textControlCollisions" },
+  { title: "text on an opaque panel drawn over a sibling button", html: '<div style="position:relative;width:240px;height:60px"><button style="height:40px;width:200px">secret</button><div style="position:absolute;z-index:10;top:10px;left:0;background:#fff;padding:4px">secret</div></div>', measure: "textControlCollisions", expected: 0, details: 0 },
 ]) {
   test(`Ouro Feel finds ${fixture.title} in ${name}`, async () => {
     const browser = await launch();
@@ -155,6 +161,26 @@ for (const fixture of [
     }
   });
 }
+
+test(`Ouro Feel leaves control overlaps unmeasured with fewer than two controls, and text collisions without a control in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+    await page.setContent('<body style="background:white"><p>secret</p><button>secret</button></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const one = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.equal(one.measures.controlOverlaps, undefined);
+    assert.match(one.unmeasured.controlOverlaps, /two visible sibling interactive controls/);
+    assert.equal(one.measures.textControlCollisions, 0);
+    await page.setContent('<body style="background:white"><p>secret</p></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const none = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.match(none.unmeasured.textControlCollisions, /sibling interactive control/);
+    assert.doesNotMatch(JSON.stringify([one, none]), /secret/);
+  } finally {
+    await browser.close();
+  }
+});
 
 test(`Ouro Feel checks revealability at a scrolled position in ${name}`, async () => {
   const browser = await launch();

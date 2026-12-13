@@ -1,9 +1,10 @@
 import { moves, type Box } from "./transition-check.ts";
+import { OVERLAP_PX, OVERLAY_LAYER, controlsCollide, isOverlapControl, siblings, textCollides } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "postSettleSnaps" | "unframedScrollClips";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -207,11 +208,7 @@ const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
 const TRANSIENT_GONE_OPACITY = 0.05;
-const TEXT_CONTROL_OVERLAP_PX = 1;
-const INTERACTIVE_CONTROL = 'button, [role="button"], input, select, [data-ouro-control]';
-const LEAF_CONTROL = 'button, [role="button"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], input, select, textarea, a[href]';
-const CONTAINER_WIDGET = 'article, [role="grid"], [role="treegrid"], [role="listbox"], [role="tree"], [role="feed"], [role="tablist"], [role="toolbar"], [role="radiogroup"]';
-const OVERLAY_LAYER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [popover], [data-ouro$="-portal"], [data-ouro="toast"], [data-ouro="toaster"]';
+const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
 const POST_SETTLE_SHIFT_PX = 1;
 const POST_SETTLE_BORDER_PX = 0.5;
@@ -271,6 +268,7 @@ const MEASURES: LayoutResult["measures"] = {
   radiusSnaps: 0,
   transientDisappearances: 0,
   textControlCollisions: 0,
+  controlOverlaps: 0,
   postSettleSnaps: 0,
   unframedScrollClips: 0,
 };
@@ -1240,7 +1238,7 @@ function snapshot(): Snapshot {
       vScrollCandidates.add(element);
     }
     if (style.visibility === "visible" && ownContext.opacity >= TRANSIENT_GONE_OPACITY) {
-      if (element.matches(INTERACTIVE_CONTROL) && !(element.matches(CONTAINER_WIDGET) && !element.matches(LEAF_CONTROL)) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
+      if (isOverlapControl(element) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
         controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
@@ -1394,7 +1392,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, postSettle: 0, scrollClip: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, postSettle: 0, scrollClip: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -1750,42 +1748,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
   }
 
   /**
-   * Visible text line boxes overlapping sibling interactive controls by more than 1px in both dimensions,
-   * at rest or on any sampled animation frame (excluding ancestor/descendant controls, different overlay/fixed layers,
+   * Visible text line boxes overlapping sibling interactive controls by more than 1px in both dimensions, and visible
+   * sibling controls overlapping each other, at rest or on any sampled animation frame (feel/overlaps.ts says what is
+   * excluded: controls around or inside each other, different overlay or fixed layers, a surface drawn over on purpose,
    * and elements marked data-ouro-allow="overlap").
    */
-  function recordTextControlCollisions(sample: Snapshot, atMs: number): void {
-    if (sample.textLines.length === 0 || sample.controls.length === 0) return;
-    const isFieldBackdrop = (textEl: Element, controlEl: Element): boolean => {
-      if (!controlEl.matches('textarea, [contenteditable], [role="textbox"], [role="combobox"], [data-ouro-composer-editor]')) return false;
-      const ariaHidden = textEl.closest('[aria-hidden="true"]');
-      if (!ariaHidden) return false;
-      const field = controlEl.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? controlEl.parentElement;
-      return Boolean(field && field.contains(ariaHidden));
-    };
-    // Text on an opaque positioned surface (a popover panel) that is topmost where it meets the control is drawn over it on purpose.
-    const isDrawnOver = (line: TextLineSample, control: ControlSample): boolean => {
-      const overlap = intersect(line.box, control.box);
-      if (!overlap) return false;
-      const top = document.elementFromPoint(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
-      for (let layer: Element | null = line.parent; layer; layer = layer.parentElement) {
-        if (layer.contains(control.element) || control.element.contains(layer)) return false;
-        const style = getComputedStyle(layer);
-        if (style.position !== "absolute" && style.position !== "fixed") continue;
-        const surface = resolveColor(style.backgroundColor)[3] > 0 || (style.backdropFilter && style.backdropFilter !== "none");
-        if (surface && top && layer.contains(top)) return true;
-      }
-      return false;
-    };
-    for (const line of sample.textLines) {
-      for (const control of sample.controls) {
-        if (control.element === line.parent || control.element.contains(line.parent) || line.parent.contains(control.element)) continue;
-        if (control.overlay !== line.overlay || control.fixed !== line.fixed) continue;
-        if (isFieldBackdrop(line.parent, control.element)) continue;
-        if (isDrawnOver(line, control)) continue;
+  function recordOverlaps(sample: Snapshot, atMs: number): void {
+    for (const [index, control] of sample.controls.entries()) {
+      for (const line of sample.textLines) {
+        const text = { element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed };
+        if (!siblings(text, control)) continue;
         observed.textControl += 1;
-        const overlap = intersect(line.box, control.box);
-        if (!overlap || overlap.width <= TEXT_CONTROL_OVERLAP_PX || overlap.height <= TEXT_CONTROL_OVERLAP_PX) continue;
+        const overlap = textCollides(text, control);
+        if (!overlap) continue;
         record({
           measure: "textControlCollisions",
           phase,
@@ -1797,6 +1772,25 @@ function createWatch(hooks: Hooks): LayoutWatch {
           before: line.box,
           after: control.box,
         }, line.parent);
+      }
+      for (const other of sample.controls.slice(index + 1)) {
+        if (!siblings(control, other)) continue;
+        observed.controlOverlap += 1;
+        const overlap = controlsCollide(control, other);
+        if (!overlap) continue;
+        // The later control in document order is the one that moved onto the other.
+        const [first, second] = control.element.compareDocumentPosition(other.element) & Node.DOCUMENT_POSITION_FOLLOWING ? [control, other] : [other, control];
+        record({
+          measure: "controlOverlaps",
+          phase,
+          element: describe(second.element),
+          measurement: "control-overlaps-control",
+          frame,
+          atMs: Math.round(atMs),
+          valuePx: Math.min(overlap.width, overlap.height),
+          before: first.box,
+          after: second.box,
+        }, second.element);
       }
     }
   }
@@ -2124,7 +2118,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     recordScrollers(sample, atMs);
     recordFocus(sample, atMs);
     recordTransientDisappearances(previous, sample, atMs);
-    recordTextControlCollisions(sample, atMs);
+    recordOverlaps(sample, atMs);
     if (previous) recordPostSettleSnaps(previous, sample, atMs);
     recordUnframedScrollClips(sample, atMs);
     pressSinceSample = false;
@@ -2200,6 +2194,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["radiusSnaps", observed.fade],
         ["transientDisappearances", observed.transient],
         ["textControlCollisions", observed.textControl],
+        ["controlOverlaps", observed.controlOverlap],
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
       ] as const) {
@@ -2240,6 +2235,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "fewer than three sampled frames held a visible element to check for transient disappearance";
         } else if (measure === "textControlCollisions" && seen === 0) {
           unmeasured[measure] = "no visible text line box and sibling interactive control were seen together in a sampled frame";
+        } else if (measure === "controlOverlaps" && seen === 0) {
+          unmeasured[measure] = "no two visible sibling interactive controls were seen together in a sampled frame";
         } else if (measure === "postSettleSnaps" && seen === 0) {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
         } else if (measure === "unframedScrollClips" && seen === 0) {

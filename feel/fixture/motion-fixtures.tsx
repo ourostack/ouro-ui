@@ -528,6 +528,34 @@ function HoverBar() {
 }
 
 /**
+ * Items with an action bar that a hover shows, as a message list's is: pressing an item selects it and hides the bar until
+ * the pointer comes into an item again. The bar's More opens a menu whose choices close it.
+ */
+function BarMenu() {
+  const [over, setOver] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 360 }}>
+      {[0, 1].map((item) => (
+        <li key={item} tabIndex={0} onPointerEnter={() => setOver(item)} onClick={(event) => { if (event.target === event.currentTarget) setOver(null); }} style={{ height: 80, position: "relative" }}>
+          Item {item}
+          {over === item && (
+            <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+              <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>More</button>
+              {menu && (
+                <span role="menu" style={{ display: "flex", flexDirection: "column" }}>
+                  {["Pin", "Mark unread"].map((label) => <button key={label} type="button" role="menuitem" onClick={() => setMenu(false)}>{label}</button>)}
+                </span>
+              )}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -1400,6 +1428,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,

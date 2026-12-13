@@ -626,3 +626,30 @@ test("the motion sweep presses the commands of the first three menus that alike 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep goes back to a menu in a bar a hover shows by hovering what showed it, not by pressing the way there", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-bar-");
+  const work = scratchDir("feel-motion-bar-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/BarMenu", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/BarMenu" && a.interaction === "exercise" && a.motion === motion);
+      // Pressing an item hides its bar, so a way back that presses the item first never reaches the menu: the sweep hovers
+      // the item, as a person brings the bar back, and presses More from there, and each choice gets every key.
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      const choices = Object.entries(attempt.controls).filter(([name]) => />span:1>button:\d+$/.test(name));
+      assert.ok(choices.length >= 2 && choices.every(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(attempt.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
