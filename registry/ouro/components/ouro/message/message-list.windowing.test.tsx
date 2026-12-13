@@ -4607,6 +4607,7 @@ describe("MessageList windowing", () => {
     const c195 = second.scroller.querySelector<HTMLElement>("#c195")!;
     c195.style.minHeight = "2400px";
     await expect.poll(() => c195.getBoundingClientRect().height).toBeGreaterThanOrEqual(2400);
+    await expect.poll(() => [...cache.entries()].find(([k]) => k.startsWith(".$195\0"))?.[1] ?? 0).toBeGreaterThanOrEqual(2400);
     await settle(second.scroller);
     const viewTop = second.scroller.getBoundingClientRect().top;
     const targetTop = second.scroller.scrollTop + (c195.getBoundingClientRect().top - viewTop) - 200;
