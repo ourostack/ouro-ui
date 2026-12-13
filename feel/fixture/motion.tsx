@@ -338,7 +338,8 @@ function armHover(target: string): void {
 /**
  * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
  * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
- * the way first) is not the hover. Otherwise, where it went, and whether the control has moved off (x, y).
+ * the way first) is not the hover. Otherwise, where it went, and whether the control has moved off (x, y) or is still being
+ * carried, as the toasts of a stack the pointer left fold back and fan out again when it returns.
  */
 function hovered(x: number, y: number): { landed: boolean; wentTo?: string; moved?: boolean } {
   const was = hoverArmed;
@@ -348,7 +349,7 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
   const hit = document.elementFromPoint(x, y);
   if (hit) moves.push({ on: hit, reached: reaches(was, hit), x, y });
   if (moves.some(({ reached }) => reached)) return { landed: true };
-  return { landed: false, wentTo: whereWent(moves[0]?.on), moved: was.isConnected && !holds(was, x, y) };
+  return { landed: false, wentTo: whereWent(moves[0]?.on), moved: was.isConnected && (!holds(was, x, y) || carried(was)) };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -757,15 +758,24 @@ const calls = {
   },
   /**
    * Where to hover a control that moved off the point a hover was aimed at (a lightbox's buttons, which follow the picture's
-   * corner): where it is once it has come to rest, up to `REST_MS`, or `null` when nothing reaches it there. Unlike `aim`, it
-   * never scrolls, which would move what the page moves on a scroll (a navbar that hides).
+   * corner): where it is once it has come to rest, up to `REST_MS`; its middle, marked `via`, when something covers it there,
+   * for the pointer to rest on first; or `null` when nothing reaches it. Unlike `aim`, it never scrolls, which would move what
+   * the page moves on a scroll (a navbar that hides).
    */
   async repoint(target: string) {
     let element = find(target);
     if (!element) return null;
     await rests(element);
     element = find(target);
-    return element ? reachablePoint(element) ?? null : null;
+    if (!element) return null;
+    const point = reachablePoint(element);
+    if (point) return point;
+    // Covered where it rests (the second toast's close under the front toast, once the pointer has left the stack): the
+    // pointer rests on what covers its middle first, as it does to uncover it, and the hover is made where that shows it.
+    if (!element.checkVisibility()) return null;
+    const rect = element.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? { x, y, via: true } : null;
   },
   /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
