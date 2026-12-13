@@ -3,6 +3,7 @@
 import type { HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useScrolledUnder } from "@/registry/ouro/lib/ouro/scroll-header";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 const pillClass =
@@ -44,8 +45,9 @@ export interface PaneHeaderOwnProps {
   flush?: boolean | undefined;
   /**
    * With `flush`: the pane's content has scrolled under the header, so the row turns to glass with a hairline under it,
-   * or to a solid surface when the person asks for less transparency or more contrast. The app passes its scroller's
-   * state, such as `scrollTop > 0`.
+   * or to a solid surface when the person asks for less transparency or more contrast. Inside a
+   * `ScrollArea`'s `header` it follows that area's scroll by itself; pass it only to say otherwise, or for a scroller
+   * of your own, with its state such as `scrollTop > 0`.
    *
    * @claim "the row turns to glass" registry/ouro/components/ouro/pane-header/pane-header.test.tsx verify:testExists(registry/ouro/components/ouro/pane-header/pane-header.test.tsx::PaneHeader flush > turns to glass with a hairline under it when scrolled, over the fast duration)
    * @claim "a solid surface when the person asks" registry/ouro/components/ouro/pane-header/pane-header.test.tsx verify:testExists(registry/ouro/components/ouro/pane-header/pane-header.test.tsx::PaneHeader flush > is a solid surface when scrolled with reduced transparency or more contrast)
@@ -86,12 +88,14 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
     className,
     floating,
     flush,
-    scrolled,
+    scrolled: scrolledProp,
     // Guard props (hint types), dropped here so they never reach the DOM.
     heading,
     action,
     ...rest
   } = props;
+  const scrolledUnder = useScrolledUnder();
+  const scrolled = scrolledProp ?? scrolledUnder;
   useAppearanceClassNameCheck(
     "PaneHeader",
     className,
@@ -107,7 +111,7 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
           heading !== undefined && ["heading is not a prop", '<PaneHeader title="Calendar" />'],
           action !== undefined && ["action is not a prop", "<PaneHeader actions={<Button>New</Button>} />"],
           floating && flush && ["floating and flush are two looks, so it rendered floating", "<PaneHeader flush scrolled={scrolled} />"],
-          scrolled && !flush && !floating && ["scrolled changes only a flush header", "<PaneHeader flush scrolled={scrolled} />"],
+          scrolledProp && !flush && !floating && ["scrolled changes only a flush header", "<PaneHeader flush scrolled={scrolled} />"],
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );

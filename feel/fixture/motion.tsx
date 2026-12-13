@@ -323,32 +323,48 @@ function whereWent(first: Element | undefined): string {
  * its control only on the control, its label or what holds it and no other control, never on what lies under a control
  * no pointer can hit (a screen reader's close button, `pointer-events: none`).
  */
-let hoverArmed: Element | undefined;
+let hoverArmed: { target: string; element: Element | undefined } | undefined;
 const movedOnto: { on: Element; reached: boolean; x: number; y: number }[] = [];
 window.addEventListener("pointermove", (event) => {
   const on = event.composedPath()[0];
-  if (hoverArmed && event.isTrusted && on instanceof Element) movedOnto.push({ on, reached: reaches(hoverArmed, on), x: event.clientX, y: event.clientY });
+  if (hoverArmed && event.isTrusted && on instanceof Element) {
+    const element = hoverArmed.element?.isConnected ? hoverArmed.element : find(hoverArmed.target);
+    movedOnto.push({ on, reached: !!element && reaches(element, on), x: event.clientX, y: event.clientY });
+  }
 }, true);
 /** Starts judging a hover of a control. */
 function armHover(target: string): void {
   const element = find(target) ?? holdersOf.get(target)?.deref();
   movedOnto.length = 0;
-  hoverArmed = element?.isConnected ? element : undefined;
+  hoverArmed = { target, element: element?.isConnected ? element : undefined };
 }
 /**
  * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
  * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
- * the way first) is not the hover. Otherwise, where it went, and whether the control has moved off (x, y).
+ * the way first) is not the hover. Otherwise, where it went, whether the control has moved off (x, y) or is still being
+ * carried with the pointer on its own component, as the toasts of a stack the pointer left fold back and fan out again when
+ * it returns, and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
+ * its closing transition). One carried with the pointer off its component is not waited for: a popup a hover holds open (a
+ * navigation menu's panel) closes while the pointer waits off it.
  */
-function hovered(x: number, y: number): { landed: boolean; wentTo?: string; moved?: boolean } {
-  const was = hoverArmed;
+function hovered(x: number, y: number): { landed: boolean; wentTo?: string; moved?: boolean; gone?: boolean } {
+  const armed = hoverArmed;
   hoverArmed = undefined;
   const moves = movedOnto.splice(0).filter((move) => Math.hypot(move.x - x, move.y - y) < 1.5);
-  if (!was) return { landed: true };
-  const hit = document.elementFromPoint(x, y);
-  if (hit) moves.push({ on: hit, reached: reaches(was, hit), x, y });
+  if (!armed) return { landed: true };
   if (moves.some(({ reached }) => reached)) return { landed: true };
-  return { landed: false, wentTo: whereWent(moves[0]?.on), moved: was.isConnected && !holds(was, x, y) };
+  const hit = document.elementFromPoint(x, y);
+  const was = armed.element?.isConnected ? armed.element : find(armed.target);
+  if (!was) return { landed: false, wentTo: whereWent(hit ?? moves[0]?.on), gone: true };
+  if (hit && reaches(was, hit)) return { landed: true };
+  const closing = !operable(was);
+  const outermost = (element: Element) => {
+    let root: Element | undefined;
+    for (let node = element.closest("[data-ouro]"); node; node = node.parentElement?.closest("[data-ouro]") ?? null) root = node;
+    return root;
+  };
+  const onIts = !!hit && !!outermost(was)?.contains(hit);
+  return { landed: false, wentTo: whereWent(moves[0]?.on ?? hit ?? undefined), moved: !closing && (!holds(was, x, y) || (onIts && carried(was))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -757,15 +773,41 @@ const calls = {
   },
   /**
    * Where to hover a control that moved off the point a hover was aimed at (a lightbox's buttons, which follow the picture's
-   * corner): where it is once it has come to rest, up to `REST_MS`, or `null` when nothing reaches it there. Unlike `aim`, it
-   * never scrolls, which would move what the page moves on a scroll (a navbar that hides).
+   * corner): where it is once it has come to rest, up to `REST_MS`; its middle, marked `via`, when something covers it there,
+   * for the pointer to rest on first; or `null` when nothing reaches it. Unlike `aim`, it never scrolls, which would move what
+   * the page moves on a scroll (a navbar that hides).
    */
   async repoint(target: string) {
     let element = find(target);
     if (!element) return null;
     await rests(element);
     element = find(target);
-    return element ? reachablePoint(element) ?? null : null;
+    if (!element) return null;
+    const point = reachablePoint(element);
+    if (point) return point;
+    // Covered where it rests (the second toast's close under the front toast, once the pointer has left the stack): the
+    // pointer rests on what covers its middle first, as it does to uncover it, and the hover is made where that shows it.
+    if (!element.checkVisibility()) return null;
+    const rect = element.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? { x, y, via: true } : null;
+  },
+  /**
+   * Where to move the pointer out of the way before hovering `target`: for a control a hover showed (`hoveredOn`) or inside
+   * a non-tooltip trigger's body popup, a reachable point on that trigger outside `target`, so moving off `target` does not
+   * leave the hover-held panel and close it; otherwise the page's corner (0, 0).
+   */
+  hoverAway(target: string, hoveredOn?: string) {
+    const element = find(target);
+    if (!element) return { x: 0, y: 0 };
+    const opener = (hoveredOn ? find(hoveredOn) : undefined) ?? (() => {
+      const owner = portalOwner(element);
+      return owner && !owner.hasAttribute("data-base-ui-tooltip-trigger") && operable(owner) ? owner : undefined;
+    })();
+    if (!opener || opener === element || element.contains(opener)) return { x: 0, y: 0 };
+    const point = reachablePoint(opener);
+    if (!point || holds(element, point.x, point.y) || lands(element, point.x, point.y)) return { x: 0, y: 0 };
+    return point;
   },
   /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
@@ -773,14 +815,19 @@ const calls = {
    * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
    * only on a fresh hover, which the sweep's rest gives it.
    */
-  async restingTip(target: string, x: number, y: number, delay: number) {
+  async restingTip(target: string, x: number, y: number, delay: number): Promise<string | undefined> {
     const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
     const pressed = find(target);
-    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
-    const start = performance.now();
-    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
-    await settleRunning();
+    if (!trigger || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return undefined;
+    if (!trigger.hasAttribute("data-popup-open")) {
+      const start = performance.now();
+      while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+      await settleRunning();
+    }
+    return trigger.isConnected && trigger.hasAttribute("data-popup-open") && trigger.matches(selector) && operable(trigger) ? describe(trigger) : undefined;
   },
+  /** Whether a control is no longer operable in the page (for example, its single press removed it). */
+  gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
@@ -875,6 +922,12 @@ const calls = {
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
+  /** Whether a control currently holds its own popup open (both `aria-expanded="true"` and an `aria-haspopup` value). */
+  popupOpen: (target: string) => {
+    const element = find(target);
+    const haspopup = element?.getAttribute("aria-haspopup");
+    return element?.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== undefined && haspopup !== "false";
+  },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),

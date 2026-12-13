@@ -441,9 +441,11 @@ describe("MessageList", () => {
     const { spoken, stop } = recordAnnouncements(live);
 
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await expect.poll(() => spoken.length).toBe(1);
     // Re-rendering the same messages says nothing new.
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
     await rerender(<Chat label="Chat" items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     stop();
     expect(spoken).toEqual(["Ouro: Preheat the oven."]);
   });

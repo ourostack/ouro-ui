@@ -75,13 +75,15 @@ test("a stale or malformed passthrough or approvals entry is a census error", as
       "src/nested/passthrough.ts#noSchema",
       "src/nested/passthrough.ts#serverSchema#",
       "src/nested/passthrough.ts##serverTools",
+      "src/nested/passthrough.ts#serverSchema#serverTools##list",
     ],
     approvals: ["src/approval.ts#gone", "src/approval.ts#decidesNothing", "trailing#"],
   });
   deepEqual(errors, [
     "tool-schemas: passthrough no-hash: give it as <file>#<function>.",
-    "tool-schemas: passthrough src/nested/passthrough.ts#serverSchema#: give it as <file>#<function>, optionally with a declared source as <file>#<function>#<source>.",
-    "tool-schemas: passthrough src/nested/passthrough.ts##serverTools: give it as <file>#<function>, optionally with a declared source as <file>#<function>#<source>.",
+    "tool-schemas: passthrough src/nested/passthrough.ts#serverSchema#: give it as <file>#<function>, optionally with declared sources as <file>#<function>#<source>, each after a #.",
+    "tool-schemas: passthrough src/nested/passthrough.ts##serverTools: give it as <file>#<function>, optionally with declared sources as <file>#<function>#<source>, each after a #.",
+    "tool-schemas: passthrough src/nested/passthrough.ts#serverSchema#serverTools##list: give it as <file>#<function>, optionally with declared sources as <file>#<function>#<source>, each after a #.",
     "tool-schemas: approvals trailing#: give it as <file>#<function>.",
     "tool-schemas: passthrough src/nested/passthrough.ts#gone names no function. Fix: remove it from the config.",
     "tool-schemas: passthrough src/missing.ts#serverSchema names no function. Fix: remove it from the config.",
@@ -249,6 +251,45 @@ test("a second round of hiding: an unreadable type, a namespace import, a re-exp
     "tool-schemas: approvals src/a.ts#resolver checks the name against imported, which the census can't read. Fix: check it against a literal list in the same file.",
     "tool-schemas: approvals src/a.ts#resolver looks the name up in GRANTS, which the census can't read. Fix: check it against a literal list in the same file.",
   ]);
+});
+
+const sourceCalls = join(fixtures, "tools-source-calls");
+
+test("a passthrough with several declared sources traces callbacks, indexes and every argument of a call (#6071)", async () => {
+  const { unwalked = [], excluded = [], errors } = await walk({ handlers: [], passthrough: ["src/a.ts#mcpSchema#view#entry#closingTools#tools#scrub", "src/a.ts#restSchema#entry"] }, sourceCalls);
+  deepEqual(errors, []);
+  deepEqual(excluded, [
+    { hit: `src/a.ts:${lineOf("src/a.ts", "forwarded", sourceCalls)}`, category: "third-party-passthrough" },
+    { hit: `src/a.ts:${lineOf("src/a.ts", "description: \"rest\"", sourceCalls)}`, category: "third-party-passthrough" },
+  ]);
+  const why = "name: passthrough src/a.ts#mcpSchema#view#entry#closingTools#tools#scrub is called here with what isn't traced to one of the declared sources view, entry, closingTools, tools, scrub, so its name may not come from a connected server";
+  // Each is a gap at its own call: a harness tool list mapped through a callback (the failing case #6071 names), a harness
+  // tool beside a declared entry or by index, a callback's index, a callback handed to something other than a list
+  // method, an object literal with a method or a harness value, `this`, a destructured parameter, a local with no
+  // initializer, and two locals read from each other.
+  deepEqual(unwalked.map((g) => [g.line, g.id, g.reasons]).sort((a, b) => (a[0] as number) - (b[0] as number)), [
+    ["harnessTools.map((tool) => mcpSchema({ server", "mcpSchema({ server: tool.name }, tool)"],
+    ["harnessTools.map((tool) => mcpSchema(entry", "mcpSchema(entry, tool)"],
+    ["harnessTools[0]!);", "mcpSchema(entry, harnessTools[0]!)"],
+    ["renamed.map((made) => mcpSchema(", "mcpSchema({ server: tools[0]!.name }, made)"],
+    ["own_tool", "mcpSchema(entry, made)"],
+    ["(blocked) => mcpSchema(", "mcpSchema({ server: tools[0]!.name }, blocked)"],
+    ["(named) => mcpSchema(", "mcpSchema({ server: tools[0]!.name }, named)"],
+    ["lookup(entry, \"harness\")", "mcpSchema(entry, lookup(entry, \"harness\"))"],
+    ["lookup(entry, \"harness\")", "mcpSchema(entry, entry.tools[\"own\" as never])"],
+    ["index.toFixed()", "mcpSchema(entry, { name: index.toFixed() })"],
+    ["mcpSchema(entry, heard)", "mcpSchema(entry, heard)"],
+    ["get server()", "mcpSchema({ get server() { return entry.server; } }, entry.tools[0]!)"],
+    ["harnessTools[0]!.name", "mcpSchema({ server: harnessTools[0]!.name }, entry.tools[0]!)"],
+    ["this.entry", "mcpSchema(this.entry, entry.tools[0]!)"],
+    ["mcpSchema(entry, given)", "mcpSchema(entry, given)"],
+    ["mcpSchema(entry, unset)", "mcpSchema(entry, unset)"],
+    ["mcpSchema(entry, second)", "mcpSchema(entry, second)"],
+  ].map(([at, call]) => [lineOf("src/a.ts", at!, sourceCalls), `tool:src/a.ts#${call}`, [why]]).concat([[
+    lineOf("src/a.ts", "restSchema({ get name()", sourceCalls),
+    "tool:src/a.ts#restSchema({ get name() { return entry.server; } })",
+    ["name: passthrough src/a.ts#restSchema#entry is called here with what isn't traced to the declared source entry, so its name may not come from a connected server"],
+  ]]).sort((a, b) => (a[0] as number) - (b[0] as number)));
 });
 
 const source = join(fixtures, "tools-source");
