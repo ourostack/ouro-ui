@@ -409,6 +409,7 @@ test("the motion sweep hovers a control in a stack that folds when the pointer l
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     for (const motion of ["normal", "reduced"]) {
       const folds = report.attempts.find((a) => a.story === "feel-reach-fixture/FoldsWhenLeft" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(folds, run.output);
       // The older card's Dismiss, which the stack shows only while a pointer is over it, gets both hovers.
       const older = Object.entries(folds.controls).filter(([name]) => /div:0>button:0$/.test(name));
       assert.deepEqual(older.map(([, counts]) => counts.hover), [2], JSON.stringify(folds));
