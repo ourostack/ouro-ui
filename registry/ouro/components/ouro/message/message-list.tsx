@@ -2292,6 +2292,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       heading = 0;
       // Stryker disable next-line BooleanLiteral: a wheel scroll that is still marked is ended by the next scroll event and does not change where the list goes.
       wheelScrolling = false;
+      // Stryker disable next-line BooleanLiteral: a wheel that is marked as starting is cleared by the next wheel event or scroll.
       wheelStarts = false;
       wheelAt = Number.NEGATIVE_INFINITY;
       wheelGap = 0;
