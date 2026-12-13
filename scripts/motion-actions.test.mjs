@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, actionsFor, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
+import { actions, actionsFor, baselineFrom, baselinePath, compareBaselines, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -234,6 +234,57 @@ test("each engine keeps its own counts where they exceed the shared baseline, so
   const lower = { ...engines, chromium: { [key]: { [controlKey("trigger")]: "0.1" } } };
   assert.throws(() => updated({ stories, engines }, stories, undefined, "2026-01-01", undefined, undefined, lower), /lowers 1 counts/);
   assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n {4}"chromium": \{\n {6}"menu\/Items normal exercise"/);
+});
+
+test("an engine's own counts never fall below the shared ones, on any action or control, so the shared count stays the floor of every engine's bar", () => {
+  const key = "menu/Items normal exercise";
+  const trigger = controlKey("trigger");
+  // WebKit's press goes elsewhere in every run, so its own count of clicks keeps its committed 3, while both engines pressed
+  // at least 5 times and the shared count rises to 5.
+  const pressed = [report([
+    attempt("chromium", { trigger: counts({ click: 5 }) }),
+    attempt("webkit", { trigger: counts({ click: 6 }) }, { incomplete: ["trigger: its press 2 went elsewhere"] }),
+  ])];
+  const stories = baselineFrom(pressed, ["menu"], { [key]: { [trigger]: "0.2" } });
+  assert.equal(stories[key][trigger], "0.5");
+  assert.deepEqual(overridesFrom(stories, pressed, ["menu"], { webkit: { [key]: { [trigger]: "0.3" } } }), {});
+  // WebKit timed out, so the story keeps its committed shared counts; Chromium never reached the item this time, and keeps
+  // it at the shared count, not dropping it from its own bar.
+  const item = controlKey("item");
+  const timedOut = [{ selected: [{ engine: "chromium", story: "menu/Items" }, { engine: "webkit", story: "menu/Items" }], attempts: [attempt("chromium", { trigger: counts({ click: 4 }) })] }];
+  const kept = baselineFrom(timedOut, ["menu"], { [key]: { [item]: "1", [trigger]: "0.2" } });
+  assert.deepEqual(kept[key], { [item]: "1", [trigger]: "0.2" });
+  assert.deepEqual(overridesFrom(kept, timedOut, ["menu"]), { chromium: { [key]: { [item]: "1", [trigger]: "0.4" } } });
+});
+
+test("a skipped or incomplete entry is excused only by another attempt of its own engine that met that engine's own count", () => {
+  const key = "menu/Items normal exercise";
+  const bar = controlKey("bar");
+  const stories = { [key]: { [bar]: "0.0.0.1" }, "menu/Items reduced exercise": { [bar]: "0.0.0.1" } };
+  const gone = { incomplete: ["bar: gone before Tab"] };
+  // WebKit's full count in the same report excuses nothing of Chromium's.
+  const mixed = { selected: [{ engine: "chromium", story: "menu/Items" }, { engine: "webkit", story: "menu/Items" }], attempts: [attempt("chromium", { bar: counts({}) }, gone), attempt("webkit", { bar: counts({ Tab: 1 }) })] };
+  assert.deepEqual(dropsAgainst({ [key]: stories[key] }, mixed).map(({ engine, motion, action }) => `${engine} ${motion} ${action}`), ["chromium normal Tab"]);
+  // Chromium's other attempt met the shared count but not Chromium's own.
+  const own = { chromium: { "menu/Items reduced exercise": { [bar]: "0.0.0.3" } } };
+  const short = report([attempt("chromium", { bar: counts({}) }, gone), attempt("chromium", { bar: counts({ Tab: 1 }), other: counts({ Tab: 2 }) }, { motion: "reduced" })]);
+  assert.deepEqual(dropsAgainst(stories, short, own).map(({ motion, action }) => `${motion} ${action}`), ["normal Tab"]);
+  assert.deepEqual(dropsAgainst(stories, short).map(({ motion, action }) => `${motion} ${action}`), []);
+});
+
+test("comparing two baselines compares the shared counts and each engine's own, so an engine's own count that falls fails", () => {
+  const key = "menu/Items normal exercise";
+  const previous = { stories: { [key]: { "trigger#a": "0.2" } }, engines: { chromium: { [key]: { "trigger#a": "0.4" } } } };
+  // The shared count rose and Chromium's own fell back to it: Chromium's total fell.
+  const next = { stories: { [key]: { "trigger#a": "0.3" } } };
+  const { falls, text } = compareBaselines(previous, next);
+  assert.deepEqual(falls.map(({ engine, key: at, action, before, after }) => [engine, at, action, before, after]), [["chromium", key, "click", 4, 3]]);
+  assert.match(text, /^#### Shared\n\n\| Story attempt \| Action \| Before \| After \|\n[^]*\| menu\/Items normal exercise \| click \| 2 \| 3 \|/);
+  assert.match(text, /#### chromium\n\n\| Story attempt \| Action \| Before \| After \|\n[^]*\| menu\/Items normal exercise \| click \| 4 \| 3 \|/);
+  assert.deepEqual(compareBaselines(previous, next, ["menu/Items"]).falls, []);
+  // Chromium keeps its own 4 and WebKit gains its own 5: nothing falls.
+  assert.deepEqual(compareBaselines(previous, { ...next, engines: { chromium: { [key]: { "trigger#a": "0.4" } }, webkit: { [key]: { "trigger#a": "0.5" } } } }).falls, []);
+  assert.equal(compareBaselines(previous, previous).text, "#### Shared\n\nAll other 1 story attempts have the same total of every action.\n\n#### chromium\n\nAll other 1 story attempts have the same total of every action.");
 });
 
 test("an incomplete entry protects only the actions it covers in baselineFrom and updated, while one naming no action protects them all", () => {
