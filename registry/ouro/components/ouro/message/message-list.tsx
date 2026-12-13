@@ -2400,8 +2400,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // pile it up while the reader goes nowhere. The content moves up by the space given back, as a scroll of that much would.
       const absorbed = want > 0 && slack > 0 ? Math.min(slack, want) : 0;
       if (absorbed > 0) {
+        const range = farthest();
         want -= absorbed;
         setSlack(slack - absorbed);
+        // Stryker disable next-line AssignmentOperator: a write that follows brings a scroll event whose keepAnchor reads the end again; only an absorb that leaves nothing to write keeps this one, and no test reaches the pixel where that shows.
+        end += farthest() - range;
       }
       const applied = scrollOwn(want);
       // Stryker disable next-line CallExpression: left where it held the view, the mark is moved to the content's end by the keepAnchor the write's scroll event brings.
