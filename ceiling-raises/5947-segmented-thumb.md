@@ -6,7 +6,8 @@ ceiling-raise: dashboard-page JavaScript +123 The same thumb slide, on the dashb
 
 ceiling-raise: list-detail-page JavaScript +132 The same thumb slide, on the list-detail page: 90,169 bytes in the same run, 132 over its base.[^pages]
 
-ceiling-raise: settings-page JavaScript +98 The same thumb slide, on the settings page: 109,528 bytes in the same run, 98 over its base.[^pages]
+ceiling-raise: settings-page JavaScript +96 The same thumb slide, on the settings page: 109,586 bytes as CI measured this pull request's tree, 96 over its base.[^settings]
 
 [^home]: https://github.com/ourostack/ouro-ui/actions/runs/49048282606/job/150871111436 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49048282606/job/150871111436) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
 [^pages]: https://github.com/ourostack/ouro-ui/actions/runs/49071685311/job/150949471451 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49071685311/job/150949471451) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
+[^settings]: https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
