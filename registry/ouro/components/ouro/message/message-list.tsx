@@ -2443,8 +2443,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       rest();
       const top = readTop(scroller);
       const delta = event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
-      // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
-      if (delta < 0 && top <= 0 && carriedRef.current > 0 && carriedRef.current <= scroller.clientHeight) {
+      if (
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: when delta >= 0, left = delta + Math.max(0, wheelTop) >= 0 so if (left < 0) is false and the else edge check at top <= 0 is also false.
+        delta < 0 &&
+        // Stryker disable next-line EqualityOperator: a carry equal to the viewport drains on translate or pays at 0, and top at 0 is the top either way.
+        top <= 0 && carriedRef.current > 0 && carriedRef.current <= scroller.clientHeight
+      ) {
         const left = delta + Math.max(0, wheelTop);
         // Stryker disable next-line EqualityOperator: when left is 0, carriedRef.current + 0 leaves the carry and translate unchanged.
         if (left < 0) {

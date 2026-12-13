@@ -695,6 +695,10 @@ describe("MessageList carry and reach", () => {
     });
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
     expect(content.style.translate).not.toBe("");
+    // Wheel UP at scrollTop 0 with negative carry takes the else branch and calls pay() (creating top slack, not draining to 0).
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    expect(content.style.translate).toBe("");
+    expect(content.offsetTop).toBeGreaterThan(20);
     fakeTop = null;
     delete (scroller as { scrollTop?: number }).scrollTop;
     // Near top (50 < edge), heading UP with a small negative carry (-20, so top >= -carried and space is false): pays via nearTop.
