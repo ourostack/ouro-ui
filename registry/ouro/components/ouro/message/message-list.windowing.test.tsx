@@ -695,6 +695,7 @@ describe("MessageList windowing", () => {
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const turn = () => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
     for (const words of [6, 120]) {
+      now += 1000;
       const before = scroller.scrollTop;
       turn();
       await rerender(<Chat items={grow(words)} />);
@@ -4439,5 +4440,160 @@ describe("MessageList windowing", () => {
     await settle(scroller);
     expect(recoverable).toEqual([]);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("reuses mounted message queries across scroll frames and invalidates them on DOM and attribute changes", async () => {
+    const base = conversation(200);
+    const actions = createRef<MessageListActions>();
+    const { scroller } = await render(
+      <Chat
+        items={base}
+        actionsRef={actions}
+        before={(id) =>
+          id === 190 ? (
+            <div key="probe" id="attr-probe">
+              Marker
+            </div>
+          ) : null
+        }
+      />,
+    );
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, Math.max(0, scroller.scrollTop - 500));
+    await settle(scroller);
+    const spy = vi.spyOn(content, "querySelectorAll");
+    const itemQueries = () => spy.mock.calls.filter(([selector]) => selector.includes('data-ouro="message"')).length;
+    // First small scroll ensures scrollItems is populated; the next small scroll reuses it without querying DOM.
+    scroller.scrollTop -= 1;
+    scroller.dispatchEvent(new Event("scroll"));
+    spy.mockClear();
+    scroller.scrollTop -= 1;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(itemQueries()).toBe(0);
+    // Changing data-ouro-message-list-item invalidates scrollItems via moves(), so the next scroll re-queries.
+    const probe = scroller.querySelector<HTMLElement>("#attr-probe")!;
+    probe.setAttribute("data-ouro-message-list-item", "");
+    await act(async () => {});
+    spy.mockClear();
+    scroller.scrollTop -= 1;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(itemQueries()).toBeGreaterThanOrEqual(1);
+    // Changing data-ouro also invalidates scrollItems via moves().
+    probe.setAttribute("data-ouro", "badge");
+    await act(async () => {});
+    spy.mockClear();
+    scroller.scrollTop -= 1;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(itemQueries()).toBeGreaterThanOrEqual(1);
+    // A synchronous non-scroll hold() before moves() fires must not reuse stale scrollItems.
+    spy.mockClear();
+    actions.current!.holdPlace();
+    expect(itemQueries()).toBeGreaterThanOrEqual(1);
+  });
+
+  it("updates ResizeObserver slot subscriptions only when a slot's children change, and refreshes cached window geometry on in-place measurements", async () => {
+    const observed: Element[] = [];
+    const unobserved: Element[] = [];
+    const origObserve = ResizeObserver.prototype.observe;
+    const origUnobserve = ResizeObserver.prototype.unobserve;
+    vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target: Element, options?: ResizeObserverOptions) {
+      observed.push(target);
+      return origObserve.call(this, target, options);
+    });
+    vi.spyOn(ResizeObserver.prototype, "unobserve").mockImplementation(function (this: ResizeObserver, target: Element) {
+      unobserved.push(target);
+      return origUnobserve.call(this, target);
+    });
+    const base = conversation(200);
+    const list = (variant: "single" | "swapped" | "pair") => (
+      <MessageList label="Conversation" style={{ height: 400, width: 360 }}>
+        {base.map((item) =>
+          item.id === 198 ? (
+            <Fragment key={item.id}>
+              {variant === "swapped" ? (
+                <section id="m198-swap" data-ouro-message-list-item="">
+                  Swapped slot child
+                </section>
+              ) : (
+                <Message id="m198" role="user" name="Ana">
+                  {item.text}
+                </Message>
+              )}
+              {variant === "pair" && (
+                <div id="m198-extra" style={{ height: 24 }}>
+                  Extra sibling
+                </div>
+              )}
+            </Fragment>
+          ) : (
+            <Message key={item.id} id={`m${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+              {item.text}
+            </Message>
+          ),
+        )}
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(list("single"));
+    await settle(scroller);
+    const m198 = scroller.querySelector<HTMLElement>("#m198")!;
+    // Opening rows measured before the observer effect still got subscribed once the observer mounted.
+    expect(observed).toContain(m198);
+    // Resizing another row triggers windowSync(false) without reobserving unchanged slot children.
+    observed.length = 0;
+    unobserved.length = 0;
+    const m199 = scroller.querySelector<HTMLElement>("#m199")!;
+    m199.style.minHeight = "120px";
+    await expect.poll(() => m199.getBoundingClientRect().height).toBeGreaterThanOrEqual(120);
+    await settle(scroller);
+    expect(observed).not.toContain(m198);
+    // Adding a second child inside the same slot observes only the new child and keeps the existing one subscribed.
+    observed.length = 0;
+    unobserved.length = 0;
+    await rerender(list("pair"));
+    const extra = scroller.querySelector<HTMLElement>("#m198-extra")!;
+    expect(observed).toContain(extra);
+    expect(observed).not.toContain(m198);
+    expect(unobserved).not.toContain(m198);
+    // Removing that extra child unobserves only the removed child.
+    observed.length = 0;
+    unobserved.length = 0;
+    await rerender(list("single"));
+    expect(unobserved).toContain(extra);
+    expect(unobserved).not.toContain(m198);
+    // Swapping the single child under the same key unobserves the old element and observes the new one.
+    observed.length = 0;
+    unobserved.length = 0;
+    await rerender(list("swapped"));
+    const swapped = scroller.querySelector<HTMLElement>("#m198-swap")!;
+    expect(unobserved).toContain(m198);
+    expect(observed).toContain(swapped);
+    // In-place row growth (heightCache sets estimated=true so ResizeObserver updates measured.heights without a commit)
+    // invalidates cached scroll geometry so subsequent scrolling draws rows at the updated offset.
+    const cache = new Map<string, number>();
+    const cached = (
+      <MessageList label="Conversation" style={{ height: 400, width: 360 }} heightCache={cache}>
+        {base.map((item) => (
+          <Message key={item.id} id={`c${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const seed = await render(cached);
+    await settle(seed.scroller);
+    await act(async () => roots.pop()!.unmount());
+    const second = await render(cached);
+    await settle(second.scroller);
+    second.scroller.scrollTop -= 40;
+    second.scroller.dispatchEvent(new Event("scroll"));
+    const c195 = second.scroller.querySelector<HTMLElement>("#c195")!;
+    c195.style.minHeight = "2400px";
+    await expect.poll(() => c195.getBoundingClientRect().height).toBeGreaterThanOrEqual(2400);
+    await settle(second.scroller);
+    const viewTop = second.scroller.getBoundingClientRect().top;
+    const targetTop = second.scroller.scrollTop + (c195.getBoundingClientRect().top - viewTop) - 200;
+    await scrollTo(second.scroller, targetTop);
+    await settle(second.scroller);
+    expect(second.scroller.querySelector("#c194")).not.toBeNull();
   });
 });
