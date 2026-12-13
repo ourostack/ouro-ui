@@ -2469,12 +2469,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let heldCommit = false;
     const finishAnchor = (defer?: boolean) => {
       pendingEndRef.current = keepAnchor(defer);
+      // Stryker disable next-line ConditionalExpression: hold() has already synced anchors and end, so suppressing a same-microtask moves hold after any hold() only spares duplicate work.
       if (defer) {
         heldCommit = true;
         queueMicrotask(() => void (heldCommit = false));
       }
     };
-    const hold = () => holdWith(false);
+    const hold = () => holdWith();
     const holdWith = (deferEnd?: boolean) => {
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
@@ -3436,7 +3437,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return;
       }
       const still = new Set<HTMLElement>();
-      let addedSpeech = false;
       for (const message of now) {
         if (!waiting.has(message)) continue;
         if (busy(message)) {
@@ -3450,11 +3450,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const authorEl = message.querySelector<HTMLElement>("[data-ouro-message-author]");
         if (!authorEl) continue;
         queuedSpeech.push([message, authorEl, authorEl.textContent.trim(), textOf(message)!]);
-        addedSpeech = true;
       }
       waiting = still;
       publish();
-      if (addedSpeech) scheduleSpeech();
+      if (queuedSpeech.length > 0) scheduleSpeech();
     };
     // Only messages coming and going, and streaming ending, matter; each streamed token
     // changes text, which is skipped without a scan.

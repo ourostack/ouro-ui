@@ -286,11 +286,11 @@ describe("MessageList arrival", () => {
   it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
     let commits = 0;
     const labelSpy = vi.fn((author: string, text: string) => `${author}: ${text}`);
-    const view = (items: { id: string; text: string; author?: string }[]) => (
+    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[]) => (
       <Profiler id="arrival-perf" onRender={() => void commits++}>
         <MessageList label="Channel" newMessageLabel={labelSpy} springy={false} style={{ height: 400, width: 360 }}>
           {items.map((item) => (
-            <Message key={item.id} id={item.id} role="assistant" name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
+            <Message key={item.id} id={item.id} role={item.role ?? "assistant"} name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
               {item.text}
             </Message>
           ))}
@@ -302,7 +302,7 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items: { id: string; text: string; author?: string }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    let items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
     await act(async () => root.render(view(items)));
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
@@ -423,6 +423,13 @@ describe("MessageList arrival", () => {
       ];
       await act(async () => root2.render(view(short)));
       await frames(2);
+      // A user message queues no speech and schedules no requestAnimationFrame for flushSpeech.
+      const userRafSpy = vi.spyOn(window, "requestAnimationFrame");
+      const withUser = [...short, { id: "u-own", text: "Own message", role: "user" as const, author: "Ana" }];
+      flushSync(() => root2.render(view(withUser)));
+      await Promise.resolve();
+      expect(userRafSpy).not.toHaveBeenCalled();
+      userRafSpy.mockRestore();
       // Also verify an unwindowed 2-message burst triggers only 1 commit even after macrotasks (no wasted setHeard render).
       const heldUnmountTimer = holdFrames();
       try {
@@ -432,7 +439,7 @@ describe("MessageList arrival", () => {
         flushSync(() =>
           root2.render(
             view([
-              ...short,
+              ...withUser,
               { id: "u-2", text: "Burst A" },
               { id: "u-3", text: "Burst B" },
             ]),
