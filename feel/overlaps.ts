@@ -1,0 +1,97 @@
+// What layoutStability() and inspect() share when they judge overlap: which elements are interactive controls, which
+// layer an element sits in, and whether a text line or a control overlaps a sibling control on screen. One judgement,
+// so the two report the same findings for the same page.
+
+export interface OverlapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** An element on screen: its visible box, the overlay layer it is in (a menu, a dialog) and the fixed box it is in. */
+export interface Placed {
+  element: Element;
+  box: OverlapBox;
+  overlay: Element | null;
+  fixed: Element | null;
+}
+
+/** Overlaps of this many CSS px or less, in either dimension, are touching edges, not a collision. */
+export const OVERLAP_PX = 1;
+export const INTERACTIVE_CONTROL = 'button, [role="button"], input, select, [data-ouro-control]';
+const LEAF_CONTROL = 'button, [role="button"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], input, select, textarea, a[href]';
+const CONTAINER_WIDGET = 'article, [role="grid"], [role="treegrid"], [role="listbox"], [role="tree"], [role="feed"], [role="tablist"], [role="toolbar"], [role="radiogroup"]';
+export const OVERLAY_LAYER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [popover], [data-ouro$="-portal"], [data-ouro="toast"], [data-ouro="toaster"]';
+const FIELD_CONTROL = 'textarea, [contenteditable], [role="textbox"], [role="combobox"], [data-ouro-composer-editor]';
+
+/** Whether an element is an interactive control the overlap checks judge: not a container widget, nor allowed to overlap. */
+export function isOverlapControl(element: Element): boolean {
+  return element.matches(INTERACTIVE_CONTROL) && !(element.matches(CONTAINER_WIDGET) && !element.matches(LEAF_CONTROL)) && !element.closest('[data-ouro-allow~="overlap"]');
+}
+
+/** The part two boxes share, when it is more than OVERLAP_PX in both dimensions. */
+export function overlapOf(a: OverlapBox, b: OverlapBox): OverlapBox | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const width = Math.min(a.x + a.width, b.x + b.width) - x;
+  const height = Math.min(a.y + a.height, b.y + b.height) - y;
+  return width > OVERLAP_PX && height > OVERLAP_PX ? { x, y, width, height } : null;
+}
+
+/** A computed color's alpha: 0 for transparent, rgba()'s fourth value, the value after a slash, else 1. */
+function alphaOf(color: string): number {
+  if (color === "transparent" || color === "") return 0;
+  const alpha = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)(%?)\s*\)$/.exec(color) ?? /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+  return alpha ? Number(alpha[1]) / (alpha[2] ? 100 : 1) : 1;
+}
+
+/**
+ * Whether `over` is drawn over `under` on purpose where they meet: an opaque (or blurred) positioned surface around
+ * `over`, from `from` up, that doesn't hold `under`, is topmost at the middle of the overlap, as a popover panel is.
+ */
+function drawnOver(over: Element, from: Element | null, under: Element, overlap: OverlapBox): boolean {
+  const top = document.elementFromPoint(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
+  if (!top) return false;
+  for (let layer = from; layer; layer = layer.parentElement) {
+    if (layer.contains(under) || under.contains(layer)) return false;
+    const style = getComputedStyle(layer);
+    if (style.position !== "absolute" && style.position !== "fixed") continue;
+    const surface = alphaOf(style.backgroundColor) > 0 || (style.backdropFilter && style.backdropFilter !== "none");
+    if (surface && layer.contains(top) && layer.contains(over)) return true;
+  }
+  return false;
+}
+
+/** Whether two placed elements are siblings the checks compare: neither holds the other, and they share a layer. */
+export function siblings(a: Placed, b: Placed): boolean {
+  return a.element !== b.element && !a.element.contains(b.element) && !b.element.contains(a.element) && a.overlay === b.overlay && a.fixed === b.fixed;
+}
+
+/**
+ * Where a visible text line (`line.element` is the element holding the text) overlaps a sibling control, or null:
+ * not for a control around or inside the text, another overlay or fixed layer, a field's own mirror text behind it,
+ * or text on an opaque positioned surface drawn over the control.
+ */
+export function textCollides(line: Placed, control: Placed): OverlapBox | null {
+  if (!siblings(line, control)) return null;
+  if (control.element.matches(FIELD_CONTROL)) {
+    const hidden = line.element.closest('[aria-hidden="true"]');
+    const field = control.element.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? control.element.parentElement;
+    if (hidden && field?.contains(hidden)) return null;
+  }
+  const overlap = overlapOf(line.box, control.box);
+  if (!overlap || drawnOver(line.element, line.element, control.element, overlap)) return null;
+  return overlap;
+}
+
+/**
+ * Where two visible sibling controls overlap, or null: not for one around or inside the other, another overlay or fixed
+ * layer, or a control on an opaque positioned surface (a panel around it, not the control itself) drawn over the other.
+ */
+export function controlsCollide(a: Placed, b: Placed): OverlapBox | null {
+  if (!siblings(a, b)) return null;
+  const overlap = overlapOf(a.box, b.box);
+  if (!overlap || drawnOver(a.element, a.element.parentElement, b.element, overlap) || drawnOver(b.element, b.element.parentElement, a.element, overlap)) return null;
+  return overlap;
+}
