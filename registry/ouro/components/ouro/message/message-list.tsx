@@ -1419,6 +1419,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [layer] = useState(() =>
     createRowLayer<MessageBarData>(
       /* istanbul ignore next @preserve -- module-level preload races first mount; whichever branch loses the race is unreachable in a single module instance */
+      // Stryker disable next-line ConditionalExpression,ArrowFunction,LogicalOperator: fast-path skipping the loadLayer().then() microtask once the module-level preload has resolved; both paths settle Layer to the same loadedLayer.
       () => (loadedLayer ? setLayer((cur: typeof MessageBarLayer | undefined) => cur ?? loadedLayer) : void loadLayer().then((Loaded) => setLayer(() => Loaded))),
     ),
   );
@@ -2917,7 +2918,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const setTarget = target !== null && (prev !== target || next !== prevMargin);
       // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
       const setPad = nextPad !== prevPad;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: early return only avoids allocating apply() when clearPrev, setTarget and setPad are all false, in which case apply() performs no DOM writes and returns false.
       if (!clearPrev && !setTarget && !setPad) return null;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: only skips reading getComputedStyle(content).paddingTop when setPad && nextPad > 0 is false, in which case apply() never reads basePad.
       const basePad = setPad && nextPad > 0 ? parseFloat(getComputedStyle(content).paddingTop) - prevPad : 0;
       const apply = () => {
         let grown = false;

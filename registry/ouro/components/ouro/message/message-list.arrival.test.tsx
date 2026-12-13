@@ -564,6 +564,34 @@ describe("MessageList arrival", () => {
       );
       const endMark3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
       expect(endMark3.style.display).toBe("block");
+      // Mounting empty (no messages, only a tall non-message header) still defers its fallback keepAnchor(true) write past windowSync.
+      const host4 = document.createElement("div");
+      document.body.append(host4);
+      hosts.push(host4);
+      const root4 = createRoot(host4);
+      roots.push(root4);
+      let emptyEndDisplayDuringSync: string | null = null;
+      const origStyle4 = window.getComputedStyle.bind(window);
+      const emptySyncSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+        const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]");
+        if (emptyEndDisplayDuringSync === null && content4 && el === content4) {
+          emptyEndDisplayDuringSync = host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        }
+        return origStyle4(el, pseudo);
+      });
+      try {
+        flushSync(() =>
+          root4.render(
+            <MessageList label="Empty with header" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              <div style={{ height: 400 }} />
+            </MessageList>,
+          ),
+        );
+        expect(emptyEndDisplayDuringSync).toBe("");
+        expect(host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display).toBe("block");
+      } finally {
+        emptySyncSpy.mockRestore();
+      }
     } finally {
       rectsSpy.mockRestore();
     }
