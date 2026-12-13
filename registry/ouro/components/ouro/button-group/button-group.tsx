@@ -78,12 +78,13 @@ const groupClass =
   "[&>[data-variant]:not([data-variant=outline])+[data-variant]:not([data-variant=outline])]:after:bg-current " +
   "[&>[data-variant]:not([data-variant=outline])+[data-variant]:not([data-variant=outline])]:after:opacity-25";
 
-// The capsule is the group's; its buttons give up their own surface, rim and shadow and take the capsule's ends.
+// The capsule is the group's; its buttons give up their own surface, rim and shadow and take the capsule's ends, and
+// are its height less its 1px rim on each side, so a hover's or a press's fill never shows past the rim.
 const glassClass =
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) rounded-full [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] shadow-(--shadow-sm) backdrop-blur-xl " +
   "[&>[data-variant]]:[--ouro-bg:transparent] [&>[data-variant]]:[--ouro-bd:transparent] [&>[data-variant]]:shadow-none " +
-  "[&>[data-variant]]:backdrop-blur-none [&>[data-variant]]:[--ouro-button-h:calc(var(--spacing)*9.5)] " +
+  "[&>[data-variant]]:backdrop-blur-none [&>[data-variant]]:[--ouro-button-h:calc(var(--ouro-glass-h,calc(var(--spacing)*10))-2px)] " +
   "[&>[data-variant]:first-child]:rounded-s-full [&>[data-variant]:last-child]:rounded-e-full " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +

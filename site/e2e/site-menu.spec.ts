@@ -80,6 +80,7 @@ async function openMenu(page: Page): Promise<void> {
   // real clock: the menu stays open until it is closed; no timer ends it.
   await expect(sheet(page)).toBeVisible();
   await settled(page);
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
 }
 
 /**
@@ -908,6 +909,58 @@ test("on a phone the docs menu's search starts each search at the top of what it
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at);
     await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
   }
+});
+
+test("on a phone the docs menu lands at its final scroll without a height transition when the nav panels arrive late", async ({ page }) => {
+  // Hold the lazy nav-panels chunk until Crossfade has measured its 24px pending fallback inside the open sheet (#5850):
+  // Crossfade must snap to the loaded pane with no height transition, openMenu must wait for the list to reveal at its
+  // final scroll, and clearing a search must return to that exact scrollTop.
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/\/assets\/nav-panels-[\w-]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "docs/button/");
+  await page.evaluate(() => {
+    (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions = 0;
+    document.addEventListener(
+      "transitionstart",
+      (event) => {
+        if ((event.target as Element | null)?.matches("[data-site-crossfade]")) {
+          (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions += 1;
+        }
+      },
+      true,
+    );
+  });
+  const opening = openMenu(page);
+  await expect(sheet(page).locator("[data-site-crossfade]")).toHaveCSS("height", "24px");
+  release();
+  await opening;
+  const body = sheet(page).locator("[data-ouro-sheet-content]");
+  const field = sheet(page).getByRole("searchbox", { name: "Find a page or component" });
+  const crossfade = await sheet(page).locator("[data-site-crossfade]").evaluate((element) => {
+    const pane = element.querySelector<HTMLElement>("[data-site-pane]:not([inert])");
+    return {
+      animations: element.getAnimations().length,
+      transitions: (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions,
+      diff: pane ? Math.abs((element as HTMLElement).offsetHeight - pane.offsetHeight) : -1,
+    };
+  });
+  expect(crossfade).toEqual({ animations: 0, transitions: 0, diff: 0 });
+  const at = await body.evaluate((element) => element.scrollTop);
+  expect(at).toBeGreaterThan(0);
+  await field.fill("a");
+  await body.evaluate((element, to) => (element.scrollTop = to), at - 150);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at - 150);
+  await field.fill("");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at);
+  // Switching ways still turns Crossfade's height transition on.
+  await sheet(page).getByRole("radio", { name: "By part" }).click();
+  await expect.poll(() => sheet(page).locator("[data-site-crossfade]").evaluate((element) => getComputedStyle(element).transitionProperty)).toContain("height");
 });
 
 test("on a phone a heading you jump to on a docs page lands below the sticky header", async ({ page }) => {
