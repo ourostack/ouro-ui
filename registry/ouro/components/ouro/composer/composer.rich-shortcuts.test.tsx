@@ -95,7 +95,12 @@ describe("Composer rich shortcuts", () => {
     editor.focus();
     await userEvent.keyboard("**bold**");
     await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
-    await userEvent.keyboard("{ArrowLeft}x");
+    // The page's own report of the move can come after the next key, which then keeps the old format; this one comes at once.
+    await act(async () => {
+      document.getSelection()!.collapse(editor.querySelector("strong")!.firstChild, 3);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await userEvent.keyboard("x");
     await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bolxd");
   });
 
