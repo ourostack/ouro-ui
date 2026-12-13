@@ -63,8 +63,9 @@ describe("Composer rich editor input", () => {
     const { editor } = await render(markdown({ defaultValue: "hello" }));
     editor.focus();
     const text = firstText(editor);
-    await act(async () => window.getSelection()!.setBaseAndExtent(text, 5, text, 1));
+    await act(async () => {});
     const update = vi.spyOn(proto, "update");
+    window.getSelection()!.setBaseAndExtent(text, 5, text, 1);
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 5]);
     expect(update).not.toHaveBeenCalled();
   });
@@ -73,7 +74,8 @@ describe("Composer rich editor input", () => {
     const { editor } = await render(markdown({ defaultValue: "a **b** c" }));
     editor.focus();
     const text = firstText(editor);
-    await act(async () => window.getSelection()!.setBaseAndExtent(text, 1, text, 2));
+    await act(async () => {});
+    window.getSelection()!.setBaseAndExtent(text, 1, text, 2);
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 2]);
   });
 });
