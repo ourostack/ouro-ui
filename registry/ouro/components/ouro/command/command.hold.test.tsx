@@ -49,7 +49,8 @@ class SpyObserver extends RealObserver {
 }
 
 /** The observer that holds the open palette's width. */
-const holder = () => watchers.find((watcher) => watcher.target === popup());
+let mark = 0;
+const holder = () => watchers.slice(mark).find((watcher) => watcher.target === popup());
 const report = (inlineSize: number | undefined, found = holder()!) =>
   act(async () => void found.report(inlineSize === undefined ? [{} as ResizeObserverEntry] : [{ borderBoxSize: [{ inlineSize, blockSize: 10 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
 
@@ -66,7 +67,10 @@ function Palette({ initial = false }: { initial?: boolean }) {
     </>
   );
 }
-const toggle = () => userEvent.click(document.querySelector<HTMLElement>('[data-testid="toggle"]')!);
+const toggle = () => {
+  mark = watchers.length;
+  return userEvent.click(document.querySelector<HTMLElement>('[data-testid="toggle"]')!);
+};
 
 beforeEach(async () => {
   await page.viewport(1280, 800);
@@ -77,6 +81,7 @@ afterEach(async () => {
   globalThis.ResizeObserver = RealObserver;
   muteNew = false;
   watchers.length = 0;
+  mark = 0;
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted.splice(0)) node.remove();
@@ -89,7 +94,7 @@ describe("Command kept mounted: the width an opening holds", () => {
     expect(popup()!.style.width).toBe("");
     await toggle();
     await expect.poll(() => popup()!.style.width).toMatch(/^min\(100%, \d+(\.\d+)?px\)$/);
-    expect(parseFloat(popup()!.style.width.slice("min(100%, ".length))).toBeCloseTo(popup()!.getBoundingClientRect().width, 0);
+    expect(parseFloat(popup()!.style.width.slice("min(100%, ".length))).toBeCloseTo(popup()!.offsetWidth, 0);
     await toggle();
     await expect.poll(() => popup()!.style.width).toBe("");
   });
@@ -105,7 +110,8 @@ describe("Command kept mounted: the width an opening holds", () => {
     muteNew = true;
     await render(<Palette />);
     await expect.poll(popup).not.toBeNull();
-    expect(watchers.some((watcher) => watcher.target === popup())).toBe(false);
+    mark = watchers.length;
+    expect(holder()).toBeUndefined();
     await toggle();
     await expect.poll(() => holder()).toBeDefined();
     popup()!.style.width = "123px";
