@@ -627,6 +627,69 @@ test("text-control collisions: visible text overlapping sibling interactive cont
   }
 });
 
+// The page layout a pair of controls must hold to collide: a flex row whose second control a negative margin pulls
+// back over the first, in either writing direction, and a receipt chevron pinned over a flex-wrapped row of pills.
+const overlapPages = (allow = "") => ({
+  pulled: (dir) => `<div dir="${dir}" style="display:flex; width:300px"><button id="pill" style="width:160px">Audience</button><button id="chevron" ${allow} style="margin-inline-start:-40px">Open</button></div>`,
+  pinned: `<div style="position:relative; width:200px">
+     <div style="display:flex; flex-wrap:wrap; gap:4px"><button class="pill">Design</button><button class="pill">Engineering and research</button><button class="pill">Everyone</button></div>
+     <button id="receipt" ${allow} style="position:absolute; top:0; right:0; width:32px">R</button>
+   </div>`,
+});
+
+test("control overlaps: two visible sibling controls drawn over each other is a finding, in both directions and over a wrapped row, and spacing, touching edges, allow-overlap, a panel or dialog drawn over, a control inside another, hidden and clipped controls are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff; white-space:nowrap } .pill { width:90px; overflow:hidden }</style>`;
+  const pages = overlapPages();
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, matchElement] of [
+        ["a control a negative margin pulls over its sibling", pages.pulled("ltr"), /#chevron:/],
+        ["the same pull right to left", pages.pulled("rtl"), /#chevron:/],
+        ["a receipt chevron pinned over a flex-wrapped row of pills", pages.pinned, /#receipt:/],
+        ["controls spaced by a gap", `<div style="display:flex; gap:8px"><button>One</button><button>Two</button></div>`, null],
+        ["controls whose edges touch", `<div style="display:flex"><button>One</button><button>Two</button></div>`, null],
+        ["the pull, allowed to overlap", overlapPages('data-ouro-allow="overlap"').pulled("ltr"), null],
+        ["the pinned chevron, allowed to overlap", overlapPages('data-ouro-allow="overlap"').pinned, null],
+        [
+          "a button on an opaque panel drawn over a page button",
+          `<div style="position:relative"><button style="width:200px; height:40px">Page</button>
+             <div style="position:absolute; z-index:10; top:10px; left:0; background:#fff; padding:4px"><button>Inside</button></div></div>`,
+          null,
+        ],
+        ["a dialog's button over a page button", `<button style="width:200px">Page</button><div role="dialog" style="position:fixed; top:0; left:0; background:#fff"><button>Confirm</button></div>`, null],
+        ["a button inside a control row", `<div data-ouro-control="row" tabindex="0" style="display:block; height:40px"><button>Inner</button></div>`, null],
+        ["a hidden control over another", `<button style="width:200px">Shown</button><button style="display:block; visibility:hidden; margin-top:-24px">Hidden</button>`, null],
+        [
+          "a control clipped out of its box before a sibling below it",
+          `<div style="height:40px; overflow:hidden"><div style="padding-top:50px"><button>Clipped</button></div></div><button style="width:200px">Below</button>`,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "controlOverlaps");
+        if (matchElement) {
+          assert.equal(result.unmeasured?.controlOverlaps, undefined, name);
+          assert.equal(result.measures.controlOverlaps, 1, `${name} ${JSON.stringify(found)}`);
+          assert.ok(found.every((d) => matchElement.test(d.element) && d.measurement === "control-overlaps-control" && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          // A layer of its own, or a control inside another, leaves no sibling pair to measure: unmeasured, never a finding.
+          assert.equal(result.measures.controlOverlaps ?? 0, 0, `${name} ${JSON.stringify(found)}`);
+          assert.equal(found.length, 0, name);
+        }
+      }
+      const single = await watchScript(page, `${baseStyle}<p>Text</p><button>Only</button>`, "await frames(1);");
+      assert.equal(single.measures.controlOverlaps, undefined, engine.name());
+      assert.match(single.unmeasured.controlOverlaps, /two visible sibling interactive controls/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("post-settle snaps: a bounding-box jump or painted border snap within 150ms after a transition finishes or stabilizes is a finding, and a clean settle, a border handoff or a new click is not, in Chromium and WebKit", async () => {
   const baseHtml = (extraCss = "", extraBody = "") => `<style>
     body { margin:0 }
