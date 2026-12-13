@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-13T00:58:13.344Z",
+  "generatedAt": "2026-12-13T01:43:13.237Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -68,34 +68,31 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.6",
+          "current": "v1.14.7",
           "latest": "v1.14.7",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 3ac8b9f",
+          "current": "commit f5d5804",
           "latest": "v1.3.1033",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 3ac8b9f",
+          "current": "commit f5d5804",
           "latest": "v1.3.1033",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2556,
-        "url": "https://github.com/ourostack/desk/pull/2556"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -155,7 +152,7 @@
     },
     {
       "repo": "ourostack/gatefold",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Packages/GatefoldCloud/Package.resolved",
@@ -174,15 +171,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.6",
+          "current": "v1.14.7",
           "latest": "v1.14.7",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1197,
-        "url": "https://github.com/ourostack/gatefold/pull/1197"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
@@ -270,7 +264,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.resolved",
@@ -289,15 +283,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.6",
+          "current": "v1.14.7",
           "latest": "v1.14.7",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 252,
-        "url": "https://github.com/ourostack/ouro-md/pull/252"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-work-substrate",
