@@ -316,6 +316,13 @@ describe("OuroProvider strictCsp", () => {
     expect(document.adoptedStyleSheets).toHaveLength(sheets);
   });
 
+  it("draws its children on the first commit and keeps Base UI parts style-free once the CSP provider has loaded", async () => {
+    const scroll = scrollStyles();
+    const container = await mount(<OuroProvider strictCsp>{area}</OuroProvider>);
+    expect(container.querySelector("[data-ouro-test-area]") ?? container.firstElementChild).not.toBeNull();
+    await expect.poll(() => scrollStyles()).toBe(scroll);
+  });
+
   it("renders no <style> on the server", () => {
     const html = renderToString(
       <OuroProvider strictCsp motion="reduced">

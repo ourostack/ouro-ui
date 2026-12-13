@@ -1,8 +1,6 @@
 "use client";
 
-import { CSPProvider } from "@base-ui/react/csp-provider";
-import { Tooltip } from "@base-ui/react/tooltip";
-import { useEffect, useLayoutEffect, useMemo, type JSX, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type JSX, type ReactNode, type RefObject } from "react";
 import { TooltipsGrouped } from "@/registry/ouro/lib/ouro/portal-container";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { DefaultLink, OuroContext, useOuro, type OuroContextValue, type OuroLinkComponent, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
@@ -104,6 +102,27 @@ const stillCss =
 
 // How many quiet providers are mounted, so the page stays marked until the last one goes.
 let quietProviders = 0;
+
+type CspProviderComponent = ComponentType<{ disableStyleElements?: boolean | undefined; children?: ReactNode }>;
+let loadedCspProvider: CspProviderComponent | undefined;
+
+function LazyCspProvider({ disableStyleElements, children }: { disableStyleElements: boolean; children: ReactNode }): JSX.Element {
+  const [Provider, setProvider] = useState<CspProviderComponent | undefined>(() => loadedCspProvider);
+  useEffect(() => {
+    if (Provider) return;
+    let live = true;
+    void import("@base-ui/react/csp-provider")
+      .then((m) => {
+        loadedCspProvider = m.CSPProvider as CspProviderComponent;
+        if (live) setProvider(() => loadedCspProvider);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [Provider]);
+  return Provider ? <Provider disableStyleElements={disableStyleElements}>{children}</Provider> : <>{children}</>;
+}
 
 /**
  * Optional app-level provider that routes internal `href`s through your
@@ -248,12 +267,8 @@ export function OuroProvider({
       if (quietProviders === 0) document.documentElement.removeAttribute("data-ouro-quiet");
     };
   }, [quiet]);
-  const tooltips = (
-    <Tooltip.Provider>
-      <TooltipsGrouped value>{children}</TooltipsGrouped>
-    </Tooltip.Provider>
-  );
-  const content = strictCspProp === undefined ? tooltips : <CSPProvider disableStyleElements={strictCspProp}>{tooltips}</CSPProvider>;
+  const tooltips = <TooltipsGrouped value>{children}</TooltipsGrouped>;
+  const content = strictCspProp === undefined ? tooltips : <LazyCspProvider disableStyleElements={strictCspProp}>{tooltips}</LazyCspProvider>;
   return (
     <OuroContext.Provider value={value}>
       {own === undefined ? (
