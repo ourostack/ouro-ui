@@ -1453,10 +1453,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
-  const showJumpRef = useRef(false);
-  useLayoutEffect(() => {
-    showJumpRef.current = showJump;
-  }, [showJump]);
   // Whether a message has arrived while scrolled away from the bottom, so the newest drawn row could reach the pill: the
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
@@ -2154,16 +2150,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // message) leaves it. Where the content now ends is read by the hold that follows any change of it.
     // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
     const atBottom = () => Math.abs(end - readTop(scroller)) <= AT_BOTTOM;
-    // Only calls setShowJump on a real change, since calling it with the same value from a DOM scroll event still costs a render.
-    const syncJump = (next: boolean) => {
-      if (showJumpRef.current === next) return;
-      showJumpRef.current = next;
-      setShowJump(next);
-    };
     // Jump to latest shows only with more than a line below the view: a list opened at a message among the last (an app's
     // first unread) sits at its end without following it, and a jump there would only cover the newest message.
     // Stryker disable next-line EqualityOperator: exactly a line from the end shows or hides the jump, a pixel either way.
     const jumpOwed = () => !pinned.current && farthest() - readTop(scroller) > LINE;
+    // Only calls setShowJump when visibility changes (the jump is drawn while its button is), as calling it with the same value still costs a render.
+    const syncJump = () => {
+      const owe = jumpOwed();
+      if (owe !== (jumpRef.current !== null)) setShowJump(owe);
+    };
     // While the list follows its end, the scroll height keeps at least the content's height there, held by a 1px mark at that
     // depth (`floorRef`), so a change that shortens the content for a moment and lengthens it again (a picture's placeholder
     // swapped for the picture, with a layout read between) never lets the browser pull the scroll position up, which would
@@ -2295,7 +2290,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line CallExpression: the observer's hold in the microtask after the commit takes the anchors and the end, before any frame or event; at the end of the new conversation, the next message is then followed.
       keepAnchor();
-      syncJump(false);
+      setShowJump(false);
     };
     // After messages come, go, move or change size: follow the end while pinned, else hold the anchor in place.
     // A scroll position written while the wheel turns stalls WebKit's own scroll, so whatever moves the reader's place then (older
@@ -2645,7 +2640,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       } else owed = 0;
       finishAnchor(deferEnd);
       // Something grew below while the reader is near the end: the jump shows once it is more than a line away.
-      syncJump(jumpOwed());
+      syncJump();
     };
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = holdWith;
@@ -2686,7 +2681,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // Stryker disable next-line CallExpression: not equivalent in intent, but unobservable here; skipping this resync only leaves end/anchors stale until the next moves() run, whose own farthest() !== end check (above) already differs once content has grown, so hold() still runs and resyncs them from live geometry.
           keepAnchor();
           // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; followEnd's programmatic scroll fires the scroll handler's own setShowJump(!pinned.current) moments later, and since pinned.current is already true above, that correction lands on the same value regardless of this assignment.
-          syncJump(false);
+          setShowJump(false);
         }
       }
     });
@@ -2725,7 +2720,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
       if (farthest() === end) keepAnchor();
-      syncJump(jumpOwed());
+      syncJump();
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
         setJumpRoom(false);
