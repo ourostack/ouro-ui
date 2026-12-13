@@ -2930,6 +2930,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           target.style.marginTop = `${next}px`;
           grown = true;
         }
+        // Stryker disable next-line ConditionalExpression: nextPad is only positive when target is null and prev was already cleared, so whenever apply() runs with setPad false, nextPad and prevPad are both 0 and writing "" and 0 is a no-op.
         if (setPad) {
           content.style.paddingTop = nextPad > 0 ? `${basePad + nextPad}px` : "";
           if (nextPad > 0) grown = true;
