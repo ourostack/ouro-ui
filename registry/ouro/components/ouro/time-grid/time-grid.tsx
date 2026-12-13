@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -553,10 +554,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   const days = useMemo(() => (isIsoDate(date) ? viewDays(date, view, locale) : []), [date, view, locale]);
   const weekend = weekendDays(locale);
-  const markOf = (day: string) => {
-    const mark = markedDays && Object.hasOwn(markedDays, day) ? markedDays[day] : undefined;
-    return mark?.label ? { label: mark.label, style: markStyle(oneOf(markTones, mark.tone, "primary")) } : null;
-  };
+  const markOf = useCallback(
+    (day: string) => {
+      const mark = markedDays && Object.hasOwn(markedDays, day) ? markedDays[day] : undefined;
+      return mark?.label ? { label: mark.label, style: markStyle(oneOf(markTones, mark.tone, "primary")) } : null;
+    },
+    [markedDays],
+  );
   const formats = useMemo(
     () => ({
       clock: zonedClock(zone),
@@ -1028,13 +1032,67 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
   const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
-  const nowText = formats.time
-    .formatToParts(nowTime)
-    .filter((part) => part.type !== "dayPeriod")
-    .map((part) => part.value)
-    .join("")
-    .trim();
-  const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 20);
+  const nowMinutes = nowAt?.minutes ?? -1;
+  const nowText = useMemo(
+    () =>
+      formats.time
+        .formatToParts(nowTime)
+        .filter((part) => part.type !== "dayPeriod")
+        .map((part) => part.value)
+        .join("")
+        .trim(),
+    [formats.time, nowTime],
+  );
+  const hourLabelNodes = useMemo(
+    () =>
+      Array.from({ length: 23 }, (_, index) => index + 1)
+        .filter((hour) => nowMinutes < 0 || todayIndex < 0 || Math.abs(hour * 60 - nowMinutes) > 20)
+        .map((hour) => (
+          <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
+            <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
+          </span>
+        )),
+    [nowMinutes, todayIndex, formats.hour, markedMutedClass],
+  );
+  const pieceByKey = useMemo(() => new Map(pieces.map((piece) => [piece.key, piece])), [pieces]);
+  const dayHeaderNodes = useMemo(
+    () => days.map((day, index) => (
+            <div
+              key={day}
+              aria-hidden="true"
+              data-today={index === todayIndex ? "" : undefined}
+              data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
+              data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
+              className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
+              style={markOf(day)?.style}
+            >
+              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
+              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
+                {
+                  // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
+                  formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
+                }
+              </span>
+              <span className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
+              </span>
+              {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
+            </div>
+          )),
+    [days, todayIndex, coveredCursor?.day, markOf, markedMutedClass, formats.dayNumber, formats.weekdayShort],
+  );
+  const daySummaryNodes = useMemo(
+    () => renderDaySummary ? (
+            <>
+              <div aria-hidden="true" />
+              {days.map((day) => (
+                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
+                  {renderDaySummary(day)}
+                </div>
+              ))}
+            </>
+          ) : null,
+    [renderDaySummary, days, markOf, markedMutedClass, formats.fullDay],
+  );
 
   const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
     const { event, status, background } = piece;
@@ -1104,7 +1162,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         background && "z-[9]",
       ),
       onClick: (click: MouseEvent<HTMLElement>) => {
-        setActive(piece.key);
+        if (piece.key !== tabStop || (active !== null && active !== piece.key)) setActive(piece.key);
         onEventSelect?.(event, { element: click.currentTarget, background });
       },
     };
@@ -1192,7 +1250,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
           }}
         >
-          {renderEvent(pieces.find((piece) => piece.key === placed.key)!, placed)}
+          {renderEvent(pieceByKey.get(placed.key)!, placed)}
         </li>
       );
     });
@@ -1204,7 +1262,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   // A stack of a day's background events drawn as one: their count and their time, which opens
   // their list, each item choosing its event as a press on it would.
   const stackItem = (stack: ReadonlyArray<DayPlacement<string>>, background = true, clearOfLane = false) => {
-    const members = stack.map((placed) => pieces.find((piece) => piece.key === placed.key)!);
+    const members = stack.map((placed) => pieceByKey.get(placed.key)!);
     const key = stack[0]!.key;
     const top = Math.min(...stack.map((placed) => placed.top));
     const bottom = Math.max(...stack.map((placed) => placed.bottom));
@@ -1258,7 +1316,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   // The events a day has no room to show, folded into a chip in a strip at the day's end, which opens their list.
   const chipItem = (folded: ReadonlyArray<DayPlacement<string>>) => {
-    const members = folded.map((placed) => pieces.find((piece) => piece.key === placed.key)!);
+    const members = folded.map((placed) => pieceByKey.get(placed.key)!);
     const key = folded[0]!.key;
     const top = Math.min(...folded.map((placed) => placed.top));
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
@@ -1341,38 +1399,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </span>
             ) : null}
           </div>
-          {days.map((day, index) => (
-            <div
-              key={day}
-              aria-hidden="true"
-              data-today={index === todayIndex ? "" : undefined}
-              data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
-              data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
-              className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
-              style={markOf(day)?.style}
-            >
-              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
-              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
-                {
-                  // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
-                  formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
-                }
-              </span>
-              <span className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
-              </span>
-              {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
-            </div>
-          ))}
-          {renderDaySummary ? (
-            <>
-              <div aria-hidden="true" />
-              {days.map((day) => (
-                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
-                  {renderDaySummary(day)}
-                </div>
-              ))}
-            </>
-          ) : null}
+          {dayHeaderNodes}
+          {daySummaryNodes}
           {allDay.length > 0 ? (
             <>
           <div aria-hidden="true" className="flex items-start justify-end py-1 pe-2 text-[11px] leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
@@ -1386,7 +1414,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             >
               {allDay.map((span) => (
                 <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
-                  {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
+                  {renderEvent(pieceByKey.get(span.key)!)}
                 </li>
               ))}
             </ul>
@@ -1430,11 +1458,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             </div>
           ) : null}
           <div aria-hidden="true" className="relative">
-            {hourLabels.map((hour) => (
-              <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
-                <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
-              </span>
-            ))}
+            {hourLabelNodes}
             {nowAt && todayIndex >= 0 ? (
               <span data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
                 {nowAdornment ? <span className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
@@ -1565,7 +1589,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                       index === todayIndex ? "border-t-2 border-destructive" : "border-destructive/35",
                     )}
                     // Over a selected or expanded event in its day (theirs is z-20), set inline so no new rule grows the stylesheet.
-                    style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieces.find((piece) => piece.key === placed.key)!.event.id)) ? 25 : undefined }}
+                    style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieceByKey.get(placed.key)!.event.id)) ? 25 : undefined }}
                   >
                     {index === todayIndex ? <span className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
                   </div>
