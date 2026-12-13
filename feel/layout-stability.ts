@@ -1689,7 +1689,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const own = (set: Set<Element>) => [...set].some((target) => target === element || target.contains(element));
       if (own(before.animated) || own(after.animated) || own(before.sliding) || own(after.sliding) || own(before.transforming) || own(after.transforming)) continue;
       observed.fadeMasked += 1;
-      const valuePx = Math.max(Math.abs(now.x - was.x), Math.abs(now.y - was.y), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
+      // A parent that carries the element along (content grew above it) is the parent's layout, not the fade hiding a jump.
+      const parent = element.parentElement;
+      const parentWas = parent ? before.boxes.get(parent) : undefined;
+      const parentNow = parent ? after.boxes.get(parent) : undefined;
+      const dx = parentWas && parentNow ? parentNow.x - parentWas.x : 0;
+      const dy = parentWas && parentNow ? parentNow.y - parentWas.y : 0;
+      const valuePx = Math.max(Math.abs(now.x - was.x - dx), Math.abs(now.y - was.y - dy), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
       if (valuePx < FADE_MASKED_JUMP_PX) continue;
       record({ measure: "fadeMaskedJumps", phase, element: describe(element), measurement: "box-jump-during-fade", frame, atMs: Math.round(atMs), valuePx, before: was, after: now }, element);
     }

@@ -362,6 +362,12 @@ test("fade-masked jumps: an element whose box jumps while its opacity fades is a
           assert.equal(found[0].valuePx, 44, name);
         }
       }
+      const carried = await watchScript(
+        page,
+        `<style>body { margin:0 } #above { height:36px } #above.off { height:80px } #row { width:120px; height:20px } #label { opacity:1; transition:opacity 300ms linear } #row.off #label { opacity:0.2 }</style><div id="above"></div><div id="row"><span id="label">Label</span></div>`,
+        'document.getElementById("above").classList.add("off"); document.getElementById("row").classList.add("off"); await frames(6);',
+      );
+      assert.equal(carried.details.filter((d) => d.measure === "fadeMaskedJumps").length, 0, `${engine.name()} a fading label carried down by its parent`);
       const quiet = await watchScript(page, card("none", "height:80px"), toggle);
       assert.equal(quiet.measures.fadeMaskedJumps, undefined, `${engine.name()} a jump with no fade`);
       assert.match(quiet.unmeasured.fadeMaskedJumps, /opacity was transitioning/, engine.name());
