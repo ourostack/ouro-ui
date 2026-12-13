@@ -400,12 +400,15 @@ describe("MessageList arrival", () => {
       try {
         innerTextSpy.mockClear();
         labelSpy.mockClear();
+        const rafSpy = vi.spyOn(window, "requestAnimationFrame");
         items = [...items, { id: "s-44", text: "Cancel frame on unmount" }];
         flushSync(() => root.render(view(items)));
         await Promise.resolve();
+        const speakFrameId = rafSpy.mock.results.at(-1)!.value as number;
+        rafSpy.mockRestore();
         const cancelRafSpy = vi.spyOn(window, "cancelAnimationFrame");
         flushSync(() => root.unmount());
-        expect(cancelRafSpy.mock.calls.some(([id]) => id !== 0)).toBe(true);
+        expect(cancelRafSpy).toHaveBeenCalledWith(speakFrameId);
         cancelRafSpy.mockRestore();
         heldUnmountFrame.step(16);
       } finally {
@@ -450,10 +453,13 @@ describe("MessageList arrival", () => {
         );
         await flushTasks();
         expect(commits).toBe(1);
+        const timerSpy = vi.spyOn(window, "setTimeout");
         heldUnmountTimer.step(16);
+        const speakTimerId = timerSpy.mock.results.at(-1)!.value as ReturnType<typeof setTimeout>;
+        timerSpy.mockRestore();
         const clearTimerSpy = vi.spyOn(window, "clearTimeout");
         flushSync(() => root2.unmount());
-        expect(clearTimerSpy.mock.calls.some(([id]) => id !== undefined && id !== 0)).toBe(true);
+        expect(clearTimerSpy).toHaveBeenCalledWith(speakTimerId);
         clearTimerSpy.mockRestore();
       } finally {
         heldUnmountTimer.release();
