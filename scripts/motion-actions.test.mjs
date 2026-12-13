@@ -98,6 +98,10 @@ test("a sweep that makes fewer hovers, presses, reversals or keys on a gated con
   // A control merely named in another control's entry does not excuse it.
   const elsewhere = attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }) }, { skipped: ["menu>item: one of a catalogue"] });
   assert.equal(dropsAgainst(stories, report([elsewhere])).length, 2);
+  // An item that never showed, because its trigger's press went elsewhere, still fails, and its line says what the attempt
+  // left incomplete.
+  const unopened = attempt("chromium", { trigger: counts({ hover: 2, Enter: 1 }) }, { incomplete: ["trigger: its press went elsewhere and took it away, so the popup it opens was not visited"] });
+  assert.match(describeDrops(dropsAgainst(stories, report([unopened])))[0], /^- chromium menu\/Items normal exercise: `item#\w+` had 2 hover, now 0, with no skipped or incomplete entry naming it; the attempt left incomplete: trigger: its press went elsewhere and took it away, so the popup it opens was not visited$/);
 });
 
 test("a skipped or incomplete entry excuses a control's drop only when another attempt of the run counted it fully; one incomplete or gone in every attempt, or gone from the run, fails", () => {
