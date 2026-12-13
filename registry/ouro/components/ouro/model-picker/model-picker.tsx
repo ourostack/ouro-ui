@@ -80,6 +80,7 @@ export interface ModelPickerProps {
    * Called when the person chooses a model, with its `value`, the effort it will run at and its context window: each
    * the one chosen so far when the new model offers it, else the new model's default (or its first), or `null` for a
    * model without `efforts` or `contextWindows`. Save them at once.
+   * @claim "Called when the person chooses a model" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort and context window the new model runs at: the one chosen when it offers it, else its default, else its first)
    */
   onValueChange?: ((value: string, effort: string | null, contextWindow: string | null) => void) | undefined;
   /**
@@ -111,11 +112,9 @@ export interface ModelPickerProps {
   searchPlaceholder?: string | undefined;
   /**
    * The number of models (in every group, those that can't be chosen too) from which the list has a search at its
-   * top. A shorter list is quicker to scan than to search, as a menu takes typing only once it is long; without the
-   * search, typing a name's first letters still moves to it. `0` always shows it, `Infinity` never.
+   * top. `0` always shows it, `Infinity` never.
    * @default 8
    * @claim "from which the list has a search at its" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
-   * @claim "without the search, typing a name's first letters still moves to it" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses from a short list with the keyboard: arrows, a name's first letter, Enter, and Escape)
    * @claim "always shows it, `Infinity` never" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from the searchFrom it is given, and never with Infinity)
    */
   searchFrom?: number | undefined;
@@ -427,7 +426,7 @@ function Submenu({ part, label, value, sheet, backLabel, className, filter, onPr
   return filter ? <BaseMenu.FilterProvider {...filter}>{menu}</BaseMenu.FilterProvider> : menu;
 }
 
-/** A row to choose, with a check on the chosen one; choosing it closes every menu. */
+/** A row to choose, with a check on the chosen one; choosing it closes the menus. */
 const choice = (part: string) =>
   function ChoiceRow(entry: Row): JSX.Element {
     return (
@@ -594,15 +593,18 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @see https://ui.ouroboros.bot/docs/model-picker
  * @claim "The model an agent's reply will come from" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > lists the models under their headings, each with its line and badge, and checks the chosen one)
  * @claim "A model that can't be chosen now says why on its row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > shows why a model is off on its row, which can't be chosen)
- * @claim "The picker fills the slot it sits in" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills the slot it sits in, with its buttons at the start)
+ * @claim "The picker fills the slot it sits in" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills the slot it sits in, with its button at the start)
  * @claim "as they did before it could step down" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps a Composer with a ModelPicker as tall as before at %i px, with draft %j)
  * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
- * @claim "Typing filters the models by name, provider and description" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > hides a heading with no match left, and says when nothing matches)
- * @claim "has a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the list opens, and starts it empty each time)
+ * @claim "Typing filters every model" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > hides a heading with no match left, and says when nothing matches)
+ * @claim "has a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the menu opens, and starts it empty each time)
  * @claim "eight by default" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
- * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a list opened from the button)
- * @claim "which starts at the model's `defaultEffort`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first)
+ * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the menu, the arrows move and Enter picks, and Escape closes) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a menu opened from the button)
  * @claim "Before the models load, pass `disabledReason`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > says why it is off before the models load: focusable, described by the reason, opening nothing)
+ * @claim "When the chosen model offers `efforts` or `contextWindows`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > opens the model list at once for a model with no effort or context window, and a menu of rows for one with)
+ * @claim "On a phone each menu is a bottom" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens the effort list as a bottom sheet from its row, headed by its label, with a Back row and no search)
+ * @claim "The button fits the room the picker has" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "The menu shows the whole name and the effort" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one)
  * @claim "opened otherwise, focus goes back to the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > keeps focus on its button when it was opened from the button itself, in a Composer too)
  *
  * @example

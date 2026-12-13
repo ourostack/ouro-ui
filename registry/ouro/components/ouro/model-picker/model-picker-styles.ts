@@ -32,8 +32,8 @@ interface ModelPickerModel {
    * What the button shows when it is too narrow for `name`: `"Sonnet"` for `"Claude Sonnet 5"`. The list
    * shows `name`, and screen readers hear `name` at every width. Without it the button shows `name` at
    * every width, so give one to a long name.
-   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
-   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs, and uses an effort's own one word or its name's first)
+   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) 
+   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs)
    */
   shortName?: string | undefined;
   /** Not a field: the short form is `shortName`. */
@@ -72,7 +72,7 @@ interface ModelPickerModel {
   /** The effort the model runs at until the person picks one: one of `efforts`. @default the first of `efforts` */
   defaultEffort?: string | undefined;
   /**
-   * The context windows the model offers, smallest first: `[{ value: "standard", name: "200K" }, { value: "long", name: "1M" }]`,
+   * The context windows the model offers, in the order to show: `[{ value: "standard", name: "200K" }, { value: "long", name: "1M" }]`,
    * or names alone, `["200K", "1M"]`. While it is chosen, the menu's Context window row shows the window and changes it.
    */
   contextWindows?: ReadonlyArray<string | ModelPickerContextWindow> | undefined;
@@ -169,7 +169,7 @@ function markOf(provider: string): string {
 }
 
 /**
- * The button: soft filled, with no border and no chevron, and rounded on the sm step, so it is never a capsule. It is
+ * The button: soft filled, and rounded on the sm step. It is
  * 28px tall with small text for a fine pointer from `sm`, the name in the foreground and the effort muted after it,
  * with a state layer on hover and press, and the 44px touch target on phones. It reuses Button's class strings, so a
  * page with Buttons already has their rules. Its height is one unprefixed class that reads a variable, so an app's
@@ -206,10 +206,10 @@ const triggerClass =
  * smallest form, from an invisible copy of that form. Squeezed below it, the button keeps that form.
  *
  * @internal
- * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /effort: "@min-\[4px\]\/fit0:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "Each step shows when the step before it doesn't fit, judged against the button's own width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /effort: "@min-\[4px\]\/fit0:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "Each step shows when the step before it doesn't fit, judged against the button's own width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
  * @claim "The picker asks a parent that sizes to its content for the width of its whole forms" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > asks a parent that sizes to its content for its smallest form at least, and its whole forms at most)
  */
 const fitClasses = {
@@ -253,8 +253,7 @@ const menuWidthClass = "w-max min-w-60 max-w-[min(20rem,var(--available-width))]
 
 /**
  * A row of the first menu: what it chooses, its choice now at the end, muted, and a chevron to the menu it opens, which
- * stays highlighted while that menu is open. Its highlight rounds inside the menu's corner, the menu's radius less its
- * padding (rounded-ouro-inner), so the two curves share a centre.
+ * stays highlighted while that menu is open. Its highlight rounds inside the menu's corner, `rounded-ouro-inner`.
  *
  * @internal
  */
@@ -280,7 +279,7 @@ const choiceClass =
 
 /**
  * The picker's menus: a white surface with corners on the md step, a hairline ring and a soft shadow. Its rows round
- * concentrically inside it, the md step less its 4px padding. It opens instantly and closes with a quick scale and fade toward
+ * inside it. It opens instantly and closes with a quick scale and fade toward
  * its button or row; reduced motion keeps only the fade.
  *
  * @internal
@@ -359,14 +358,14 @@ const markedTextClass = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-
  * foreground mixed 20% toward the foreground, or the app's own small image.
  *
  * @internal
- * @claim "A model's mark: a 20px circle" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > draws the mark as a small circle from the theme, or the app's own image in it)
+ * @claim "A model's mark: a 20px circle" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > draws the mark as a small circle from the theme, or the app's own image in it, bare in the button)
  */
 const markClass =
   "inline-flex size-ouro-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted " +
   "text-[10px] leading-none font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
- * The app's own mark, at the letter's place, drawn bare at 14px.
+ * The app's own mark, at the letter's place, drawn bare.
  *
  * @internal
  */
