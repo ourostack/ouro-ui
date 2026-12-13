@@ -222,18 +222,40 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
+ * its menu.
+ */
+function RowMenus() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <ul data-ouro="fixture-rows" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <li key={row}>
+          <button type="button" data-ouro-control="fixture-rows" data-ouro-part="trigger" aria-haspopup="menu" aria-expanded={open === row} onClick={() => setOpen(open === row ? null : row)}>Row {row + 1}</button>
+          {open === row && (
+            <div role="menu">
+              {["Up", "Down"].map((command) => <button key={command} type="button" role="menuitem" onClick={() => setOpen(null)}>{command}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
  * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
  * items, each a command of its own.
  */
-function ClosingChoices({ menu = false }: { menu?: boolean }) {
+function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-ouro="fixture-picker">
       <button type="button" onClick={() => setOpen(true)}>Open choices</button>
       {open && (
         <div role={menu ? "menu" : undefined}>
-          {Array.from({ length: 6 }, (_, n) => (
+          {Array.from({ length: count }, (_, n) => (
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
@@ -728,6 +750,124 @@ function TipTakesPlace() {
         <button type="button" onClick={() => setSent(true)}>Send</button>
       )}
     </div>
+  );
+}
+
+/**
+ * An enabled tooltipped Quick button placed first in DOM order (so it is visited more than `GROUP_TIMEOUT` before the fourth
+ * alike button is clicked) and visually after the row via flex `order`: pressing Add inserts a static badge before Quick
+ * (shifting Quick's sibling index) and a fourth alike button directly to Quick's left. Pressing that fourth alike button
+ * (capped to one press under the alike rule) removes it and slides the already-visited Quick button under the resting
+ * pointer, where its tooltip opens only after its full `OPEN_DELAY` (as clicking a capped reaction in a reaction bar slides
+ * a shifted quick button under the pointer after `GROUP_TIMEOUT` has elapsed).
+ */
+function CappedTipTakesPlace() {
+  const [stage, setStage] = useState<"idle" | "added" | "removed">("idle");
+  return (
+    <div data-ouro="fixture-reactions" style={{ display: "flex", gap: 8, padding: 48 }}>
+      {stage !== "idle" && <span style={{ order: 1 }}>Kept</span>}
+      <Tooltip content="Slides under pointer">
+        <button type="button" style={{ order: 3 }}>Quick</button>
+      </Tooltip>
+      {["One", "Two", "Three"].map((label) => (
+        <button key={label} type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 1 }}>{label}</button>
+      ))}
+      {stage === "added" && (
+        <button type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 2 }} onClick={() => setStage("removed")}>Four</button>
+      )}
+      {stage === "idle" && (
+        <button type="button" style={{ order: 4 }} onClick={() => setStage("added")}>Add</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A trigger whose portalled panel opens on hover, stays open while the pointer is on the trigger or panel, and closes on
+ * leave with an exiting `pointer-events: none` state, as a navigation menu's hover-opened panel does once its close delay
+ * elapses. A link inside closes the panel when pressed, so the next link is reached by hovering the trigger again; moving
+ * to the page's corner (0, 0) before hovering the link leaves the menu and closes the panel under the pointer.
+ */
+function HoverPanel() {
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const exit = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(exit.current), []);
+  const enter = () => {
+    clearTimeout(exit.current);
+    setLeaving(false);
+    setOpen(true);
+  };
+  const closeNow = () => {
+    clearTimeout(exit.current);
+    setOpen(false);
+    setLeaving(false);
+  };
+  const leave = (event: { relatedTarget: EventTarget | null }) => {
+    const next = event.relatedTarget as Node | null;
+    if (trigger.current?.contains(next) || panel.current?.contains(next)) return;
+    if (!open) return;
+    setOpen(false);
+    setLeaving(true);
+    clearTimeout(exit.current);
+    exit.current = setTimeout(() => setLeaving(false), 200);
+  };
+  return (
+    <div data-ouro="fixture-nav">
+      <button ref={trigger} type="button" data-ouro-control="fixture-nav" data-ouro-part="trigger" aria-expanded={open} aria-controls="hover-panel" onPointerEnter={enter} onPointerLeave={leave} onClick={() => (open ? closeNow() : enter())}>
+        Topics
+      </button>
+      {(open || leaving) && createPortal(
+        <div
+          ref={panel}
+          id="hover-panel"
+          {...(leaving ? { "data-ending-style": "" } : {})}
+          onPointerEnter={enter}
+          onPointerLeave={leave}
+          style={{
+            position: "fixed",
+            left: 24,
+            top: 68,
+            display: "grid",
+            gap: 4,
+            padding: 8,
+            border: "1px solid var(--border)",
+            background: "var(--popover)",
+            pointerEvents: leaving ? "none" : "auto",
+            opacity: leaving ? 0 : 1,
+          }}
+        >
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>First</button>
+          <button type="button" data-ouro-control="fixture-nav" data-ouro-part="panel-link" onClick={closeNow}>Second</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * Two cards stacked as a toaster stacks its toasts: the older card's Dismiss sits under the newer card until a pointer over
+ * the stack fans it out, and the stack folds again when the pointer leaves it. A hover that goes out of the way first comes
+ * back to a point the folding stack has left, as the second toast's close is left in a toaster.
+ */
+function FoldsWhenLeft() {
+  const [open, setOpen] = useState(false);
+  const card = { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)" } as const;
+  return (
+    <>
+      <style>{".fixture-fold { transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-fold { transition: none; } }"}</style>
+      <div onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, bottom: 40, width: 280, height: 64 }}>
+        <div className="fixture-fold" style={{ ...card, transform: open ? "translateY(-76px)" : "translateY(-8px) scale(0.95)" }}>
+          Older <button type="button">Dismiss</button>
+        </div>
+        <div style={{ ...card, zIndex: 1 }}>
+          Newer <button type="button">Dismiss</button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1230,6 +1370,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
+  "feel-reach-fixture/RowMenus": RowMenus,
+  "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
@@ -1251,7 +1393,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
+  "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
+  "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,

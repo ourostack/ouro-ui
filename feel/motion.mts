@@ -20,7 +20,7 @@ type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: bool
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
-type Hovered = Landing & { moved?: boolean };
+type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 type Step = { target: string; selected?: string | null };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
@@ -63,6 +63,19 @@ function sample(targets: Target[]): boolean[] {
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
 /** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
 const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
+/** Why a command in a menu an alike control opens is not pressed, once `ALIKE` of its kind had theirs exercised in full. */
+const menuReason = (target: string) => `${target}: in the menu of a control whose kind already opened ${ALIKE} menus, so ${ALIKE} menus of its kind already had their commands exercised in full: listed, not pressed`;
+/**
+ * Of the controls of one kind still to press once, those pressed: the next, the middle and the last (`ALIKE` of them).
+ * Used for a kind whose first `ALIKE` were each gone after their first press, so each press of another costs opening its
+ * way again (an emoji its picker closes after).
+ */
+function spread(names: string[]): Set<string> {
+  if (names.length <= ALIKE) return new Set(names);
+  return new Set(Array.from({ length: ALIKE }, (_, n) => names[Math.round((n * (names.length - 1)) / (ALIKE - 1))]!));
+}
+/** Why a control of a kind whose presses each close their way is not pressed, once `ALIKE` more of it were pressed once. */
+const goneReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind that were gone after their first press, and ${ALIKE} more of it (the next, the middle and the last) are pressed once: not pressed, since each press closes its way again`;
 /** Why a control in a panel hidden until found is not visited. */
 const undrawnReason = "in a panel hidden until found, which the page does not draw, so not hovered, pressed or keyed there";
 /** Why a control that moved after the sweep found it at rest is not pressed. */
@@ -473,6 +486,11 @@ for (const engine of engines) {
           // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
           // pressed once instead.
           const alikeGone = new Map<string, number>();
+          // For each kind of alike control (a list's rows' handles), the ones whose menus' commands the attempt exercised in
+          // full: once `ALIKE` have, another's menu holds the same commands, and they are listed rather than pressed.
+          const commandMenus = new Map<string, Set<string>>();
+          // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
+          const goneChosen = new Map<string, Set<string>>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -514,8 +532,9 @@ for (const engine of engines) {
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
               const trigger = restedOn.get(target);
-              if (trigger !== undefined && ancestors.at(-1)?.target === trigger) {
-                const way = await locate(trigger, ancestors.slice(0, -1), false);
+              if (trigger !== undefined && trigger !== target) {
+                const at = ancestors.findLastIndex((step) => step.target === trigger);
+                const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return settled(found);
               }
@@ -557,7 +576,7 @@ for (const engine of engines) {
              * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
              * reached the control, whether one that reached it reversed the one before, and the control's state after them.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[] }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; restingTrigger?: string | undefined }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
@@ -584,8 +603,8 @@ for (const engine of engines) {
                 // Chromium does on its own when the page changes under a still pointer and WebKit only sometimes does; a
                 // tooltip that shows there is waited for.
                 await page.mouse.move(at.x, at.y);
-                await call(service, "restingTip", target, at.x, at.y, restingTiming.open);
-                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets };
+                const restingTrigger = await call<string | undefined>(service, "restingTip", target, at.x, at.y, restingTiming.open);
+                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
               }
               // Each press follows a control the one before moved from under the pointer.
               const second = first.movedTo ?? at;
@@ -629,21 +648,52 @@ for (const engine of engines) {
              * it went, without scrolling (the fixture's `repoint`). `record`'s `skipped` says where a hover that did not reach
              * it went.
              */
-            async function hover(target: string, at: { x: number; y: number }, record: Attempt, n: number): Promise<boolean> {
+            async function hover(
+              target: string,
+              at: { x: number; y: number },
+              record: Attempt,
+              n: number,
+              away: { x: number; y: number } = { x: 0, y: 0 },
+              ancestors: Step[] = [],
+            ): Promise<boolean> {
               // Judged from before the pointer leaves, so it is away no longer than before: what the control's hover shows (a
-              // tooltip) has no more time to close.
+              // tooltip) has no more time to close. For a control inside a hover-opened popup, `away` stays on its trigger so
+              // moving off the control does not close the panel.
               await call(service, "armHover", target);
-              await page.mouse.move(0, 0);
+              await page.mouse.move(away.x, away.y);
               await page.mouse.move(at.x, at.y);
               await paint(page);
               let got = await call<Hovered>(service, "hovered", at.x, at.y);
               if (!got.landed && got.moved) {
-                const to = await call<{ x: number; y: number } | null>(service, "repoint", target);
+                let to = await call<{ x: number; y: number; via?: boolean } | null>(service, "repoint", target);
+                // A control the pointer's way out covered again (a toast behind the front one, once the stack folded) is
+                // reached as a person reaches it: the pointer comes onto what covers it, which shows it, then onto it.
+                if (to?.via) {
+                  await page.mouse.move(to.x, to.y);
+                  await paint(page);
+                  to = await call<{ x: number; y: number; via?: boolean } | null>(service, "repoint", target);
+                  if (to?.via) to = null;
+                }
                 if (to) {
                   await call(service, "armHover", target);
                   await page.mouse.move(to.x, to.y);
                   await paint(page);
                   got = await call<Hovered>(service, "hovered", to.x, to.y);
+                }
+              } else if (!got.landed && got.gone && (hoverShownBy.has(target) || ancestors.length > 0)) {
+                // A control whose hover-held popup closed while the pointer was away: reopen the way to it, then hover it
+                // directly from its trigger without moving out of the menu again.
+                const reopened = await locate(target, ancestors, false);
+                if (reopened?.reachable) {
+                  at.x = reopened.x;
+                  at.y = reopened.y;
+                  const freshAway = await call<{ x: number; y: number }>(service, "hoverAway", target, hoverShownBy.get(target) ?? restedOn.get(target));
+                  away.x = freshAway.x;
+                  away.y = freshAway.y;
+                  await call(service, "armHover", target);
+                  await page.mouse.move(reopened.x, reopened.y);
+                  await paint(page);
+                  got = await call<Hovered>(service, "hovered", reopened.x, reopened.y);
                 }
               }
               if (!got.landed) (record.skipped ??= []).push(`${target}: its hover ${n} went to ${got.wentTo}, not to it, so it is not counted`);
@@ -742,11 +792,33 @@ for (const engine of engines) {
                   (attempt.skipped ??= []).push(`${target.target}: ${undrawnReason}`);
                   continue;
                 }
+                // The commands of a menu an alike control opens (a row's handle) are those `ALIKE` of its kind opened before.
+                const opener = ancestors.at(-1)?.target;
+                const openerKind = target.command && opener !== undefined ? catalogues.get(opener) : undefined;
+                if (opener !== undefined && openerKind !== undefined) {
+                  const menus = commandMenus.get(openerKind) ?? new Set<string>();
+                  commandMenus.set(openerKind, menus);
+                  if (!menus.has(opener) && menus.size >= ALIKE) {
+                    seen.add(target.target);
+                    (attempt.skipped ??= []).push(menuReason(target.target));
+                    continue;
+                  }
+                  menus.add(opener);
+                }
                 // A menu's items are each a command of their own (move up, move to the end), not alike choices: none is capped.
                 const alike = exercised[index] && target.catalogue !== undefined && !target.command &&
                   ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
                 if (!exercised[index] || alike) {
                   seen.add(target.target);
+                  // A kind whose first `ALIKE` each closed their way: `ALIKE` more are pressed once, spread over the rest.
+                  const kind = target.catalogue;
+                  if (motion === "normal" && kind !== undefined && !target.command && (alikeGone.get(kind) ?? 0) >= ALIKE) {
+                    if (!goneChosen.has(kind)) goneChosen.set(kind, spread(targets.slice(index).filter((item) => item.catalogue === kind && !item.command && (item.target === target.target || !seen.has(item.target))).map((item) => item.target)));
+                    if (!goneChosen.get(kind)!.has(target.target)) {
+                      (attempt.skipped ??= []).push(goneReason(target.target));
+                      continue;
+                    }
+                  }
                   // Under reduced motion no settle is judged, so the press that would catch one is not made.
                   if (motion === "reduced") {
                     (attempt.skipped ??= []).push(alike
@@ -775,9 +847,21 @@ for (const engine of engines) {
                         if (got.landed) count("click", target.target);
                         else (attempt.skipped ??= []).push(`${target.target}: its press 1 went to ${got.wentTo}, not to it, so it is not counted`);
                         await paint(page);
+                        // When the single press took its control away (a capped reaction removed on click), tell the page
+                        // what slid into its place under the resting pointer and wait for any tooltip it opens, as `press()`
+                        // does, so a tooltip does not depend on whether an earlier tooltip closed within `GROUP_TIMEOUT`.
+                        let restingTrigger: string | undefined;
+                        if (await call<boolean>(service, "gone", target.target)) {
+                          await page.mouse.move(at.x, at.y);
+                          restingTrigger = await call<string | undefined>(service, "restingTip", target.target, at.x, at.y, restingTiming.open);
+                        }
                         (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                         // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
-                        await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, { target: target.target }]);
+                        const revealed = revealedBy(shown, await call<Target[]>(service, "targets"), []);
+                        if (restingTrigger !== undefined) {
+                          for (const item of revealed) if (item.plain && !seen.has(item.target) && !restedOn.has(item.target)) restedOn.set(item.target, restingTrigger);
+                        }
+                        await visit(revealed, [...ancestors, { target: target.target }]);
                       }
                     }
                   } catch (error) {
@@ -802,13 +886,15 @@ for (const engine of engines) {
                   }
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
-                    await page.mouse.move(0, 0);
+                    // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
+                    const away = await call<{ x: number; y: number }>(service, "hoverAway", target.target, hoverShownBy.get(target.target) ?? restedOn.get(target.target));
+                    await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
-                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1)) count("hover", target.target);
+                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
+                    const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     // A popup's trigger whose only press went elsewhere and took it away (a select under a closing sheet)
                     // never opened its popup, so what the popup holds was not visited: said, so its loss is not silent.
@@ -837,6 +923,9 @@ for (const engine of engines) {
                     }
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
+                    if (restingTrigger !== undefined) {
+                      for (const item of after) if (plain(item) && !shownNames.has(item.target) && !seen.has(item.target) && !restedOn.has(item.target)) restedOn.set(item.target, restingTrigger);
+                    }
                     const shownBefore = new Set(shown.map((item) => item.target));
                     for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
