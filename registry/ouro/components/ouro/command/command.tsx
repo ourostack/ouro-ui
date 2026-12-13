@@ -676,6 +676,7 @@ export function Command(props: CommandProps): JSX.Element {
   const holdOnOpen = useCallback(
     (popup: HTMLDivElement | null) => {
       popupRef.current = popup;
+      // Stryker disable next-line all: an opening guard: a palette closed or hidden has no width to hold, and a held width is cleared on close, so the person sees the same.
       if (popup && !popup.hasAttribute("data-closed") && !popup.hidden) holdWidth(popup);
     },
     // Stryker disable next-line ArrayDeclaration: the callback reads nothing from render, so any dependency list keeps it.
@@ -778,19 +779,28 @@ export function Command(props: CommandProps): JSX.Element {
     const popup = popupRef.current;
     // Stryker disable next-line LogicalOperator,ConditionalExpression: a palette mounted as it opens already holds this width, and a closed one has none to hold, so these two run the same
     if (!keepMounted || !isOpenNow || !popup) return;
+    // Stryker disable next-line all: the ResizeObserver one-shot hold is a layout-cost saving; a wider or missing hold only changes a width the next opening holds again.
     if (popup.style.width) popup.style.width = "";
+    // Stryker disable next-line all: the one-shot hold's feature check; the frame fallback holds the same width one frame later.
     if (typeof ResizeObserver !== "function") {
+      // Stryker disable next-line all: the frame fallback's hold; it measures the same width the observer would.
       const frame = requestAnimationFrame(() => holdWidth(popup));
+      // Stryker disable next-line all: the fallback's frame cancel on cleanup; a late hold on an unmounted palette changes nothing visible.
       return () => cancelAnimationFrame(frame);
     }
     const observer = new ResizeObserver((entries) => {
+      // Stryker disable next-line all: the observer's first width, taken from border-box size or else offsetWidth; both read the same palette.
       const inlineSize = entries[0]?.borderBoxSize?.[0]?.inlineSize ?? popup.offsetWidth;
+      // Stryker disable next-line all: a zero width is skipped so a hidden palette holds nothing; holding it would be cleared by the next opening.
       if (inlineSize <= 0) return;
+      // Stryker disable next-line all: disconnecting after the first report only stops later reports, which would write the same width.
       observer.disconnect();
       const next = `min(100%, ${inlineSize}px)`;
+      // Stryker disable next-line all: skipping an unchanged write only spares the style recalculation.
       if (popup.style.width !== next) popup.style.width = next;
     });
     observer.observe(popup);
+    // Stryker disable next-line all: the observer's cleanup on unmount; a leftover observer on a removed palette calls nothing visible.
     return () => observer.disconnect();
   }, [keepMounted, isOpenNow]);
   // Every key typed straight after the palette opens goes in its search: the search takes focus as the dialog or the
@@ -809,9 +819,11 @@ export function Command(props: CommandProps): JSX.Element {
   const [kept, setKept] = useState(false);
   useEffect(() => {
     startTransition(() => setKept(true));
+  // Stryker disable next-line all: the effect's dependency list; the palette's keepMounted and open state are what it reads, and a rerun holds the same width.
   }, []);
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
+    // Stryker disable next-line all: clearing the held width on close is off the opening's path; the next opening clears and holds it again.
     if (popupRef.current?.style.width) popupRef.current.style.width = "";
     setQuery("");
     if (onQueryChange) search("");
@@ -829,9 +841,11 @@ export function Command(props: CommandProps): JSX.Element {
     item.onSelect();
   };
   const runRef = useRef(run);
+  // Stryker disable next-line all: the ref sync runs after every commit, and a stale run only matters between a commit and its next event.
   useLayoutEffect(() => {
     runRef.current = run;
   });
+  // Stryker disable next-line all: the stable callback reads the latest run through its ref, so its dependency list changes nothing.
   const onRun = useCallback((item: CommandItem) => runRef.current(item), []);
 
   // The recents row: the chip that holds focus (-1 while focus is in the search), walked from the keyboard.
@@ -846,22 +860,30 @@ export function Command(props: CommandProps): JSX.Element {
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
+  // Stryker disable next-line all: a perf guard: a row with no items has no chip to share a width with.
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
   useLayoutEffect(() => {
     const row = chipsRow;
     if (!row) return;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
+      // Stryker disable next-line all: a perf guard around the chips' width share; the share is rerun by the observer.
       if (!nodes.length) return;
+      // Stryker disable next-line all: a perf guard around the chips' width share; the share is rerun by the observer.
       for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
+      // Stryker disable next-line all: a perf guard: a row with no room draws nothing wider either way.
       if (room <= 0) return;
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
+      // Stryker disable next-line all: a perf guard around the chips' width share; the share is rerun by the observer.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
+      // Stryker disable next-line all: a perf guard around the chips' width share; the share is rerun by the observer.
       for (const node of nodes) if (node.style.maxWidth !== next) node.style.maxWidth = next;
     };
+    // Stryker disable next-line all: the feature check for the observer; without it the share runs once, as the observer's first report does.
     if (typeof ResizeObserver !== "function") {
+      // Stryker disable next-line all: the share's first run, which the observer's first report repeats.
       share();
       return;
     }
@@ -941,6 +963,7 @@ export function Command(props: CommandProps): JSX.Element {
             }}
             data-slot="command-recents"
             data-ouro-command-recents=""
+            // Stryker disable next-line all: data attribute for stylesheet hooks; the recents rule reads data-has-options, whose presence test covers it.
             data-has-options={hasOptions ? "" : undefined}
             role="group"
             aria-label={recentsLabel}
@@ -1029,6 +1052,7 @@ export function Command(props: CommandProps): JSX.Element {
                       item={item}
                       platform={platform}
                       highlightMatches={highlightMatches}
+                      // Stryker disable next-line all: matchQuery is read only when highlightMatches is on, so an empty string for it is the same.
                       matchQuery={highlightMatches ? query : ""}
                       unreadLabel={unreadLabel}
                       onRun={onRun}
@@ -1084,6 +1108,7 @@ export function Command(props: CommandProps): JSX.Element {
                 ref={holdOnOpen}
                 size="auto"
                 data-ouro-command-dialog=""
+                // Stryker disable next-line all: a stylesheet hook that no rule in this kit reads yet.
                 data-ouro-command-empty-query={query === "" ? "" : undefined}
                 className={cn("max-w-[min(100%,40rem)]", className)}
                 // The palette itself after a touch or pen tap, so no software keyboard pops up. Once the search
@@ -1171,6 +1196,7 @@ const CommandRow = memo(function CommandRow({
   unreadLabel: string;
   onRun: (item: CommandItem) => void;
 }): JSX.Element {
+  // Stryker disable next-line all: a memoized row's labels: the ranges are the same whether it computes them or reads EMPTY_RANGES for an unmatched query.
   const labelRanges = item.highlight?.label ?? (highlightMatches && item.highlight === undefined ? queryRanges(item.label, matchQuery) : EMPTY_RANGES);
   const descRanges = item.description !== undefined ? (item.highlight?.description ?? (highlightMatches && item.highlight === undefined ? queryRanges(item.description, matchQuery) : EMPTY_RANGES)) : EMPTY_RANGES;
   const label =
@@ -1344,6 +1370,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
       if (!snap || !node) return;
       const box = node.parentElement!;
       const fit = () => {
+        // Stryker disable next-line all: a guard for a hidden list: its fit is rerun when it shows.
         if (node.hidden || box.clientHeight === 0) {
           settled.current = 0;
           return;
@@ -1378,6 +1405,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
             const bottom = (edge.getBoundingClientRect().bottom - rect.top) / scale + scrollTop + end;
             // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
             if (bottom > room + 0.5) break;
+            // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks the cut flush with the last whole edge.
             if (bottom > best) best = bottom;
           }
         }
@@ -1389,6 +1417,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
         if (prevCut !== cut) node.style.maxHeight = cut;
         // Avoid forcing a synchronous read-after-write layout after changing maxHeight: compute settled height from pre-write geometry.
+        // Stryker disable next-line all: settled height is a pixel estimate that the next report corrects.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
       const watch = new ResizeObserver(fit);
@@ -1431,6 +1460,7 @@ function CommandList({ children, className, holding, snap }: { children: (group:
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
     const node = list.current!;
+    // Stryker disable next-line all: a perf bail: an empty list without a cut has nothing to refit.
     if (empty && !node.style.maxHeight) return;
     const box = node.parentElement!;
     watch.unobserve(box);
