@@ -1,3 +1,5 @@
+import { OVERLAY_LAYER, controlsCollide, isOverlapControl, overlapOf, siblings, textCollides, type OverlapBox, type Placed } from "../overlaps.ts";
+
 /** A finding with a structural selector, without text or attribute values. */
 export interface InspectionDetail {
   measure: string;
@@ -142,6 +144,78 @@ function onScreen(element: Element, scrollReveals = false): boolean {
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
 
+/** A box cut to what its clipping ancestors and the viewport show, or null when none of it is shown. */
+function shownBox(rect: { left: number; right: number; top: number; bottom: number }, clip: { left: number; right: number; top: number; bottom: number }): OverlapBox | null {
+  const left = Math.max(rect.left, clip.left, 0);
+  const top = Math.max(rect.top, clip.top, 0);
+  const right = Math.min(rect.right, clip.right, innerWidth);
+  const bottom = Math.min(rect.bottom, clip.bottom, innerHeight);
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+type Clip = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * The visible controls and text line boxes on screen, each with its overlay and fixed layer, for the overlap checks.
+ * What each ancestor hides, clips and fixes is read once and shared by everything inside it, as visible() and
+ * clippedRect() would find it one element at a time.
+ */
+function placed(): { controls: Placed[]; lines: Placed[] } {
+  const controls: Placed[] = [];
+  const lines: Placed[] = [];
+  const everything: Clip = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+  const chains = new Map<Element, { shown: boolean; clip: Clip; fixed: Element | null }>();
+  // Whether the element and every ancestor draw at all, the clip its overflow puts on what is inside it, and its fixed box.
+  const chain = (node: Element): { shown: boolean; clip: Clip; fixed: Element | null } => {
+    const known = chains.get(node);
+    if (known) return known;
+    const up = node.parentElement ? chain(node.parentElement) : { shown: true, clip: everything, fixed: null };
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const shown = up.shown && style.display !== "none" && style.contentVisibility !== "hidden" && Number(style.opacity) !== 0 && !fullyClips(rect, style);
+    let clip = up.clip;
+    if (node instanceof HTMLElement && node !== document.body && node !== document.documentElement) {
+      const clipsX = /(hidden|clip|auto|scroll)/.test(style.overflowX);
+      const clipsY = /(hidden|clip|auto|scroll)/.test(style.overflowY);
+      if (clipsX || clipsY) {
+        clip = {
+          left: clipsX ? Math.max(clip.left, rect.left + node.clientLeft) : clip.left,
+          right: clipsX ? Math.min(clip.right, rect.left + node.clientLeft + node.clientWidth) : clip.right,
+          top: clipsY ? Math.max(clip.top, rect.top + node.clientTop) : clip.top,
+          bottom: clipsY ? Math.min(clip.bottom, rect.top + node.clientTop + node.clientHeight) : clip.bottom,
+        };
+      }
+    }
+    const result = { shown, clip, fixed: style.position === "fixed" ? node : up.fixed };
+    chains.set(node, result);
+    return result;
+  };
+  for (const element of document.body.querySelectorAll("*")) {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName)) continue;
+    const control = isOverlapControl(element);
+    const texts = /^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(element.tagName) ? [] : [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    if (!control && !texts.length) continue;
+    const own = chain(element);
+    if (!own.shown || getComputedStyle(element).visibility !== "visible") continue;
+    const layer = { overlay: element.closest(OVERLAY_LAYER), fixed: own.fixed };
+    const clip = element.parentElement ? chain(element.parentElement).clip : everything;
+    if (control) {
+      const shown = shownBox(element.getBoundingClientRect(), clip);
+      if (shown) controls.push({ element, box: shown, ...layer });
+    }
+    for (const text of texts) {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      for (const line of range.getClientRects()) {
+        // A text element's own overflow clips its own lines, as an ellipsis does.
+        const shown = shownBox(line, own.clip);
+        if (shown) lines.push({ element, box: shown, ...layer });
+      }
+    }
+  }
+  return { controls, lines };
+}
+
 /** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
 function lineShown(line: DOMRect): boolean {
   return line.width > 0 && line.height > 0 &&
@@ -277,6 +351,38 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
+
+  // Text over a sibling control, and two sibling controls over each other (feel/overlaps.ts, as layoutStability() judges them).
+  const { controls, lines } = placed();
+  const pairs = { text: false, control: false };
+  count("textControlCollisions");
+  count("controlOverlaps");
+  const seen = { text: new Set<Element>(), control: new Set<Element>() };
+  controls.forEach((control, index) => {
+    for (const line of lines) {
+      // Boxes first, which is cheap; the DOM is asked only about boxes that overlap, and once to know a pair was seen.
+      if ((pairs.text && !overlapOf(line.box, control.box)) || !siblings(line, control)) continue;
+      pairs.text = true;
+      const overlap = textCollides(line, control);
+      if (overlap && !seen.text.has(line.element)) {
+        seen.text.add(line.element);
+        found("textControlCollisions", line.element, index, Math.min(overlap.width, overlap.height));
+      }
+    }
+    for (const other of controls.slice(index + 1)) {
+      if ((pairs.control && !overlapOf(control.box, other.box)) || !siblings(control, other)) continue;
+      pairs.control = true;
+      const overlap = controlsCollide(control, other);
+      // The later control in document order is the one that moved onto the other.
+      const later = control.element.compareDocumentPosition(other.element) & Node.DOCUMENT_POSITION_FOLLOWING ? other.element : control.element;
+      if (overlap && !seen.control.has(later)) {
+        seen.control.add(later);
+        found("controlOverlaps", later, index, Math.min(overlap.width, overlap.height));
+      }
+    }
+  });
+  if (!pairs.text) unknown("textControlCollisions", "no visible text line box and sibling interactive control were seen together");
+  if (!pairs.control) unknown("controlOverlaps", "no two visible sibling interactive controls were seen together");
 
   const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");
