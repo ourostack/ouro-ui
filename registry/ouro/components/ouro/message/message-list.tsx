@@ -2635,8 +2635,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (newest !== undefined) {
         const known = seenMessages.has(newest);
         seenMessages.add(newest);
-        const slot = newest.closest(`[${SLOT}]`);
-        const oldSlot = slot !== null && seenKeys.has(slot.getAttribute(SLOT)!);
+        const slot = newest.closest(`[${SLOT}]`)!;
+        const oldSlot = seenKeys.has(slot.getAttribute(SLOT)!);
         // `node === newest` would never add a case `node instanceof Element && node.contains(newest)` does not: newest
         // is always an Element (it answers getAttribute above), and a node contains itself, so an exact match is
         // already a self-contained one.
