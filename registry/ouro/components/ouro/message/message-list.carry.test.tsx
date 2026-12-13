@@ -697,6 +697,33 @@ describe("MessageList carry and reach", () => {
     expect(content.style.translate).not.toBe("");
     fakeTop = null;
     delete (scroller as { scrollTop?: number }).scrollTop;
+    // Near top (50 < edge), heading UP with a small negative carry (-20, so top >= -carried and space is false): pays via nearTop.
+    clock.now += 10_000;
+    await settle(scroller);
+    await act(async () => root.render(<Chat items={items(200, 20)} windowing={false} springy={false} />));
+    await settle(scroller);
+    await scrollTo(scroller, 150);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(180, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    scroller.scrollTop = 50;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(content.style.translate).toBe("");
+    // Positive carry larger than one viewport (+500 > 400): stays carried at top 50, pays at top 0 via nearTop.
+    clock.now += 10_000;
+    await settle(scroller);
+    await scrollTo(scroller, 150);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(<Chat items={items(680, 20)} windowing={false} springy={false} />));
+    await frame();
+    expect(content.style.translate).not.toBe("");
+    scroller.scrollTop = 50;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(content.style.translate).not.toBe("");
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(content.style.translate).toBe("");
   });
 
   it("cancels pending restFrame on re-arm and pay, routes endSoon through rest after a late wheel scroll, and resets wheelTop on scrollOwn", async () => {
