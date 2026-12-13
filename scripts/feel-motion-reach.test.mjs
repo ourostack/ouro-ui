@@ -99,13 +99,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const block = Object.entries(mounts.controls).find(([name]) => name.endsWith(">pre:0"));
       assert.ok(block && block[1].hover === 2 && block[1].click === 3, JSON.stringify(mounts.controls));
       // A catalogue's choice in a panel still sliding up after the sweep opened it again is pressed once it rests, so each
-      // quick press lands on its choice.
+      // quick press lands on its choice: the first three, and the three more the sweep presses of choices that close it.
       const sliding = attempt("SlidingCatalogue", "exercise", motion);
       assert.deepEqual(sliding.incomplete, [], run.output);
       assert.ok(!(sliding.skipped ?? []).some((entry) => entry.includes("[fixture-sheet:choice]") && entry.includes(" went to ")), JSON.stringify(sliding.skipped));
       if (motion === "normal") {
         const picked = Object.entries(sliding.controls).filter(([name]) => name.includes("[fixture-sheet:choice]"));
-        assert.deepEqual(picked.map(([, counts]) => counts.click), Array(14).fill(1), JSON.stringify(sliding.controls));
+        assert.deepEqual(picked.map(([, counts]) => counts.click), Array(6).fill(1), JSON.stringify(sliding.controls));
       }
       // A hover counts only if the pointer's hit is the control, its label or what holds only it: a close button no pointer
       // can hit, in a row with other buttons, is not hovered, and skipped says where each hover went; one in a box that
@@ -503,6 +503,37 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     const left = of("LeavesPage");
     assert.equal(left.length, 1, JSON.stringify(left));
     assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep presses three more of a catalogue whose choices each close their popup once, the next, the middle and the last", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-gone-");
+  const work = scratchDir("feel-motion-gone-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ClosingCatalogue", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // A catalogue whose choices each close their popup: past the first three, exercised in full, each press costs opening
+      // the popup again, so three more are pressed once, the next, the middle and the last, and skipped names the rest.
+      const catalogue = attempt("ClosingCatalogue", "exercise", motion);
+      assert.deepEqual(catalogue.incomplete, [], run.output);
+      const catalogueChoices = Object.entries(catalogue.controls).filter(([name]) => name.includes("[fixture-picker:choice]"));
+      assert.equal(catalogueChoices.filter(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).length, 3, JSON.stringify(catalogue.controls));
+      const once = catalogueChoices.filter(([, counts]) => counts.click === 1 && !counts.hover && !counts.Tab).map(([name]) => Number(/>span:(\d+)>/.exec(name)?.[1]));
+      assert.deepEqual(once, motion === "normal" ? [3, 8, 13] : [], JSON.stringify(catalogue.controls));
+      assert.equal((catalogue.skipped ?? []).filter((entry) => entry.includes("that were gone after their first press")).length, motion === "normal" ? 8 : 0, JSON.stringify(catalogue.skipped));
+    }
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
