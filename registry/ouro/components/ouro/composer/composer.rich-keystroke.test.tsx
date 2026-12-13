@@ -114,6 +114,24 @@ describe("Composer rich editor keystrokes", () => {
     expect(editor.value).toBe("onetwo **bold**");
   });
 
+  it("reads a plain box's words once for each editor state, however often an app asks", async () => {
+    const { editor } = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="plain words" />);
+    const reads = vi.spyOn(Object.getPrototypeOf(createEditor()) as { read: () => unknown }, "read");
+    expect(editor.value).toBe("plain words");
+    const first = reads.mock.calls.length;
+    expect(editor.value).toBe("plain words");
+    expect(reads.mock.calls.length).toBe(first);
+  });
+
+  it("reads a range between lines at equal offsets as two places", async () => {
+    const { editor } = await render(markdown({ defaultValue: "first line\nsecond **line**" }));
+    editor.focus();
+    await act(async () => {});
+    const paragraphs = editor.querySelectorAll("p");
+    await act(async () => getSelection()!.setBaseAndExtent(firstText(paragraphs[0]!), 2, firstText(paragraphs[1]!), 2));
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 13]);
+  });
+
   it("strips zero-width characters from plain words", async () => {
     const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
     expect(editor.value).toBe("onetwo");
