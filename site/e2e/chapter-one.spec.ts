@@ -721,6 +721,9 @@ test("without reduced motion, each part is lowered into place and the launched s
   const offset = (part: string) => plan(page).locator(`[data-part='${part}']`).evaluate((group) => getComputedStyle(group).translate);
   expect(await offset("hull")).toBe("0px -6px");
   await job(page, "hull").click();
+  // Told apart on a failure: a press that did not land (unchecked), a plan that never followed it (data-built), or a transition that never ran (the offset).
+  await expect(job(page, "hull")).toBeChecked();
+  await expect(plan(page)).toHaveAttribute("data-built", /hull/);
   await expect.poll(() => offset("hull")).toBe("none");
   for (const part of PARTS.slice(1)) await job(page, part.id).click();
   await launchButton(page).click();

@@ -63,7 +63,7 @@ const components = readComponents(root).map((entry) => entry.name);
 /** The helper items, one per file in lib/ouro, and the helpers that have tests. */
 const libFiles = readdirSync(join(root, "registry/ouro/lib/ouro")).filter((file) => /\.tsx?$|\.test\.mts$/.test(file));
 const libs = libFiles.filter((file) => !/\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/\.d\.ts$|\.tsx?$/, "")}`).sort();
-const axRuntime = ["ax-bundle", "ax-checks", "ax-claims", "ax-cli", "ax-command", "ax-component", "ax-dev-commands", "ax-doctor", "ax-effects", "ax-example", "ax-exit-codes", "ax-flows", "ax-lint", "ax-mcp", "ax-outcome", "ax-output", "ax-precise-copy", "ax-probe", "ax-problem", "ax-redact", "ax-settings", "ax-surfaces", "ax-terminal", "ax-voice", "ax-wait", "ax-work-event", "ax-xray"];
+const axRuntime = ["ax-bundle", "ax-checks", "ax-claims", "ax-cli", "ax-command", "ax-component", "ax-dev-commands", "ax-doctor", "ax-effects", "ax-example", "ax-exit-codes", "ax-feedback-command", "ax-flows", "ax-lint", "ax-mcp", "ax-outcome", "ax-output", "ax-precise-copy", "ax-probe", "ax-problem", "ax-redact", "ax-settings", "ax-surfaces", "ax-terminal", "ax-voice", "ax-wait", "ax-work-event", "ax-xray"];
 const libTests = [...new Set(libFiles.filter((file) => /\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/(\.touch)?\.test\.tsx?$|\.test\.mts$/, "")}-tests`))].sort();
 /** The components this repository had when the manifests replaced the script's list: their order never changes. */
 const firstComponents = ["button", "text", "heading", "sheet", "dialog", "confirm-dialog", "field", "fieldset", "link", "text-field", "text-area"];
@@ -1007,10 +1007,10 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.ok(result.chrome.measures.frames >= 1);
     assert.equal(result.chrome.measures.offscreenOverlays, 1);
     assert.ok(result.chrome.details.some((detail) => detail.measure === "offscreenOverlays"));
-    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
+    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf"]) {
       assert.equal(result.chrome.measures[name], 0);
     }
-    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf"]);
     assert.ok(result.layout.measures.bootGeometryJumps >= 0);
     assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(result.motion.case, "shipped-motion");

@@ -6,6 +6,7 @@ import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
 import { commandManifest } from "#ouro-ax/help.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
 import { wait } from "#ouro-ax/wait.ts";
@@ -67,6 +68,18 @@ test("a failure that is already a whole `<tool>: ...` line prints as it is, not 
   assert.deepEqual(await once("desk: sync: the lock is held.\nFix: wait."), { code: 1, err: "desk: sync: the lock is held. Fix: wait.\n" });
   assert.equal((await once("ENOENT: no such file")).err, "notes: ENOENT: no such file.\n");
   assert.equal((await once("plain")).err, "notes: plain.\n");
+});
+
+test("an error the tool did not expect names its feedback command as the fix, when it has one", async () => {
+  const broken = defineCommand({ name: "go", summary: "Fail.", effect: "private", run: () => { throw new Error("the cache is unreadable"); } });
+  const feedback = feedbackCommand({ tool: "notes", version: "1", to: { issues: "https://github.com/acme/notes" } });
+  const err = async (commands: Parameters<typeof defineCli>[0]["commands"] & object) => {
+    let text = "";
+    await runCli(defineCli({ name: "notes", about: ["a toy"], commands }), ["go"], { stdout: { write: () => undefined }, stderr: { write: (s) => (text += s) } });
+    return text;
+  };
+  assert.equal(await err([broken, feedback]), 'notes: the cache is unreadable. Fix: notes feedback "<what you were doing when it failed>".\n');
+  assert.equal(await err([broken]), "notes: the cache is unreadable.\n");
 });
 
 test("help: the overview, a command, a topic, as text and --json; an unknown topic is usage", async () => {
@@ -219,6 +232,42 @@ test("the wait a post names hears a reply that lands before the agent starts wai
   const w = JSON.parse(heard.out);
   assert.equal(w.state, "satisfied");
   assert.deepEqual(w.events.map((e: { summary: string }) => e.summary), ["On my way"]);
+});
+
+test("the wait a read names hears a message that lands before the agent starts waiting", async () => {
+  postMessage("abc123", "Riley", "first");
+  const read = JSON.parse((await run(["read", "abc123", "--json"])).out);
+  assert.deepEqual([read.messages.map((m: { summary: string }) => m.summary), read.cursor], [["first"], "1"]);
+  postMessage("abc123", "Jo Park", "On my way");
+  const heard = await run([...(read.next[0].command as string).split(" ").slice(1), "--json"]);
+  assert.equal(heard.code, 0, heard.out);
+  assert.deepEqual(JSON.parse(heard.out).events.map((e: { summary: string }) => e.summary), ["On my way"]);
+  assert.match((await run(["read", "abc123"])).out, /^.+ Riley: first\n.+ Jo Park: On my way\nNext: notes watch abc123 --cursor 2 --timeout 2m {2}\(wait for the next message\)\n$/);
+  resetRooms();
+  assert.equal((await run(["read", "abc123"])).out, 'Nothing in "Design sync" yet.\nNext: notes watch abc123 --cursor 0 --timeout 2m  (wait for the next message)\n');
+});
+
+test("a watch on several rooms ends on whichever moves first, and resumes them all from one cursor", async () => {
+  rooms["def456"] = { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] };
+  const quiet = await run(["watch", "abc123", "def456", "--timeout", "20ms", "--json"]);
+  assert.equal(quiet.code, 1);
+  const w = JSON.parse(quiet.out);
+  assert.deepEqual([w.for, w.target, w.cursor, w.resume.command], ['a message in any of "Design sync", "Launch"', null, "abc123:0,def456:0", "notes watch abc123 def456 --cursor abc123:0,def456:0 --timeout 20ms"]);
+  setClock(() => new Date("2026-10-31T09:00:00.000Z"));
+  postMessage("def456", "Kim Ito", "Shipping at 4");
+  setClock(() => new Date("2026-10-31T09:01:00.000Z"));
+  postMessage("abc123", "Jo Park", "On my way");
+  setClock();
+  const heard = await run([...(w.resume.command as string).split(" ").slice(1), "--json"]);
+  assert.equal(heard.code, 0, heard.out);
+  const h = JSON.parse(heard.out);
+  assert.deepEqual(h.events.map((e: { target: { id: string }; summary: string }) => [e.target.id, e.summary]), [["def456", "Shipping at 4"], ["abc123", "On my way"]]);
+  assert.equal(h.cursor, "abc123:1,def456:1");
+  postMessage("def456", "Kim Ito", "Before this wait");
+  const fresh = JSON.parse((await run(["watch", "abc123", "def456", "--cursor", "abc123:1", "--timeout", "20ms", "--json"])).out);
+  assert.deepEqual([fresh.state, fresh.cursor], ["timed-out", "abc123:1,def456:2"]);
+  const once = JSON.parse((await run(["watch", "abc123", "abc123", "--timeout", "20ms", "--json"])).out);
+  assert.deepEqual([once.target.id, once.cursor], ["abc123", "1"]);
 });
 
 test("the example's reads and waits: a limit, the default time limit and a cursor", async () => {

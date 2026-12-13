@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -53,6 +54,33 @@ describe("useOptimisticAction", () => {
     });
     expect(state.current.pending).toBe(false);
     expect(state.current.value).toBe(1);
+  });
+
+  it("keeps one value identity across renders until a change or the base moves", async () => {
+    const seen: { value: object }[] = [];
+    let rerender!: () => void;
+    let act1!: OptimisticAction<object>;
+    function Same() {
+      const [, tick] = useState(0);
+      rerender = () => tick((n) => n + 1);
+      act1 = useOptimisticAction<object>(base0);
+      seen.push({ value: act1.value });
+      return null;
+    }
+    const base0 = {};
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Same />));
+    const pending = deferred();
+    await act(async () => void act1.run((o) => ({ ...o }), () => pending.promise));
+    const first = act1.value;
+    expect(first).not.toBe(base0);
+    await act(async () => rerender());
+    expect(act1.value).toBe(first);
+    expect(seen.at(-1)!.value).toBe(first);
   });
 
   it("undoes a refused change and says why, leaving the others in place", async () => {

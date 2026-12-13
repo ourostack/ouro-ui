@@ -1047,6 +1047,24 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     touchTop = readTop(scroller);
     arm();
   };
+  // Whether a key press is moving focus right now: cleared once its task ends or on any pointer press,
+  // so clicking a message or focusing it in code keeps it springing instead of snapping in one frame.
+  let keyFocus = false;
+  let keyTimer: ReturnType<typeof setTimeout> | undefined;
+  const doc = scroller.ownerDocument;
+  const onDocKey = () => {
+    keyFocus = true;
+    // Stryker disable next-line CallExpression: clearing an earlier key's timer only matters when two keys land in the same task before its timer runs.
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => {
+      keyFocus = false;
+    });
+  };
+  const onDocPointerDown = () => {
+    // Stryker disable next-line CallExpression: a pending key timer only clears keyFocus again to false.
+    clearTimeout(keyTimer);
+    keyFocus = false;
+  };
   const onKey = () => {
     finger = null;
     arm();
@@ -1054,7 +1072,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   // A message the keys move focus to lands where they put it at once, its ring with it.
   const onFocus = (event: FocusEvent) => {
     const item = (event.target as Element).closest<HTMLElement>(items);
-    if (finger === null && item !== null) rest(item);
+    if (keyFocus && item !== null) rest(item);
   };
   const observer = new MutationObserver((records) => {
     // Stryker disable next-line ConditionalExpression: finding the messages again when none came or went finds the same ones.
@@ -1070,8 +1088,10 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   scroller.addEventListener("touchmove", onTouchMove, passive);
   scroller.addEventListener("keydown", onKey);
   scroller.addEventListener("focusin", onFocus);
+  doc.addEventListener("keydown", onDocKey, true);
+  doc.addEventListener("pointerdown", onDocPointerDown, true);
   // Stryker disable next-line all: with the scroll, wheel and touchmove listeners gone, nothing reads what these change, and stop() rests every message first, so a scrollend left behind finds none moving and asks for no frame; removing them frees memory only.
-  const forget = () => (clearTimeout(quiet), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
+  const forget = () => (clearTimeout(quiet), clearTimeout(keyTimer), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus), doc.removeEventListener("keydown", onDocKey, true), doc.removeEventListener("pointerdown", onDocPointerDown, true));
   return {
     moved(by) {
       top += by;
@@ -1502,13 +1522,27 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // A find opens at its match, which the find layer scrolls to once its code is here: until it says that scroll has come
   // (or that there is no match), the list's first scroll is still to come, so its scroll thumb waits rather than showing
   // at the place it is about to leave. Set after hydration, so the server's HTML matches the client's.
+  // If the reader gestures on the scroller before that scroll lands (such as dragging after HOLD_FIND reveals the list),
+  // their gesture takes ownership of the viewport: once the find layer arrives, it still counts and highlights matches
+  // without yanking the list away. A later change to `find` asks for a fresh scroll.
   const [findSettled, setFindSettled] = useState(false);
+  const [findTaken, setFindTaken] = useState<string | null>(null);
+  const findKey = hasFind ? `${find.query}\0${find.current}` : null;
   useLayoutEffect(() => {
     if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;
     scroller.toggleAttribute(scrollOwed, true);
-    return () => scroller.removeAttribute(scrollOwed);
-  }, [hasFind, findSettled]);
+    const take = () => {
+      setFindTaken(findKey);
+      setFindSettled(true);
+    };
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const type of gestures) scroller.addEventListener(type, take, { passive: true });
+    return () => {
+      scroller.removeAttribute(scrollOwed);
+      for (const type of gestures) scroller.removeEventListener(type, take);
+    };
+  }, [hasFind, findSettled, findKey]);
   // The hold (see `findHeld`): `visibility` keeps the layout the find measures and scrolls, and leaves the messages out of the
   // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's. Meanwhile no message
   // can take focus, so the list itself is the Tab stop, and the effect that hands focus to a message once it has them waits.
@@ -3929,7 +3963,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onMarks={setFindMarks}
           request={requestRef}
           reserveJumpRoom={setJumpRoom}
-          onSettled={() => setFindSettled(true)}
+          scroll={findTaken !== findKey}
+          onSettled={() => {
+            setFindSettled(true);
+            setFindTaken(null);
+          }}
         />
       ) : null}
     </div>

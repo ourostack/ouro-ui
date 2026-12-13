@@ -20,14 +20,14 @@ const rows = [
   { key: "c", text: "a last fox" },
 ];
 
-function Harness({ second = false, query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, reserveJumpRoom = () => {} }: { second?: boolean; hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; reserveJumpRoom?: (room: boolean) => void }) {
+function Harness({ second = false, query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, scroll, reserveJumpRoom = () => {}, onSettled = () => {} }: { second?: boolean; hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; scroll?: boolean; reserveJumpRoom?: (room: boolean) => void; onSettled?: () => void }) {
   const first = useRef<HTMLDivElement>(null);
   const other = useRef<HTMLDivElement>(null);
   const scroller = second ? other : first;
   const content = useRef<HTMLDivElement>(null);
   const find = { query, ...(fold ? { fold } : {}), ...(locale ? { locale } : {}) };
   const result = findInMessages(rows, find);
-  useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom, onSettled: () => {} });
+  useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom, scroll, onSettled });
   return (
     <div key={second ? "other" : "first"} ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
       <div ref={content}>
@@ -210,8 +210,7 @@ describe("useFindHighlights", () => {
     await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     scrollTo.mockClear();
     await act(async () => root.render(<Harness query="last" current={0} tall />));
-    await frame();
-    await frame();
+    for (let i = 0; i < 12; i++) await frame();
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
@@ -316,6 +315,33 @@ describe("useFindHighlights", () => {
       expect(scrollTo).not.toHaveBeenCalled();
       expect(frames).toHaveLength(0);
     });
+
+    it("cancels an owed scroll and settles when a pointer gesture lands before the match is drawn", async () => {
+      const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+      const onSettled = vi.fn();
+      const { host, root } = await mount({ query: "last", current: 0, tall: true, hideLast: true, onSettled });
+      expect(onSettled).not.toHaveBeenCalled();
+      host.querySelector("[data-testid=scroller]")!.dispatchEvent(new Event("pointerdown"));
+      expect(onSettled).toHaveBeenCalledTimes(1);
+      await act(async () => root.render(<Harness query="last" current={0} tall onSettled={onSettled} />));
+      await frame();
+      await frame();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("draws highlights without scrolling when scroll is disabled, including clearing an owed scroll", async () => {
+      const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+      await mount({ query: "last", current: 0, tall: true, scroll: false });
+      expect(drawn(CURRENT_MATCH)).toEqual(["last"]);
+      expect(scrollTo).not.toHaveBeenCalled();
+      const owed = await mount({ query: "last", current: 0, tall: true, hideLast: true });
+      await act(async () => owed.root.render(<Harness query="last" current={0} tall hideLast scroll={false} />));
+      await act(async () => owed.root.render(<Harness query="last" current={0} tall scroll={false} />));
+      await frame();
+      await frame();
+      expect(drawn(CURRENT_MATCH)).toEqual(["last"]);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   it("listens for the reader's own gestures passively, on whichever element the list scrolls in", async () => {
@@ -325,16 +351,20 @@ describe("useFindHighlights", () => {
       added.push({ target: this, type, options });
       return add.call(this, type, listener, options);
     } as typeof add);
-    const { host, root } = await mount({ query: "fox", current: 0 });
-    const gestures = ["wheel", "touchstart", "keydown"];
+    const onSettled = vi.fn();
+    const { host, root } = await mount({ query: "fox", current: 0, onSettled });
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"];
     const on = (view: Element) => added.filter((entry) => entry.target === view && gestures.includes(entry.type));
     const first = host.querySelector("[data-testid=scroller]")!;
-    expect(on(first).map((entry) => entry.type).sort()).toEqual(["keydown", "touchstart", "wheel"]);
+    expect(on(first).map((entry) => entry.type).sort()).toEqual(["keydown", "pointerdown", "touchstart", "wheel"]);
     expect(on(first).every((entry) => (entry.options as AddEventListenerOptions).passive === true)).toBe(true);
-    await act(async () => root.render(<Harness second none query="fox" current={0} />));
+    await act(async () => root.render(<Harness second none query="fox" current={0} onSettled={onSettled} />));
     const next = host.querySelector("[data-testid=scroller]")!;
     expect(next).not.toBe(first);
-    expect(on(next)).toHaveLength(3);
+    expect(on(next)).toHaveLength(4);
+    onSettled.mockClear();
+    first.dispatchEvent(new Event("wheel"));
+    expect(onSettled).not.toHaveBeenCalled();
   });
 
   it("does nothing where the browser has no highlight API", async () => {
