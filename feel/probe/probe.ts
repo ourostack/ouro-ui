@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
   phase: LayoutPhase;
   element: string;
   measurement: string;
