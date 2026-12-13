@@ -2326,9 +2326,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // WebKit's scroll thread may deliver the scroll position from before a pay, plus a new wheel's step, in the frame after it, before
     // the main thread has the wheel. A pay that moved the list by at least this much arms a revert of that echo; a smaller one is
-    // not told apart from a wheel step that scrolled before its wheel event arrived, which a revert would lose.
+    // not told apart from a wheel step that scrolled before its wheel event arrived, which a revert would lose. A pay in the way the
+    // wheel turns is not mistaken for one: a wheel moving back toward where the list was is the other way, so it arms from less.
     const PAY_ECHO_MIN_PX = 240;
-    let payEcho: { from: number; to: number; at: number; wheelDelta: number } | null = null;
+    const PAY_ECHO_SAME_WAY_MIN_PX = 80;
+    let payEcho: { from: number; to: number; at: number; wheelDelta: number; sameWay: boolean } | null = null;
     // Scroll position seen at the last wheel or programmatic write, so draining a positive carry at scrollTop 0
     // subtracts whatever distance the browser already scrolled to reach 0 on that wheel step.
     let wheelTop = readTop(scroller);
@@ -2424,7 +2426,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return rest();
       }
       carriedRef.current = 0;
-      payEcho = Math.abs(applied) >= PAY_ECHO_MIN_PX ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0 } : null;
+      const sameWay = heading !== 0 && Math.sign(applied) === heading;
+      payEcho =
+        Math.abs(applied) >= (sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX)
+          ? { from: before, to: readTop(scroller), at: performance.now(), wheelDelta: 0, sameWay }
+          : null;
       // What the list's start stops, the part of the move past it, goes above the content instead, so the content stays where the
       // reader sees it.
       setSlack(slack + Math.max(0, -(before + want)));
@@ -2467,8 +2473,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       wheelFrame = document.timeline.currentTime;
       wheelStarts = true;
       if (payEcho !== null) {
-        if (now - payEcho.at > 250) payEcho = null;
-        else payEcho.wheelDelta += event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
+        const step = event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * LINE : event.deltaY * scroller.clientHeight;
+        if (now - payEcho.at > 250 || (payEcho.sameWay && step !== 0 && Math.sign(step) !== Math.sign(payEcho.to - payEcho.from))) payEcho = null;
+        else payEcho.wheelDelta += step;
       }
       // The scroll range the wheel turns in holds until it rests (see setFloor): at least the content's height now.
       const height = content.offsetHeight;
@@ -2690,14 +2697,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const errTo = Math.abs(position - expectedTo);
           const errFrom = Math.abs(position - expectedFrom);
           const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
+          const minimum = payEcho.sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX;
           if (
             Math.sign(position - payEcho.to) === -Math.sign(applied) &&
-            errTo >= Math.max(PAY_ECHO_MIN_PX, Math.abs(applied) * 0.5) &&
-            errFrom <= Math.min(tol, Math.abs(applied) * 0.25) &&
-            errFrom * 3 < errTo
+            errTo >= Math.max(minimum, Math.abs(applied) * 0.5) &&
+            errFrom <= Math.min(tol, Math.abs(applied) * (payEcho.sameWay ? 0.5 : 0.25)) &&
+            (payEcho.sameWay ? errFrom < errTo : errFrom * 3 < errTo)
           ) {
             const target = Math.max(0, Math.min(maxTop, payEcho.to + (position - payEcho.from)));
-            payEcho = { from: position, to: target, at: payEcho.at, wheelDelta: 0 };
+            payEcho = { from: position, to: target, at: payEcho.at, wheelDelta: 0, sameWay: payEcho.sameWay };
             scrollAt = performance.now();
             scrollOwn(target - position);
             keepAnchor();

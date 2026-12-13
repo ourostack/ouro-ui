@@ -875,11 +875,15 @@ describe("MessageList carry and reach", () => {
 describe("MessageList paying into a stale scroll echo", () => {
   // The list pays what it carried (a message above the reader grew by `words`), then WebKit's scroll thread delivers the scroll
   // position from before the pay, before the wheel's own event: returns where the pay put the list, and where the list ends up.
-  async function echo(words: number, more: number, step = 0, mode = 0, late = 0) {
+  async function echo(words: number, more: number, step = 0, mode = 0, late = 0, base = 0) {
     const { scroller, root } = await render(<Chat items={conversation(500)} />);
     await scrollTo(scroller, 3000);
     const reading = firstVisible(scroller);
     const above = Number(reading.message.id.slice(1)) - 1;
+    if (base > 0) {
+      await act(async () => root.render(<Chat items={conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(base) } : item))} />));
+      await settle(scroller);
+    }
     let now = 1_000_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const grown = (count: number) => conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(count) } : item));
@@ -925,6 +929,18 @@ describe("MessageList paying into a stale scroll echo", () => {
   ])("keeps a wheel step in %s that reached the main thread after the pay, as part of where the list goes back to", async (_, mode, step) => {
     const { to, after } = await echo(100, 200, step, mode);
     expect(Math.abs(after - (to + step))).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("puts the list back after a smaller pay in the way the wheel turns, which a wheel moving back toward where the list was is not mistaken for", async () => {
+    const { from, to, after } = await echo(195, 180, 0, 0, 0, 200);
+    expect(from - to).toBeGreaterThanOrEqual(80);
+    expect(from - to).toBeLessThan(240);
+    expect(Math.abs(after - to)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("leaves a scroll alone after a pay in the way the wheel turns once the wheel turns back, as the reader's own step", async () => {
+    const { from, after } = await echo(195, 180, 30, 0, 0, 200);
+    expect(after).toBe(from + 30);
   });
 
   it("leaves a scroll alone once the pay is long past", async () => {
