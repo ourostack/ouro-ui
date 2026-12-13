@@ -473,4 +473,99 @@ describe("MessageList arrival", () => {
       liveObserver.disconnect();
     }
   });
+
+  it("avoids a post-mount setMounted commit and defers open endMark and keepWhole rounding writes past mount layout reads", async () => {
+    const held = holdFrames();
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let commits = 0;
+    try {
+      await act(async () =>
+        root.render(
+          <Profiler id="mount-perf" onRender={() => void commits++}>
+            <MessageList label="Conversation" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              {Array.from({ length: 11 }, (_, i) => (
+                <Message key={i} id={`mp-${i}`} variant={i % 2 ? "post" : "chat"} role={i % 2 ? "assistant" : "user"} name={i % 2 ? "Ouro" : "Ana"} style={{ height: i === 10 ? 40.5 : 40, boxSizing: "border-box" }}>
+                  {`Row ${i}`}
+                </Message>
+              ))}
+            </MessageList>
+          </Profiler>,
+        ),
+      );
+      // mountedRef avoids a redundant post-mount commit when useEffect runs after initial mount (before the painted frame).
+      expect(commits).toBe(1);
+      // Fractional content height was still rounded via keepWhole's deferred write, and endMark landed cleanly.
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      const endMark = scroller.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content).height) % 1).toBe(0);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      held.release();
+    }
+    // Windowed mount with fractional row heights defers endMark and keepWhole padding writes past windowSync's entry and slot reads.
+    let sawWindowSync = false;
+    let endDisplayAtWindowSync: string | null = null;
+    let padTopAtWindowSync: string | null = null;
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    const origClientRects = Element.prototype.getClientRects;
+    const rectsSpy = vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+      if (!sawWindowSync && host2.contains(this) && this.hasAttribute("data-ouro-message-list-content")) {
+        sawWindowSync = true;
+        endDisplayAtWindowSync = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        padTopAtWindowSync = (this as HTMLElement).style.paddingTop;
+      }
+      return origClientRects.call(this);
+    });
+    try {
+      flushSync(() =>
+        root2.render(
+          <MessageList label="Windowed mount" springy={false} style={{ height: 300, width: 360 }}>
+            {Array.from({ length: 30 }, (_, i) => (
+              <Message key={i} id={`wm-${i}`} role="assistant" name="Ouro" style={{ height: i === 29 ? 40.5 : 40, boxSizing: "border-box" }}>
+                {`Windowed ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      expect(sawWindowSync).toBe(true);
+      expect(endDisplayAtWindowSync).toBe("");
+      expect(padTopAtWindowSync).toBe("");
+      const endMark2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      const content2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      expect(endMark2.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content2).height) % 1).toBe(0);
+      // Also verify initialAnchor mount defers open(true)'s endMark write cleanly.
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Anchored mount" initialAnchor="am-5" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+            {Array.from({ length: 20 }, (_, i) => (
+              <Message key={i} id={`am-${i}`} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+                {`Anchored ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      const endMark3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark3.style.display).toBe("block");
+    } finally {
+      rectsSpy.mockRestore();
+    }
+  });
 });
