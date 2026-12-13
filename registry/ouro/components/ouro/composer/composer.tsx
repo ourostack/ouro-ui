@@ -1374,13 +1374,16 @@ export function Composer(props: ComposerProps): JSX.Element {
   if (conversation !== ownConversation) {
     // The draft left behind waits for its conversation; the oldest of more than `draftLimit` are dropped.
     // A box with no conversation has no draft to keep, and the store is shared with every other box.
-    if (ownConversation !== undefined) {
-      kept.delete(ownConversation);
-      if (own !== "") kept.set(ownConversation, own);
-      if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
+    // A controlled box holds its own text, so a switch leaves the drafts alone.
+    if (value === undefined) {
+      if (ownConversation !== undefined) {
+        kept.delete(ownConversation);
+        if (own !== "") kept.set(ownConversation, own);
+        if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
+      }
+      setOwn(kept.get(conversation) ?? defaultValue ?? "");
     }
     setOwnConversation(conversation);
-    setOwn(kept.get(conversation) ?? defaultValue ?? "");
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1903,6 +1906,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               Editor={rich?.Editor}
               onNeedEditor={needRich}
               handleRef={richRef}
+              conversation={conversation}
               catalogue={catalogue}
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}
