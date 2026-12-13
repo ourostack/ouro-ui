@@ -815,14 +815,19 @@ const calls = {
    * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
    * only on a fresh hover, which the sweep's rest gives it.
    */
-  async restingTip(target: string, x: number, y: number, delay: number) {
+  async restingTip(target: string, x: number, y: number, delay: number): Promise<string | undefined> {
     const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
     const pressed = find(target);
-    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
-    const start = performance.now();
-    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
-    await settleRunning();
+    if (!trigger || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return undefined;
+    if (!trigger.hasAttribute("data-popup-open")) {
+      const start = performance.now();
+      while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+      await settleRunning();
+    }
+    return trigger.isConnected && trigger.hasAttribute("data-popup-open") && trigger.matches(selector) && operable(trigger) ? describe(trigger) : undefined;
   },
+  /** Whether a control is no longer operable in the page (for example, its single press removed it). */
+  gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
