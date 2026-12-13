@@ -4605,6 +4605,9 @@ describe("MessageList windowing", () => {
     second.scroller.scrollTop -= 40;
     second.scroller.dispatchEvent(new Event("scroll"));
     const c195 = second.scroller.querySelector<HTMLElement>("#c195")!;
+    // First growth puts c195 into measured.heights so cached !== undefined; the second growth depends solely on dirty.add(key).
+    c195.style.minHeight = "200px";
+    await expect.poll(() => [...cache.entries()].find(([k]) => k.startsWith(".$195\0"))?.[1] ?? 0).toBeGreaterThanOrEqual(200);
     c195.style.minHeight = "2400px";
     await expect.poll(() => c195.getBoundingClientRect().height).toBeGreaterThanOrEqual(2400);
     await expect.poll(() => [...cache.entries()].find(([k]) => k.startsWith(".$195\0"))?.[1] ?? 0).toBeGreaterThanOrEqual(2400);
