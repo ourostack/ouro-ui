@@ -29,7 +29,7 @@ interface TooltipPopupProps {
 /**
  * Base UI's tooltip popup for {@link Tooltip}, loaded once a trigger is hovered or focused.
  *
- * Internal: `Tooltip` loads it; apps never render it.
+ * Internal popup that `Tooltip` loads when a trigger arms.
  */
 export default function TooltipPopup({ open, onClose, anchor, portal, side, align, instant, onEnter, onLeave, children }: TooltipPopupProps) {
   return (
