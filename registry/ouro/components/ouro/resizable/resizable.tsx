@@ -256,9 +256,13 @@ export function ResizableGroupFrame({
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
   useLayoutEffect(() => {
-    held.current.sizes = sizes;
-    held.current.panels = panels;
-    held.current.on = holdFirst && panels.length === 2;
+    const hold = held.current;
+    if (hold.anchor && holdFirst && panels.length === 2 && hold.anchor.size > panels[0]!.maxSize) {
+      hold.anchor = { size: panels[0]!.maxSize, px: hold.anchor.px };
+    }
+    hold.sizes = sizes;
+    hold.panels = panels;
+    hold.on = holdFirst && panels.length === 2;
   });
   // A panel that gives way below a length has given way in the first frame drawn: the observer's first report comes after
   // that frame is laid out, so the group's content length is read once before it, when a panel yields by length.
