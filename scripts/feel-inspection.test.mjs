@@ -182,6 +182,54 @@ test(`Ouro Feel leaves control overlaps unmeasured with fewer than two controls,
   }
 });
 
+test(`Ouro Feel judges copy an app marks for people by the rules it names, and leaves code, examples, fields and unmarked text alone, without copying the text, in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 600 } });
+    await page.setContent(`<body style="background:white">
+      <section data-ouro-feel-copy>
+        <p id="id">Shared with 8:orgid:secret-1234</p>
+        <p id="guid">Ref 1b4e28ba-2fa1-11d2-883f-0016d3cca427 secret</p>
+        <p id="strong">The **secret** plan</p>
+        <p id="link">See [secret](https://example.com/secret</p>
+        <h2 id="heading"># Secret heading</h2>
+        <p id="template">Hello {name}, secret</p>
+        <p id="printed">Total: undefined secret</p>
+        <p id="clean">A plain secret sentence for people.</p>
+        <p>Run <code>**secret**</code> or <kbd>{name}</kbd></p>
+        <pre>[secret](https://example.com) and 8:orgid:secret-1234</pre>
+        <input value="**secret** {name}">
+        <div data-ouro-feel-copy="off"><p>Raw **secret** 8:orgid:secret-1234</p></div>
+      </section>
+      <section data-ouro-feel-copy="placeholder"><p id="scoped">Only {count} secret, not 8:orgid:secret-1234 or **secret**</p></section>
+      <section><p>Unmarked **secret** 8:orgid:secret-1234 {name}</p></section>
+    </body>`);
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const result = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    const found = result.details.filter((detail) => detail.measure === "copyHygiene");
+    const at = (id) => `p:nth-of-type(${["id", "guid", "strong", "link"].indexOf(id) + 1})`;
+    const rules = found.map((detail) => detail.rule).sort();
+    assert.deepEqual(rules, ["placeholder", "placeholder", "placeholder", "protocol-id", "protocol-id", "unrendered-markdown", "unrendered-markdown", "unrendered-markdown"]);
+    assert.equal(result.measures.copyHygiene, 8);
+    assert.equal(result.unmeasured.copyHygiene, undefined);
+    for (const [id, rule] of [["id", "protocol-id"], ["guid", "protocol-id"], ["strong", "unrendered-markdown"], ["link", "unrendered-markdown"]]) {
+      assert.ok(found.some((detail) => detail.selector.endsWith(`section:nth-of-type(1) > ${at(id)}`) && detail.rule === rule), `${id} ${JSON.stringify(found)}`);
+    }
+    assert.ok(found.some((detail) => /h2:nth-of-type\(1\)$/.test(detail.selector) && detail.rule === "unrendered-markdown"));
+    // The surface that names only placeholder judges only that.
+    assert.deepEqual(found.filter((detail) => detail.selector.includes("section:nth-of-type(2)")).map((detail) => detail.rule), ["placeholder"]);
+    assert.ok(found.every((detail) => !detail.selector.includes("section:nth-of-type(3)") && !/code|kbd|pre|input|div/.test(detail.selector)), JSON.stringify(found));
+    assert.doesNotMatch(JSON.stringify(result), /secret|orgid|1b4e28ba|\{name\}/);
+    await page.setContent('<body style="background:white"><p>secret</p></body>');
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const none = await page.evaluate(() => globalThis.ouroFeel.inspect());
+    assert.equal(none.measures.copyHygiene, undefined);
+    assert.match(none.unmeasured.copyHygiene, /data-ouro-feel-copy/);
+  } finally {
+    await browser.close();
+  }
+});
+
 test(`Ouro Feel checks revealability at a scrolled position in ${name}`, async () => {
   const browser = await launch();
   try {
