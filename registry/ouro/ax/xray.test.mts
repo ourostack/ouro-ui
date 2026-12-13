@@ -158,8 +158,10 @@ test("the claim set: its hash is stable and every claim the X-ray records exists
 
 test("the kit's example tool conforms, and the X-ray acts on nothing", async () => {
   const state = join(scratch, "notes.json");
+  // A second room, so the X-ray has two conversations to wait on at once.
+  writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
   const inventory = join(scratch, "inventory.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "note", "post", "watch"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"] }));
   const report = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], inventory, conformance: true, commit: "abc1234" }));
   const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
   assert.deepEqual(failing, []);
@@ -169,7 +171,7 @@ test("the kit's example tool conforms, and the X-ray acts on nothing", async () 
   assert.deepEqual(report.checker, { version: XRAY_VERSION });
   assert.deepEqual(report.effects, []);
   assert.equal(JSON.parse(readFileSync(state, "utf8")).abc123.messages.length, 0);
-  for (const id of ["cli.others-preview", "cli.outcome", "cli.wait-on-refs", "cli.wait-typed", "cli.inventory", "cli.ambiguous-verbs"]) assert.equal(holds(report, id), true, id);
+  for (const id of ["cli.others-preview", "cli.outcome", "cli.wait-on-refs", "cli.wait-typed", "cli.read-names-wait", "cli.wait-several-refs", "cli.inventory", "cli.ambiguous-verbs"]) assert.equal(holds(report, id), true, id);
   assert.match(renderText(report), /^ax-xray: at abc1234; CLI `notes`/);
 });
 
@@ -366,6 +368,11 @@ test("the reports: Markdown and HTML list every claim and surface", async () => 
   assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
 });
 
+test("a tool that never answers is ended at the timeout, and its help does not parse", async () => {
+  const hung = await xray(base({ cli: "node -e setInterval(()=>{},1000)", timeoutMs: 300 }));
+  assert.equal(hung.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
+});
+
 test("the command: claims, help, usage errors with the fix, exit codes, written reports", async () => {
   const a = io();
   assert.equal(await main(["claims"], a.io), 0);
@@ -434,7 +441,7 @@ test("the kit answers help, an unknown flag is one line with its fix, and repeat
 
 test("the guide's tool conforms", async () => {
   const inventory = join(scratch, "inv-tasks.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["list", "assign"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["list", "assign", "feedback"] }));
   const report = await xray(base({ cli: fixture("tasks.mts"), inventory, conformance: true, samples: { task: "t1", person: "Ana" }, state: ["list --json"] }));
   assert.deepEqual(report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`), []);
   assert.equal(report.conformant, true);
@@ -454,6 +461,9 @@ test("a CLI built before the kit: usage lists, a stream, refs it harvests, text 
   assert.deepEqual([v("cli.unknown-flag", "look"), v("cli.unknown-flag", "draft show"), v("cli.flag-suggest", "conversations --limt")], ["fail", "fail", "pass"]);
   assert.deepEqual([v("cli.text-as-argument", "note"), v("cli.text-as-argument", "send")], ["fail", "pass"]);
   assert.deepEqual([v("cli.wait-on-refs", "watch <conversation>"), v("cli.wait-typed", "watch <conversation> --json")], ["pass", "fail"]);
+  assert.deepEqual([v("cli.read-names-wait", "look"), v("cli.read-names-wait", "draft show"), v("cli.wait-several-refs", "watch")], ["fail", "fail", "skip"]);
+  assert.equal(report.results.find((r) => r.claim === "cli.wait-several-refs")!.note, "the reads list one conversation");
+  assert.match(report.results.find((r) => r.claim === "cli.read-names-wait" && r.surface === "look")!.note, /^`legacy look c1 --json` names no next step, not watch c1 --cursor <cursor>$/);
   assert.deepEqual([v("cli.outcome", "send"), v("cli.outcome", "react"), v("cli.outcome", "rename"), v("cli.outcome", "pin"), v("cli.others-preview", "invite")], ["pass", "fail", "fail", "fail", "skip"]);
   assert.deepEqual([v("cli.refusals-change-nothing", "react"), v("cli.refusals-change-nothing", "the whole run"), v("cli.others-preview", "rename"), v("cli.wrong-ref-first", "pin")], ["fail", "fail", "fail", "fail"]);
   assert.deepEqual([v("cli.ambiguous-verbs", "edit"), v("cli.ambiguous-verbs", "delete"), v("cli.help-effects", "noeffect"), v("cli.command-help", "broken"), v("cli.help-width", "wide --help")], ["pass", "fail", "fail", "fail", "fail"]);
@@ -470,7 +480,14 @@ test("help JSON only from --help --json, a state that moves on its own, a read t
   assert.equal(verdictOf(second, "cli.help-parses", "help"), "pass");
   assert.equal(second.target.cli?.name, "legacy-cli");
   assert.equal(verdictOf(second, "cli.work-events", "events array"), "pass");
-  const unstable = await xray(legacy({ env: { LEGACY_MODE: "unstable,nostreams" }, events: "events object" }));
+  const unstable = await xray(legacy({ env: { LEGACY_MODE: "unstable,nostreams,nextwait" }, events: "events object" }));
+  const named = (surface: string) => unstable.results.find((r) => r.claim === "cli.read-names-wait" && r.surface === surface);
+  assert.deepEqual([named("look")?.verdict, named("draft show")?.verdict], ["fail", "fail"]);
+  assert.match(named("look")!.note, /the wait it names is not a wait\/1 that validates$/);
+  assert.match(named("draft show")!.note, /names legacy watch c1 --cursor 6, not watch c1 --cursor 7$/);
+  assert.match(named("history")!.note, /names legacy watch c1 --cursor, not watch c1 --cursor 7$/);
+  assert.equal(verdictOf(unstable, "cli.wait-several-refs", "watch <conversation> <conversation>"), "fail");
+  assert.match(unstable.results.find((r) => r.claim === "cli.wait-several-refs")!.note, /watch takes one conversation.*; not a wait\/1 that validates and resumes on both c1 and c2$/);
   assert.match(unstable.results.find((r) => r.claim === "cli.reads-stay-reads")!.note, /answer differently with nothing run between them/);
   assert.equal(verdictOf(unstable, "cli.work-events", "events object"), "pass");
   const writes = await xray(legacy({ env: { LEGACY_MODE: "writes,nostreams", LEGACY_STATE: join(scratch, "legacy-3.json") }, events: "events bad" }));
@@ -484,7 +501,7 @@ test("help JSON only from --help --json, a state that moves on its own, a read t
 
 test("a CLI with no help JSON: commands and exit codes from the overview, a long overview, no usage code", async () => {
   const plain = await xray(base({ cli: fixture("plain-cli.mjs") }));
-  assert.deepEqual([verdictOf(plain, "cli.help-parses", "help"), verdictOf(plain, "cli.help-effects", "help"), verdictOf(plain, "cli.wait-on-refs", "watch")], ["fail", "fail", "skip"]);
+  assert.deepEqual([verdictOf(plain, "cli.help-parses", "help"), verdictOf(plain, "cli.help-effects", "help"), verdictOf(plain, "cli.wait-on-refs", "watch"), verdictOf(plain, "cli.read-names-wait", "watch")], ["fail", "fail", "skip", "skip"]);
   assert.match(plain.results.find((r) => r.claim === "cli.unknown-command")!.note, /usage exit code is 2/);
   const long = await xray(base({ cli: fixture("plain-cli.mjs"), env: { PLAIN_MODE: "long" } }));
   assert.equal(verdictOf(long, "cli.overview-short", "--help"), "fail");
@@ -593,7 +610,7 @@ test("a mock check that answers text, a key path through a value that is not an 
   assert.equal(await main(["--cli", "x", "--timeout", "-1"], t.io), 2);
   assert.match(t.o.err, /^ax-xray: --timeout: takes a positive number, not "-1"\. Fix: ax-xray --timeout 20000\.\n$/);
   const inventory = join(scratch, "inv-notes-full.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "note", "post", "watch"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"] }));
   const good = io();
   assert.equal(await main(["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--inventory", inventory, "--conformance", "--state", "state", "--env", `NOTES_STATE=${join(scratch, "notes-main.json")}`], good.io), 0);
   assert.match(good.o.out, /Conforms: every applicable must claim holds.*\nConforming is the floor, not the bar: .*design-craft\/#the-ax-gate\)\.\n/);
@@ -657,7 +674,7 @@ test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has i
   assert.deepEqual(closed, []);
 });
 
-const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand"];
+const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
 const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
   const path = join(scratch, `${name}.json`);
   writeFileSync(path, JSON.stringify({ cli, ui }));

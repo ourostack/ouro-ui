@@ -1,0 +1,1 @@
+- Added: [ResizablePanel `instant`](registry/ouro/components/ouro/resizable/resizable.test.tsx "verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > hides a panel with no slide when the change is instant)"), so a fold the layout makes (a column that no longer fits) takes effect at once and only a change the person asks for slides.

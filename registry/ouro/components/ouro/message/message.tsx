@@ -27,6 +27,7 @@ import type { MessageActionBar, MessageBarData } from "@/registry/ouro/component
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { dateFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { RowLayerContext } from "@/registry/ouro/lib/ouro/row-hover";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -936,8 +937,10 @@ export function Message(props: MessageProps): JSX.Element {
       beside={beside}
     />
   ) : null;
-  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message.
-  const room = layered || bar !== null;
+  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message. The
+  // message's own is kept from the first frame, before its code arrives, so the bar coming moves nothing. A layered message
+  // has a bar too, so a message with a bar has room.
+  const room = hasBar;
   // What the list's bar and menu show for this message, given again on every render, so they show what it shows now.
   // The element the list knows this message by, so the cleanup below takes out the one it set. A mounted message keeps
   // one element: both of its branches draw an article in the same place, so React keeps the node when it switches.
@@ -974,7 +977,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1101,7 +1104,7 @@ export function Message(props: MessageProps): JSX.Element {
       hidden={!worded}
       style={surfaceColors}
       className={cn(
-        "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
+        "relative box-border max-w-full min-w-0 leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]",
         richBlockGap,
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
@@ -1271,7 +1274,7 @@ function QuoteDay({ date }: { date: Date }): JSX.Element {
   const browser = useSyncExternalStore(subscribeNever, () => true, () => false);
   return (
     <time dateTime={date.toISOString()} suppressHydrationWarning>
-      {date.toLocaleDateString(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" })}
+      {dateFormatter(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" }).format(date)}
     </time>
   );
 }

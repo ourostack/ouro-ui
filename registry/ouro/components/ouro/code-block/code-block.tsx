@@ -3,6 +3,7 @@
 import { Fragment, useCallback, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefCallback } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { drawScrollThumbs } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { CopyButton } from "@/registry/ouro/components/ouro/copy-button/copy-button";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -98,9 +99,12 @@ function useScrollableCode(): RefCallback<HTMLPreElement> {
     observer.observe(element);
     observer.observe(element.firstElementChild!);
     element.addEventListener("blur", update);
+    const stopThumbs = drawScrollThumbs(element);
     return () => {
       observer.disconnect();
       element.removeEventListener("blur", update);
+      // Stryker disable next-line CallExpression: the thumbs sit beside the code in the block's own element, which goes with it.
+      stopThumbs();
     };
   }, []);
 }

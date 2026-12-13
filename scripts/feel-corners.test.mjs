@@ -12,12 +12,13 @@ import { serveWithProbe } from "../feel/service.mts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
 
-const corners = async (...args) => {
+const corners = (...args) => cornersOf("button/Playground", ...args);
+const cornersOf = async (story, ...args) => {
   // The measure opens Playwright's WebKit; importing it here also runs this file where CI has browsers (scripts/shard.mjs).
   assert.ok(existsSync(webkit.executablePath()), `Playwright's WebKit is not installed at ${webkit.executablePath()}: run pnpm exec playwright install webkit.`);
   const out = scratchDir("feel-corners-");
   const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-corners-work-") } });
+    const child = spawn(process.execPath, ["feel/corners.mts", "--story", story, "--scale", "1", "--out", out, ...args], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-corners-work-") } });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
@@ -80,6 +81,65 @@ test("Ouro Feel's synthetic focus pictures the keyboard outline in both corner m
     await browser.close();
     service.close();
   }
+});
+
+test("Ouro Feel's corner page draws a dashed or dotted border solid in both corner modes, in the same width and colour, so a dash offset is not a gap", { timeout: 300_000 }, async () => {
+  const probe = await buildAll();
+  const service = await serveWithProbe(join(work, "page"), probe);
+  const browser = await webkit.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${service.url}corners.html`);
+    await page.waitForFunction(() => globalThis.ouroFeelCalls);
+    const probeBorders = () =>
+      page.evaluate(() => {
+        const styles = [...globalThis.document.querySelectorAll("[data-ouro-part]")].map((el) => globalThis.getComputedStyle(el));
+        return styles.flatMap((s) => ["top", "right", "bottom", "left"].map((side) => `${s.getPropertyValue(`border-${side}-style`)}|${s.getPropertyValue(`border-${side}-width`)}|${s.getPropertyValue(`border-${side}-color`)}`));
+      });
+    await page.evaluate(() => globalThis.ouroFeelCalls.mount("time-grid/BackgroundEvents"));
+    await page.evaluate(() => {
+      const bar = globalThis.document.createElement("div");
+      bar.id = "dash-probe";
+      bar.style.cssText = "border-left: 3px dashed rgb(0, 100, 200); border-top: 2px dotted rgb(0, 100, 200); width: 20px; height: 20px";
+      globalThis.document.body.append(bar);
+    });
+    const before = await page.locator("#dash-probe").evaluate((el) => ({ left: globalThis.getComputedStyle(el).borderLeftStyle, top: globalThis.getComputedStyle(el).borderTopStyle }));
+    assert.deepEqual(before, { left: "dashed", top: "dotted" });
+    for (const mode of ["own", "fallback"]) {
+      await page.evaluate((mode) => globalThis.ouroFeelCalls.set("rest", "light", mode), mode);
+      await page.evaluate(() => {
+        if (!globalThis.document.getElementById("dash-probe")) {
+          const bar = globalThis.document.createElement("div");
+          bar.id = "dash-probe";
+          bar.style.cssText = "border-left: 3px dashed rgb(0, 100, 200); border-top: 2px dotted rgb(0, 100, 200); width: 20px; height: 20px";
+          globalThis.document.body.append(bar);
+        }
+        globalThis.ouroFeelCalls.solidBorders();
+      });
+      const after = await page.locator("#dash-probe").evaluate((el) => {
+        const s = globalThis.getComputedStyle(el);
+        return [s.borderLeftStyle, s.borderLeftWidth, s.borderLeftColor, s.borderTopStyle, s.borderTopWidth, s.borderTopColor];
+      });
+      assert.deepEqual(after, ["solid", "3px", "rgb(0, 100, 200)", "solid", "2px", "rgb(0, 100, 200)"], mode);
+      assert.ok(!(await probeBorders()).some((b) => /^(dashed|dotted)\|[^0]/.test(b)), `${mode}: no dashed or dotted border with a width is left`);
+    }
+  } finally {
+    await browser.close();
+    service.close();
+  }
+});
+
+test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as the antialiasing sliver only and still fails one with a wrong fallback radius", { timeout: 300_000 }, async () => {
+  const none = join(scratchDir("feel-corners-known-"), "known.json");
+  writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
+  const [right, wrong] = await Promise.all([cornersOf("fixture/DashedRight", "--fixtures", "--known", none), cornersOf("fixture/DashedWrongRadius", "--fixtures", "--known", none)]);
+  assert.ok(right.report?.measured > 0, right.output);
+  assert.ok(wrong.report?.measured > 0, wrong.output);
+  // A right radius leaves only the sliver along the curve that antialiasing leaves (a few pixels a corner); a wrong radius leaves several times that, which is what the budgets count.
+  const gaps = (run) => run.report.findings.reduce((sum, f) => sum + f.gaps, 0);
+  assert.ok(gaps(right) <= 10, `a dashed box whose fallback radius is right has only the antialiasing sliver (${gaps(right)} gap pixels)`);
+  assert.ok(gaps(wrong) > 2 * gaps(right), `a dashed box with a wrong fallback radius has several times as many (${gaps(wrong)} against ${gaps(right)})`);
+  assert.equal(wrong.status, 1, wrong.output);
 });
 
 test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {

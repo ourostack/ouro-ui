@@ -11,6 +11,18 @@ const pillClass =
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:border-current contrast-more:backdrop-blur-none";
 
+// The flush row sits on the pane's own surface with a transparent edge, and while `scrolled` turns to glass: the
+// page's surface, translucent and blurred, with a hairline under it, solid with reduced transparency or more contrast.
+// Ouro's glass tint is for controls: in dark mode its light lens would drop a header's muted text under 4.5:1, and its
+// solid fill is light. These are the classes StackedLayout's sticky bar and the floating pills already use, so they
+// add no rules to an app's stylesheet. Only colours transition, so the change reads the same with reduced motion.
+// Being part of the pane, not something arriving on it, the row draws at full opacity from its first frame.
+const flushClass =
+  "box-border flex min-h-13 min-w-0 items-center gap-2 border-b border-solid border-transparent px-4 py-2 transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out)";
+const flushScrolledClass =
+  "border-border/60 bg-background/80 backdrop-blur-xl [@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:bg-background contrast-more:border-current contrast-more:backdrop-blur-none";
+
 /** The props PaneHeader adds to the `<header>` attributes it passes through. */
 export interface PaneHeaderOwnProps {
   /** What the pane is: its name, at the start. */
@@ -23,6 +35,22 @@ export interface PaneHeaderOwnProps {
   children?: ReactNode;
   /** Float the title (with the controls) and the actions as glass pills inset from the edge, the title's at the start and the actions' at the end, as a chat's header does. Off, the row is flat. */
   floating?: boolean | undefined;
+  /**
+   * Sit flush on the pane's surface as one row 52px tall, with neither pills nor an edge, so the header reads as part of
+   * the pane until its content scrolls under it. Pass `floating` or `flush`, not both.
+   *
+   * @claim "one row 52px tall" registry/ouro/components/ouro/pane-header/pane-header.test.tsx verify:testExists(registry/ouro/components/ouro/pane-header/pane-header.test.tsx::PaneHeader flush > is one row 52px tall on the pane's surface, with neither pills nor an edge)
+   */
+  flush?: boolean | undefined;
+  /**
+   * With `flush`: the pane's content has scrolled under the header, so the row turns to glass with a hairline under it,
+   * or to a solid surface when the person asks for less transparency or more contrast. The app passes its scroller's
+   * state, such as `scrollTop > 0`.
+   *
+   * @claim "the row turns to glass" registry/ouro/components/ouro/pane-header/pane-header.test.tsx verify:testExists(registry/ouro/components/ouro/pane-header/pane-header.test.tsx::PaneHeader flush > turns to glass with a hairline under it when scrolled, over the fast duration)
+   * @claim "a solid surface when the person asks" registry/ouro/components/ouro/pane-header/pane-header.test.tsx verify:testExists(registry/ouro/components/ouro/pane-header/pane-header.test.tsx::PaneHeader flush > is a solid surface when scrolled with reduced transparency or more contrast)
+   */
+  scrolled?: boolean | undefined;
   /** Layout only: margins, padding, width (`px-4 py-2`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLElement> | undefined;
@@ -57,6 +85,8 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
     children,
     className,
     floating,
+    flush,
+    scrolled,
     // Guard props (hint types), dropped here so they never reach the DOM.
     heading,
     action,
@@ -76,6 +106,8 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
       ? () => [
           heading !== undefined && ["heading is not a prop", '<PaneHeader title="Calendar" />'],
           action !== undefined && ["action is not a prop", "<PaneHeader actions={<Button>New</Button>} />"],
+          floating && flush && ["floating and flush are two looks, so it rendered floating", "<PaneHeader flush scrolled={scrolled} />"],
+          scrolled && !flush && !floating && ["scrolled changes only a flush header", "<PaneHeader flush scrolled={scrolled} />"],
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
@@ -93,6 +125,20 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
           <div data-slot="actions" className={cn(pillClass, "ms-auto min-w-0 shrink")}>
             {actions}
           </div>
+        ) : null}
+      </header>
+    );
+  }
+  if (flush) {
+    return (
+      <header data-slot="pane-header" {...rest} data-ouro="pane-header" data-flush="" data-scrolled={scrolled ? "" : undefined} className={cn(flushClass, scrolled && flushScrolledClass, className)}>
+        {title}
+        {controls}
+        {children}
+        {actions != null ? (
+          <span data-slot="actions" className="ms-auto flex shrink-0 items-center gap-1">
+            {actions}
+          </span>
         ) : null}
       </header>
     );

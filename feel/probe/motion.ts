@@ -49,8 +49,11 @@ interface Box { left: number; top: number; right: number; bottom: number }
 interface Settle {
   /** The box last read. */
   last: Box;
-  /** Each change of the box: px moved by its furthest edge, the frame's length in ms, and whether it came onto the release. */
-  steps: { px: number; ms: number; release: boolean }[];
+  /**
+   * Each change of the box: px moved by its furthest edge, the frame's length in ms, the longest frame it could have been
+   * drawn in (`wait`), and whether it came onto the release.
+   */
+  steps: { px: number; ms: number; wait: number; release: boolean; span: number; lead?: number | undefined }[];
   /** Frames sampled since the watch began. */
   frames: number;
   /** Frames in a row the box held still. */
@@ -61,9 +64,15 @@ interface Settle {
   carried: { x: number; y: number };
   /** The last frame read, not yet judged: a frame that scrolled is judged with the one next to it. */
   pending?: Frame | undefined;
+  // Non-scrolling frame duration right after a scroll ended that moved before the first recorded step.
+  leadMs: number;
 }
-/** One frame's read of a settling box: how far each edge moved (left, right, top, bottom), how far a scroll carried it, and when. */
-interface Frame { edges: number[]; across: number; down: number; ms: number; release: boolean }
+/**
+ * One frame's read of a settling box: how far each edge moved (left, right, top, bottom), how far a scroll carried it, and
+ * when. A change a frame's read finds may have been drawn in that frame or, by a script whose frame callback runs after the
+ * probe's, in the one before, so `wait` is the longer of the two.
+ */
+interface Frame { edges: number[]; across: number; down: number; ms: number; wait: number; release: boolean; span: number }
 
 /** Watches browser animations and, when requested, a drag target. */
 export function createMotionProbe(options: MotionOptions) {
@@ -75,6 +84,9 @@ export function createMotionProbe(options: MotionOptions) {
   const supportsAnimations = typeof document.getAnimations === "function" && typeof KeyframeEffect !== "undefined";
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
+  // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
+  // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
+  const keyedFocus = new Map<Element, number>();
   let keyGeneration = 0;
   let drag: { pointer: number; start: number; origin: number; distance: number; pending: boolean; bounded: boolean } | undefined;
   let active = true;
@@ -89,6 +101,7 @@ export function createMotionProbe(options: MotionOptions) {
   else counts.motionSettleJumps = 0;
   const settles = new Map<Element, Settle>();
   let lastFrame = 0;
+  let lastFrameMs = 0;
 
   const name = (el: Element): string => {
     if (el.id) return `${el.tagName.toLowerCase()}#${CSS.escape(el.id)}`;
@@ -153,20 +166,31 @@ export function createMotionProbe(options: MotionOptions) {
     if (reduced || !active) return;
     const current = settles.get(element);
     if (!current) {
-      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element) });
+      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
       return;
     }
-    // A settle that starts after the release: any change before its first moving frame came onto the release.
+    // A settle that starts after the release: any change before its first moving frame came onto the release. An element
+    // marked again with no release is read by the frames, where a scroll that carried it is left out.
+    if (!current.released) return;
     const now = box(element);
     const px = moved(current.last, now);
-    if (px >= 0.01) current.steps.push({ px, ms: 0, release: current.released && !current.steps.some((step) => !step.release) });
+    if (px >= 0.01) current.steps.push({ px, ms: 0, wait: 0, release: current.released && !current.steps.some((step) => !step.release), span: 1 });
     current.last = now;
   };
   // A frame's step: how far its furthest edge moved past what a scroll that frame carried it.
-  const record = (settle: Settle, frame: Frame) => {
+  const stepPx = (frame: Frame) => {
     const [left, right, top, bottom] = frame.edges as [number, number, number, number];
-    const px = Math.max(pastScroll(left, frame.across), pastScroll(right, frame.across), pastScroll(top, frame.down), pastScroll(bottom, frame.down));
-    if (px >= 0.01) settle.steps.push({ px, ms: frame.ms, release: frame.release });
+    return Math.max(pastScroll(left, frame.across), pastScroll(right, frame.across), pastScroll(top, frame.down), pastScroll(bottom, frame.down));
+  };
+  const record = (settle: Settle, frame: Frame) => {
+    const px = stepPx(frame);
+    if (px >= 0.01) {
+      const lead = settle.steps.length === 0 && settle.leadMs > 0 ? settle.leadMs + frame.ms : undefined;
+      settle.leadMs = 0;
+      settle.steps.push({ px, ms: frame.ms, wait: frame.wait, release: frame.release, span: frame.span, ...(lead !== undefined && { lead }) });
+    } else if (frame.across === 0 && frame.down === 0) {
+      settle.leadMs = 0;
+    }
   };
   // A list answers a scroll in a frame's callbacks or in its resize observer, which can land a read before or after the
   // scroll itself, so a frame that scrolled is judged with the frame next to it: their moves and their scrolls added up.
@@ -174,8 +198,51 @@ export function createMotionProbe(options: MotionOptions) {
     const held = settle.pending;
     settle.pending = undefined;
     const scrolls = (read: Frame) => read.across !== 0 || read.down !== 0;
-    if (held && (scrolls(held) || scrolls(frame))) {
-      record(settle, { edges: held.edges.map((edge, index) => edge + frame.edges[index]!), across: held.across + frame.across, down: held.down + frame.down, ms: held.ms + frame.ms, release: held.release });
+    const merge = (a: Frame, b: Frame): Frame => ({
+      edges: a.edges.map((edge, index) => edge + b.edges[index]!),
+      across: a.across + b.across,
+      down: a.down + b.down,
+      ms: a.ms + b.ms,
+      wait: Math.max(a.wait, b.wait, a.ms + b.ms),
+      release: a.release,
+      span: a.span + b.span,
+    });
+    const remain = (a: number, b: number, scroll: number) => {
+      const keep = (edge: number) => (scroll !== 0 && Math.sign(edge) === Math.sign(scroll) ? Math.min(Math.abs(edge), Math.abs(scroll)) : 0);
+      return Math.sign(scroll) * Math.min(keep(a), keep(b));
+    };
+    if (held && scrolls(held) && scrolls(frame)) {
+      if (stepPx(frame) < 0.01) {
+        record(settle, held);
+        settle.pending = frame;
+        return;
+      }
+      const residual = [frame.edges[0]! - frame.across, frame.edges[1]! - frame.across, frame.edges[2]! - frame.down, frame.edges[3]! - frame.down];
+      record(settle, merge(held, { ...frame, edges: residual, across: 0, down: 0 }));
+      settle.pending = { ...frame, edges: [frame.across, frame.across, frame.down, frame.down] };
+      return;
+    }
+    if (held && scrolls(held)) {
+      const combined = merge(held, frame);
+      record(settle, combined);
+      if (settle.steps.length === 0 && stepPx(combined) < 0.01 && frame.edges.some((edge) => Math.abs(edge) >= 0.01)) {
+        settle.leadMs = frame.ms;
+      }
+      return;
+    }
+    if (held && scrolls(frame)) {
+      const combined = merge(held, frame);
+      if (stepPx(held) >= 0.01 && stepPx(combined) < stepPx(held) + stepPx(frame)) {
+        const across = remain(combined.edges[0]!, combined.edges[1]!, frame.across);
+        const down = remain(combined.edges[2]!, combined.edges[3]!, frame.down);
+        record(settle, combined);
+        if (across !== 0 || down !== 0) {
+          settle.pending = { ...frame, edges: [across, across, down, down], across, down };
+        }
+        return;
+      }
+      record(settle, held);
+      settle.pending = frame;
       return;
     }
     if (held) record(settle, held);
@@ -191,24 +258,28 @@ export function createMotionProbe(options: MotionOptions) {
     const notes: string[] = [];
     if (onRelease >= SETTLE_MIN_PX) notes.push(`jumped ${onRelease.toFixed(1)}px on the release, before any settle frame`);
     if (end === "still" && path >= SETTLE_MIN_PX) {
-      const largest = settle.steps.reduce((best, step) => step.px > best.px ? step : best, settle.steps[0]!);
+      // A step is judged per 60 Hz frame of the time it could have taken: one judged with the frame next to it spans two,
+      // and a frame a loaded machine delayed holds as much of a spring as the frames it stood for. Past
+      // SETTLE_LONG_FRAME_MS a frame could hold most of a real spring, so it stays one frame and a jump in it is unmeasured.
+      const span = (step: Settle["steps"][number]) => Math.max(step.span, step.wait <= SETTLE_LONG_FRAME_MS ? step.wait / SETTLE_FRAME_MS : 1);
+      const largest = settle.steps.reduce((best, step) => step.px / span(step) > best.px / span(best) ? step : best, settle.steps[0]!);
       const frames = settle.steps.filter((step) => step.px >= 0.01).length;
       // How long the settle took to cover 95% of its distance, from its first moving frame.
       let covered = 0;
       let elapsed = 0;
       let hurriedMs = Infinity;
       for (const [index, step] of settle.steps.entries()) {
-        if (index > 0) elapsed += step.ms;
+        elapsed += index > 0 ? step.ms : (step.lead ?? 0);
         covered += step.px;
         if (covered >= path * 0.95) {
           hurriedMs = elapsed;
           break;
         }
       }
-      const longFrame = settle.steps.some((step, index) => index > 0 && step.ms > SETTLE_LONG_FRAME_MS);
-      if (largest.px / path >= SETTLE_JUMP_SHARE) {
-        if (largest.ms > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.ms)}ms frame, which could hold most of a real spring`;
-        else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in one ${largest.release ? "step onto the release" : `${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
+      const longFrame = settle.steps.some((step, index) => index > 0 && step.wait > SETTLE_LONG_FRAME_MS);
+      if (largest.px / span(largest) / path >= SETTLE_JUMP_SHARE) {
+        if (largest.wait > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.wait)}ms frame, which could hold most of a real spring`;
+        else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in ${largest.release ? "one step onto the release" : largest.span > 1 ? `two frames, ${Math.round(largest.ms)}ms` : `one ${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
       } else if (hurriedMs < SETTLE_HURRY_MS) {
         if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time`;
         else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes`);
@@ -219,6 +290,8 @@ export function createMotionProbe(options: MotionOptions) {
   const sampleSettles = (now: number) => {
     const ms = lastFrame ? now - lastFrame : 0;
     lastFrame = now;
+    const wait = Math.max(ms, lastFrameMs);
+    lastFrameMs = ms;
     for (const [element, settle] of settles) {
       if (!element.isConnected) {
         settles.delete(element);
@@ -238,13 +311,26 @@ export function createMotionProbe(options: MotionOptions) {
       settle.frames++;
       const px = moved(previous, current);
       // A step out of sight, before and after, is one nobody sees: a list resting a row that has left its view.
-      const hidden = px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element));
-      const edges = hidden ? [0, 0, 0, 0] : [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
-      takeStep(settle, { edges, across, down, ms, release });
+      const hidden = (px >= 0.01 || across !== 0 || down !== 0) && !inView(previous, view(element)) && !inView(current, view(element));
+      // The element a key moved focus to, or the one around it that moves it, lands at once: no step of a settle.
+      const keyed = (px >= 0.01 || across !== 0 || down !== 0) && [...keyedFocus.keys()].some((focused) => element === focused || element.contains(focused));
+      if (hidden || keyed) {
+        if (settle.pending) {
+          record(settle, settle.pending);
+          settle.pending = undefined;
+        }
+      } else {
+        const edges = [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
+        takeStep(settle, { edges, across, down, ms, wait, release, span: 1 });
+      }
       if (px >= 0.01) settle.still = 0;
       else settle.still++;
       // Still: data-ouro-settling gone, then two frames unchanged.
       if (!element.hasAttribute("data-ouro-settling") && settle.still >= 2) judgeSettle(element, settle, "still");
+    }
+    for (const [focused, reads] of keyedFocus) {
+      if (reads > 1) keyedFocus.set(focused, reads - 1);
+      else keyedFocus.delete(focused);
     }
   };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
@@ -305,6 +391,7 @@ export function createMotionProbe(options: MotionOptions) {
         const durations: number[] = [];
         const easings: string[] = [];
         let fast: number | undefined;
+        let press: number | undefined;
         for (let i = 0; i < style.length; i++) {
           const property = style.item(i);
           const value = style.getPropertyValue(property).trim();
@@ -314,6 +401,7 @@ export function createMotionProbe(options: MotionOptions) {
               const parsed = Number(match[1]) * (match[2] === "s" ? 1000 : 1);
               durations.push(parsed);
               if (property === "--ouro-duration-fast") fast = parsed;
+              if (property === "--ouro-duration-press") press = parsed;
             }
           } else if (property.startsWith("--ouro-ease-")) {
             const normalized = easingValue(value);
@@ -339,7 +427,10 @@ export function createMotionProbe(options: MotionOptions) {
           byProperty.set(kind, Math.max(byProperty.get(kind) ?? 0, fullOn));
           completed.set(el, byProperty);
         }
-        if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
+        // A loop that never ends (a spinner) is an indicator, not a state change: no token sets its period or easing.
+        const continuous = effect.getComputedTiming().iterations === Infinity;
+        if (continuous) { /* nothing to match */ }
+        else if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
         else if (!onToken) add("motionDurations", el, `duration ${duration}ms, delay ${timing.delay}ms, iterations ${timing.iterations}: duration does not match a readable Ouro duration token`);
         const effectEasing = timing.easing ?? "linear";
         const segmentEasings = keyframes.slice(0, -1).map((keyframe) => keyframe.easing ?? "linear");
@@ -350,11 +441,12 @@ export function createMotionProbe(options: MotionOptions) {
         const actualEasings = segmentsAreNeutral
           ? [effectEasing]
           : easingValue(effectEasing) === linear ? segmentEasings : [effectEasing, ...segmentEasings];
-        if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
+        if (continuous) { /* nothing to match */ }
+        else if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
         if (options.frequent && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
-          else if (duration > fast + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
+          else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
         if (keyboard && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
@@ -387,7 +479,10 @@ export function createMotionProbe(options: MotionOptions) {
     }));
   };
   const focus = (event: FocusEvent) => {
-    if (keyboard && event.target instanceof Element) keyboardTargets.add(event.target);
+    if (keyboard && event.target instanceof Element) {
+      keyboardTargets.add(event.target);
+      keyedFocus.set(event.target, 2);
+    }
   };
   const down = (event: PointerEvent) => {
     scan();

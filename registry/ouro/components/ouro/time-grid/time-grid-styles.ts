@@ -208,18 +208,22 @@ function stacksOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>): Array<Arra
 
 /**
  * Which of a day's overlapping events show, in a day `widthRem` wide, and which fold into a chip.
- * A shown event keeps a step wide enough for a few characters of its title; a day that can't
- * give the first event its minimum beside the chip's strip folds the whole stack into one.
+ * A shown event keeps a step wide enough for a few characters of its title. A stack always keeps
+ * its first event, the earliest and then the longest, beside the chip's strip, even where that
+ * leaves it under its minimum; only a day that can't give it a step beside the strip, as in a
+ * phone's work week, folds the whole stack into one.
+ * @claim "A stack always keeps" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > keeps a stack's first event, the earliest and then the longest, in a day at the minimum, folding only the rest)
  */
 function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: number, strip = 2) {
   const minStep = 3;
-  const minWidth = 4.5;
+  const minWidth = 6.5;
   const folds: Array<{ shown: Array<DayPlacement<Key>>; folded: Array<DayPlacement<Key>> }> = [];
   for (const stack of stacksOf(placements)) {
     // A stack is one group of overlapping events, so its events share their column count.
     const columns = stack[0]!.columns;
     if (columns < 2 || widthRem >= minWidth + (columns - 1) * minStep) continue;
-    const visible = Math.floor((widthRem - strip - minWidth) / minStep) + 1;
+    const room = widthRem - strip;
+    const visible = room < minStep ? 0 : Math.max(1, Math.floor((room - minWidth) / minStep) + 1);
     folds.push({
       shown: stack.filter((placed) => placed.column < visible).map((placed) => ({ ...placed, columns: visible, span: Math.min(placed.span, visible - placed.column) })),
       folded: stack.filter((placed) => placed.column >= visible),

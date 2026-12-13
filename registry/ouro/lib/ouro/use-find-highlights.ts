@@ -34,8 +34,17 @@ function useFindHighlights(options: {
   reduced: boolean;
   /** Reserves the "Jump to latest" pill's room if the scroll lands away from the true bottom, the same as a reveal's own scroll. */
   reserveJumpRoom: (room: boolean) => void;
+  /** Whether the hook still owns scrolling to the current match; false once a reader gesture already took the viewport. */
+  scroll?: boolean | undefined;
+  /**
+   * Called once the scroll the find owes has come: its current match is in view, or it has none to scroll to.
+   *
+   * @claim "or it has none to scroll to" registry/ouro/components/ouro/message/message-list.find-owed.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-owed.test.tsx::MessageList find, and its scroll thumb > marks its scroller as owing its first scroll from its first render until the match is in view, so its thumb waits) verify:testExists(registry/ouro/components/ouro/message/message-list.find-owed.test.tsx::MessageList find, and its scroll thumb > drops the mark when its find has no match, and when its find goes before its scroll comes, and never marks a list without one)
+   */
+  onSettled: () => void;
 }): void {
-  const { scroller, content, slot, find, result, current, reduced, reserveJumpRoom } = options;
+  const { scroller, content, slot, find, result, current, reduced, reserveJumpRoom, scroll = true } = options;
+
   const target = find === undefined ? null : locateMatch(result, current);
   const hasTarget = target !== null;
   const query = find?.query ?? "";
@@ -45,6 +54,10 @@ function useFindHighlights(options: {
   const latest = useRef({ result, target, reduced });
   useLayoutEffect(() => {
     latest.current = { result, target, reduced };
+  });
+  const settled = useRef(options.onSettled);
+  useLayoutEffect(() => {
+    settled.current = options.onSettled;
   });
 
   const signature = result.order.map((entry) => `${entry.key}:${entry.count}`).join("|");
@@ -75,7 +88,11 @@ function useFindHighlights(options: {
     const match = drawn.current!.getBoundingClientRect();
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
-    if (move === 0) return true;
+    if (move === 0) {
+      cancelAnimationFrame(watching.current);
+      settled.current();
+      return true;
+    }
     watch();
     const top = view.scrollTop + move;
     view.scrollTo({ top, behavior: settle || latest.current.reduced ? "instant" : "smooth" });
@@ -148,17 +165,28 @@ function useFindHighlights(options: {
       cancelAnimationFrame(watching.current);
       tries.current = 0;
     };
+    const take = () => {
+      stop();
+      owed.current = false;
+      settled.current();
+    };
     // A reader's own gesture owns the scroll from then on.
-    const gestures = ["wheel", "touchstart", "keydown"] as const;
-    for (const name of gestures) view.addEventListener(name, stop, { passive: true });
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const name of gestures) view.addEventListener(name, take, { passive: true });
     return () => {
       stop();
-      for (const name of gestures) view.removeEventListener(name, stop);
+      for (const name of gestures) view.removeEventListener(name, take);
     };
   }, [scroller]);
 
   useLayoutEffect(() => {
+    if (!scroll) {
+      owed.current = false;
+      return;
+    }
     owed.current = drawn.current === undefined && hasTarget;
+    // A find with no match owes no scroll.
+    if (!hasTarget) settled.current();
     if (drawn.current) scrollRef.current();
-  }, [scroller, query, fold, locale, hasTarget, target?.key, target?.occurrence]);
+  }, [scroller, query, fold, locale, hasTarget, target?.key, target?.occurrence, scroll]);
 }

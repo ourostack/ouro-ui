@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, summary, type Gate } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -455,14 +455,14 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (...args: Parameters<typeof newContext>) => {
         const context = await newContext(...args);
-        const newPage = context.newPage.bind(context);
-        context.newPage = async () => {
-          const tab = await newPage();
-          const screenshot = tab.screenshot.bind(tab);
-          tab.screenshot = ((shot?: { animations?: string }) => shot?.animations === "disabled"
+        const newCDPSession = context.newCDPSession.bind(context);
+        context.newCDPSession = async (tab) => {
+          const session = await newCDPSession(tab);
+          const send = session.send.bind(session);
+          session.send = ((method: string, params?: unknown) => method === "Page.captureScreenshot"
             ? Promise.reject(new Error("Timeout 10000ms exceeded"))
-            : screenshot(shot as never)) as typeof tab.screenshot;
-          return tab;
+            : send(method as never, params as never)) as typeof session.send;
+          return session;
         };
         return context;
       };
@@ -589,6 +589,46 @@ test("squircle-paint finds a square fill just inside a small transparent surface
         }
         await tab.locator("#fill").evaluate((fill) => fill.remove());
         assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x: empty surface`);
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint judges a squircle on the browser's snapped box at every density and fractional offset", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      // The model is Chromium's snap and the check runs only in Chromium. WebKit snaps to device pixels (Linux WebKit fails at 3x), so 1x and 2x here are not proof it holds there; if the check ever runs in WebKit, the model must change.
+      for (const density of engine === webkit ? [1, 2] : [1, 2, 3]) {
+        const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+        await bindCapture(tab);
+        await tab.setContent(`<style>
+          body { margin: 0; background: #f8f8fc; }
+          #surface { position: absolute; width: 160px; height: 100px; isolation: isolate; overflow: hidden; border-radius: 25.2px;
+            corner-shape: squircle; --sq-tl: 25.2px; --sq-tr: 25.2px; --sq-br: 25.2px; --sq-bl: 25.2px; }
+          #fill { position: absolute; inset: 0; background: linear-gradient(#724, #412); }
+          #ring { position: absolute; inset: 0; z-index: 1; border-radius: inherit; corner-shape: squircle;
+            box-shadow: inset 0 0 0 3px #44c, inset 0 0 0 4px #fff; }
+        </style><div id="surface"><div id="fill"></div><span id="ring"></span></div>`);
+        for (const x of [.25, .5, .65625, .75]) {
+          for (const y of [.25, .5, .65625, .75]) {
+            await tab.locator("#surface").evaluate((surface, [left, top]) => {
+              surface.style.left = `${40 + left}px`;
+              surface.style.top = `${40 + top}px`;
+              surface.style.overflow = "hidden";
+              document.getElementById("ring")!.style.borderRadius = "inherit";
+            }, [x, y]);
+            assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: correct radius`);
+            await tab.locator("#surface").evaluate((surface) => {
+              surface.style.overflow = "visible";
+              document.getElementById("ring")!.style.borderRadius = "12px";
+            });
+            assert.notDeepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: wrong radius`);
+          }
+        }
         await tab.close();
       }
     } finally {
@@ -821,7 +861,7 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
     await tab.setContent(`<style>
       body { margin: 0; background: #f8f8fc; }
       #surface { position: absolute; left: 20px; top: 399.546875px; width: 72.921875px; height: 44px;
-        border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 2px #f8f8fc, 0 0 0 4px #1d1d1f; }
+        border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 1px #f8f8fc, 0 0 0 4px #1d1d1f; }
       #fill { position: absolute; inset: 0; box-sizing: border-box; border: 1px solid #e3e3e8;
         border-radius: inherit; corner-shape: inherit; background: #fffaf3; }
       #fill.leaking::before { content: ""; position: absolute; inset: 0; background: inherit; }
@@ -1797,4 +1837,271 @@ test("corners-nest finds a popover whose footer paints square corners outside it
       await browser.close();
     }
   }
+});
+
+test("a page deadline that trips in the painted-corner scan names the slice and the surface it was at", async () => {
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8");
+  // Frames stop once the scan has begun, so the scan waits on a frame that never comes.
+  const stalled = `<script>setTimeout(() => { window.requestAnimationFrame = () => 0; }, 0);</script>${html}`;
+  const folder = site("paint-stall", { "stall.html": stalled });
+  const result = await check({ targets: [folder], out: dir("paint-stall"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 3000, chromium, log: quiet });
+  const stuck = result.findings.find((finding) => finding.rule === "not-ready");
+  assert.match(stuck?.detail ?? "", /did not finish its checks in 3 s, in findSquirclePaint \(slice 1: surface \d+ of \d+ \(.+\), step \d+: wait \d frames?\)$/);
+});
+
+test("a surface that runs past its budget in the painted-corner scan fails naming the surface and the step", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+  try {
+    await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("unused")));
+    await tab.setContent(`<script>window.requestAnimationFrame = (run) => setTimeout(() => run(performance.now()), 150);</script><div style="height: 2000px"></div>${readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8")}`);
+    await assert.rejects(tab.evaluate(findSquirclePaint, { surfaceMs: 200 }), /squircle-paint: one surface took over 0\.2 s, at surface \d+ of \d+ \(.+\), step \d+: wait \d frames?/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a slice whose tab freezes is run again in a new tab, and a second freeze fails naming the surface", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  // Once the scan names a step, the page blocks its own thread, so no timer in it can say so.
+  const frozen = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) for (;;); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-froze", { "froze.html": frozen });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-froze"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.equal(froze.length, 2);
+  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\) \(eval=unanswered, cpu=\[renderer:\d+\.\d{2}s[^\]]*\].*\), with \d+ MB of memory free/);
+  assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered, cpu=\[renderer:[^\]]*\].*\) with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
+  assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
+});
+
+test("a page painted in one scan is watched too: its frozen tab is run again, then named", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const frozen = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) for (;;); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-froze-whole", { "froze.html": frozen });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-froze-whole"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.equal(froze.length, 1);
+  assert.match(froze[0]!.detail, /renderer froze on surface \d+ of \d+ \(.+\) \(eval=unanswered/);
+  assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered.+; running it again in a new tab/.test(line)).length, 1);
+});
+
+test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compositor scheduler state without throwing", async () => {
+  const makeCdp = (opts: {
+    procs?: Array<{ processInfo?: Array<{ type: string; id: number; cpuTime: number }> } | null>;
+    tracingFail?: boolean;
+    stream?: string | null;
+    endReject?: boolean;
+    endTimeout?: boolean;
+    chunks?: Array<{ data?: string; eof?: boolean } | null | Error>;
+    closeReject?: boolean;
+  }): FreezeCdp => {
+    const listeners = new Map<string, Set<(payload: unknown) => void>>();
+    let procIndex = 0;
+    let chunkIndex = 0;
+    return {
+      on(event, fn) {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(fn);
+      },
+      off(event, fn) {
+        listeners.get(event)?.delete(fn);
+      },
+      async send(method) {
+        if (method === "SystemInfo.getProcessInfo") return opts.procs?.[procIndex++] ?? null;
+        if (method === "Tracing.start") {
+          if (opts.tracingFail) throw new Error("tracing off");
+          return {};
+        }
+        if (method === "Tracing.end") {
+          if (opts.endReject) throw new Error("end failed");
+          if (!opts.endTimeout) {
+            queueMicrotask(() => {
+              for (const fn of [...(listeners.get("Tracing.tracingComplete") ?? [])]) {
+                fn(opts.stream === null ? {} : { stream: opts.stream ?? "s1" });
+              }
+            });
+          }
+          return {};
+        }
+        if (method === "IO.read") {
+          const next = opts.chunks?.[chunkIndex++] ?? { eof: true };
+          if (next instanceof Error) throw next;
+          return next;
+        }
+        if (method === "IO.close") {
+          if (opts.closeReject) throw new Error("close failed");
+          return {};
+        }
+        return {};
+      },
+      async detach() {
+        return {};
+      },
+    };
+  };
+
+  // No CDP session (for example WebKit) or a session open that rejects returns only the eval state.
+  assert.equal(await diagnoseFreeze({ evaluate: async () => "frame" } as never, {}, 20), "eval=frame");
+  assert.equal(await diagnoseFreeze({ evaluate: async () => "no-frame" } as never, { newBrowserCDPSession: async () => { throw new Error("no cdp"); } }, 20), "eval=no-frame");
+
+  // Full Chromium freeze: unresponsive eval, renderer + GPU CPU deltas sorted descending, and compositor scheduler state across multiple stream chunks.
+  const schedulerLine = '{"begin_main_frame_state":"READY_TO_COMMIT","has_pending_tree":true,"pending_tree_is_ready_for_activation":false}';
+  const full = await diagnoseFreeze(
+    { evaluate: () => new Promise(() => {}) } as never,
+    {
+      newBrowserCDPSession: async () =>
+        makeCdp({
+          procs: [
+            { processInfo: [{ type: "browser", id: 1, cpuTime: 1 }, { type: "GPU", id: 2, cpuTime: 2.0 }, { type: "renderer", id: 3, cpuTime: 5.0 }] },
+            { processInfo: [{ type: "browser", id: 1, cpuTime: 1.5 }, { type: "GPU", id: 2, cpuTime: 2.1 }, { type: "renderer", id: 3, cpuTime: 5.45 }, { type: "renderer", id: 4, cpuTime: 0.2 }] },
+          ],
+          chunks: [{}, { data: schedulerLine.slice(0, 40), eof: false }, { data: schedulerLine.slice(40), eof: true }],
+        }),
+    },
+    20,
+  );
+  assert.equal(full, "eval=unanswered, cpu=[renderer:0.45s,GPU:0.10s], scheduler=READY_TO_COMMIT(pending=true,ready=false)");
+
+  // Missing process samples, empty renderer list, tracing failure, and non-matching trace all degrade cleanly.
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [{ processInfo: [] }, { processInfo: [] }], tracingFail: true }) },
+      20,
+    ),
+    "eval=frame",
+  );
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "no-frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [null, null], chunks: [{ data: "{}", eof: true }] }) },
+      20,
+    ),
+    "eval=no-frame",
+  );
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [{ processInfo: [] }, null], tracingFail: true }) },
+      20,
+    ),
+    "eval=frame",
+  );
+
+  // readSchedulerTrace edge cases: no stream, Tracing.end rejection, timeout, IO.read failure, non-eof cap, and IO.close failure.
+  assert.equal(await readSchedulerTrace(makeCdp({ stream: null }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ endReject: true }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ endTimeout: true }), 20), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ chunks: [new Error("read failed")], closeReject: true }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ chunks: Array.from({ length: 10 }, () => ({ data: "x", eof: false })) }), 50), null);
+});
+
+test("a page painted in one scan, with no slicing, finishes and judges its surfaces", async () => {
+  const folder = site("paint-one-scan", { "one.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
+  const result = await check({ targets: [folder], out: dir("paint-one-scan"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  assert.equal(result.findings.filter((finding) => /needs a screenshot capture/.test(finding.detail)).length, 0);
+  assert.ok(result.findings.some((finding) => finding.rule === "squircle-paint"));
+});
+
+test("a slice whose scan throws is reported with the error's own message, and is not run again as a freeze", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const broken = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) throw new Error("page broke"); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-throws", { "throws.html": broken });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-throws"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const failed = result.findings.filter((finding) => finding.rule === "squircle-paint" && /could not run/.test(finding.detail));
+  assert.ok(failed.length > 0);
+  for (const finding of failed) assert.match(finding.detail, /page broke/);
+  assert.equal(lines.filter((line) => /froze at|renderer froze/.test(line)).length, 0);
+});
+
+test("watchFreeze settles with a RendererFroze when its ticks stop, and passes work that ticks or ends first", async () => {
+  let ticks = 0;
+  const moving = setInterval(() => ticks++, 20);
+  try {
+    assert.equal(await watchFreeze(new Promise((done) => setTimeout(() => done("done"), 400)), () => ticks, 100), "done");
+    assert.ok((await watchFreeze(new Promise(() => {}), () => 0, 100)) instanceof RendererFroze);
+    await assert.rejects(watchFreeze(Promise.reject(new Error("boom")), () => 0, 100), /boom/);
+  } finally {
+    clearInterval(moving);
+  }
+});
+
+test("cdpPaintCapture sends one fast Page.captureScreenshot clip, falls back to viewport offsets, and bounds hangs by timeout", async () => {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const cdp: PaintCdp = {
+    async send(method, params) {
+      calls.push({ method, params });
+      return { data: "BASE64PNG" };
+    },
+    async detach() {},
+  };
+  assert.equal(await cdpPaintCapture(cdp, { x: 10, y: 20, width: 120, height: 80, pageX: 10, pageY: 1020 }), "BASE64PNG");
+  assert.equal(await cdpPaintCapture(cdp, { x: 5, y: 8, width: 64, height: 48 }), "BASE64PNG");
+  assert.deepEqual(calls, [
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 10, y: 1020, width: 120, height: 80, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+    { method: "Page.captureScreenshot", params: { format: "png", clip: { x: 5, y: 8, width: 64, height: 48, scale: 1 }, captureBeyondViewport: false, optimizeForSpeed: true } },
+  ]);
+  const stalled: PaintCdp = { send: () => new Promise(() => {}), detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(stalled, { x: 0, y: 0, width: 20, height: 20 }, 20), /Timeout 20ms exceeded/);
+  const broken: PaintCdp = { send: async () => { throw new Error("target closed"); }, detach: async () => {} };
+  await assert.rejects(cdpPaintCapture(broken, { x: 0, y: 0, width: 20, height: 20 }, 50), /target closed/);
+});
+
+test("check captures scrolled animated squircle paint via CDP on Chromium and falls back to Playwright screenshots on WebKit", async () => {
+  const html = page(
+    `<div style="height: 1000px"></div>` +
+    `<div id="clean" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;overflow:hidden"><span class="spin"></span></div>` +
+    `<div id="leak" style="position:relative;margin-top:24px;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+    `<style>@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { display:block; width:16px; height:16px; background:#06c; animation: spin 0.2s linear infinite; }</style>`,
+  );
+  const webkitFail = page(
+    `<div id="leak" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#d11"></div></div>`,
+  );
+  const folder = site("paint-cdp-and-webkit", { "scrolled.html": html, "webkit-fail.html": webkitFail });
+  const cdpRun = await check({ targets: [folder], pages: "scrolled.html", out: dir("paint-cdp"), sizes: [[390, 844], [3840, 2160]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  const cdpPaint = cdpRun.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.deepEqual(cdpPaint.map((finding) => `${finding.width}:${finding.element}`).sort(), ["3840:div#leak", "390:div#leak"]);
+  const webkitRun = await check({ targets: [folder], pages: "webkit-fail.html", out: dir("paint-webkit"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, engine: "webkit", chromium: webkit, log: quiet });
+  assert.deepEqual(webkitRun.findings.filter((finding) => finding.rule === "squircle-paint").map((finding) => finding.element), ["div#leak"]);
+});
+
+test("hard-corner runs only where ouro-check.json declares rounded corners, naming the theme's radius and the surfaces it rounds too little", async () => {
+  // A theme with Fluent's 6px radius: its menu rounds on the md step and its button on the sm step.
+  const html = page(
+    `<h1>Models</h1><div role="menu" aria-label="Models" class="menu">Opus 5.5</div><button type="button" class="send">Send</button>`,
+    `<style>:root { --radius: 6px } body { background: #f3f3f3 } .menu { box-sizing: border-box; width: 200px; height: 40px; padding: 8px; background: #fff; border-radius: calc(var(--radius) * 0.8) }
+      .send { display: block; margin-top: 16px; width: 96px; height: 40px; border: 0; padding: 0; background: #5b5fc7; color: #fff; font: inherit; border-radius: calc(var(--radius) * 0.6) }</style>`,
+  );
+  const options = { targets: [site("hard-corner", { "index.html": html })], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
+  const square = await check({ ...options, out: dir("hard-corner-square") });
+  assert.deepEqual(square.findings.filter((f) => f.rule === "hard-corner"), [], "a theme that declares no corner family keeps its square corners");
+  const rounded = await check({ ...options, out: dir("hard-corner-rounded"), config: { corners: "rounded" } });
+  assert.deepEqual(rounded.findings.filter((f) => f.rule === "hard-corner").map((f) => [f.element, f.detail]).sort(), [
+    [":root --radius", "6px, so the md step Ouro's fields and listboxes round with draws 4.8px, under 6px: give the theme a --radius of 7.5px or more"],
+    ['button.send "Send"', "its corners 3.6px on a 96×40 control, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+    ['div.menu[role=menu] "Models"', "its corners 4.8px on a 200×40 popup, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+  ]);
+  assert.equal(rounded.shots[0]!.rules, square.shots[0]!.rules + 1);
+});
+
+test("hard-corner holds a popup the walk opens to the rounded theme", async () => {
+  const html = page(
+    `<h1>Models</h1><button id="open" type="button" aria-expanded="false" aria-controls="menu" class="trigger">Opus</button><div id="menu" role="menu" aria-label="Models" class="menu" hidden>Opus 5.5</div>
+    <script>
+      const open = document.getElementById("open");
+      const menu = document.getElementById("menu");
+      open.addEventListener("click", () => { menu.hidden = false; open.setAttribute("aria-expanded", "true"); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") { menu.hidden = true; open.setAttribute("aria-expanded", "false"); } });
+    </script>`,
+    `<style>body { background: #f3f3f3 } .trigger { border: 0; padding: 8px 16px; background: #fff; font: inherit; border-radius: 12px }
+      .menu { margin-top: 8px; width: 200px; padding: 8px; background: #fff; border-radius: 3px }</style>`,
+  );
+  const result = await check({ targets: [site("hard-corner-walk", { "index.html": html })], out: dir("hard-corner-walk"), sizes: [[390, 844]], themes: ["light"], axe: false, config: { corners: "rounded" }, chromium, log: quiet });
+  assert.deepEqual(result.findings.filter((f) => f.rule === "hard-corner").map((f) => f.element), ['opening button#open "Opus": div#menu.menu[role=menu] "Models"']);
 });

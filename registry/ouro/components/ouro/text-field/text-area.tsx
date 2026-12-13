@@ -386,7 +386,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
   useLayoutEffect(() => {
     const textarea = textareaRef.current!;
     if (autoGrow && !native) {
-      fitHeight(textarea, rows, maxRows);
+      fitHeight(textarea, rows);
       grew.current = true;
     } else if (autoGrow || grew.current) {
       // Where the browser grows it, a height left inline (the resize handle's, before autoGrow) would hold it still.
@@ -426,7 +426,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
   }, [autoGrow, rows, maxRows, size, variant]);
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     // A controlled field fits once its value arrives, in the effect above.
-    if (autoGrow && !native && !controlled) fitHeight(event.currentTarget, rows, maxRows);
+    if (autoGrow && !native && !controlled) fitHeight(event.currentTarget, rows);
     // Without highlights there is nothing to move, so this only skips the work.
     // Stryker disable next-line ConditionalExpression: as above.
     if (highlights !== undefined) {
@@ -451,7 +451,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       if (textarea.offsetWidth === width) return;
       width = textarea.offsetWidth;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fitHeight(textarea, rows, maxRows));
+      frame = requestAnimationFrame(() => fitHeight(textarea, rows));
     });
     observer.observe(textarea);
     return () => {

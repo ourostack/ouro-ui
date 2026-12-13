@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "postSettleSnaps" | "unframedScrollClips";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -98,6 +98,8 @@ export interface LayoutStabilityWatch {
   ready(): Promise<void>;
   /** Starts a new measurement phase, taking its baseline immediately. `scope` is the panel the input toggles: its own subtree is the intended transition, so `panelToggleGeometryJumps` skips it. */
   phase(name: LayoutPhase, scope?: Element | null): void;
+  /** Ends the boot judgment of geometry and scroll jumps; later frames still judge the resting measures. */
+  endBoot(): void;
   /** Stops sampling and returns counts and element-level evidence. */
   stop(): LayoutStabilityResult;
 }
@@ -236,8 +238,9 @@ export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding
   const chrome = elements.filter((element) => {
     const style = styleOf(element);
     if (!["sticky", "fixed", "absolute"].includes(style.position) || !visible(element) || element.matches('[data-ouro$="-backdrop"]')) return false;
-    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome.
-    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble]") ||
+    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome; a drawn
+    // scroll thumb stands where the browser's own scrollbar would, which is never chrome either.
+    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble], [data-ouro-scroll-affordance]") ||
       element.closest("[data-ouro='avatar']"))) return false;
     if (emptyHitArea(element)) return false;
     const box = clipped(element, element.getBoundingClientRect());

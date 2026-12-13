@@ -124,6 +124,7 @@
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
+@source not "../../../registry/ouro/lib/ouro/copy-text.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
 @source not "../../../registry/ouro/lib/ouro/find-messages.ts";
@@ -136,6 +137,7 @@
 @source not "../../../registry/ouro/lib/ouro/halve.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/insert-text.ts";
+@source not "../../../registry/ouro/lib/ouro/intl-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-clear.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-focus-clear.ts";
 @source not "../../../registry/ouro/lib/ouro/mcp-app.ts";

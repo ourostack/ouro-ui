@@ -660,6 +660,7 @@ Ouro AX, for the interfaces agents use ([Ouro AX](#ouro-ax)): the example tool `
 `ax-doctor`,
 `ax-effects`,
 `ax-exit-codes`,
+`ax-feedback-command`,
 `ax-flows`,
 `ax-lint`,
 `ax-mcp`,
@@ -696,6 +697,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-color-scheme`,
 `lib-color-scheme-script`,
 `lib-control-ref`,
+`lib-copy-text`,
 `lib-css-panel`,
 `lib-current-path`,
 `lib-dev`,
@@ -713,6 +715,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-halve`,
 `lib-hero-preload-script`,
 `lib-insert-text`,
+`lib-intl-cache`,
 `lib-keep-clear`,
 `lib-keep-focus-clear`,
 `lib-key-shortcuts`,
@@ -739,6 +742,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-router-link`,
 `lib-roving-row`,
 `lib-row-hover`,
+`lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
 `lib-size-observer`,
@@ -749,6 +753,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-squircle-curve`,
 `lib-squircle-size`,
 `lib-stretched-link`,
+`lib-theme-color`,
 `lib-theme-preset`,
 `lib-theme-preset-script`,
 `lib-toast`,
@@ -1015,6 +1020,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ContextMeter** — How much of the model's context window an agent's conversation takes, in the actions row of a `Composer`: a small ring that fills as the conversation grows. [Docs](docs/ContextMeter.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
+- **ConversationListSectionHeader** — A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight, indent and press of the headers inside the list, so the list's headers match. [Docs](docs/ConversationListSectionHeader.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
@@ -1044,7 +1050,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### App setup
 
-- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
+- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, syncs `<meta name="theme-color" data-ouro-theme-color>` to `--background`, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
 - **createUseCounts** — Counts, from real use, the moments a person got stuck, so an agent has evidence from people's use. [Docs](docs/createUseCounts.md)
 - **fragmentFocusScript** — The inline script that keeps a person's focus where it is on a page whose address names a place on it (`#reviews`). [Docs](docs/fragmentFocusScript.md)
 - **Inspector** — X-ray for a page built with Ouro HX: outlines every Ouro component on the page with its name, linked to its docs, and lists them all for keyboard and screen reader users. [Docs](docs/Inspector.md)
