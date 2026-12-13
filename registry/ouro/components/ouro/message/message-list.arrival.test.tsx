@@ -500,9 +500,10 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
+    const heightCache = new Map<string, number>();
     const baseWindowed = Array.from({ length: 25 }, (_, i) => ({ id: `w-${i}`, role: (i % 2 ? "assistant" : "user") as "assistant" | "user" }));
-    const renderWindowed = (rows: Array<{ id: string; role: "assistant" | "user"; settling?: boolean }>) => (
-      <MessageList label="Windowed" springy={false} style={{ height: 300, width: 360 }}>
+    const renderWindowed = (rows: Array<{ id: string; role: "assistant" | "user"; settling?: boolean }>, cache?: Map<string, number>) => (
+      <MessageList label="Windowed" heightCache={cache} springy={false} style={{ height: 300, width: 360 }}>
         {rows.map((row) =>
           row.settling ? (
             <SettlingRow key={row.id} id={row.id} role={row.role} />
@@ -514,7 +515,7 @@ describe("MessageList arrival", () => {
         )}
       </MessageList>
     );
-    await act(async () => root.render(renderWindowed(baseWindowed)));
+    await act(async () => root.render(renderWindowed(baseWindowed, heightCache)));
     await frames(2);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
@@ -530,7 +531,10 @@ describe("MessageList arrival", () => {
       },
     });
     try {
-      await act(async () => root.render(renderWindowed([...baseWindowed, { id: "w-incoming", role: "assistant", settling: true }])));
+      flushSync(() => root.render(renderWindowed([...baseWindowed, { id: "w-incoming", role: "assistant", settling: true }], heightCache)));
+      // Drain only microtasks (no animation frame / ResizeObserver yet): deferred windowSync measures the settled height and scrolls once before paint.
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect([...heightCache.keys()].some((key) => key.includes("w-incoming"))).toBe(true);
       await frames(2);
       // One scroll write straight to the settled 180 px height (not two writes: provisional 40 px then 180 px).
       expect(writes).toHaveLength(1);
@@ -587,19 +591,33 @@ describe("MessageList arrival", () => {
       ),
     );
     const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-    await act(async () =>
-      root3.render(
-        <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
-          <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
-            Hello
-          </Message>
-          <Message key="u-1" id="u-1" variant="chat" role="user" name="Ana" style={{ height: 120, boxSizing: "border-box" }}>
-            Sent synchronously
-          </Message>
-        </MessageList>,
-      ),
-    );
-    expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
+    const content3 = scroller3.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    let contentStyleReads = 0;
+    const origComputed = window.getComputedStyle.bind(window);
+    const computedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content3) contentStyleReads++;
+      return origComputed(el, pseudo);
+    });
+    try {
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+            <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+              Hello
+            </Message>
+            <Message key="u-1" id="u-1" variant="chat" role="user" name="Ana" style={{ height: 120, boxSizing: "border-box" }}>
+              Sent synchronously
+            </Message>
+          </MessageList>,
+        ),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      // On a non-windowed tail append, only moves -> hold() -> keepWhole() runs (no extra deferred windowSync pass).
+      expect(contentStyleReads).toBe(1);
+      expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      computedSpy.mockRestore();
+    }
     // Unmounting mid-microtask after a received tail append never throws on a detached scroller.
     const host4 = document.createElement("div");
     document.body.append(host4);
