@@ -863,6 +863,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = day.getBoundingClientRect().width;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const chip = parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip"));
+      // Hidden, the custom property reads empty and the measure is not a number: neither drawn from nor remembered.
+      if (![width, rem, chip].every(Number.isFinite)) return;
       setDayWidth(width);
       setDayRem(rem);
       setChipRem(chip);

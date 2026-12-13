@@ -3068,6 +3068,23 @@ describe("TimeGrid", () => {
     expect(html).toContain("time-grid-more");
   });
 
+  it("does not remember a measure taken while hidden, so the next grid of the same days draws", async () => {
+    const crowd = Array.from({ length: 6 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const { getPropertyValue } = CSSStyleDeclaration.prototype;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "--ouro-time-grid-chip" ? "" : getPropertyValue.call(this, name);
+    });
+    try {
+      await render({ timeZone: "UTC", view: "week", events: crowd });
+    } finally {
+      spy.mockRestore();
+    }
+    let html = "";
+    expect(() => void (html = renderToString(<TimeGrid {...base} timeZone="UTC" view="week" events={crowd} />))).not.toThrow();
+    expect(html).not.toContain("NaN");
+    await render({ timeZone: "UTC", view: "week", events: crowd });
+  });
+
   it("hydrates without a mismatch when the server's engine spaced a time range differently from this browser's", async () => {
     const props = {
       ...base,
