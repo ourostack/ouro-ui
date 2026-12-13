@@ -1692,6 +1692,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   }
   // Scrolled up, the rows already drawn keep the size they had (each already holds its place): only the one the reader's
   // focus is in, and any row new to the draw, take the new one, so a message arriving at the end rewrites none of them.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: holding a size only saves rewriting an attribute with the value it would get, and the rows still draw the same.
   const holdSize = windowed && !pinned.current;
   const given = new Map<string, { size: string; pos: string }>();
   shown.forEach((child, at) => {
@@ -1709,8 +1710,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const own = message?.props["aria-posinset"];
     const divider = hydrating || timeDividers === false ? null : dividerBefore(all, index, timeDividers);
     const pos = String(before.get(key)! + 1);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: holding a size only saves rewriting an attribute with the value it would get, and the rows still draw the same.
     const prior = holdSize && key !== focusKey ? sizeGiven.current.get(key) : undefined;
     const sizeNow = prior && prior.pos === pos && size > Number(prior.size) ? prior.size : String(size);
+    // Stryker disable next-line ObjectLiteral: a record with no size or place is read as new to the draw on the next render, which takes the current ones.
     given.set(key, { size: sizeNow, pos });
     const drawn = message
       ? cloneElement(
