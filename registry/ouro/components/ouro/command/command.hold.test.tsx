@@ -67,9 +67,9 @@ function Palette({ initial = false }: { initial?: boolean }) {
     </>
   );
 }
-const toggle = () => {
+const toggle = async () => {
   mark = watchers.length;
-  return userEvent.click(document.querySelector<HTMLElement>('[data-testid="toggle"]')!);
+  await act(async () => document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click());
 };
 
 beforeEach(async () => {
