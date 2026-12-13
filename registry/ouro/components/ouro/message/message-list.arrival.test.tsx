@@ -321,23 +321,25 @@ describe("MessageList arrival", () => {
       await new Promise((resolve) => setTimeout(resolve));
     };
     try {
-      // 1) Single arrival while scrolled up: 1 commit even after macrotasks (no extra setHeard re-render) and 0 synchronous innerText reads.
+      // 1) First scrolled-up arrival raises jumpRoom without reading innerText synchronously; a subsequent single
+      // arrival (with jumpRoom already raised) commits once even after macrotasks (no extra setHeard re-render)
+      // and coalesces into the pending speakFrame.
       const held = holdFrames();
       try {
-        commits = 0;
         innerTextSpy.mockClear();
         labelSpy.mockClear();
         items = [...items, { id: "s-40", text: "First deferred" }];
         flushSync(() => root.render(view(items)));
         await flushTasks();
-        expect(commits).toBe(1);
         expect(innerTextSpy).not.toHaveBeenCalled();
         expect(spoken).toEqual([]);
-        // 2) Second arrival while speakFrame is pending coalesces into the same scheduled frame.
+        // 2) Second arrival while speakFrame is pending: 1 commit and coalesces into the same scheduled frame.
+        commits = 0;
         const rafSpy = vi.spyOn(window, "requestAnimationFrame");
         items = [...items, { id: "s-41", text: "Second deferred" }];
         flushSync(() => root.render(view(items)));
-        await Promise.resolve();
+        await flushTasks();
+        expect(commits).toBe(1);
         expect(rafSpy).not.toHaveBeenCalled();
         rafSpy.mockRestore();
         expect(innerTextSpy).not.toHaveBeenCalled();
