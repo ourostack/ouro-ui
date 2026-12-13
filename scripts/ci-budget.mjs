@@ -44,15 +44,19 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regressionMinutes: 3, ceilingMinutes: 10, ceilingFactor: 1.5 };
 
 /**
- * The steps that set a job up rather than do its work: the runner's own, the checkout, pnpm and
- * Node, the install, and the browsers and their system packages; a stalled checkout's clearings and its tries
- * too (ourostack/ouro-ui#1765), a failed pnpm setup's warning and its retry (#1911), and a failed pnpm i's warning
- * and its retry (#1914). Their time is the runner's and the network's more than the change's, so a regression is judged without them (`workSeconds`).
- * Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to this tree, so its time
- * grows with how many items the app must add again since the cache (every item an `ouro-base` change reaches),
- * once per pull request, while the install shards that test the app stay in the work time (#3927).
+ * The steps that set a job up rather than do its work: the runner's own (including GitHub Actions'
+ * built-in "Initialize containers" step, which pulls and starts a job's container image before
+ * checkout, #6040), the checkout, pnpm and Node, the install, and the browsers and their system
+ * packages; a stalled checkout's clearings and its tries too (ourostack/ouro-ui#1765), a failed
+ * pnpm setup's warning and its retry (#1911), and a failed pnpm i's warning and its retry (#1914).
+ * Their time is the runner's and the network's more than the change's, so a regression is judged
+ * without them (`workSeconds`), while the critical path, wall time and runner time still report
+ * them. Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to
+ * this tree, so its time grows with how many items the app must add again since the cache (every
+ * item an `ouro-base` change reaches), once per pull request, while the install shards that test
+ * the app stay in the work time (#3927).
  */
-export const setupSteps = [/^Set up job$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
+export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
 
 /**
  * The steps that wait for runners rather than use one for the change: the plan's yield to the

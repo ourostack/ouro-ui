@@ -263,6 +263,8 @@ module.exports = { chromium: { launch: async (options) => {
     // A press setting JSON leaves unchecked: a string would read as its letters, and 0 presses would turn inp off.
     for (const [config, message] of [
       [{ cornerChecks: false }, /"cornerChecks" takes true/],
+      [{ corners: "square" }, /"corners" takes "rounded", for a theme that draws rounded corners; leave it out for one with square corners/],
+      [{ corners: true }, /"corners" takes "rounded"/],
       [{ skipPaint: ["/"] }, /"skipPaint" takes pages, each with the reason/],
       [{ skipPaint: { "/": " " } }, /"skipPaint" takes pages, each with the reason/],
       [{ windowRadius: -1 }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
