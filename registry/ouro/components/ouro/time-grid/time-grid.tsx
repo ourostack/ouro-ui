@@ -1,5 +1,6 @@
 "use client";
 
+import { boundedCache } from "@/registry/ouro/lib/ouro/bounded-cache";
 import {
   useCallback,
   useEffect,
@@ -449,7 +450,7 @@ interface Piece {
 const utcDate = (day: string) => new Date(`${day}T00:00:00Z`);
 // Node's ICU spaces a range with thin (U+2009) and narrow (U+202F) spaces where browsers put plain ones.
 const plainSpaces = (text: string) => text.replace(/[\u2009\u202f]/g, " ");
-const TIME_RANGES = new Map<string, string>();
+const timeRange = boundedCache<string>(5000);
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 /** Hour and half-hour hairlines, drawn as borders. */
 const hourLines = Array.from({ length: 48 }, (_, index) => ({ at: index * 30, half: index % 2 === 1 }));
@@ -584,17 +585,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   // written with plain spaces everywhere (plainSpaces).
   const rangeFormat = useMemo(() => JSON.stringify(formats.time.resolvedOptions()), [formats.time]);
   const rangeText = (start: Date, end: Date) => {
-    const key = `${rangeFormat}|${start.getTime()}|${end.getTime()}`;
-    let text = TIME_RANGES.get(key);
-    if (text === undefined) {
-      if (TIME_RANGES.size >= 5000) TIME_RANGES.clear();
-      text =
-        formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
-          ? plainSpaces(formats.time.formatRange(start, end))
-          : `${formats.time.format(start)} – ${formats.time.format(end)}`;
-      TIME_RANGES.set(key, text);
-    }
-    return text;
+    return timeRange(`${rangeFormat}|${start.getTime()}|${end.getTime()}`, () =>
+      formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
+        ? plainSpaces(formats.time.formatRange(start, end))
+        : `${formats.time.format(start)} – ${formats.time.format(end)}`,
+    );
   };
   // The events cut into what each shown day draws, in the order the arrow keys take them. Laid out once per change
   // to the events, the days or their formats, not on every render (an arrow key, a clock tick, a measure).
