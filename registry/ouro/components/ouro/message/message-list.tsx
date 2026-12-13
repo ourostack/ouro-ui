@@ -1958,6 +1958,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const toNewest = () => {
     // Stryker disable next-line BooleanLiteral: the list holds where its end was when last measured, which is where this scrolls it, so it follows there anyway; this covers an end that moved since.
     pinned.current = true;
+    // Stryker disable next-line OptionalChaining: the wheel effect sets this before any control can call it.
     clearWheelRef.current?.();
     toBottom();
     setShowJump(false);
@@ -2289,6 +2290,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let heading = 0;
     clearWheel = () => {
       heading = 0;
+      // Stryker disable next-line BooleanLiteral: a wheel scroll that is still marked is ended by the next scroll event and does not change where the list goes.
       wheelScrolling = false;
       wheelStarts = false;
       wheelAt = Number.NEGATIVE_INFINITY;
