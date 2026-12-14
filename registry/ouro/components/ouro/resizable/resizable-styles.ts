@@ -281,6 +281,7 @@ const currentStorage = () => {
 
 /** The saved text for an id, read from storage once and kept until a save or another tab's change. @internal */
 function cachedSavedText(autoSaveId: string | undefined): string | null {
+  // Stryker disable next-line ConditionalExpression: without an id readSavedText answers null too, so the guard only spares a cache entry.
   if (!autoSaveId) return null;
   const storage = currentStorage();
   const hit = savedCache.get(autoSaveId);

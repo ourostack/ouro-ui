@@ -1340,6 +1340,30 @@ describe("Resizable autoSaveId", () => {
     expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
   });
 
+  it("reads again when the page's storage is swapped for another, and still shows the defaults when reaching storage throws", async () => {
+    localStorage.setItem("ouro-resizable:swap", JSON.stringify([45, 55]));
+    const screen = await render(<Editor autoSaveId="swap" />);
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+    const other = { getItem: () => JSON.stringify([35, 65]), setItem: () => {}, removeItem: () => {} };
+    try {
+      Object.defineProperty(window, "localStorage", { configurable: true, value: other });
+      await screen.rerender(<Editor autoSaveId="swap" />);
+      await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        get() {
+          throw new Error("blocked");
+        },
+      });
+      await screen.rerender(<Editor autoSaveId="swap" />);
+      await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+    } finally {
+      if (original) Object.defineProperty(window, "localStorage", original);
+      else Reflect.deleteProperty(window, "localStorage");
+    }
+  });
+
   it("forgets a layout once its last group leaves, so a later mount reads what storage holds", async () => {
     localStorage.setItem("ouro-resizable:gone", JSON.stringify([45, 55]));
     const first = await render(<Editor autoSaveId="gone" />);
