@@ -392,23 +392,17 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
   const empty = visible && items.length === 0 && !/\s/.test(match.query);
   const current = Math.min(active, items.length - 1);
 
-  const lastMatch = useRef<AutocompleteMatch | null>(match);
-  useLayoutEffect(() => {
-    lastMatch.current = match;
-  });
+  const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
     // Null for an input type with no caret (email, number), which finds no match.
     const caret = element.selectionStart!;
     const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    if (sameAutocompleteMatch(lastMatch.current, next)) {
-      if (dismissed !== null && next?.start !== dismissed) setDismissed(null);
-      return;
-    }
+    if (sameAutocompleteMatch(lastMatch.current, next)) return;
     lastMatch.current = next;
     setMatch(next);
     if (next) setAnchorAt(next.start);
-    if (active !== 0) setActive(0);
-    if (dismissed !== null && next?.start !== dismissed) setDismissed(null);
+    setActive(0);
+    if (next?.start !== dismissed) setDismissed(null);
   };
 
   return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
