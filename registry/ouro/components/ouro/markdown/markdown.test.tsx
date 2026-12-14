@@ -193,14 +193,14 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
-  it("keeps a streaming code block's caption where it is when the copy button arrives", async () => {
+  it("keeps a streaming code block's code where it is when the copy button arrives", async () => {
     const view = await render(<Markdown streaming>{"```sh\nrecipes"}</Markdown>);
-    const caption = () => view.parts("code")[0]!.querySelector("figcaption")!;
-    const open = caption().getBoundingClientRect().top;
+    const code = () => view.parts("code")[0]!.querySelector("pre")!;
+    const open = code().getBoundingClientRect().top;
     expect(view.parts("code")[0]!.querySelector("button")).toBeNull();
     await view.rerender(<Markdown streaming>{"```sh\nrecipes\n```\n"}</Markdown>);
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
-    expect(caption().getBoundingClientRect().top).toBe(open);
+    expect(code().getBoundingClientRect().top).toBe(open);
   });
 
   it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
