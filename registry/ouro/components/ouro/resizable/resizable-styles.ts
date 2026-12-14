@@ -195,8 +195,7 @@ function isSavedLayout(value: unknown, count: number): value is number[] {
  * @claim "The text saved under `autoSaveId`, or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable autoSaveId > keeps working when storage throws)
  * @claim "The text saved under `autoSaveId`, or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable autoSaveId > starts at the default sizes when nothing is saved yet)
  */
-function readSavedText(autoSaveId: string | undefined): string | null {
-  if (!autoSaveId) return null;
+function readSavedText(autoSaveId: string): string | null {
   try {
     return localStorage.getItem(storageKey(autoSaveId));
   } catch {
@@ -281,7 +280,7 @@ const currentStorage = () => {
 
 /** The saved text for an id, read from storage once and kept until a save or another tab's change. @internal */
 function cachedSavedText(autoSaveId: string | undefined): string | null {
-  // Stryker disable next-line ConditionalExpression: without an id readSavedText answers null too, so the guard only spares a cache entry.
+  // Stryker disable next-line ConditionalExpression: an id-less read would find nothing in storage too, so the guard only spares a cache entry.
   if (!autoSaveId) return null;
   const storage = currentStorage();
   const hit = savedCache.get(autoSaveId);
