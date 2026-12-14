@@ -24,6 +24,20 @@ function pressOrigin(event: { detail: number; target: EventTarget | null }): Pre
   return keyTarget !== null && keyTarget === event.target ? "keyboard" : "assistive-technology";
 }
 
+// Clears the key's mark on the next task, so it outlives a keyup by exactly the click Space dispatches after it. A message
+// channel rather than a timer, so no fake clock a test holds ever counts a timer of this module's.
+let clear: MessageChannel | undefined;
+function clearSoon(): void {
+  if (keyTarget === null) return;
+  if (!clear) {
+    clear = new MessageChannel();
+    clear.port1.onmessage = () => {
+      keyTarget = null;
+    };
+  }
+  clear.port2.postMessage(null);
+}
+
 // From module load, in the capture phase, so no handler can stop them, as last-input's listeners are.
 /* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
 if (typeof document !== "undefined") {
@@ -34,14 +48,14 @@ if (typeof document !== "undefined") {
     },
     true,
   );
-  document.addEventListener(
-    "keyup",
-    () => {
-      // Space's click is dispatched right after its keyup, so the mark outlives this event by a task.
-      setTimeout(() => {
+  document.addEventListener("keyup", clearSoon, true);
+  // A press or a focus change ends a key that was never released, so a later bare click on the element is not its.
+  for (const type of ["pointerdown", "focusout"])
+    document.addEventListener(
+      type,
+      () => {
         keyTarget = null;
-      });
-    },
-    true,
-  );
+      },
+      true,
+    );
 }

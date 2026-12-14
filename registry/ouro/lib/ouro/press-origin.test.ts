@@ -49,3 +49,16 @@ it("ignores other keys", async () => {
   el.click();
   expect(origins).toEqual(["assistive-technology"]);
 });
+
+it("forgets a key that was never released once a pointer presses or focus leaves", async () => {
+  const { el, origins } = button();
+  const other = button();
+  el.focus();
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await userEvent.click(other.el);
+  el.click();
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  el.blur();
+  el.click();
+  expect(origins).toEqual(["assistive-technology", "assistive-technology"]);
+});
