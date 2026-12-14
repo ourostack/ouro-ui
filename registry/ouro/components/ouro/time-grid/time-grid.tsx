@@ -1103,15 +1103,16 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     [renderDaySummary, days, markOf, formats.fullDay],
   );
 
-  const eventPress = useRef({ onEventSelect, tabStop });
+  const eventPress = useRef<{ onEventSelect: typeof onEventSelect; tabStop: typeof tabStop }>(null!);
   useLayoutEffect(() => {
     eventPress.current = { onEventSelect, tabStop };
   });
+  // Stryker disable ArrayDeclaration: the callback reads only a ref and a state setter, so a changing identity has no effect
   const pressEvent = useCallback((piece: Piece, element: HTMLElement) => {
     if (piece.key !== eventPress.current.tabStop) setActive(piece.key);
     eventPress.current.onEventSelect?.(piece.event, { element, background: piece.background });
-    // Stryker disable next-line ArrayDeclaration: reads only a ref and a state setter, so a changing identity has no effect
   }, []);
+  // Stryker restore ArrayDeclaration
 
   const buildEventSpec = (piece: Piece, placed?: { top: number; bottom: number; end: number }): EventRenderSpec => {
     const { event, status, background } = piece;
