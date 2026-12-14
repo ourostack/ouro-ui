@@ -319,6 +319,8 @@ export type MenuAnchorProps = MenuBaseProps &
     onOpenChange: (open: boolean) => void;
     /** What screen readers hear for the menu, in place of a button's name: "Actions for Ana's message". */
     "aria-label": string;
+    /** Optional id for the menu popup, so the button that opened it can point `aria-controls` at it. */
+    id?: string | undefined;
     /**
      * Where focus goes when the menu closes (Escape, an item chosen), such as the row it opened for.
      * An item that moved focus itself, as one opening a dialog does, keeps it there.
@@ -459,6 +461,7 @@ function MenuSurface({
   closeLabel,
   anchor,
   point,
+  id,
   label,
   open,
   finalFocus,
@@ -477,6 +480,8 @@ function MenuSurface({
   anchor?: Element | { getBoundingClientRect: () => DOMRect } | undefined;
   /** At a point: the menu opens right at it, as a context menu opens at the pointer. */
   point?: boolean | undefined;
+  /** An anchored menu's popup id, for a button's `aria-controls`. */
+  id?: string | undefined;
   /** An anchored menu's name. */
   label?: string | undefined;
   /** Whether an anchored menu is currently open, so a reopen while closing still takes focus. */
@@ -489,23 +494,16 @@ function MenuSurface({
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
-  // A menu the app opens at an anchor takes focus in the task its popup attaches. Base UI focuses it a frame later, and
-  // a frame can take 300 ms on a slow machine: keys pressed meanwhile went to the trigger, and Enter reopened the menu.
-  const anchored = anchor !== undefined;
-  const focusPopup = (popup: HTMLDivElement) => popup.focus({ preventScroll: true });
-  const popupRef = useRef<HTMLDivElement | null>(null);
+  // A menu the app opens at an anchor takes focus in the task its popup attaches (only anchored menus pass `open`).
+  // Base UI focuses it a frame later, and a frame can take 300 ms on a slow machine: keys pressed meanwhile went to
+  // the trigger, and Enter reopened the menu.
   const takeFocus = useCallback(
     (popup: HTMLDivElement | null) => {
-      popupRef.current = popup;
-      if (popup && anchored) focusPopup(popup);
+      if (popup && open) popup.focus({ preventScroll: true });
     },
-    // Stryker disable next-line ArrayDeclaration: a menu does not gain or lose its anchor while it is open, so the callback is only ever made once.
-    [anchored],
+    // Stryker disable next-line ArrayDeclaration: re-running when open or anchor changes focuses a popup reopened while closing.
+    [open, anchor],
   );
-  useLayoutEffect(() => {
-    const popup = popupRef.current;
-    if (open && popup) focusPopup(popup);
-  }, [open, anchor]);
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
@@ -555,6 +553,7 @@ function MenuSurface({
         >
           <BaseMenu.Popup
             ref={takeFocus}
+            id={id}
             data-ouro="menu"
             data-ouro-presentation={sheet ? "sheet" : "menu"}
             aria-label={label}
@@ -637,6 +636,7 @@ export function Menu(props: MenuProps): JSX.Element {
     contextTrigger,
     label,
     anchor,
+    id,
     "aria-label": ariaLabel,
     returnFocus,
     items,
@@ -663,6 +663,7 @@ export function Menu(props: MenuProps): JSX.Element {
       label?: string;
       modal?: boolean | undefined;
       anchor?: MenuAnchor;
+      id?: string;
       "aria-label"?: string;
       returnFocus?: HTMLElement | null | undefined;
     };
@@ -742,34 +743,34 @@ export function Menu(props: MenuProps): JSX.Element {
   const movedTo = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    // An anchored menu has no trigger: its page is the one it runs in.
-    const doc = anchor !== undefined ? document : triggerRef.current?.ownerDocument;
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: a closed menu's close() does nothing; this only spares a listener.
-    if (!isShown || doc === undefined) return;
-    movedTo.current = null;
-    const away = (event: FocusEvent) => {
-      const target = event.target as Element;
-      if (triggerRef.current?.contains(target) || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
-      movedTo.current = target as HTMLElement;
-      actions.current!.close();
-    };
-    doc.addEventListener("focusin", away);
-    // Stryker disable next-line ArrowFunction: a listener left on a closed menu's page only calls close(), which does nothing.
-    return () => doc.removeEventListener("focusin", away);
-  }, [isShown, anchor]);
   const returnTo = useRef(returnFocus);
   const wasShown = useRef(isShown);
   useLayoutEffect(() => {
     returnTo.current = returnFocus;
   });
-  // An anchored menu puts focus back on returnFocus when it closes (whether via Base UI or a controlled `open` flip),
-  // unless the chosen item or another press moved focus elsewhere, or the menu reopened or unmounted before the timer fired.
   useEffect(() => {
     const prev = wasShown.current;
     wasShown.current = isShown;
+    if (isShown) {
+      // An anchored menu has no trigger: its page is the one it runs in.
+      const doc = anchor !== undefined ? document : triggerRef.current?.ownerDocument;
+      // Stryker disable next-line ConditionalExpression: a menu without a trigger or anchor has no page to listen on.
+      if (doc === undefined) return;
+      movedTo.current = null;
+      const away = (event: FocusEvent) => {
+        const target = event.target as Element;
+        if ((triggerRef.current ?? returnTo.current)?.contains(target) || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
+        movedTo.current = target as HTMLElement;
+        actions.current!.close();
+      };
+      doc.addEventListener("focusin", away);
+      // Stryker disable next-line ArrowFunction: a listener left on a closed menu's page only calls close(), which does nothing.
+      return () => doc.removeEventListener("focusin", away);
+    }
+    // An anchored menu puts focus back on returnFocus when it closes (whether via Base UI or a controlled `open` flip),
+    // unless the chosen item or another press moved focus elsewhere, or the menu reopened or unmounted before the timer fired.
     // Stryker disable next-line ConditionalExpression,LogicalOperator: a dropdown or context menu has no returnFocus, so past this line finds nothing of theirs to focus.
-    if (anchor === undefined || !prev || isShown) return;
+    if (anchor === undefined || !prev) return;
     const timer = setTimeout(() => {
       // The body when nothing has focus: null only in a document with no body, which a menu's page always has.
       const active = document.activeElement as Element;
@@ -807,6 +808,7 @@ export function Menu(props: MenuProps): JSX.Element {
           closeLabel={closeLabel}
           anchor={place}
           point={point !== undefined}
+          id={id}
           label={ariaLabel}
           open={isShown}
           finalFocus={finalFocus}

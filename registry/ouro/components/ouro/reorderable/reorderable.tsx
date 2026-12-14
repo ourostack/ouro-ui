@@ -337,6 +337,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
 
   const instructionsId = useId();
   const heldId = useId();
+  const menuId = useId();
   const listRef = useRef<HTMLOListElement>(null);
   /** The handle a pointer last pressed, and the drag it became. */
   const pressed = useRef<string | null>(null);
@@ -742,6 +743,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
                   aria-label={fillLabel(handleLabel, item.label, index + 1, total)}
                   aria-haspopup="menu"
                   aria-expanded={menu === id}
+                  aria-controls={menu === id ? menuId : undefined}
                   // A menu button, so no `aria-pressed`: a picked-up row is said by the announcer and by the handle's description.
                   aria-describedby={disabled ? reason && reasonId : grabbed?.id === id ? heldId : instructionsId}
                   aria-disabled={disabled || undefined}
@@ -772,6 +774,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
       </ol>
       {menuState && (
         <Menu
+          id={menuId}
           anchor={menuState.box}
           returnFocus={menuState.anchor}
           open={menuState.open}

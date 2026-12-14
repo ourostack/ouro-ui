@@ -728,12 +728,19 @@ describe("Reorderable", () => {
     it("fills {n} and {total} placeholders in handleLabel for both the handle and its menu", async () => {
       await render(list({ handleLabel: "Reorder {label}, {n} of {total}" }));
       const grip = page.getByRole("button", { name: "Reorder Sear, 1 of 4" }).element() as HTMLButtonElement;
+      const other = page.getByRole("button", { name: "Reorder Soften, 2 of 4" }).element() as HTMLButtonElement;
       expect(grip.getAttribute("aria-label")).toBe("Reorder Sear, 1 of 4");
+      expect(grip.getAttribute("aria-controls")).toBeNull();
       await act(async () => grip.click());
       await menuOpen();
-      expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Reorder Sear, 1 of 4");
+      const popup = document.querySelector('[role="menu"]');
+      expect(popup?.getAttribute("aria-label")).toBe("Reorder Sear, 1 of 4");
+      expect(popup?.id).toBeTruthy();
+      expect(grip.getAttribute("aria-controls")).toBe(popup?.id);
+      expect(other.getAttribute("aria-controls")).toBeNull();
       await press("{Escape}");
       await menuClosed();
+      expect(grip.getAttribute("aria-controls")).toBeNull();
     });
 
     it("keeps Space for picking up: it opens no menu, held down it does nothing more, and any activation drops the row", async () => {

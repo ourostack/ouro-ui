@@ -1634,7 +1634,7 @@ describe("Menu anchor", () => {
             Close programmatically
           </button>
           {anchor && (
-            <Menu anchor={anchor} returnFocus={anchor} open={open} onOpenChange={setOpen} aria-label="Shared menu" modal={false}>
+            <Menu id="shared-menu" anchor={anchor} returnFocus={anchor} open={open} onOpenChange={setOpen} aria-label="Shared menu" modal={false}>
               <MenuItem onClick={() => {}}>Action</MenuItem>
             </Menu>
           )}
@@ -1644,6 +1644,32 @@ describe("Menu anchor", () => {
     await render(<Reopen />);
     const first = page.getByRole("button", { name: "First" }).element() as HTMLButtonElement;
     const second = page.getByRole("button", { name: "Second" }).element() as HTMLButtonElement;
+    await userEvent.click(first);
+    const opened = await settled();
+    expect(opened.id).toBe("shared-menu");
+    // Focusing the anchor's returnFocus button while open leaves the menu open (like a trigger); closing
+    // programmatically while focus is already there must not pull focus back onto the closing popup.
+    await act(async () => {
+      first.focus();
+    });
+    expect(menu()?.hasAttribute("data-open")).toBe(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
+      });
+      expect(document.activeElement).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect.poll(menu).toBeNull();
+    // Focusing a control outside the menu and its anchor closes it.
+    await userEvent.click(first);
+    await settled();
+    await act(async () => {
+      second.focus();
+    });
+    await expect.poll(menu).toBeNull();
     await userEvent.click(first);
     await settled();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
