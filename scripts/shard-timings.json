@@ -1370,6 +1370,7 @@
     "site/e2e/open-story.spec.ts": 1025,
     "site/e2e/ready.spec.ts": 2881,
     "site/e2e/restyle-scope.spec.ts": 3590,
+    "site/e2e/same-tree.spec.ts": 120000,
     "site/e2e/sameness-dark-chromium.spec.ts": 299149,
     "site/e2e/sameness-dark-webkit-1.spec.ts": 120485,
     "site/e2e/sameness-dark-webkit-2.spec.ts": 114532,
