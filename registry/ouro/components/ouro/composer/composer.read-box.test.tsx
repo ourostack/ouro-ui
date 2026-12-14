@@ -1,0 +1,50 @@
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { forgetRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+const hosts: Element[] = [];
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  forgetRichEditor();
+  for (const root of roots.splice(0)) await act(async () => root.unmount());
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+async function box() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(<Composer label="Message" format="rich" onSend={() => {}} />));
+  return host.querySelector<HTMLElement & { value: string }>("[data-ouro-composer-editor]:not([data-lexical-editor])")!;
+}
+
+describe("Composer reading its box", () => {
+  it("reads an empty box, a bare run, and one plain paragraph without walking them, and reads the same text as a walk would", async () => {
+    const editor = await box();
+    const walk = vi.spyOn(NodeList.prototype, "forEach");
+    const shapes: [string, string][] = [
+      ["", ""],
+      ["bare", "bare"],
+      ["<p></p>", ""],
+      ["<p><br></p>", ""],
+      ["<p>one line</p>", "one line"],
+    ];
+    for (const [html, text] of shapes) {
+      editor.innerHTML = html;
+      expect(editor.value, html).toBe(text);
+    }
+    expect(walk).not.toHaveBeenCalled();
+  });
+
+  it("still reads lines, line breaks and pictures the box holds more than one of", async () => {
+    const editor = await box();
+    editor.innerHTML = '<p>a<br>b</p><p>c</p><p><span data-ouro-markdown="![x](y)"></span>d</p>';
+    expect(editor.value).toBe("a\nb\nc\n![x](y)d");
+  });
+});
