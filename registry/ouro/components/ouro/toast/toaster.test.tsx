@@ -2022,9 +2022,15 @@ describe("Toaster avoid", () => {
   it("covers the same control without avoid, as it always has", async () => {
     await page.viewport(1280, 800);
     const join = corner("right");
+    // Without avoid, the selector does not include literal "undefined" (a valid CSS tag selector).
+    const undef = document.createElement("undefined");
+    undef.style.cssText = "position: fixed; bottom: 16px; right: 16px; width: 140px; height: 44px; z-index: 0";
+    document.body.append(undef);
+    mounted.push(undef);
     await render(<Toaster />);
     const item = await show("Recording saved", { duration: Infinity });
     expect(overlaps(item.getBoundingClientRect(), join.getBoundingClientRect())).toBe(true);
+    expect(overlaps(item.getBoundingClientRect(), undef.getBoundingClientRect())).toBe(true);
   });
 
   it("stays where it is for a matched control away from its column or in the window's top half", async () => {
