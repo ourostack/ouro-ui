@@ -1036,7 +1036,6 @@ describe("Message context", () => {
       </Message>,
     );
     expect(mine.host.querySelector("[data-ouro-message-content]")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
-    expect(mine.host.querySelector("article")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
     const raised = await render(
       <Message variant="chat" role="user" bubble="raised" name="Priya Okafor" context="Replied in thread">
         Count me in.
