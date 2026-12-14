@@ -334,7 +334,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   if (!current) {
     setState({ key, order: ids });
     if (grab) setGrab(null);
-    setMenuState(null);
+    if (menu !== null) setMenuState(null);
   }
   const order = current ? state.order : ids;
   const grabbed = current ? grab : null;

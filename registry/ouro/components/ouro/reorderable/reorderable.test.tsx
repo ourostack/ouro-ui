@@ -686,12 +686,20 @@ describe("Reorderable", () => {
         // menuitem first makes relatedTarget null so Base UI's FloatingPortal skips tabbable().
         let inFocusOut = false;
         let focusOutChecks = 0;
-        const beforeOut = () => {
+        let menuFocusOut: EventTarget | null | undefined;
+        let blurredInMenu = false;
+        const beforeOut = (event: FocusEvent) => {
           inFocusOut = true;
+          if ((event.target as Element).closest('[data-ouro="menu"]')) menuFocusOut = event.relatedTarget;
         };
         const afterOut = () => {
           inFocusOut = false;
         };
+        const origBlur = HTMLElement.prototype.blur;
+        const blurSpy = vi.spyOn(HTMLElement.prototype, "blur").mockImplementation(function (this: HTMLElement) {
+          if (this.closest('[data-ouro="menu"]')) blurredInMenu = true;
+          return origBlur.call(this);
+        });
         const origCheckVis = Element.prototype.checkVisibility;
         const checkVis = vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element, ...args) {
           if (inFocusOut) focusOutChecks += 1;
@@ -708,11 +716,14 @@ describe("Reorderable", () => {
             await Promise.resolve();
             afterMicrotask = document.activeElement;
           });
+          expect(blurredInMenu).toBe(true);
+          if (menuFocusOut !== undefined) expect(menuFocusOut).toBeNull();
           expect(afterMicrotask).toBe(grip);
           expect(focusOutChecks).toBe(0);
         } finally {
           document.removeEventListener("focusout", beforeOut, true);
           document.removeEventListener("focusout", afterOut, false);
+          blurSpy.mockRestore();
           checkVis.mockRestore();
         }
         expect(order(element)).toEqual(["Braise", "Sear", "Soften", "Deglaze"]);
