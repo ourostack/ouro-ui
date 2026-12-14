@@ -23,7 +23,7 @@ type WorkKind = (typeof WORK_KINDS)[number];
 
 /**
  * How a person's press arrived: a pointer (mouse, pen or touch), the keyboard, or assistive technology's virtual click.
- * An origin is a hint, not proof that a person acted: a program can also click, send keys or drive the accessibility tree.
+ * An origin is a hint, not proof that a person acted: a program can also click, send keys or drive the screen through assistive technology.
  */
 const PRESS_ORIGINS = Object.freeze(["pointer", "keyboard", "assistive-technology"] as const);
 type PressOrigin = (typeof PRESS_ORIGINS)[number];

@@ -38,7 +38,7 @@ function foldWork(events: readonly WorkEvent[]): WorkFold[]
 
 ### `PRESS_ORIGINS`
 
-How a person's press arrived: a pointer (mouse, pen or touch), the keyboard, or assistive technology's virtual click. An origin is a hint, not proof that a person acted: a program can also click, send keys or drive the accessibility tree.
+How a person's press arrived: a pointer (mouse, pen or touch), the keyboard, or assistive technology's virtual click. An origin is a hint, not proof that a person acted: a program can also click, send keys or drive the screen through assistive technology.
 
 ```ts
 const PRESS_ORIGINS: readonly ["pointer", "keyboard", "assistive-technology"]
