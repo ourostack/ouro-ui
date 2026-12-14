@@ -2666,6 +2666,19 @@ describe("saved layout subscriptions", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("reads again when the storage object is swapped, and keeps nothing when storage is unavailable", () => {
+    notifySavedText("sub-swap", "old");
+    const swapped = { getItem: () => "fresh" } as unknown as Storage;
+    vi.stubGlobal("localStorage", swapped);
+    expect(cachedSavedText("sub-swap")).toBe("fresh");
+    vi.unstubAllGlobals();
+    const blocked = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(cachedSavedText("sub-blocked")).toBeNull();
+    blocked.mockRestore();
+  });
+
   it("watches nothing without an id, and never hears another id's save", () => {
     const listener = vi.fn();
     const stop = subscribeSavedText(undefined, listener);
