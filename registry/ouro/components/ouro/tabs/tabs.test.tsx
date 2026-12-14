@@ -598,6 +598,9 @@ describe("Tabs", () => {
       expect(host.querySelectorAll('[role="tabpanel"]')).toHaveLength(panels);
       expect(host.querySelector('[role="tab"]')!.getAttribute("aria-controls")).toBe(panels ? host.querySelector('[role="tabpanel"]')!.id : null);
     }
+    // Only the selected tab names its panel: a tab whose panel isn't drawn yet controls nothing.
+    await rerender(<Tabs label="Settings" items={[{ value: "profile", label: "Profile", content: "Your name" }, { value: "billing", label: "Billing", content: "Your plan" }]} />);
+    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.hasAttribute("aria-controls"))).toEqual([true, false]);
   });
 });
 
