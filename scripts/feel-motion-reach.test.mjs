@@ -662,3 +662,57 @@ test("the motion sweep goes back to a menu in a bar a hover shows by hovering wh
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep visits the rows a control's keys drew into a list they moved, three in full and the rest once", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-keydraws-");
+  const work = scratchDir("feel-motion-keydraws-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/KeyDraws", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/KeyDraws" && a.interaction === "exercise" && a.motion === "normal");
+    // The field's Enter drew 14 more buttons after its presses, under the list's new place: the sweep visits them as the
+    // field's keys revealed them, as one catalogue beside the first 14, the first three of each in full and the rest once.
+    assert.deepEqual(attempt.incomplete, [], run.output);
+    const items = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture:item]"));
+    assert.equal(items.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 6, JSON.stringify(attempt.controls));
+    assert.equal(items.filter(([, counts]) => counts.click === 1 && !counts.Tab).length, 22, JSON.stringify(attempt.controls));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep leaves more of a sampled catalogue that a key drew to its sample, and says so", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-keymore-");
+  const work = scratchDir("feel-motion-keymore-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/KeyMore", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/KeyMore" && a.interaction === "exercise" && a.motion === "normal");
+    // Each of the first three's Tab drew one more button of their kind: none of the three is pressed, and each is named.
+    assert.deepEqual(attempt.incomplete, [], run.output);
+    const items = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture:item]"));
+    assert.equal(items.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 3, JSON.stringify(attempt.controls));
+    assert.equal(items.filter(([, counts]) => counts.click === 1 && !counts.Tab).length, 11, JSON.stringify(attempt.controls));
+    assert.equal(items.length, 14, JSON.stringify(attempt.controls));
+    const left = (attempt.skipped ?? []).filter((entry) => entry.includes("alike to the controls of its kind the sweep visited, drawn after their look"));
+    assert.equal(left.length, 3, JSON.stringify(attempt.skipped));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});

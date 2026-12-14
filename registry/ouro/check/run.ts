@@ -2280,10 +2280,14 @@ interface Env {
 // Playwright's words for a browser it has not downloaded yet.
 const NOT_DOWNLOADED = /Executable doesn't exist/;
 
+// Chromium flags that stop macOS popping a "Chromium Safe Storage" Keychain dialog during unattended runs.
+const CHROMIUM_KEYCHAIN_ARGS = ["--use-mock-keychain", "--password-store=basic"] as const;
+
 // Chromium for the sweep. On a first run Playwright has none yet, so it is downloaded once and the check goes on,
 // rather than stopping and costing the person (or agent) a turn to run the download themselves.
 async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
-  const options = { headless: true, ...(executablePath ? { executablePath } : {}) };
+  const args = chromium.name?.() === "webkit" ? undefined : [...CHROMIUM_KEYCHAIN_ARGS];
+  const options = { headless: true, ...(args ? { args } : {}), ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
   } catch (problem) {
@@ -2414,7 +2418,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
   // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
-  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", ...CHROMIUM_KEYCHAIN_ARGS];
   const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
   const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
