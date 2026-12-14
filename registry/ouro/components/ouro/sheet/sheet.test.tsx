@@ -1178,6 +1178,14 @@ describe("close control", () => {
     expect(ms(getComputedStyle(popup()!).transitionDuration.split(",")[0]!)).toBe(ms(duration));
   });
 
+  it("follows a side that changes while open, through the memoized context", async () => {
+    const { rerender } = await render(<Sheet title="Filters" side="bottom" open onOpenChange={() => {}}>Body</Sheet>);
+    await settled();
+    expect(popup()!.getAttribute("data-side")).toBe("bottom");
+    await rerender(<Sheet title="Filters" side="right" open onOpenChange={() => {}}>Body</Sheet>);
+    expect(popup()!.getAttribute("data-side")).toBe("right");
+  });
+
   it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
     const { rerender } = await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();

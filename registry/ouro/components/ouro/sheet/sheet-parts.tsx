@@ -458,7 +458,11 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  */
 export function SheetPopupUnchecked({ className, ref, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
-  const guardFocus = useCallback((popup: HTMLDivElement | null) => (popup ? guardSheetFocusListeners(popup) : undefined), []);
+  const guardFocus = useCallback(
+    (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
+    // Stryker disable next-line ArrayDeclaration: the callback reads only its argument, so a changing identity would only re-run the guard
+    [],
+  );
   const popupRef = useMergedRef(ref, guardFocus);
   return (
     <Drawer.Popup
