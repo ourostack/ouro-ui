@@ -1257,6 +1257,29 @@ describe("ShowMore in its first frame", () => {
 });
 
 describe("ShowMore as its app renders again", () => {
+  it("neither folds nor measures content when maxHeight is a million pixels or more", async () => {
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
+    let reads = 0;
+    Object.defineProperty(Element.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: Element) {
+        reads++;
+        return own.get!.call(this);
+      },
+    });
+    try {
+      const { root } = await render(<ShowMore maxHeight={1_000_000}><div style={{ height: 900 }} /></ShowMore>);
+      await settle();
+      const fold = root.querySelector<HTMLElement>("[data-ouro-show-more-fold]")!;
+      expect(fold.className).not.toContain("max-h-");
+      expect(fold.getBoundingClientRect().height).toBeGreaterThanOrEqual(900);
+      expect(root.querySelector("[data-ouro-show-more-toggle]")).toBeNull();
+      expect(reads).toBe(0);
+    } finally {
+      Object.defineProperty(Element.prototype, "scrollHeight", own);
+    }
+  });
+
   it("reads no layout when the app renders the same text again, and measures text that changed", async () => {
     const { root, rerender } = await render(<ShowMore lines={2}><>{longText}</></ShowMore>);
     await settle();

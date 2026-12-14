@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, settle, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -289,6 +289,59 @@ describe("Ouro check", () => {
     });
     const result = await check({ targets: [sliding], out: dir("sliding"), sizes: [[390, 844]], themes: ["light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(result.findings.map((f) => [f.rule, f.element]), [["overlap", 'p "Words under a label" × p "A label"']]);
+  });
+
+  test("settle skips paused and scroll-driven animations without burning the 2 s cap", async () => {
+    const launched = await chromium.launch({ headless: true, executablePath: browser, args: ["--use-mock-keychain", "--password-store=basic"] });
+    try {
+      const tab = await launched.newPage({ viewport: { width: 400, height: 300 } });
+      await tab.setContent(`
+        <style>
+          @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+          .scroller { overflow: auto; height: 40px; scroll-timeline: --s y; }
+          .paused { animation: fade 1s linear; animation-play-state: paused; }
+          .scroll { animation: fade 1s linear; animation-timeline: --s; }
+        </style>
+        <div class="scroller"><div style="height:200px"></div></div>
+        <p class="paused">Paused</p>
+        <p class="scroll">Scroll-driven</p>
+      `);
+      const count = await tab.evaluate(() => document.getAnimations().length);
+      assert.ok(count >= 2, `expected paused and scroll-driven animations, got ${count}`);
+      const started = performance.now();
+      await settle(tab);
+      assert.ok(performance.now() - started < 500, "settle waited for paused or scroll-driven animations");
+    } finally {
+      await launched.close();
+    }
+  });
+
+  test("schedules multiple sizes across the shared worker pool while keeping light before dark for dark-art", async () => {
+    const night = "@media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }";
+    const art = readFileSync(join(fixtures, "picture-960.png"));
+    const folder = site("pool-order", {
+      "a-slow.html": page('<h1>Slow</h1><p style="animation:hold 800ms linear">Hold</p><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}@keyframes hold { from { opacity: 0.9 } to { opacity: 1 } }</style>`),
+      "b-fast.html": page('<h1>Fast</h1><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}</style>`),
+    });
+    writeFileSync(join(folder, "art.png"), art);
+    const events: string[] = [];
+    const result = await check({
+      targets: [folder],
+      out: dir("pool-order"),
+      sizes: [[390, 844], [1440, 900]],
+      themes: ["light", "dark"],
+      config: { walk: false },
+      chromium,
+      log: (line) => events.push(line),
+    });
+    assert.deepEqual(
+      result.findings.filter((f) => f.rule === "dark-art").map((f) => `${f.page}@${f.width}`),
+      ["/a-slow.html@390", "/b-fast.html@390", "/a-slow.html@1440", "/b-fast.html@1440"],
+    );
+    // b-fast starts its next theme/size before a-slow finishes 390 light: no per-size barrier.
+    const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
+    const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
+    assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {

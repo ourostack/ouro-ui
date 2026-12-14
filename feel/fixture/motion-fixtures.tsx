@@ -239,6 +239,24 @@ function SlidesUnderPointer() {
 }
 
 /**
+ * A column of alike rows where a transient cover (a shield a press removes) sits over one row past the first three, so the
+ * first press at that row goes to the cover and the row, still at the same point, takes the next.
+ */
+function CoveredOnce() {
+  const [covered, setCovered] = useState(true);
+  return (
+    <div data-ouro="fixture-grid" style={{ position: "relative" }}>
+      {Array.from({ length: 14 }, (_, n) => (
+        <div key={n} style={{ height: 40, position: "relative" }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 40 }}>Item {n + 1}</button>
+          {n === 6 && covered ? <div data-test-harness style={{ position: "absolute", inset: 0 }} onPointerDown={() => setCovered(false)} /> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
  */
@@ -1460,6 +1478,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ReusedOwnedPopup": ReusedOwnedPopup,
   "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
   "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
+  "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
