@@ -1,4 +1,4 @@
-import { OVERLAY_LAYER, controlsCollide, edgeEscapes, isOverlapControl, overlapOf, siblings, textCollides, type OverlapBox, type Placed } from "../overlaps.ts";
+import { OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, overlapOf, siblings, textCollides, textOverSkeleton, type OverlapBox, type Placed } from "../overlaps.ts";
 
 /** A finding with a structural selector, without text or attribute values. */
 export interface InspectionDetail {
@@ -158,12 +158,14 @@ function shownBox(rect: { left: number; right: number; top: number; bottom: numb
 type Clip = { left: number; right: number; top: number; bottom: number };
 
 /**
- * The visible controls and text line boxes on screen, each with its overlay and fixed layer, for the overlap checks.
+ * The visible controls, text line boxes and loading skeleton bones on screen, each with its overlay and fixed layer, for
+ * the overlap checks.
  * What each ancestor hides, clips and fixes is read once and shared by everything inside it, as visible() and
  * clippedRect() would find it one element at a time.
  */
-function placed(): { controls: Placed[]; lines: Placed[] } {
+function placed(): { controls: Placed[]; lines: Placed[]; skeletons: Placed[] } {
   const controls: Placed[] = [];
+  const skeletons: Placed[] = [];
   const lines: Placed[] = [];
   const everything: Clip = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
   const chains = new Map<Element, { shown: boolean; clip: Clip; fixed: Element | null }>();
@@ -196,14 +198,16 @@ function placed(): { controls: Placed[]; lines: Placed[] } {
     if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName)) continue;
     const control = isOverlapControl(element);
     const texts = /^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(element.tagName) ? [] : [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-    if (!control && !texts.length) continue;
+    const bone = element.matches(SKELETON);
+    if (!control && !bone && !texts.length) continue;
     const own = chain(element);
     if (!own.shown || getComputedStyle(element).visibility !== "visible") continue;
     const layer = { overlay: element.closest(OVERLAY_LAYER), fixed: own.fixed };
     const clip = element.parentElement ? chain(element.parentElement).clip : everything;
-    if (control) {
+    if (control || bone) {
       const shown = shownBox(element.getBoundingClientRect(), clip);
-      if (shown) controls.push({ element, box: shown, ...layer });
+      if (shown && control) controls.push({ element, box: shown, ...layer });
+      if (shown && bone) skeletons.push({ element, box: shown, ...layer });
     }
     for (const text of texts) {
       const range = document.createRange();
@@ -215,7 +219,7 @@ function placed(): { controls: Placed[]; lines: Placed[] } {
       }
     }
   }
-  return { controls, lines };
+  return { controls, lines, skeletons };
 }
 
 /**
@@ -370,7 +374,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   }
 
   // Text over a sibling control, and two sibling controls over each other (feel/overlaps.ts, as layoutStability() judges them).
-  const { controls, lines } = placed();
+  const { controls, lines, skeletons } = placed();
   const pairs = { text: false, control: false };
   count("textControlCollisions");
   count("controlOverlaps");
@@ -400,6 +404,18 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   });
   if (!pairs.text) unknown("textControlCollisions", "no visible text line box and sibling interactive control were seen together");
   if (!pairs.control) unknown("controlOverlaps", "no two visible sibling interactive controls were seen together");
+
+  // Words on a loading skeleton, which already says the screen is loading (feel/overlaps.ts).
+  count("textOverSkeleton");
+  const onBones = new Set<Element>();
+  lines.forEach((line, index) => {
+    if (onBones.has(line.element)) return;
+    const over = textOverSkeleton(line, skeletons);
+    if (!over) return;
+    onBones.add(line.element);
+    found("textOverSkeleton", line.element, index, Math.min(over.overlap.width, over.overlap.height));
+  });
+  if (!skeletons.length || !lines.length) unknown("textOverSkeleton", "no visible text line was seen with a loading skeleton");
 
   // Controls and text lines that run past the edge their container draws, where it doesn't clip them.
   count("containerEdgeEscapes");
