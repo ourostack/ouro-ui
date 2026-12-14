@@ -137,7 +137,7 @@ describe("ModelPicker", () => {
     expect(trigger().querySelector('[data-slot="model-picker-value"]')!.textContent).toBe("Claude Sonnet 5");
     expect(trigger().querySelector('[data-slot="model-picker-effort"]')!.textContent).toBe("Medium");
     expect(trigger().querySelector('svg[data-slot="model-picker-chevron"]')).toBeNull();
-    expect(Math.round(trigger().getBoundingClientRect().height)).toBe(28);
+    expect(Math.round(trigger().getBoundingClientRect().height)).toBe(matchMedia("(min-width: 640px) and (pointer: fine)").matches ? 28 : 44);
   });
 
   it("lists the models under their headings, each with its line and badge, and checks the chosen one", async () => {
