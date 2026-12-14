@@ -3,7 +3,7 @@
 import { useMemo, useState, type JSX, type ReactNode, type Ref } from "react";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
-import { codeBarClass, codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
+import { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -188,7 +188,6 @@ function renderBlock(block: MarkdownBlock, key: number, context: Context): React
           code={block.code}
           language={block.language === "" ? undefined : block.language}
           copy={!(context.streaming && block.open)}
-          className={context.streaming && block.open && block.language !== "" ? codeBarClass : undefined}
         />
       );
     case "rule":
