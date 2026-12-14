@@ -300,23 +300,28 @@ describe("Ouro check", () => {
     const night = "@media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }";
     const art = readFileSync(join(fixtures, "picture-960.png"));
     const folder = site("pool-order", {
-      "same.html": page('<h1>Same art</h1><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}</style>`),
+      "a-slow.html": page('<h1>Slow</h1><p style="animation:hold 800ms linear">Hold</p><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}@keyframes hold { from { opacity: 0.9 } to { opacity: 1 } }</style>`),
+      "b-fast.html": page('<h1>Fast</h1><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}</style>`),
     });
     writeFileSync(join(folder, "art.png"), art);
     const events: string[] = [];
     const result = await check({
       targets: [folder],
       out: dir("pool-order"),
-      sizes: [[390, 844], [768, 1024], [1440, 900]],
+      sizes: [[390, 844], [1440, 900]],
       themes: ["light", "dark"],
       config: { walk: false },
       chromium,
       log: (line) => events.push(line),
     });
-    assert.deepEqual(result.findings.filter((f) => f.rule === "dark-art").map((f) => f.width), [390, 768, 1440]);
-    const firstDone = events.findIndex((line) => /^[✓✗]/.test(line));
-    const startedBeforeFirstDone = events.slice(0, firstDone).filter((line) => line.startsWith("→ "));
-    assert.ok(startedBeforeFirstDone.length >= 2, `expected overlapping sizes before first completion:\n${events.join("\n")}`);
+    assert.deepEqual(
+      result.findings.filter((f) => f.rule === "dark-art").map((f) => `${f.page}@${f.width}`),
+      ["/a-slow.html@390", "/b-fast.html@390", "/a-slow.html@1440", "/b-fast.html@1440"],
+    );
+    // b-fast starts its next theme/size before a-slow finishes 390 light: no per-size barrier.
+    const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
+    const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
+    assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
