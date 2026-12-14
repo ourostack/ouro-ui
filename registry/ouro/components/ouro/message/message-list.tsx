@@ -842,6 +842,7 @@ export interface ScrollAnchorCache {
   readAnchoring(inlineValue: string, readComputed: () => boolean): boolean;
 }
 
+/** @internal */
 export function createScrollAnchorCache(): ScrollAnchorCache {
   const cache: ScrollAnchorCache = {
     items: undefined,
