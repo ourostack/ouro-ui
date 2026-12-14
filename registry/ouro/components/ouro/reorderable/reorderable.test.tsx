@@ -720,6 +720,55 @@ describe("Reorderable", () => {
         // A later external reset back to the original order still takes effect.
         await act(async () => resetOrder());
         expect(order(element)).toEqual(names);
+        // External order change while a menu is open closes the menu cleanly.
+        let flipOrder!: () => void;
+        function Flippable() {
+          const [items, setItems] = useState(steps());
+          flipOrder = () => setItems((prev) => [...prev].reverse());
+          return <Reorderable label="Steps" items={items} />;
+        }
+        await render(<Flippable />);
+        await userEvent.click(handle("Braise"));
+        await menuOpen();
+        await menuSettled();
+        await act(async () => flipOrder());
+        await menuClosed();
+      } finally {
+        await page.viewport(414, 896);
+      }
+    });
+
+    it("follows its handle when a scrollable list scrolls while open, and stays put while closing after a move", async () => {
+      await page.viewport(1024, 768);
+      try {
+        const many = Array.from({ length: 10 }, (_, i) => ({ id: `row-${i}`, label: `Row ${i}` }));
+        await render(<Reorderable label="Long" className="max-h-40 overflow-auto" items={many} />);
+        const scroller = document.querySelector<HTMLElement>('[data-ouro="reorderable"]')!;
+        const grip = handle("Row 3");
+        await userEvent.click(grip);
+        await menuOpen();
+        await menuSettled();
+        const popup = () => document.querySelector<HTMLElement>('[role="menu"]');
+        const openTop = popup()!.getBoundingClientRect().top;
+        // Scrolling while open keeps the menu attached to its handle.
+        scroller.scrollTop = 60;
+        await expect.poll(() => Math.round(popup()!.getBoundingClientRect().top)).toBe(Math.round(openTop - 60));
+        const positioner = document.querySelector<HTMLElement>('[data-ouro="menu-positioner"]')!;
+        const scrolledTop = popup()!.getBoundingClientRect().top;
+        // Moving the row freezes the leaving menu at the handle's pre-move spot instead of jumping with the row.
+        const tops: number[] = [];
+        const watch = new MutationObserver(() => {
+          const el = popup();
+          if (el) tops.push(el.getBoundingClientRect().top);
+        });
+        watch.observe(positioner, { attributes: true, attributeFilter: ["style"] });
+        const item = move("Move to bottom").element() as HTMLElement;
+        await act(async () => item.click());
+        const afterClick = popup();
+        if (afterClick) tops.push(afterClick.getBoundingClientRect().top);
+        await menuClosed();
+        watch.disconnect();
+        for (const top of tops) expect(Math.abs(top - scrolledTop)).toBeLessThan(2);
       } finally {
         await page.viewport(414, 896);
       }

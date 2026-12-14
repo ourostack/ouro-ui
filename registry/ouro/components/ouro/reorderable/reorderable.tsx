@@ -314,22 +314,27 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const [grab, setGrab] = useState<{ id: string; origin: string[] } | null>(null);
   /** The row a pointer is dragging. */
   const [dragging, setDragging] = useState<string | null>(null);
-  /** The row whose shared menu of moves is open (or just closed, keeping its opening snapshot while its exit transition finishes). */
+  /** The row whose shared menu of moves is open (or just closed, keeping its handle rect while its exit transition finishes). */
   const [menuState, setMenuState] = useState<{
     id: string;
     index: number;
     label: string;
     open: boolean;
     anchor: HTMLButtonElement;
-    box: { getBoundingClientRect: () => DOMRect };
+    box?: { getBoundingClientRect: () => DOMRect };
   } | null>(null);
   const menu = menuState?.open ? menuState.id : null;
-  const closeMenu = () => setMenuState((prev) => (prev?.open ? { ...prev, open: false } : prev));
+  const closeMenu = () => {
+    if (!menuState?.open) return;
+    // Freeze the handle's rect as the menu closes so reordering its row does not reposition the leaving menu.
+    const rect = menuState.anchor.getBoundingClientRect();
+    setMenuState({ ...menuState, open: false, box: { getBoundingClientRect: () => rect } });
+  };
   const current = state.key === key;
   if (!current) {
     setState({ key, order: ids });
     if (grab) setGrab(null);
-    closeMenu();
+    setMenuState(null);
   }
   const order = current ? state.order : ids;
   const grabbed = current ? grab : null;
@@ -478,10 +483,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   };
 
   const openMenu = (id: string, anchor: HTMLButtonElement) => {
-    const index = order.indexOf(id);
-    // Measure the handle once on open so reordering its row does not make Floating UI reposition the closing menu.
-    const rect = anchor.getBoundingClientRect();
-    setMenuState({ id, index, label: byId.get(id)!.label, open: true, anchor, box: { getBoundingClientRect: () => rect } });
+    setMenuState({ id, index: order.indexOf(id), label: byId.get(id)!.label, open: true, anchor });
   };
 
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>, id: string) => {
@@ -775,7 +777,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
       {menuState && (
         <Menu
           id={menuId}
-          anchor={menuState.box}
+          anchor={menuState.box ?? menuState.anchor}
           returnFocus={menuState.anchor}
           open={menuState.open}
           onOpenChange={closeMenu}
