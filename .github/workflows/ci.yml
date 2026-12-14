@@ -1198,7 +1198,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[1,2]') }}
+        shard: [1, 2, 3, 4]
     name: scripts (browser ${{ matrix.shard }}/${{ strategy.job-total }})
     env:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
