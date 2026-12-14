@@ -4509,6 +4509,32 @@ describe("MessageList windowing", () => {
     expect(itemQueries()).toBeGreaterThanOrEqual(1);
   });
 
+  it("reads no message box on a scroll that only moved the view, and reads them again once the content changes", async () => {
+    const { scroller } = await render(<Chat items={conversation(200)} />);
+    await scrollTo(scroller, Math.max(0, scroller.scrollTop - 500));
+    await settle(scroller);
+    const original = Element.prototype.getBoundingClientRect;
+    let reads = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("data-ouro") === "message" && /keepAnchor/.test(new Error().stack ?? "")) reads += 1;
+      return original.call(this);
+    });
+    const scrollOnce = () => {
+      scroller.scrollTop -= 1;
+      scroller.dispatchEvent(new Event("scroll"));
+    };
+    scrollOnce();
+    reads = 0;
+    scrollOnce();
+    expect(reads).toBe(0);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    content.setAttribute("data-ouro-message-list-item", "");
+    await act(async () => {});
+    reads = 0;
+    scrollOnce();
+    expect(reads).toBeGreaterThan(0);
+  });
+
   it("updates ResizeObserver slot subscriptions only when a slot's children change, and refreshes cached window geometry on in-place measurements", async () => {
     const observed: Element[] = [];
     const unobserved: Element[] = [];

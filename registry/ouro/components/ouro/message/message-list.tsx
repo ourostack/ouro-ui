@@ -821,6 +821,57 @@ function laidOut(element: Element): boolean {
   return element.getClientRects().length > 0;
 }
 
+/** A message's box, relative to the content's top: where it starts and ends. */
+export interface CachedAnchorBox {
+  at: number;
+  bottom: number;
+}
+
+/**
+ * What a scroll event may reuse from the one before it while nothing the boxes depend on has changed: the messages' boxes
+ * relative to the content (they do not move as the list scrolls), the messages themselves, and the scroller's `overflow-anchor`.
+ * It is cleared on a change to the messages, their sizes or the space above them, and by a pass that is not a scroll.
+ */
+export interface ScrollAnchorCache {
+  items: Element[] | undefined;
+  boxes: Map<Element, CachedAnchorBox | null> | undefined;
+  anchoring: boolean | undefined;
+  inlineAnchor: string | undefined;
+  clear(): void;
+  measure(node: Element, origin: number, readBox: (node: Element) => { top: number; bottom: number } | null): CachedAnchorBox | null;
+  readAnchoring(inlineValue: string, readComputed: () => boolean): boolean;
+}
+
+export function createScrollAnchorCache(): ScrollAnchorCache {
+  const cache: ScrollAnchorCache = {
+    items: undefined,
+    boxes: undefined,
+    anchoring: undefined,
+    inlineAnchor: undefined,
+    clear() {
+      cache.items = undefined;
+      cache.boxes = undefined;
+      cache.anchoring = undefined;
+      cache.inlineAnchor = undefined;
+    },
+    measure(node, origin, readBox) {
+      const hit = cache.boxes?.get(node);
+      if (hit !== undefined) return hit;
+      const box = readBox(node);
+      const relative = box === null ? null : { at: box.top - origin, bottom: box.bottom - origin };
+      cache.boxes?.set(node, relative);
+      return relative;
+    },
+    readAnchoring(inlineValue, readComputed) {
+      if (cache.anchoring !== undefined && cache.inlineAnchor === inlineValue) return cache.anchoring;
+      cache.inlineAnchor = inlineValue;
+      cache.anchoring = readComputed();
+      return cache.anchoring;
+    },
+  };
+  return cache;
+}
+
 /**
  * Halves `list`, laid out down the page, for the first message whose box `before` says is not yet past the point it looks
  * for. A hidden message's zero box would break the halving, so a step that lands on one goes to the nearest message
@@ -2047,15 +2098,28 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const browserAnchors = () => getComputedStyle(scroller).overflowAnchor === "auto";
     // The content's top without keepWhole's rounding padding, so releasing that padding on unpin never reads as content moving above the view.
     const contentOrigin = () => content.getBoundingClientRect().top + paddedRef.current;
-    let scrollItems: Element[] | undefined;
+    const scrollCache = createScrollAnchorCache();
+    // The sizes the anchors were last taken at: a scroll that finds them the same moved only the view, so the boxes it read still hold.
+    let takenHeight = -1;
+    let takenViewHeight = -1;
+    let takenViewWidth = -1;
+    let takenPadded = -1;
     const keepAnchor = (deferEnd?: boolean, scrolling = false): (() => void) | null => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
       // again. Left alone, what was taken before it was hidden is still good once it is shown and the resize observer runs.
       if (!laidOut(scroller)) return null;
+      const canReuse =
+        scrolling &&
+        content.offsetHeight === takenHeight &&
+        scroller.clientHeight === takenViewHeight &&
+        scroller.clientWidth === takenViewWidth &&
+        paddedRef.current === takenPadded;
+      if (!canReuse) scrollCache.clear();
+      scrollCache.boxes ??= new Map();
       // Where an app turned the browser's own anchoring on, the mark is not moved, which would stop WebKit's: it goes only once
       // the content has come up past it, where letting it go is a change the browser's own clamp would make anyway.
-      const anchoring = browserAnchors();
+      const anchoring = scrollCache.readAnchoring(scroller.style.overflowAnchor, browserAnchors);
       const endAt = contentEnd();
       // Only a shrink pulls endMark up before farthest(); a growth or unchanged end defers past geometry reads so writing
       // endMark.style.top never forces a synchronous layout before view and anchor reads.
@@ -2069,34 +2133,41 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Finds the anchors among the nodes, in the order they come in the page.
       const find = (nodes: readonly Element[]) => {
         const origin = contentOrigin();
+        const read = (node: Element) => scrollCache.measure(node, origin, (el) => (laidOut(el) ? boxOf(el) : null));
+        const viewTop = view.top - origin;
+        const viewBottom = view.bottom - origin;
         // Laid out, the messages' tops only grow down the page (one inside another starts within it), so the first whose top
         // is in view is found by halving, and only the messages near the view are read: a long conversation, scrolled, costs
         // what a short one does.
         // Stryker disable next-line EqualityOperator: a message whose top meets the view's edge to the pixel is the same anchor either way.
-        const first = halve(nodes, (box) => box.top < view.top);
+        const first = halveShown(
+          nodes,
+          (node) => read(node) !== null,
+          (node) => read(node)!.at < viewTop,
+        );
         // The messages whose top is in view, so not one partly above the view, whose growth the reader is not reading. When none
         // starts in view, the messages filling it, then those that start within a view's height below it.
         const held: { node: Element; at: number }[] = [];
         const take = (from: number, until: number) => {
           for (let at = from; at < nodes.length; at++) {
-            if (!laidOut(nodes[at]!)) continue;
-            const top = boxOf(nodes[at]!).top;
+            const box = read(nodes[at]!);
+            if (box === null) continue;
             // Stryker disable next-line EqualityOperator: a message whose top meets the edge to the pixel is out of the band either way.
-            if (top >= until) break;
-            held.push({ node: nodes[at]!, at: top - origin });
+            if (box.at >= until) break;
+            held.push({ node: nodes[at]!, at: box.at });
           }
         };
-        take(first, view.bottom);
+        take(first, viewBottom);
         if (held.length === 0) {
           // Back from the first below the view's top, those that reach into the view, through to a message that is inside no other.
           for (let at = first - 1; at >= 0; at--) {
-            if (!laidOut(nodes[at]!)) continue;
-            const box = boxOf(nodes[at]!);
+            const box = read(nodes[at]!);
+            if (box === null) continue;
             // Stryker disable next-line EqualityOperator: a message that ends exactly at the view's top is out of view either way, and one below follows it.
-            if (box.bottom > view.top) held.unshift({ node: nodes[at]!, at: box.top - origin });
+            if (box.bottom > viewTop) held.unshift({ node: nodes[at]!, at: box.at });
             if (!content.contains(nodes[at]!.parentElement!.closest(items))) break;
           }
-          take(first, view.bottom + view.height);
+          take(first, viewBottom + view.height);
           // A windowed list may draw only messages far below the view, as it is moved to a place not yet drawn: they hold it.
           if (held.length === 0) take(first, Infinity);
         }
@@ -2104,15 +2175,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
       };
       // A scroll changes which anchors sit in view, not the order of the mounted messages. A hold can run in the
       // commit before the mutation observer, so only scroll events can reuse the previous query.
-      if (!scrolling || !scrollItems) scrollItems = [...content.querySelectorAll(items)];
-      const messages = scrollItems;
+      if (!canReuse || !scrollCache.items) scrollCache.items = [...content.querySelectorAll(items)];
+      const messages = scrollCache.items;
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
       // shows, as when it is revealed in a windowed list, with the messages around it not drawn yet.
       // An anchor is never wholly above the view (those that reach into it are the ones taken), so it shows when it starts above the view's end.
       // Stryker disable next-line EqualityOperator,MethodExpression: a message whose edge meets the view's to the pixel shows none of itself either way; and where some anchors show, looking again with the children that hold no message finds those same messages showing, which hold the place alike.
-      if (!anchors.some(({ node }) => boxOf(node).top < view.bottom)) anchors = find(withBareChildren(content, messages));
+      if (!anchors.some(({ at }) => at < view.bottom - contentOrigin())) anchors = find(withBareChildren(content, messages));
       end = farthest();
+      takenHeight = content.offsetHeight;
+      takenViewHeight = scroller.clientHeight;
+      takenViewWidth = scroller.clientWidth;
+      takenPadded = paddedRef.current;
       taken = readTop(scroller);
       if (deferWrite) {
         if (deferEnd) return () => holdEnd(endAt);
@@ -2328,6 +2403,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,EqualityOperator: moving the mark to where it already is writes nothing, and a list whose space changed and whose mark stayed has it moved by the keepAnchor that follows every change of the space.
       const moved = px !== slack;
       slack = px;
+      scrollCache.clear();
       content.style.marginBlockStart = `${px}px`;
       placeFloor();
       // The mark held the content's end where the space put it: it follows the end.
@@ -2618,7 +2694,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = holdWith;
-    const follow = new ResizeObserver(hold);
+    const follow = new ResizeObserver(() => {
+      scrollCache.clear();
+      hold();
+    });
     follow.observe(content, { box: "border-box" });
     follow.observe(scroller);
     // Messages that move without the list changing size (a post moved to the end by a reply) resize nothing: while
@@ -2628,7 +2707,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // end without resizing anything, so the resize observer would not see it. The list's one action bar moving between
     // messages is left out: it shows on hover, and following it would move the list under the pointer.
     const moves = new MutationObserver((all) => {
-      scrollItems = undefined;
+      scrollCache.clear();
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
