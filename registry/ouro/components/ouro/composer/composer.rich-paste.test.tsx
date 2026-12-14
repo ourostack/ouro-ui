@@ -404,6 +404,12 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("e\nf g h i j");
     // Unformatted HTML with script/bare anchor/unsafe anchor yields to text/plain, while a valid link or list stays rich.
     await selectAll(editor);
+    await paste(editor, { "text/plain": "P\nQ", "text/html": '<div style="white-space:pre"><b>x</b><span style="white-space:collapse">a\n  b</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("**x**a b");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "P\nQ", "text/html": "<b>x</b>a\n   b" });
+    await expect.poll(() => seen.at(-1)).toBe("**x**a b");
+    await selectAll(editor);
     await paste(editor, { "text/plain": "r1\nr2", "text/html": '<script>x</script><a>bare</a><a href="javascript:alert(1)">r1</a><span>r2</span>' });
     await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
     await selectAll(editor);

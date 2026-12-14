@@ -559,7 +559,7 @@ function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
   const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
     if (node.nodeType === Node.TEXT_NODE) {
       const raw = node.textContent!;
-      const text = ws === "pre" ? normalizeLineBreaks(raw) : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : raw.replace(/\s+/g, " ");
+      const text = ws === "normal" ? raw.replace(/\s+/g, " ") : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : normalizeLineBreaks(raw);
       return text.split("\n").flatMap((part, index) => {
         const out = $createTextNode(part);
         formats.forEach((format) => out.toggleFormat(format));
