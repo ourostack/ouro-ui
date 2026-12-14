@@ -107,7 +107,7 @@ function useClock(now: () => number): [number, () => number] {
     },
     [read],
   );
-  const server = () => /* istanbul ignore next @preserve -- only a server render and hydration read it */ 0;
+  const server = /* istanbul ignore next @preserve -- only a server render and hydration read it */ () => 0;
   return [useSyncExternalStore(subscribe, () => store.current.value, server), read];
 }
 
