@@ -192,6 +192,31 @@ describe("Command rows", () => {
     await expect.poll(() => box.style.maxHeight).toBe("");
   });
 
+  it("measures the list's overflow for rows that do not fit its room, and spares that read for rows that sit well inside it", async () => {
+    await page.viewport(1280, 700);
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
+    let fits = 0;
+    Object.defineProperty(Element.prototype, "scrollHeight", {
+      ...own,
+      get(this: Element) {
+        if (this.getAttribute("role") === "listbox" && (new Error().stack ?? "").includes("/command/command.tsx")) fits += 1;
+        return own.get!.call(this);
+      },
+    });
+    try {
+      await show(3, false);
+      await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
+      await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      expect(fits, "reads for three rows").toBe(0);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      await show(40, true);
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+    } finally {
+      Object.defineProperty(Element.prototype, "scrollHeight", own);
+    }
+  });
+
   it("ends the list on a whole row or heading at rest, never through one, at any height and with or without groups", async () => {
     for (const height of [520, 600, 700, 800]) {
       for (const grouped of [false, true]) {

@@ -33,6 +33,7 @@ import {
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -814,10 +815,16 @@ export function Command(props: CommandProps): JSX.Element {
   // Never after a touch or pen tap, which opens the palette focused on itself, so no software keyboard pops up.
   useLayoutEffect(() => {
     if (!isOpenNow || lastInput() === "touch" || lastInput() === "pen") return;
+    // A palette kept mounted has its search on the page already: focused here, in the commit that opens it, with no scroll.
+    const input = searchInputRef.current;
+    if (input && !popupRef.current?.hidden) {
+      input.focus({ preventScroll: true });
+      if (document.activeElement === input) return;
+    }
     // Base UI shows the palette in the commit just after this one, which a microtask comes after: still in the task of
     // the key that opened it, before any later key. A palette shut again by then has no search to focus, or a hidden one.
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
-    queueMicrotask(() => searchInputRef.current?.focus());
+    queueMicrotask(() => searchInputRef.current?.focus({ preventScroll: true }));
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
@@ -862,30 +869,55 @@ export function Command(props: CommandProps): JSX.Element {
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
+  const recentsKey = showRecents ? recents.map((recent) => recent.label).join("\0") : "";
+  const recentsKeyRef = useRef(recentsKey);
+  const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
   const setRecentsRef = useCallback((row: HTMLDivElement) => {
     chipsContainer.current = row;
+    let lastRoom = Number.NaN;
+    let lastKey = "";
+    let lastNext = "";
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
-      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
-      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
+      const key = recentsKeyRef.current;
+      // The same room for the same chips, already shared out: nothing to measure again.
+      if (Math.abs(room - lastRoom) < 0.5 && key === lastKey && nodes.every((node) => node.style.maxWidth === lastNext)) return;
+      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
+      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
       // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
+      lastRoom = room;
+      lastNext = next;
+      lastKey = key;
       // Stryker disable next-line ConditionalExpression: writing the max width a chip already has changes nothing.
       for (const node of nodes) if (node.style.maxWidth !== next) node.style.maxWidth = next;
     };
     const observer = new ResizeObserver(share);
     observer.observe(row);
+    // Observing the row again reports it again, which shares the room out for the chips drawn since.
+    shareRecentsRef.current = () => {
+      observer.unobserve(row);
+      observer.observe(row);
+    };
     // Stryker disable next-line BlockStatement,ArrowFunction: a leftover observer on a removed row only calls share on a detached node, which a test cannot see.
     return () => {
       observer.disconnect();
+      shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: the row's observer is renewed when the recents change, so it reads the chips they draw.
-  }, [recents]); // eslint-disable-line react-hooks/exhaustive-deps -- re-shares the chips when the recents change
+    // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so it is the same function either way.
+  }, []);
+  const prevRecentsKey = useRef(recentsKey);
+  useLayoutEffect(() => {
+    recentsKeyRef.current = recentsKey;
+    if (prevRecentsKey.current === recentsKey) return;
+    prevRecentsKey.current = recentsKey;
+    if (isOpenNow && recentsKey) shareRecentsRef.current?.();
+  }, [isOpenNow, recentsKey]);
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
     if (!showRecents || event.key !== "ArrowDown") return;
     // A row the pointer highlighted is walked from, not skipped for the chips.
@@ -1123,7 +1155,7 @@ export function Command(props: CommandProps): JSX.Element {
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
                 initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== popupRef.current!.querySelector("input")
+                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== (searchInputRef.current ?? popupRef.current!.querySelector("input"))
                 }
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
@@ -1386,26 +1418,53 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
       if (!snap || !node) return;
       const box = node.parentElement!;
-      const fit = () => {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (node.hidden || box.clientHeight === 0) {
+      let boxMetrics: { winH: number; styleMax: string; padding: number; tallest: number; nodeMax: number } | null = null;
+      const fit = (entries?: readonly ResizeObserverEntry[] | Event) => {
+        // Stryker disable next-line ConditionalExpression,BlockStatement: a hidden list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
+        if (node.hidden) {
           settled.current = 0;
           return;
         }
+        // The box's content height as the observer just reported it, which reads no layout.
+        const boxEntry = Array.isArray(entries) ? (entries as readonly ResizeObserverEntry[]).find((entry) => entry.target === box) : undefined;
+        const boxContentH = boxEntry?.contentBoxSize?.[0]?.blockSize;
         // A box whose height follows its content is as tall as the list's last cut, so its room comes from its CSS max-height:
         // otherwise each narrower result list would shrink the room the next one gets. That max-height holds the padding and
         // border under border-box and neither under content-box; clientHeight holds the padding only.
-        const boxStyle = getComputedStyle(box);
-        // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
-        const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
+        // What the box's styles give is read once, and again only when the window or the box's own max-height changes.
+        if (!(boxMetrics?.winH === innerHeight && boxMetrics.styleMax === box.style.maxHeight)) {
+          const boxStyle = getComputedStyle(box);
+          // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
+          const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
+          // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
+          const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
+          // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
+          const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
+          // Its own max-height is only the room's bound while no cut is set; with one set, the cut is what it reads.
+          const nodeMaxHeight = node.style.maxHeight ? "" : getComputedStyle(node).maxHeight;
+          boxMetrics = { winH: innerHeight, styleMax: box.style.maxHeight, padding, tallest, nodeMax: nodeMaxHeight ? (nodeMaxHeight.endsWith("px") ? parseFloat(nodeMaxHeight) : Infinity) : 0 };
+        }
+        const { padding, tallest, nodeMax } = boxMetrics!;
+        const boxClientH = typeof boxContentH === "number" ? boxContentH + padding : box.clientHeight;
+        // Stryker disable next-line all: a collapsed box only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
+        if (boxClientH <= 0) {
+          boxMetrics = null;
+          settled.current = 0;
+          return;
+        }
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
-        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
-        const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
-        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
+        let room = (Number.isFinite(tallest) ? Math.max(boxClientH, tallest) : boxClientH) - padding;
+        let hasSibling = false;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
+        for (const other of box.children) {
+          if (other === node) continue;
+          hasSibling = true;
+          room -= (other as HTMLElement).offsetHeight;
+        }
+        if (canSkipOverflowFit(boxContentH, node.style.maxHeight, room, nodeMax, hasSibling)) {
+          settled.current = Math.round(boxContentH!);
+          return;
+        }
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;
@@ -1437,20 +1496,24 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
+      const onResize = () => {
+        boxMetrics = null;
+        fit();
+      };
       const watch = new ResizeObserver(fit);
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
       // The palette's own size is held by this list's cut, so a taller window has to be heard on its own.
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-      window.addEventListener("resize", fit);
+      window.addEventListener("resize", onResize);
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       return () => {
         observer.current = null;
         // Stryker disable next-line CallExpression: the box leaves the page with the palette and never resizes again, so an observer left connected calls nothing; disconnecting lets it go sooner.
         watch.disconnect();
         // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-        window.removeEventListener("resize", fit);
+        window.removeEventListener("resize", onResize);
       };
     },
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.

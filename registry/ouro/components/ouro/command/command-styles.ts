@@ -1,5 +1,6 @@
 export {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -301,6 +302,11 @@ function fairShare(natural: readonly number[], room: number): number {
     left -= width;
   }
   return Infinity;
+}
+
+/** Whether an auto-height `CommandList` fits strictly inside its box and its own max-height, so neither `offsetHeight` nor `scrollHeight` need reading. @internal */
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && typeof boxContentH === "number" && boxContentH > 0 && Number.isFinite(room) && boxContentH + 1 < Math.min(room, nodeMax);
 }
 
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */

@@ -58,7 +58,7 @@ describe("Command recents", () => {
     await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
   });
 
-  it("watches the recents row anew when the recents change, and lets the old watch go", async () => {
+  it("keeps one watch on the recents row, and reports the row again only when the chips' labels change", async () => {
     const show = (labels: string[]) =>
       act(async () =>
         roots[roots.length - 1]!.render(
@@ -75,10 +75,33 @@ describe("Command recents", () => {
     await show(["Pie"]);
     const row = document.querySelector("[data-ouro-command-recents]")!;
     const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const unobserved = vi.spyOn(ResizeObserver.prototype, "unobserve");
     const released = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    await show(["Pie"]);
+    expect(observed).not.toHaveBeenCalled();
     await show(["Pie", "Soup"]);
     expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
-    expect(released).toHaveBeenCalled();
+    expect(unobserved.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
+    expect(released).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-ouro-command-recents]")).toBe(row);
+  });
+
+  it("shares the row out again for chips whose labels changed, and keeps what it shared for a render that changes nothing", async () => {
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command title="Go to" open onOpenChange={() => {}} recents={labels.map((label) => ({ label, onSelect: () => {} }))} items={[{ label: "Bread", onSelect: () => {} }]} />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    const long = "Soup of the day with a very long name ".repeat(4);
+    await show([long, "Stew of the evening with a very long name ".repeat(4)]);
+    await expect.poll(() => chips().map((chip) => chip.style.maxWidth).every((width) => width !== "")).toBe(true);
+    const shared = chips().map((chip) => chip.style.maxWidth);
+    await show([long, "Stew of the evening with a very long name ".repeat(4)]);
+    expect(chips().map((chip) => chip.style.maxWidth)).toEqual(shared);
+    await show(["Pie", "Soup"]);
+    await expect.poll(() => chips().map((chip) => chip.style.maxWidth)).toEqual(["", ""]);
   });
 
   it("asks for a fit again when only loading, the number of rows or which rows they are changes, and not when a render brings the same rows", async () => {
