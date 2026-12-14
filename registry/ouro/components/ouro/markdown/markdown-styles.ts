@@ -44,6 +44,6 @@ const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono 
 
 /** @internal */
 const ruleClass = "m-0 h-0 w-full border-0 border-t border-solid border-border";
-
+/** Before the copy button arrives, a streaming code block still holds the bar's height, so the caption stays put. */
 /** A streaming code block that has no copy button yet still holds the bar's height, so the caption stays put when the button arrives. */
 const codeBarClass = "grid-rows-[minmax(calc(var(--spacing)*12),auto)_minmax(0,1fr)] [[data-ouro-message-content]_&]:grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]";
