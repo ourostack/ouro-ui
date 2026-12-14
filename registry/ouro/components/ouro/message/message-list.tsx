@@ -530,8 +530,8 @@ function drawCarried(content: HTMLElement, px: number): void {
 
 /** Draws the content where it is again, and gives back the layer `drawCarried` gave it. */
 function dropCarried(content: HTMLElement): void {
-  content.style.removeProperty("translate");
-  content.style.removeProperty("will-change");
+  if (content.style.translate) content.style.removeProperty("translate");
+  if (content.style.willChange) content.style.removeProperty("will-change");
 }
 
 /** The messages in `content`, leaving out any message inside another one. */
@@ -1999,6 +1999,21 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // How far the content is drawn up (a `translate`) to hold the reader's place while the wheel turns: what the scroll position
   // takes once the wheel rests, or before the reader reaches an end. Set by the effect below.
   const carriedRef = useRef(0);
+  // Set when open() scrolls to the end, so the listeners on that one trusted scroll event skip the layout reads that scroll brings.
+  const openScroll = useRef<{ armed: boolean; event: Event | null; frame: number }>({ armed: false, event: null, frame: 0 });
+  const clearOpenScroll = useCallback(() => {
+    cancelAnimationFrame(openScroll.current.frame);
+    openScroll.current = { armed: false, event: null, frame: 0 };
+  }, []);
+  const isOpenScroll = (event: Event): boolean => {
+    if (!event.isTrusted) return false;
+    const own = openScroll.current;
+    if (own.event === event) return true;
+    if (!own.armed) return false;
+    own.armed = false;
+    own.event = event;
+    return true;
+  };
 
   const toBottom = useCallback(() => {
     const scroller = scrollerRef.current!;
@@ -2263,6 +2278,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held.current = false;
       return reachesEnd;
     };
+    // The scroll to the end that opens the list brings one trusted scroll event, which the listeners skip: it holds nothing they need to read.
+    const followEndOpening = () => {
+      const before = readTop(scroller);
+      followEnd();
+      if (ownTop.current === null || ownTop.current === before) return;
+      clearOpenScroll();
+      openScroll.current.armed = true;
+      openScroll.current.frame = requestAnimationFrame(() => {
+        openScroll.current = { armed: false, event: null, frame: 0 };
+        ownTop.current = null;
+      });
+    };
     const open = (mounting?: boolean) => {
       if (content.querySelector(items) === null) return;
       opened = true;
@@ -2274,7 +2301,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
       if (!target) {
         pinned.current = mounting || atBottom();
-        if (pinned.current) followEnd();
+        if (pinned.current) followEndOpening();
         // Stryker disable next-line CallExpression: on empty-to-nonempty open the same commit's follow/windowSync runs hold() -> keepAnchor() right after.
         pendingEndRef.current = keepAnchor(mounting);
         return;
@@ -2291,7 +2318,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
     };
-    followEnd();
+    followEndOpening();
     open(true);
     // Stryker disable next-line ConditionalExpression: open(true) already ran keepAnchor(true) when messages were present, so running it again when opened is true only repeats the same endAt read.
     if (!opened) pendingEndRef.current = keepAnchor(true);
@@ -2409,9 +2436,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // on screen moves. Short of it (the reader scrolled back up, into the space, but not to its very top) the space stays,
     // since letting it go there would move a message they can see.
     const release = () => {
+      if (slack === 0 || turning()) return;
       const top = readTop(scroller) === 0;
       // Stryker disable next-line EqualityOperator: a reader exactly the space's height down lets it go now or at their next scroll, and nothing on screen moves either way.
-      if (slack === 0 || turning() || (!top && readTop(scroller) < slack)) return;
+      if (!top && readTop(scroller) < slack) return;
       // Scrolled while the space still holds the scroll range, then the space goes.
       const range = farthest();
       const gone = slack;
@@ -2504,6 +2532,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
+      openScroll.current.armed = false;
       heading = Math.sign(event.deltaY) || heading;
       const now = performance.now();
       const gap = now - wheelAt;
@@ -2552,7 +2581,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("wheel", onWheel, { passive: true });
     // When the reader last did something that may scroll the list, besides the wheel (turning), or code asked the list to scroll
     // (scrollTo, scrollBy: a find's smooth scroll to its match, an app's own), which may take frames to get there.
-    const onInput = () => void ((inputAt.current = performance.now()), (wheelTop = readTop(scroller)));
+    const onInput = () => void ((openScroll.current.armed = false), (inputAt.current = performance.now()), (wheelTop = readTop(scroller)));
     // Stryker disable next-line BooleanLiteral: passive only tells the browser these listeners never cancel the event; onInput never calls preventDefault, so no test can observe it.
     for (const type of ["pointerdown", "keydown", "touchstart"]) scroller.addEventListener(type, onInput, { capture: true, passive: true });
     const asked = (name: "scrollTo" | "scrollBy") => {
@@ -2730,6 +2759,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
       // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
       if (event.target !== scroller) return;
+      if (isOpenScroll(event)) return;
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
@@ -2810,8 +2840,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
     // Stryker disable next-line all: toBottom never changes, so outside a StrictMode remount this runs only when the list unmounts, its scroller and content with it, and nothing reads what it undoes; as with the window's cleanup below, it frees memory only.
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
-  }, [toBottom]);
+    return () => (clearOpenScroll(), ["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
+  }, [toBottom, clearOpenScroll]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
@@ -3380,6 +3410,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const content = contentRef.current!;
     const state = reader.current;
     const byReader = () => {
+      openScroll.current.armed = false;
       state.at = performance.now();
       if (state.guard === undefined) {
         state.guard = { top: null, snapshot: null };
@@ -3392,6 +3423,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onScroll = (event: Event) => {
       // A capture listener also hears a nested scroller's scroll, which does not bubble.
       if (event.target !== scroller) return;
+      if (isOpenScroll(event)) {
+        ownTop.current = null;
+        return;
+      }
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
@@ -4025,7 +4060,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       setTimeout(() => (tabbing = null));
     };
     // The messages, found again only when messages come or go (`sync`), and on a scroll, except while the wheel turns: then once it rests, or at a Tab or focus.
-    const scrolled = () => wheelPlace.onScroll();
+    const scrolled = () => {
+      wheelPlace.onScroll();
+    };
     const onWheel = () => wheelPlace.onWheel();
 
     sync(true, true);

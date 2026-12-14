@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, createWheelPlaceGate } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -103,6 +103,31 @@ describe("MessageList wheel marks", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     await act(async () => {});
     expect(guard.getAttribute("tabindex")).toBe("-1");
+  });
+});
+
+describe("MessageList open scroll", () => {
+  it("reads far fewer message boxes in the scroll event its own scroll to the newest message brings than a reader's scroll does", async () => {
+    const reads = new Map<Event, number>();
+    const original = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const event = window.event;
+      if (event?.type === "scroll" && this.closest("[data-ouro-message-list-scroller]")) {
+        reads.set(event, (reads.get(event) ?? 0) + 1);
+      }
+      return original.call(this);
+    });
+    const order: Event[] = [];
+    const onScroll = (event: Event) => order.push(event);
+    window.addEventListener("scroll", onScroll, { capture: true });
+    onTestFinished(() => window.removeEventListener("scroll", onScroll, { capture: true }));
+    const scroller = await mount();
+    await wait(200);
+    await scrollTo(scroller, 0);
+    const [opening, ...later] = order;
+    const reader = Math.max(0, ...later.map((event) => reads.get(event) ?? 0));
+    expect(reader).toBeGreaterThan(0);
+    expect(reads.get(opening!) ?? 0).toBeLessThan(reader / 2);
   });
 });
 
