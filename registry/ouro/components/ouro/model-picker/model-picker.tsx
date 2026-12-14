@@ -519,7 +519,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
               <BaseCombobox.Empty data-slot="model-picker-empty" className={emptyClass}>
                 {emptyLabel}
               </BaseCombobox.Empty>
-              <BaseCombobox.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <BaseCombobox.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
                 {groups.map((group) =>
                   group.label === undefined ? (
                     group.rows.map(row)
