@@ -35,8 +35,45 @@ jobs:
         run: |
           curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/1adeda52d658498952a81f9201cf18adfc5f7674/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
             && node "$RUNNER_TEMP/yield.mjs" || echo "::warning::the yield step could not run; the sweep proceeds"
-  screens-shard:
+  site-build:
+    # Build site/dist once for every shard instead of running pnpm site:build in each of the 80 shards.
     needs: [yield]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.tree.outputs.name }}
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - id: build
+        continue-on-error: true
+        run: pnpm site:build
+      - id: tree
+        if: steps.build.outcome == 'success'
+        run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: site/dist
+          retention-days: 1
+          overwrite: true
+  screens-shard:
+    needs: [yield, site-build]
+    if: ${{ !cancelled() && needs.site-build.outputs.artifact != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -48,8 +85,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160]
-    name: screens (${{ matrix.shard }}/160)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80]
+    name: screens (${{ matrix.shard }}/80)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,12 +97,15 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: pnpm site:build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.site-build.outputs.artifact }}
+          path: site/dist
       - uses: ./.github/actions/check
         continue-on-error: true
         with:
           targets: site/dist
-          shard: ${{ matrix.shard }}/160
+          shard: ${{ matrix.shard }}/80
           script: registry/ouro/check/check.ts
           config: .github/ouro-check.json
           install-browser: "false"
