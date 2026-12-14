@@ -507,7 +507,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   if (!searchable) {
     return (
       <>
-        <div data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
+        <div data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {items}
         </div>
         {footerOf(footer)}
