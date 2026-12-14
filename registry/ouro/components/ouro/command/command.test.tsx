@@ -8,7 +8,7 @@ import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
-import { queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
+import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
@@ -662,6 +662,97 @@ describe("Command typing layout reads", () => {
     expect(reads).toHaveLength(0);
     expect(list.scrollHeight).toBe(realRead("scrollHeight", list));
     expect(reads.length).toBeGreaterThan(0);
+  });
+
+  it("answers the real input overflow while a key is held and after a key whose handlers stop short of the row", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    await userEvent.keyboard("{a>}");
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+    await userEvent.keyboard("{/a}");
+    field.addEventListener("keydown", (event) => event.stopPropagation());
+    await userEvent.keyboard("b");
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+  });
+
+  it("measures the search input's overflow for the End key", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    const reads = spyReads("scrollWidth", () => field);
+    await userEvent.keyboard("{End}");
+    expect(reads.length).toBeGreaterThan(0);
+  });
+
+  it("marks a search row for the input with keyboard focus inside it, and stops once released", () => {
+    const row = document.createElement("div");
+    row.innerHTML = "<input>";
+    document.body.append(row);
+    const release = bindCommandSearchFocus(row);
+    row.querySelector("input")!.focus();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    row.querySelector("input")!.blur();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    release();
+    row.querySelector("input")!.focus();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    row.remove();
+  });
+
+  it("marks a search row whose input already has focus, and not one with focus outside it", () => {
+    const outside = document.createElement("input");
+    const row = document.createElement("div");
+    row.innerHTML = "<input>";
+    document.body.append(outside, row);
+    outside.focus();
+    const release = bindCommandSearchFocus(row);
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    release();
+    row.querySelector("input")!.focus();
+    const again = bindCommandSearchFocus(row);
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    again();
+    outside.remove();
+    row.remove();
+  });
+
+  it("answers an empty size for both reads of a guarded element while its flag is set, and the real sizes once released", () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:50px;height:50px;overflow:auto";
+    box.innerHTML = '<div style="width:200px;height:200px"></div>';
+    document.body.append(box);
+    const flag = { current: true };
+    const release = guardInputScrollMetrics(box, flag);
+    expect([box.scrollWidth, box.clientWidth]).toEqual([0, 0]);
+    flag.current = false;
+    expect(box.scrollWidth).toBe(200);
+    expect(box.clientWidth).toBe(50);
+    flag.current = true;
+    release();
+    expect(box.scrollWidth).toBe(200);
+    box.remove();
+  });
+
+  it("answers an empty size for a list's height reads only while it sits unscrolled, and lets go of its scroll listener", async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:50px;height:50px;overflow:auto";
+    box.innerHTML = '<div style="width:20px;height:200px"></div>';
+    document.body.append(box);
+    const flag = { current: true };
+    const remove = vi.spyOn(box, "removeEventListener");
+    const release = guardUnscrolledListMetrics(box, flag);
+    expect([box.scrollHeight, box.clientHeight]).toEqual([0, 0]);
+    box.scrollTop = 30;
+    await expect.poll(() => box.scrollHeight).toBe(200);
+    expect(box.clientHeight).toBe(50);
+    box.scrollTop = 0;
+    await expect.poll(() => box.scrollHeight).toBe(0);
+    flag.current = false;
+    expect(box.scrollHeight).toBe(200);
+    release();
+    expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
+    box.remove();
   });
 
   it("sets the search row's focus mark with keyboard focus in its input and clears it when focus leaves", async () => {

@@ -305,21 +305,17 @@ function fairShare(natural: readonly number[], room: number): number {
 
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
 function bindCommandSearchFocus(search: Element): () => void {
-  const sync = (target: EventTarget | null) => {
-    search.toggleAttribute("data-ouro-search-focused", target instanceof HTMLInputElement && search.contains(target) && target.matches(":focus-visible"));
-  };
-  const onFocusIn = (event: Event) => sync(event.target);
-  const onFocusOut = () => sync(null);
-  sync(search.ownerDocument.activeElement);
-  search.addEventListener("focusin", onFocusIn);
-  search.addEventListener("focusout", onFocusOut);
+  const sync = () => search.toggleAttribute("data-ouro-search-focused", search.querySelector("input:focus-visible") !== null);
+  sync();
+  search.addEventListener("focusin", sync);
+  search.addEventListener("focusout", sync);
   return () => {
-    search.removeEventListener("focusin", onFocusIn);
-    search.removeEventListener("focusout", onFocusOut);
+    search.removeEventListener("focusin", sync);
+    search.removeEventListener("focusout", sync);
   };
 }
 
-/** Answers zero for a pair of layout reads on an element while `skip` says so, and the real sizes otherwise. */
+/** Substitutes an empty size for a pair of layout reads on an element while `skip` is set, and returns the real sizes otherwise. */
 function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: "clientWidth" | "clientHeight", skip: () => boolean): () => void {
   for (const prop of [a, b]) {
     Object.defineProperty(el, prop, {
@@ -342,6 +338,15 @@ function guardInputScrollMetrics(input: HTMLElement, suppress: { readonly curren
 }
 
 /** Keeps typing from making an unscrolled results list measure whether it scrolls, a read that forces layout. */
-function guardUnscrolledListMetrics(node: HTMLElement, suppress: { readonly current: boolean }, scrolled: { readonly current: boolean }): () => void {
-  return guardMetricPair(node, "scrollHeight", "clientHeight", () => suppress.current && !scrolled.current);
+function guardUnscrolledListMetrics(node: HTMLElement, suppress: { readonly current: boolean }): () => void {
+  let scrolled = false;
+  const onScroll = () => {
+    scrolled = node.scrollTop > 0;
+  };
+  node.addEventListener("scroll", onScroll, { passive: true });
+  const stop = guardMetricPair(node, "scrollHeight", "clientHeight", () => suppress.current && !scrolled);
+  return () => {
+    node.removeEventListener("scroll", onScroll);
+    stop();
+  };
 }

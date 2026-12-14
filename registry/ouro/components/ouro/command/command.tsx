@@ -1368,19 +1368,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
-  const scrolled = useRef(false);
-  useLayoutEffect(() => {
-    const node = list.current!;
-    const onScroll = () => {
-      scrolled.current = node.scrollTop > 0;
-    };
-    node.addEventListener("scroll", onScroll, { passive: true });
-    const stopGuard = guardUnscrolledListMetrics(node, suppressMetricsRef, scrolled);
-    return () => {
-      node.removeEventListener("scroll", onScroll);
-      stopGuard();
-    };
-  }, [suppressMetricsRef]);
+  useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
