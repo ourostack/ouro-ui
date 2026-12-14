@@ -2469,6 +2469,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         chromium,
         engine: args.engine,
         ...executable,
+        ...(env.OURO_CHECK_RUNNER_BASELINE_MS ? { calibration: { baselineMs: Number(env.OURO_CHECK_RUNNER_BASELINE_MS), factor: RUNNER_CALIBRATION.factor } } : {}),
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
