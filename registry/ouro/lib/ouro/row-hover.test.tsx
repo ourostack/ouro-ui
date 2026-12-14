@@ -143,6 +143,9 @@ describe("useRowHover", () => {
       made.length = 0;
       await act(async () => void pointer(target, "pointerdown", "mouse", { x: 5, y: 5 }));
       expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(document as unknown as Element, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
     }
