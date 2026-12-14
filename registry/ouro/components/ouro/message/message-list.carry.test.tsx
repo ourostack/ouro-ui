@@ -768,6 +768,8 @@ describe("MessageList carry and reach", () => {
     vi.advanceTimersByTime(80);
     timeline += 16;
     frames.step(16);
+    timeline += 16;
+    frames.step(16);
     expect(content.style.translate).toBe("");
     frames.release();
     // 2) pay() cancels a pending restFrame when called directly while turning() is false.
@@ -905,6 +907,7 @@ describe("MessageList carry and reach", () => {
       timeline += 60;
       vi.advanceTimersByTime(80);
       await frame();
+      await frame();
       expect(content.style.translate).toBe("");
       // A fresh turn later starts with wheelGap 0, so a single wheel event rests in 80 ms rather than 2 * WHEEL_GAP (240 ms).
       clock.now += 200;
@@ -916,7 +919,35 @@ describe("MessageList carry and reach", () => {
       timeline += 100;
       vi.advanceTimersByTime(80);
       await frame();
+      await frame();
       expect(content.style.translate).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pays a carry only after two quiet frames, so one slow frame in the middle of a wheel flick pays nothing", async () => {
+    const clock = { now: 10_000 };
+    let timeline = 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const { scroller, rerender } = await render(<Chat items={conversation(200, 100)} windowing={false} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 800);
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      await rerender(<Chat items={conversation(205, 95)} windowing={false} springy={false} />);
+      await expect.poll(() => content.style.translate).not.toBe("");
+      clock.now += 500;
+      timeline += 500;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).not.toBe("");
+      await frame();
+      await expect.poll(() => content.style.translate).toBe("");
     } finally {
       vi.useRealTimers();
     }

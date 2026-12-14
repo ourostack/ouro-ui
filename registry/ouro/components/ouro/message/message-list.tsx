@@ -2405,6 +2405,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const turning = () => wheelScrolling || performance.now() - wheelAt < Math.max(WHEEL_REST, 2 * wheelGap) || document.timeline.currentTime === wheelFrame;
     let resting: ReturnType<typeof setTimeout> | undefined;
     let restFrame = 0;
+    // Quiet frames seen since the wheel last turned or the reader's position last moved: a slow frame in a flick is not a rest.
+    let restQuiet = 0;
     // How close to an end, in px, the reader comes before the scroll position takes what is carried: a few frames of a fast wheel.
     const edge = () => scroller.clientHeight / 4;
     // The end the wheel last turned toward: -1 the top, 1 the bottom, 0 either, before it turns.
@@ -2555,10 +2557,22 @@ export function MessageList(props: MessageListProps): JSX.Element {
           (restFrame = requestAnimationFrame(() => {
             // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
             if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
-            return turning() ? rest() : pay();
+            return settleRest();
           })),
         WHEEL_REST,
       );
+    };
+    const settleRest = () => {
+      if (turning()) {
+        restQuiet = 0;
+        return rest();
+      }
+      if (++restQuiet < 2) {
+        restFrame = requestAnimationFrame(() => settleRest());
+        return;
+      }
+      restQuiet = 0;
+      pay();
     };
     const carry = (by: number) => {
       carriedRef.current += by;
@@ -2822,6 +2836,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // in, as a scroll the page makes in that frame (a scrollbar, a jump) is none of the wheel's, and with no scrollend after it
       // would keep the place held by drawing for good. The list's own write is none of the wheel's, and leaves the turn's start.
       if (readTop(scroller) !== ownTop.current) {
+        restQuiet = 0;
         if (event.isTrusted && ended) endSoon();
         if (event.isTrusted && "onscrollend" in scroller && wheelStarts && performance.now() - wheelAt < WHEEL_START) wheelScrolling = true;
         wheelStarts = false;
@@ -2881,7 +2896,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let ended = 0;
     const endSoon = () => {
       clearTimeout(ended);
-      ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump(), turning() ? rest() : pay()), WHEEL_REST);
+      ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump(), settleRest()), WHEEL_REST);
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
