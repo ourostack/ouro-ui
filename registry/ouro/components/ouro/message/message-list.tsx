@@ -2875,6 +2875,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
         wide.current = true;
         chunked.current = true;
+        widenSlice.current = true;
         budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring as it widens finds the heights the last sync measured, and changes nothing.
         windowSync.current!(true);
@@ -3292,7 +3293,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom < from && drawnTo >= keepFrom) from = Math.max(drawnFrom, keepFrom);
       // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnTo > to && drawnFrom <= keepTo) to = Math.min(drawnTo, keepTo);
-      if (!regroupedAny && wide.current) {
+      if (!regroupedAny && wide.current && !widenSlice.current) {
         const margin = over - 60;
         // Stryker disable next-line EqualityOperator: a child that sits at the exact 60 px hysteresis pixel draws or not, and the next scroll corrects it.
         if (starts[drawnFrom]! <= viewTop - margin) from = Math.max(from, drawnFrom);
@@ -3306,7 +3307,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Post-open widen expands overscan in bounded per-frame slices (<= 320 px, at least 1 row) so heavy rows never spike one frame.
       if (chunked.current && wide.current && !farJump.current) {
         chunked.current = false;
-        widenSlice.current = true;
         for (const key of inBand) {
           // Stryker disable next-line ConditionalExpression: candidates below already filters !drawn.has(key), so adding an already-drawn key here changes nothing.
           if (!tops.current.has(key)) {
@@ -3353,8 +3353,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
           chunk++;
         }
         const later = candidates.slice(chunk).map(({ key }) => key);
-        // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: reader scrolls reset widenSlice.current = false before adding scroll-exposed keys, so clearing it when widening finishes only avoids stale state between widenings.
-        if (later.length === 0) widenSlice.current = false;
         exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
@@ -3366,6 +3364,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           drip();
         }
       }
+      if (!arriving.current.size) widenSlice.current = false;
       // Stryker disable next-line StringLiteral: keys joined with no separator tell two bands apart too, but for keys that run into each other.
       const id = inBand.join("\n");
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
