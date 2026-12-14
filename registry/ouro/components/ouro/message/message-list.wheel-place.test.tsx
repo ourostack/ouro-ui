@@ -1,7 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList, createWheelPlaceGate } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, canDeferWheelMarks, createWheelPlaceGate } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -215,5 +215,16 @@ describe("createWheelPlaceGate", () => {
     expect(placed).toBe(0);
     gate.onScroll();
     expect(placed).toBe(1);
+  });
+});
+
+describe("canDeferWheelMarks", () => {
+  it("defers marks while the wheel turns and a focused message stays in the page, and not once it leaves, or on a switch or a wait", () => {
+    const state = { wheeling: true, waiting: false, switched: false, focusedConnected: true };
+    expect(canDeferWheelMarks(state)).toBe(true);
+    expect(canDeferWheelMarks({ ...state, wheeling: false })).toBe(false);
+    expect(canDeferWheelMarks({ ...state, focusedConnected: false })).toBe(false);
+    expect(canDeferWheelMarks({ ...state, waiting: true })).toBe(false);
+    expect(canDeferWheelMarks({ ...state, switched: true })).toBe(false);
   });
 });

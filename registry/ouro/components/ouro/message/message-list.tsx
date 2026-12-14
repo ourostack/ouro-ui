@@ -683,6 +683,24 @@ function extentOf(slot: Element): { top: number; size: number } {
 }
 
 /**
+ * Whether `sync` and the keyboard marks may wait out a wheel scroll: no conversation switch or empty-list wait is pending, and a focused
+ * message, if one is held, is still in the page. A focused message that went runs them at once so focus is not lost.
+ */
+export function canDeferWheelMarks({
+  wheeling,
+  waiting,
+  switched,
+  focusedConnected,
+}: {
+  wheeling: boolean;
+  waiting: boolean;
+  switched: boolean;
+  focusedConnected: boolean;
+}): boolean {
+  return wheeling && !waiting && !switched && focusedConnected;
+}
+
+/**
  * Holds back the roving tabindex's `place()`, and, with focus outside the list, the marks `sync` writes, while a wheel scroll turns, and runs it at
  * once on a Tab, on focus, or once the wheel rests.
  */
@@ -3826,7 +3844,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // After React's commit, so it reads no layout unless the Tab stop went: reading where messages
     // are here would lay the page out before the browser does, at every new message.
     let marksStale = false;
-    const canDeferMarks = () => wheelPlace.isWheeling() && !scroller.contains(doc.activeElement) && !waiting && !switched.current && focused === null;
+    const canDeferMarks = () =>
+      canDeferWheelMarks({ wheeling: wheelPlace.isWheeling(), waiting, switched: switched.current, focusedConnected: focused === null ? doc.activeElement !== scroller : focused.isConnected });
     const sync = (changed: boolean, force = false) => {
       if (!force && canDeferMarks()) {
         if (changed) marksStale = true;
