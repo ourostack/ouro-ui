@@ -309,7 +309,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const ids = [...byId.keys()];
   // The list keeps its own order until `items` arrive in another one (or with other rows).
   const key = JSON.stringify(ids);
-  const [state, setState] = useState<{ key: string; order: string[] }>({ key, order: ids });
+  const [state, setState] = useState({ key, order: ids });
   /** The row picked up from the keyboard, and the order to go back to on Escape. */
   const [grab, setGrab] = useState<{ id: string; origin: string[] } | null>(null);
   /** The row a pointer is dragging. */

@@ -628,6 +628,28 @@ describe("Reorderable", () => {
         await menuOpen();
         await press("{Escape}");
         await menuClosed();
+        // ArrowUp and ArrowDown on an ungrabbed handle open the menu and prevent default scrolling.
+        for (const arrow of ["ArrowUp", "ArrowDown"]) {
+          const ev = new KeyboardEvent("keydown", { key: arrow, bubbles: true, cancelable: true });
+          await act(async () => grip.dispatchEvent(ev));
+          expect(ev.defaultPrevented).toBe(true);
+          await menuOpen();
+          await press("{Escape}");
+          await menuClosed();
+        }
+        // Starting a touch drag while the desktop menu is open closes it (touch pointerdown skips mouse outside-press).
+        await act(async () => grip.click());
+        await menuOpen();
+        await menuSettled();
+        const box = grip.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        await act(async () => {
+          grip.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 9, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+          grip.dispatchEvent(new PointerEvent("pointermove", { pointerId: 9, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y + 20, bubbles: true, cancelable: true }));
+          grip.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true }));
+        });
+        await menuClosed();
       } finally {
         await page.viewport(414, 896);
       }
@@ -691,11 +713,22 @@ describe("Reorderable", () => {
       }
     });
 
+    it("fills {n} and {total} placeholders in handleLabel for both the handle and its menu", async () => {
+      await render(list({ handleLabel: "Reorder {label}, {n} of {total}" }));
+      const grip = page.getByRole("button", { name: "Reorder Sear, 1 of 4" }).element() as HTMLButtonElement;
+      expect(grip.getAttribute("aria-label")).toBe("Reorder Sear, 1 of 4");
+      await act(async () => grip.click());
+      await menuOpen();
+      expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Reorder Sear, 1 of 4");
+      await press("{Escape}");
+      await menuClosed();
+    });
+
     it("keeps Space for picking up: it opens no menu, held down it does nothing more, and any activation drops the row", async () => {
       const element = await render(list());
       await focus("Sear");
       await press(" ");
-      expect(handle("Sear").hasAttribute("data-grabbed")).toBe(true);
+      expect(handle("Sear").getAttribute("data-grabbed")).toBe("");
       expect(handle("Sear").getAttribute("aria-expanded")).toBe("false");
       expect(document.querySelector('[role="menu"]')).toBeNull();
       // A key held down repeats: the row is not dropped and picked up again.

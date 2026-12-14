@@ -1653,7 +1653,8 @@ describe("Menu anchor", () => {
     await act(async () => {
       second.click();
     });
-    await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+    // Focus lands in the reopening commit itself, before Base UI's next-frame focus effect.
+    expect(menu()?.contains(document.activeElement)).toBe(true);
     // Closing programmatically via open={false} still returns focus to the anchor.
     await act(async () => {
       (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
