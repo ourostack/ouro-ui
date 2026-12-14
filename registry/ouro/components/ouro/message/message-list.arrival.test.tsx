@@ -126,7 +126,7 @@ describe("MessageList arrival", () => {
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
     // Scroll well above the bottom with focus outside the list.
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
@@ -308,7 +308,7 @@ describe("MessageList arrival", () => {
     await act(async () => root.render(view(items)));
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");

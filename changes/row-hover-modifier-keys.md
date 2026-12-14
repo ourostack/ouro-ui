@@ -1,0 +1,1 @@
+Fixed: a shortcut pressed on a focused message row leaves the row's action bar unmounted, a bar behind a modal is taken away without asking for its animations, and the message list keeps its live region out of the page tree a modal walks.

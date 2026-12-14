@@ -105,7 +105,7 @@ async function render(node: ReactNode) {
       await act(async () => root.render(next));
       await settle(scroller);
     },
-    live: host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
+    live: document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
   };
 }
 
@@ -4513,7 +4513,7 @@ describe("MessageList windowing", () => {
     const list = (items: Item[]) => <Chat items={items} windowing={false} actionsRef={trackCommits} />;
     const { host, scroller, rerender } = await render(list(base));
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     expect(live.children.length).toBe(0);
     // Append a new assistant message (odd id) synchronously, then record commits before the post-paint speech flush runs.
     flushSync(() => roots.at(-1)!.render(list([...base, { id: 21, text: "Fresh spoken reply" }])));
