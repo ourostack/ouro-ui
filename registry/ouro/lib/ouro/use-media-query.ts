@@ -28,7 +28,7 @@ function listFor(query: string): MediaQueryList {
     if (taskEnd === null) {
       taskEnd = new MessageChannel();
       taskEnd.port1.onmessage = () => (lists = null);
-      window.addEventListener("resize", () => (lists = null), { passive: true });
+      window.addEventListener("resize", () => (lists = null));
     }
     taskEnd.port2.postMessage(null);
   }
