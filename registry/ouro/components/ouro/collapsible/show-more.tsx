@@ -1,6 +1,6 @@
 "use client";
 
-import { Button as BaseButton } from "@base-ui/react/button";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { flushSync } from "react-dom";
 import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -717,7 +717,7 @@ function ShowMoreHeight({
         </div>
       </div>
       {fits === false && (
-        <BaseButton
+        <NativeButton
           ref={buttonRef}
           type="button"
           data-slot="show-more-toggle"
@@ -731,7 +731,7 @@ function ShowMoreHeight({
         >
           <TouchTarget />
           {expanded ? showLessLabel : showMoreLabel}
-        </BaseButton>
+        </NativeButton>
       )}
     </div>
   );
