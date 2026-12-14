@@ -104,8 +104,6 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         if (!elements.size) {
           postLayout?.disconnect();
           postLayout = null;
-          window.cancelAnimationFrame(frame);
-          frame = 0;
           mutations.disconnect();
           resize.disconnect();
           for (const event of events) document.removeEventListener(event, onEvent, true);
