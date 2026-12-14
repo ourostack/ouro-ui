@@ -93,6 +93,9 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     const viewport = viewportRef.current!;
     let hasFocusable: boolean | null = null;
     let prev = "";
+    // Seeded from the inline style, which outlives an Activity's hide and show, so a return at the same size writes nothing.
+    let prevStart = viewport.style.getPropertyValue("--scroll-area-overflow-y-start");
+    let prevEnd = viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
     let pauseWatch: MutationObserver | null = null;
     // Stryker disable next-line BooleanLiteral: initial mount's unpaused update() always resets deferredCheck to false before any pause can read it
     let deferredCheck = false;
@@ -132,8 +135,11 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       }
       const checkFocusable = check || deferredCheck;
       deferredCheck = false;
-      const hidden = viewport.scrollHeight - viewport.clientHeight;
-      const scrollsAtAll = hidden > 0 || viewport.scrollWidth > viewport.clientWidth;
+      const { clientHeight, clientWidth, scrollHeight, scrollWidth } = viewport;
+      // A box collapsed to nothing (display: none) has no overflow to report, so the markers set before stay.
+      if (prev && !clientHeight && !clientWidth && !scrollHeight && !scrollWidth) return;
+      const hidden = scrollHeight - clientHeight;
+      const scrollsAtAll = hidden > 0 || scrollWidth > clientWidth;
       const start = Math.max(0, viewport.scrollTop);
       const end = Math.max(0, hidden - start);
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel taller
@@ -157,8 +163,10 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       const eOn = scrolls && end > 1;
       if (viewport.hasAttribute("data-overflow-y-start") !== sOn) viewport.toggleAttribute("data-overflow-y-start", sOn);
       if (viewport.hasAttribute("data-overflow-y-end") !== eOn) viewport.toggleAttribute("data-overflow-y-end", eOn);
-      viewport.style.setProperty("--scroll-area-overflow-y-start", `${s}px`);
-      viewport.style.setProperty("--scroll-area-overflow-y-end", `${e}px`);
+      const startPx = `${s}px`;
+      const endPx = `${e}px`;
+      if (startPx !== prevStart) viewport.style.setProperty("--scroll-area-overflow-y-start", (prevStart = startPx));
+      if (endPx !== prevEnd) viewport.style.setProperty("--scroll-area-overflow-y-end", (prevEnd = endPx));
     };
     const onScroll = () => update(false);
     const observer = new ResizeObserver(() => update());

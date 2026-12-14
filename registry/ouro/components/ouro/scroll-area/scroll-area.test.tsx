@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect } from "react";
+import { Activity, type ReactNode, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { renderToString } from "react-dom/server";
@@ -413,6 +413,43 @@ describe("ScrollArea", () => {
     const area = viewport.closest('[data-ouro="scroll-area"]') as HTMLElement;
     area.style.height = "120px";
     await expect.poll(() => reads.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps the overflow markers it set while display:none collapses its box, and returns to them without writing the same values again", async () => {
+    const { viewport, area } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const endBefore = viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    const set = vi.spyOn(viewport.style, "setProperty");
+    area.style.display = "none";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe(endBefore);
+    area.style.display = "";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("writes no overflow property again when an Activity hides its area and shows it again at the same size", async () => {
+    const area = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ScrollArea className="h-40">{tall}</ScrollArea>
+      </Activity>
+    );
+    const host = document.createElement("div");
+    host.style.width = "300px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(area("visible")));
+    const viewport = host.querySelector<HTMLElement>('[data-ouro-part="viewport"]')!;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const set = vi.spyOn(viewport.style, "setProperty");
+    await act(async () => root.render(area("hidden")));
+    await act(async () => root.render(area("visible")));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("pauses layout reads while inside [inert] or [data-ouro-resizing], hands off nested blockers, and defers release flush to the next frame", async () => {
