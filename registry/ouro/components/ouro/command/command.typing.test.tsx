@@ -1,0 +1,70 @@
+import type { ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { Command } from "@/registry/ouro/components/ouro/command/command";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+// Runs in Chromium and WebKit.
+
+const roots: Root[] = [];
+const mounted: Element[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+}
+
+const input = () => document.querySelector<HTMLInputElement>('[data-ouro-part="input"]')!;
+const items = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const node of mounted.splice(0)) node.remove();
+});
+
+describe("Command typing", () => {
+  it("reads no computed style and no visibility while letters are typed", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    const style = vi.spyOn(window, "getComputedStyle");
+    const visibility = vi.spyOn(Element.prototype, "checkVisibility");
+    await userEvent.keyboard("pla");
+    await userEvent.keyboard("{Backspace}");
+    expect(input().value).toBe("pl");
+    expect(style).not.toHaveBeenCalled();
+    expect(visibility).not.toHaveBeenCalled();
+  });
+
+  it("still moves the highlight with the arrow keys", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    await userEvent.keyboard("place{ArrowDown}");
+    await expect.poll(() => document.querySelector("[data-highlighted]")?.getAttribute("data-ouro-command-value")).not.toBeNull();
+    const before = document.querySelector("[data-highlighted]")!.getAttribute("data-ouro-command-value");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => document.querySelector("[data-highlighted]")!.getAttribute("data-ouro-command-value")).not.toBe(before);
+  });
+
+  it("takes the list back to its top when the search changes after it was scrolled", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    await expect.poll(() => list.scrollHeight > list.clientHeight).toBe(true);
+    await act(async () => {
+      list.scrollTop = 200;
+    });
+    await expect.poll(() => list.scrollTop).toBeGreaterThan(0);
+    await userEvent.click(input());
+    await userEvent.keyboard("1");
+    await expect.poll(() => list.scrollTop).toBe(0);
+  });
+});

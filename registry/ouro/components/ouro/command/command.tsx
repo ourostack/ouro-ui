@@ -839,6 +839,8 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
+  const listNodeRef = useRef<HTMLDivElement | null>(null);
+  const listScrolled = useRef(false);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -916,6 +918,8 @@ export function Command(props: CommandProps): JSX.Element {
       items={ranked}
       inline
       open
+      // Every row is given its flat index (`offset + itemIndex`), so Base UI need not sort them by DOM order or walk the list's ancestors for a scroll container on each key.
+      virtualized
       // undefined (not false) when recents show: Base UI's own default is false, so this is the same behavior,
       // but it leaves no boolean literal for a mutation test to flip, since false and true render the same DOM
       // while the query is "" (Base UI only auto-highlights once there is a query to match).
@@ -931,6 +935,10 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
+        if (listScrolled.current && listNodeRef.current) {
+          listNodeRef.current.scrollTop = 0;
+          listScrolled.current = false;
+        }
         setQuery(next);
         if (onQueryChange) search(next);
       }}
@@ -944,7 +952,18 @@ export function Command(props: CommandProps): JSX.Element {
       >
         <div data-ouro-command-search="" onKeyDownCapture={enterChips} className={inSheet ? commandSheetSearchClass : commandSearchClass}>
           <SearchIcon />
-          <Autocomplete.Input ref={searchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
+          <Autocomplete.Input
+            ref={searchInputRef}
+            aria-label={searchLabel}
+            placeholder={placeholder}
+            data-ouro-control="command"
+            data-ouro-part="input"
+            className={commandInputClass}
+            onKeyDown={(event) => {
+              // A letter, Backspace or Delete only edits the text, and onChange carries it; Base UI's key handlers would read layout before finding that out.
+              if (!event.nativeEvent.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete")) event.preventBaseUIHandler();
+            }}
+          />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
@@ -1028,6 +1047,8 @@ export function Command(props: CommandProps): JSX.Element {
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
             holding={listBusy}
+            listNodeRef={listNodeRef}
+            scrolledRef={listScrolled}
           >
             {(group: Group, index: number, offset: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1055,7 +1076,7 @@ export function Command(props: CommandProps): JSX.Element {
             )}
           </CommandList>
         </div>
-        <KeepHighlight heldRef={held} items={ranked} query={query} idle={showRecents} />
+        <KeepHighlight heldRef={held} listNodeRef={listNodeRef} items={ranked} query={query} idle={showRecents} />
         <ResultCount query={query} loading={searching} label={resultsLabel} />
       </div>
     </Autocomplete.Root>
@@ -1103,9 +1124,11 @@ export function Command(props: CommandProps): JSX.Element {
                 // The palette itself after a touch or pen tap, so no software keyboard pops up. Once the search
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
-                initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== (searchInputRef.current ?? popupRef.current!.querySelector("input"))
-                }
+                initialFocus={() => {
+                  if (lastInput() === "touch" || lastInput() === "pen") return popupRef.current;
+                  const input = searchInputRef.current ?? popupRef.current!.querySelector<HTMLElement>("input");
+                  return input && document.activeElement !== input ? input : false;
+                }}
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
                 {...(keepMounted && !isOpenNow ? { role: "presentation" } : {})}
@@ -1257,11 +1280,13 @@ const CommandRow = memo(function CommandRow({
  */
 function KeepHighlight({
   heldRef,
+  listNodeRef,
   items,
   query,
   idle,
 }: {
   heldRef: { current: { value: string; query: string; index: number } };
+  listNodeRef: { current: HTMLDivElement | null };
   items: readonly Group[];
   query: string;
   idle: boolean;
@@ -1271,7 +1296,12 @@ function KeepHighlight({
   useLayoutEffect(() => {
     const want = heldRef.current;
     if (idle || want.query !== query) return;
-    const rows = [...mark.current!.closest('[data-ouro="command"]')!.querySelectorAll<HTMLElement>("[data-ouro-command-value]")];
+    const container = listNodeRef.current ?? mark.current!.closest('[data-ouro="command"]')!;
+    const first = container.querySelector<HTMLElement>("[data-ouro-command-value]");
+    if (!first) return;
+    // The first row already holds the highlight that was held: nothing to move, and no need to list the rows.
+    if (first.hasAttribute("data-highlighted") && (first.getAttribute("data-ouro-command-value") === want.value || (want.value === "" && want.index === 0))) return;
+    const rows = [...container.querySelectorAll<HTMLElement>("[data-ouro-command-value]")];
     // The held command itself when it is still among the rows; otherwise the row now at its position (the last one
     // when fewer remain), not the first row: a re-mounted row publishes its index a commit later than this effect runs.
     const row = rows.find((candidate) => candidate.getAttribute("data-ouro-command-value") === want.value) ?? rows[Math.min(want.index, rows.length - 1)];
@@ -1280,7 +1310,7 @@ function KeepHighlight({
     if (row.hasAttribute("data-highlighted")) return;
     // movementX, so WebKit does not take it for a pointer that stands still.
     row.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX: 1 }));
-  }, [heldRef, items, query, idle]);
+  }, [heldRef, listNodeRef, items, query, idle]);
   return <span ref={mark} hidden data-ouro-command-keeper="" />;
 }
 
@@ -1346,7 +1376,7 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
 /** How long the list keeps its busy mark and held height after results land, in milliseconds: longer than the gap between fast keys. */
 const LIST_RELEASE_MS = 300;
 
-function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
+function CommandList({ children, className, holding, snap, listNodeRef, scrolledRef }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean; listNodeRef: { current: HTMLDivElement | null }; scrolledRef: { current: boolean } }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
@@ -1354,6 +1384,20 @@ function CommandList({ children, className, holding, snap }: { children: (group:
   const settled = useRef(0);
   const fitDirty = useRef(true);
   const selfCut = useRef<SelfCutState | null>(null);
+  useLayoutEffect(() => {
+    const node = list.current;
+    listNodeRef.current = node;
+    if (!node) return;
+    const onScroll = () => {
+      scrolledRef.current = node.scrollTop > 0;
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      node.removeEventListener("scroll", onScroll);
+      if (listNodeRef.current === node) listNodeRef.current = null;
+      scrolledRef.current = false;
+    };
+  }, [listNodeRef, scrolledRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
