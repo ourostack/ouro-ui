@@ -1,7 +1,7 @@
 "use client";
 
 import { Drawer } from "@base-ui/react/drawer";
-import { createContext, useCallback, useContext, type JSX, type Ref } from "react";
+import { createContext, useCallback, useContext, useMemo, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
@@ -13,6 +13,7 @@ import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
+  guardSheetFocusListeners,
   iosBackdrop,
   registerSheetProperties,
   sheetHint,
@@ -228,8 +229,9 @@ export function SheetRoot({ side: sideProp = "bottom", snapPoints, ...props }: S
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const snap = Boolean(snapPoints && snapPoints.length > 0);
+  const context = useMemo(() => ({ side, snap, modal }), [side, snap, modal]);
   return (
-    <SheetContext.Provider value={{ side, snap, modal }}>
+    <SheetContext.Provider value={context}>
       <Drawer.Root
         {...props}
         disablePointerDismissal={props.disablePointerDismissal ?? !modal}
@@ -454,12 +456,19 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  *
  * @internal
  */
-export function SheetPopupUnchecked({ className, ...props }: SheetPopupProps): JSX.Element {
+export function SheetPopupUnchecked({ className, ref, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
+  const guardFocus = useCallback(
+    (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
+    // Stryker disable next-line ArrayDeclaration: the callback reads only its argument, so a changing identity would only re-run the guard
+    [],
+  );
+  const popupRef = useMergedRef(ref, guardFocus);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      ref={popupRef}
       className={cn(
         popupBase,
         popupSides[side],
