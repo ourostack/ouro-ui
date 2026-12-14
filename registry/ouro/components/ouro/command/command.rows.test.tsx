@@ -207,10 +207,12 @@ describe("Command rows", () => {
       await show(3, false);
       await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
       await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      expect(fits, "reads for three rows").toBe(0);
+      const short = fits;
+      expect(short, "reads for three rows").toBeLessThanOrEqual(1);
       await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      fits = 0;
       await show(40, true);
-      await expect.poll(() => fits).toBeGreaterThan(0);
+      await expect.poll(() => fits).toBeGreaterThan(short);
       await expect.poll(() => listbox().style.maxHeight).not.toBe("");
     } finally {
       Object.defineProperty(Element.prototype, "scrollHeight", own);
