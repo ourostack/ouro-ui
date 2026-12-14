@@ -934,15 +934,17 @@ const frames = (page, count) => page.evaluate(async (count) => {
   for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done));
 }, count);
 
-async function dragAndRelease(page, mode, { interrupt = false } = {}) {
-  await page.evaluate((mode) => {
+async function dragAndRelease(page, mode, { interrupt = false, cut = false } = {}) {
+  await page.evaluate(({ mode, cut }) => {
     window.mode = mode;
     window.handle?.stop();
     window.handle = undefined;
     window.offset = 0;
     document.getElementById("item").style.transform = "";
     ouroFeel.watchMotion({ case: mode, gesture: "#item" });
-  }, mode);
+    // The sweep moving the page when no settle is under way cuts nothing.
+    if (cut) ouroFeel.cutMotion();
+  }, { mode, cut });
   await frames(page, 2);
   await page.mouse.move(150, 120);
   await page.mouse.down();
@@ -1047,6 +1049,47 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+// A spring under way, as a list's message springs after a scroll, which the sweep cuts short by scrolling to its next control
+// (`cut`) or not, five frames in; then it comes home at once, as a list rests a message that scroll carried out of sight.
+const cutShort = (page, cut) => page.evaluate(async (cut) => {
+  const item = document.getElementById("item");
+  const place = (value) => void (item.style.transform = `translateX(${value}px)`);
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  item.style.transform = "";
+  ouroFeel.watchMotion({ case: "cut" });
+  await frame();
+  const handle = spring({ from: 30, to: 0, element: item, onUpdate: place });
+  for (let i = 0; i < 5; i++) await frame();
+  if (cut) ouroFeel.cutMotion();
+  handle.stop();
+  item.removeAttribute("data-ouro-settling");
+  place(0);
+  for (let i = 0; i < 6; i++) await frame();
+  return ouroFeel.stopMotion(true);
+}, cut);
+
+test("settle jumps: a settle the sweep's own scroll cuts short is not judged as a whole one, and one it leaves alone is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const whole = await cutShort(page, false);
+      assert.equal(whole.measures.motionSettleJumps, 1, `${engine.name()} not cut: ${JSON.stringify(whole.motionDetails)}`);
+      const cut = await cutShort(page, true);
+      assert.equal(cut.measures.motionSettleJumps, 0, `${engine.name()} cut: ${JSON.stringify(cut.motionDetails)}`);
+      assert.equal(cut.unmeasured.motionSettleJumps, undefined, engine.name());
+      // A cut with no settle under way leaves the next one whole: a spring is clean, and a snap back is still a jump.
+      const sprung = await dragAndRelease(page, "spring", { cut: true });
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
+      const snapped = await dragAndRelease(page, "snap", { cut: true });
+      assert.equal(snapped.measures.motionSettleJumps, 1, `${engine.name()} snap: ${JSON.stringify(snapped.motionDetails)}`);
       await page.close();
     } finally {
       await browser.close();

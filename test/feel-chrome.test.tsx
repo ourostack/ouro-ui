@@ -365,9 +365,31 @@ describe("chrome check fixtures", () => {
     ["opaqueScrollShelf", "shelf-opaque-cliff"],
     ["opaqueScrollShelf", "shelf-pushed-floating-pills"],
     ["opaqueScrollShelf", "shelf-unexplained-allow"],
+    ["opaqueScrollShelf", "shelf-bottom-cliff"],
+    ["opaqueScrollShelf", "veil-composer-backing"],
+    ["opaqueScrollShelf", "veil-sticky-strip"],
+    ["opaqueScrollShelf", "veil-fade-bottom"],
+    ["opaqueScrollShelf", "veil-fade-top"],
   ] as const)("%s identifies %s", async (measure, fixtureName) => {
     await fixture(fixtureName);
     expect(chromeChecks[measure]().length).toBeGreaterThan(0);
+  });
+
+  it("tells a bottom shelf, a solid backing over content and a fade over content apart", async () => {
+    for (const [name, expected] of [
+      ["shelf-bottom-cliff", { opaqueShelf: 1, bottomEdge: 1 }],
+      ["veil-composer-backing", { opaqueVeil: 1, fadeVeil: 0, backsControl: 1, bottomEdge: 1 }],
+      ["veil-sticky-strip", { opaqueVeil: 1, fadeVeil: 0, backsControl: 0, bottomEdge: 0 }],
+      ["veil-fade-bottom", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 1 }],
+      ["veil-fade-top", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 0 }],
+    ] as const) {
+      await fixture(name);
+      const findings = chromeChecks.opaqueScrollShelf();
+      expect(findings, name).toHaveLength(1);
+      expect(findings[0]!.measurements, name).toMatchObject(expected);
+      await act(async () => roots.pop()!.unmount());
+      hosts.pop()!.remove();
+    }
   });
 
   it("reports zero for every clean chrome fixture", async () => {
@@ -388,6 +410,10 @@ describe("chrome check fixtures", () => {
       ["opaqueScrollShelf", "shelf-mask-fade"],
       ["opaqueScrollShelf", "shelf-floating-over-scrollport"],
       ["opaqueScrollShelf", "shelf-allowed"],
+      ["opaqueScrollShelf", "shelf-bottom-bordered"],
+      ["opaqueScrollShelf", "veil-floating-card"],
+      ["opaqueScrollShelf", "veil-glass-bar"],
+      ["opaqueScrollShelf", "veil-allowed"],
     ] as const) {
       await fixture(fixtureName);
       expect(chromeChecks[measure]()).toEqual([]);

@@ -1294,7 +1294,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (opened !== current) opening.current = revealSelection;
     // Measures what rendered, moves focus to the row the keyboard reached once it has, keeps a row that must show in
     // view while the heights around it settle, and renders the slots in view; on every render, scroll and resize.
-    sync.current = () => {
+    const settleOpening = () => {
       if (opening.current) {
         opening.current = false;
         const row = controls.current.get(current)?.getBoundingClientRect();
@@ -1304,6 +1304,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           keepInView.current = { key: current, block: "center" };
         }
       }
+    };
+    sync.current = () => {
+      settleOpening();
       const changed = measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
@@ -1338,7 +1341,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line CallExpression: cancelling a frame that already ran is a no-op; it matters only when a newer switch arrives first.
       cancelAnimationFrame(selectionFrame.current);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,ArrowFunction,EqualityOperator: the frame only repeats a reveal the observer's next callback also makes, so tests cannot tell the two apart.
-      if ((opening.current || keepInView.current) && clips.current) selectionFrame.current = requestAnimationFrame(() => sync.current!());
+      if ((opening.current || keepInView.current) && clips.current) {
+        selectionFrame.current = requestAnimationFrame(() => {
+          // A switch to a row that is not rendered or already in view needs no reveal, so it measures nothing.
+          settleOpening();
+          if (keepInView.current) sync.current!();
+        });
+      }
       return;
     }
     // Until the observer's first callback has found the boxes around the list, nothing is read. Nor is it while the window's

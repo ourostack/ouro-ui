@@ -593,6 +593,17 @@ async function rests(element: Element): Promise<boolean> {
 const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textShadow|filter|backdropFilter|visibility|clipPath|scale|rotate|--.*|.*Color)$/;
 
 /**
+ * Scrolls a control into view for the sweep's next step. A scroll that moved it cuts every settle under way short, as a new
+ * press does: the sweep moved the page, and what a settle showed until then is not a whole settle.
+ */
+function bringIntoView(element: Element): void {
+  const before = element.getBoundingClientRect();
+  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const after = element.getBoundingClientRect();
+  if (after.left !== before.left || after.top !== before.top) window.ouroFeel?.cutMotion();
+}
+
+/**
  * Whether a running animation outside a control can carry it somewhere else: one that changes a box's size or place (a
  * row growing in above it), or that moves what holds it (a sheet sliding up). The control's own press feedback, a colour
  * and what fades or turns beside it carry nothing.
@@ -765,7 +776,7 @@ const calls = {
     if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
-    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    bringIntoView(element);
     await frame();
     await rests(element);
     element = find(target);
@@ -942,14 +953,14 @@ const calls = {
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
-    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
     await frame();
     let point = reachablePoint(element);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
-      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      bringIntoView(element);
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -957,7 +968,7 @@ const calls = {
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
-      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      bringIntoView(element);
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -984,7 +995,7 @@ const calls = {
       await settledBox(element);
       concealed = visuallyHidden(element);
       if (!concealed && element.isConnected) {
-        element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        bringIntoView(element);
         await frame();
         point = reachablePoint(element);
       }

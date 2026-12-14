@@ -369,12 +369,11 @@ jobs:
           # under the previous release, so GitHub Pages treats pages_build_version as already succeeded and
           # skips publishing the new artifact (#5929, #5819, #5807, #5746).
           # Only a successful Pages run on this tag's commit, or a push Pages run created at or after this
-          # release's publish time (a newer main commit with a fresh SHA), can already serve $TAG.
-          head=$(git rev-parse HEAD)
+          # release's publish time (any newer main commit with a fresh SHA), can already serve $TAG.
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           [ -n "$tag_sha" ] || { echo "::error::Could not resolve commit SHA for tag $TAG."; exit 1; }
           published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
-          done_run=$(gh run list --workflow pages.yml --status success --created ">=$published" --limit 10 --json databaseId,headSha,event --jq "[.[] | select(.headSha == \"$tag_sha\" or (.headSha == \"$head\" and .event == \"push\"))][0].databaseId // 0")
+          done_run=$(gh run list --workflow pages.yml --status success --created ">=$published" --limit 10 --json databaseId,headSha,event --jq "[.[] | select(.headSha == \"$tag_sha\" or .event == \"push\")][0].databaseId // 0")
           if [ "$done_run" != 0 ]; then
             echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
           else
