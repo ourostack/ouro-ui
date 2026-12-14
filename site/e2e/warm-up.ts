@@ -1,4 +1,5 @@
 import { chromium, webkit, type FullConfig } from "@playwright/test";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 /**
  * Before any spec, opens the site's two voyage pages once in each browser the site's specs use
@@ -12,7 +13,7 @@ export default async function warmUp(config: FullConfig): Promise<void> {
   const sites = config.projects.filter((project) => project.name.startsWith("site-") && project.use.baseURL);
   for (const project of sites) {
     const type = project.name.endsWith("webkit") ? webkit : chromium;
-    const browser = await type.launch();
+    const browser = await launchBrowser(type);
     try {
       const page = await browser.newPage({ baseURL: project.use.baseURL!, ignoreHTTPSErrors: project.use.ignoreHTTPSErrors ?? false });
       for (const path of ["./", "nautilus/"]) {

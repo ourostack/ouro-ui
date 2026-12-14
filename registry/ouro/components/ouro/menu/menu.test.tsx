@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { createRef, StrictMode, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { createRef, StrictMode, useState, type AnchorHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2306,6 +2306,9 @@ describe("Menu and the page's scroll", () => {
     }
   });
 
+  /** Kept at its size while pressed, so a press near the top of the sway does not shrink the tall trigger out from under the pointer before release. */
+  const tallButton = { height: 2500, "--ouro-press-scale": 1 } as CSSProperties;
+
   for (const reduced of [false, true]) {
     it(`stays open and stops the page where it is, pressed mid-scroll${reduced ? ", with reduced motion" : ""}`, async () => {
       // A smooth scroll to an anchor is under way when the person presses the trigger. The menu opens
@@ -2316,7 +2319,7 @@ describe("Menu and the page's scroll", () => {
       if (reduced) await commands.emulateMedia({ reducedMotion: "reduce" });
       await render(
         <div style={{ height: 9000, paddingTop: 2140 }}>
-          <Menu side="right" trigger={<Button style={{ height: 2500 }}>Actions</Button>}>{basicItems}</Menu>
+          <Menu side="right" trigger={<Button style={tallButton}>Actions</Button>}>{basicItems}</Menu>
           <div data-press-here="" style={{ position: "fixed", top: 310, left: 420, width: 1, height: 1, pointerEvents: "none" }} />
           <div data-rest-here="" style={{ position: "fixed", top: 100, left: 100, width: 10, height: 10 }} />
         </div>,
@@ -2367,7 +2370,7 @@ describe("Menu and the page's scroll", () => {
       let landed = "no pointerdown";
       const note = (event: PointerEvent) => {
         const hit = document.elementFromPoint(event.clientX, event.clientY);
-        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro='button']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
+        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro-part='bar-trigger']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
       };
       document.addEventListener("pointerdown", note, { capture: true, once: true });
       const { pressedAt, moving } = await pressDuringScroll("[data-press-here]", { from: 2000, to: 4000, scroll: "underway" });
@@ -2377,7 +2380,7 @@ describe("Menu and the page's scroll", () => {
           const open = menu();
           return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
         },
-        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro='button']")?.getAttribute("aria-expanded")})` },
+        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro-part='bar-trigger']")?.getAttribute("aria-expanded")})` },
       ).toBe(true);
       await frame();
       await frame();

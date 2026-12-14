@@ -222,6 +222,80 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * A find field over a list of 14 alike buttons, whose Enter shows a status line above the list and draws 14 more, as a
+ * long conversation's find draws the rows it jumps to: they show up while the sweep presses the field's keys, after its
+ * presses' look, under the list's new place.
+ */
+function KeyDraws() {
+  const [found, setFound] = useState(false);
+  return (
+    <div>
+      <input aria-label="Find" onKeyDown={(event) => event.key === "Enter" && setFound(true)} />
+      {found && <span role="status">Found</span>}
+      <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+        {Array.from({ length: found ? 28 : 14 }, (_, n) => (
+          <div key={n}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Item {n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 14 alike buttons, each of whose Tab draws one more, as a long list draws the next row a key scrolls to: more of a kind
+ * the sweep already sampled, which it leaves to that sample.
+ */
+function KeyMore() {
+  const [count, setCount] = useState(14);
+  return (
+    <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+      {Array.from({ length: count }, (_, n) => (
+        <div key={n}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" onKeyDown={(event) => event.key === "Tab" && setCount((drawn) => drawn + 1)}>Item {n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A column of alike rows that slides down by one row the first time the pointer comes onto a row past the first three,
+ * as a list settling under the pointer does, so a press aimed at that row lands on the row above it.
+ */
+function SlidesUnderPointer() {
+  const [slid, setSlid] = useState(false);
+  return (
+    <div data-ouro="fixture-grid" style={{ paddingTop: slid ? 40 : 0 }}>
+      {Array.from({ length: 14 }, (_, n) => (
+        <div key={n} style={{ height: 40 }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 40 }} onPointerEnter={() => { if (n >= 4) setSlid(true); }}>Item {n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A column of alike rows where a transient cover (a shield a press removes) sits over one row past the first three, so the
+ * first press at that row goes to the cover and the row, still at the same point, takes the next.
+ */
+function CoveredOnce() {
+  const [covered, setCovered] = useState(true);
+  return (
+    <div data-ouro="fixture-grid" style={{ position: "relative" }}>
+      {Array.from({ length: 14 }, (_, n) => (
+        <div key={n} style={{ height: 40, position: "relative" }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 40 }}>Item {n + 1}</button>
+          {n === 6 && covered ? <div data-test-harness style={{ position: "absolute", inset: 0 }} onPointerDown={() => setCovered(false)} /> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
  */
@@ -1432,6 +1506,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
+  "feel-reach-fixture/KeyDraws": KeyDraws,
+  "feel-reach-fixture/KeyMore": KeyMore,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
@@ -1442,6 +1518,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/ReusedOwnedPopup": ReusedOwnedPopup,
   "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
+  "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
+  "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

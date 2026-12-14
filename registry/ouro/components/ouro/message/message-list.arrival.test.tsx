@@ -473,4 +473,303 @@ describe("MessageList arrival", () => {
       liveObserver.disconnect();
     }
   });
+
+  it("defers received tail-append follow and pinned windowed sync by one microtask so mount-microtask height settles in a single scroll write while keeping user sends and unpinned arrivals synchronous", async () => {
+    const SettlingRow = ({ id, role }: { id: string; role: "assistant" | "user" }) => (
+      // Simulate a row whose mount microtask folds/measures to its final height before paint.
+      <Message id={id} variant="chat" role={role} name={role === "user" ? "Ana" : "Ouro"}>
+        <div
+          ref={(node) => {
+            if (node && node.dataset.settled !== "1") {
+              node.dataset.settled = "1";
+              queueMicrotask(() => {
+                if (node.isConnected) node.style.height = "180px";
+              });
+            }
+          }}
+          style={{ height: 40 }}
+        >
+          {`Message ${id}`}
+        </div>
+      </Message>
+    );
+
+    // 1) Windowed pinned list: a received assistant row that grows in a mount microtask scrolls ONCE straight to its settled height.
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const heightCache = new Map<string, number>();
+    const baseWindowed = Array.from({ length: 25 }, (_, i) => ({ id: `w-${i}`, role: (i % 2 ? "assistant" : "user") as "assistant" | "user" }));
+    const renderWindowed = (rows: Array<{ id: string; role: "assistant" | "user"; settling?: boolean }>, cache?: Map<string, number>) => (
+      <MessageList label="Windowed" heightCache={cache} springy={false} style={{ height: 300, width: 360 }}>
+        {rows.map((row) =>
+          row.settling ? (
+            <SettlingRow key={row.id} id={row.id} role={row.role} />
+          ) : (
+            <Message key={row.id} id={row.id} variant="chat" role={row.role} name={row.role === "user" ? "Ana" : "Ouro"} style={{ height: 50, boxSizing: "border-box" }}>
+              {row.id}
+            </Message>
+          ),
+        )}
+      </MessageList>
+    );
+    await act(async () => root.render(renderWindowed(baseWindowed, heightCache)));
+    await frames(2);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const writes: number[] = [];
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => protoTop.get!.call(scroller),
+      set: (value: number) => {
+        const before = protoTop.get!.call(scroller);
+        protoTop.set!.call(scroller, value);
+        const after = protoTop.get!.call(scroller);
+        if (Math.abs(after - before) > 2) writes.push(after);
+      },
+    });
+    try {
+      flushSync(() => root.render(renderWindowed([...baseWindowed, { id: "w-incoming", role: "assistant", settling: true }], heightCache)));
+      // Drain only microtasks (no animation frame / ResizeObserver yet): deferred windowSync measures the settled height and scrolls once before paint.
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect([...heightCache.keys()].some((key) => key.includes("w-incoming"))).toBe(true);
+      await frames(2);
+      // One scroll write straight to the settled 180 px height (not two writes: provisional 40 px then 180 px).
+      expect(writes).toHaveLength(1);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      delete (scroller as { scrollTop?: number }).scrollTop;
+    }
+
+    // 2) Short non-windowed list: a received row whose mount microtask pushes the list past one screen lands at the end before frame 1.
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    await act(async () =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    expect(scroller2.scrollHeight).toBeLessThanOrEqual(scroller2.clientHeight);
+    flushSync(() =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+          <SettlingRow key="s-1" id="s-1" role="assistant" />
+        </MessageList>,
+      ),
+    );
+    // Drain only microtasks (no animation frame / ResizeObserver yet): deferred moves hold() lands at bottom before frame 1.
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(scroller2.scrollHeight).toBeGreaterThan(scroller2.clientHeight);
+    expect(scroller2.scrollHeight - scroller2.scrollTop - scroller2.clientHeight).toBeLessThanOrEqual(1);
+
+    // 3) User sends stay synchronous in moves (even in a short list), and unpinned windowed arrivals keep windowSync synchronous.
+    const host3 = document.createElement("div");
+    document.body.append(host3);
+    hosts.push(host3);
+    const root3 = createRoot(host3);
+    roots.push(root3);
+    await act(async () =>
+      root3.render(
+        <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+          <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+            Hello
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content3 = scroller3.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    let contentStyleReads = 0;
+    let scrolledInSameMicrotask = false;
+    const afterMoves = new MutationObserver(() => {
+      scrolledInSameMicrotask = scroller3.scrollTop > 0;
+    });
+    afterMoves.observe(content3, { childList: true, subtree: true });
+    const origComputed = window.getComputedStyle.bind(window);
+    const computedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content3) contentStyleReads++;
+      return origComputed(el, pseudo);
+    });
+    try {
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+            <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+              Hello
+            </Message>
+            <Message key="u-1" id="u-1" variant="chat" role="user" name="Ana" style={{ height: 120, boxSizing: "border-box" }}>
+              Sent synchronously
+            </Message>
+          </MessageList>,
+        ),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      // A user send runs hold() synchronously inside moves(), before any deferred queueMicrotask.
+      expect(scrolledInSameMicrotask).toBe(true);
+      // On a non-windowed tail append, only moves -> hold() -> keepWhole() runs (no extra deferred windowSync pass).
+      expect(contentStyleReads).toBe(1);
+      expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      afterMoves.disconnect();
+      computedSpy.mockRestore();
+    }
+    // Unmounting mid-microtask after a received tail append skips the deferred windowSync completely.
+    const host4 = document.createElement("div");
+    document.body.append(host4);
+    hosts.push(host4);
+    const root4 = createRoot(host4);
+    roots.push(root4);
+    await act(async () => root4.render(renderWindowed(baseWindowed)));
+    const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    flushSync(() => root4.render(renderWindowed([...baseWindowed, { id: "w-unmount", role: "assistant" }])));
+    flushSync(() => root4.unmount());
+    let detachedReads = 0;
+    const origComputed4 = window.getComputedStyle.bind(window);
+    const detachedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content4) detachedReads++;
+      return origComputed4(el, pseudo);
+    });
+    try {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect(detachedReads).toBe(0);
+    } finally {
+      detachedSpy.mockRestore();
+    }
+  });
+
+  it("avoids a post-mount setMounted commit and defers open endMark and keepWhole rounding writes past mount layout reads", async () => {
+    const held = holdFrames();
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let commits = 0;
+    try {
+      await act(async () =>
+        root.render(
+          <Profiler id="mount-perf" onRender={() => void commits++}>
+            <MessageList label="Conversation" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              {Array.from({ length: 11 }, (_, i) => (
+                <Message key={i} id={`mp-${i}`} variant={i % 2 ? "post" : "chat"} role={i % 2 ? "assistant" : "user"} name={i % 2 ? "Ouro" : "Ana"} style={{ height: i === 10 ? 40.5 : 40, boxSizing: "border-box" }}>
+                  {`Row ${i}`}
+                </Message>
+              ))}
+            </MessageList>
+          </Profiler>,
+        ),
+      );
+      // mountedRef avoids a redundant post-mount commit when useEffect runs after initial mount (before the painted frame).
+      expect(commits).toBe(1);
+      // Fractional content height was still rounded via keepWhole's deferred write, and endMark landed cleanly.
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      const endMark = scroller.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content).height) % 1).toBe(0);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      held.release();
+    }
+    // Windowed mount with fractional row heights defers endMark and keepWhole padding writes past windowSync's entry and slot reads.
+    let sawWindowSync = false;
+    let endDisplayAtWindowSync: string | null = null;
+    let padTopAtWindowSync: string | null = null;
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    const origClientRects = Element.prototype.getClientRects;
+    const rectsSpy = vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+      if (!sawWindowSync && host2.contains(this) && this.hasAttribute("data-ouro-message-list-content")) {
+        sawWindowSync = true;
+        endDisplayAtWindowSync = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        padTopAtWindowSync = (this as HTMLElement).style.paddingTop;
+      }
+      return origClientRects.call(this);
+    });
+    try {
+      flushSync(() =>
+        root2.render(
+          <MessageList label="Windowed mount" springy={false} style={{ height: 300, width: 360 }}>
+            {Array.from({ length: 30 }, (_, i) => (
+              <Message key={i} id={`wm-${i}`} role="assistant" name="Ouro" style={{ height: i === 29 ? 40.5 : 40, boxSizing: "border-box" }}>
+                {`Windowed ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      expect(sawWindowSync).toBe(true);
+      expect(endDisplayAtWindowSync).toBe("");
+      expect(padTopAtWindowSync).toBe("");
+      const endMark2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      const content2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      expect(endMark2.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content2).height) % 1).toBe(0);
+      // Also verify initialAnchor mount defers open(true)'s endMark write cleanly.
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Anchored mount" initialAnchor="am-5" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+            {Array.from({ length: 20 }, (_, i) => (
+              <Message key={i} id={`am-${i}`} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+                {`Anchored ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      const endMark3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark3.style.display).toBe("block");
+      // Mounting empty (no messages, only a tall non-message header) still defers its fallback keepAnchor(true) write past windowSync.
+      const host4 = document.createElement("div");
+      document.body.append(host4);
+      hosts.push(host4);
+      const root4 = createRoot(host4);
+      roots.push(root4);
+      let emptyEndDisplayDuringSync: string | null = null;
+      const origStyle4 = window.getComputedStyle.bind(window);
+      const emptySyncSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+        const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]");
+        if (emptyEndDisplayDuringSync === null && content4 && el === content4) {
+          emptyEndDisplayDuringSync = host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        }
+        return origStyle4(el, pseudo);
+      });
+      try {
+        flushSync(() =>
+          root4.render(
+            <MessageList label="Empty with header" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              <div style={{ height: 400 }} />
+            </MessageList>,
+          ),
+        );
+        expect(emptyEndDisplayDuringSync).toBe("");
+        expect(host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display).toBe("block");
+      } finally {
+        emptySyncSpy.mockRestore();
+      }
+    } finally {
+      rectsSpy.mockRestore();
+    }
+  });
 });
