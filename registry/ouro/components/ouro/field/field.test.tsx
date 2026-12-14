@@ -1008,7 +1008,7 @@ describe("Field under a press", () => {
     await commands.pointerPress({ action: "up" });
   });
 
-  it("sets font-metric centering padding on single-line inputs inside Field and FieldControl", async () => {
+  it("sets font-metric centering padding on single-line inputs via FieldControl", async () => {
     vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
       fontBoundingBoxAscent: 15,
       fontBoundingBoxDescent: 3,
@@ -1017,7 +1017,7 @@ describe("Field under a press", () => {
     const { host } = await render(
       <div style={{ font: '400 14px "OuroFieldCenterTest"' }}>
         <Field label="Name">
-          <input data-ouro-part="input" />
+          <FieldControl />
         </Field>
         <FieldRoot>
           <FieldLabel>Email</FieldLabel>

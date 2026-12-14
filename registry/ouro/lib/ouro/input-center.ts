@@ -4,7 +4,7 @@ export { centerInput };
 // so untrimmed single-line inputs sit optically centred on every engine without clipping descenders.
 
 const cache = new Map<string, number>();
-let ctx: CanvasRenderingContext2D | null | undefined;
+let canvas: HTMLCanvasElement | undefined;
 
 /**
  * Shifts a single-line `<input>`'s vertical padding via `--ouro-input-pt` or `--ouro-input-pb`
@@ -16,11 +16,11 @@ let ctx: CanvasRenderingContext2D | null | undefined;
  */
 function centerInput(el: Element | null): void {
   if (!el || el.tagName !== "INPUT") return;
-  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(el);
-  const font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+  const font = getComputedStyle(el).font;
   let bias = cache.get(font);
   if (bias === undefined) {
-    ctx ??= document.createElement("canvas").getContext("2d")!;
+    const ctx = (canvas ??= document.createElement("canvas")).getContext("2d");
+    if (!ctx) return;
     ctx.font = font;
     const m = ctx.measureText("H");
     bias = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;

@@ -17,6 +17,14 @@ afterEach(() => {
 });
 
 describe("centerInput", () => {
+  it("leaves the input alone when 2d canvas is unavailable", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValueOnce(null);
+    const input = makeInput('400 14px "OuroCenterNoCanvas"');
+    centerInput(input);
+    expect(input.style.getPropertyValue("--ouro-input-pt")).toBe("");
+    expect(input.style.getPropertyValue("--ouro-input-pb")).toBe("");
+  });
+
   it("ignores null and non-input elements", () => {
     vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
       fontBoundingBoxAscent: 15,

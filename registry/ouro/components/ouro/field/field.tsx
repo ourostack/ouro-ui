@@ -1,10 +1,9 @@
 "use client";
 
 import { Field as BaseField } from "@base-ui/react/field";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type FormEvent, type JSX, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, type FormEvent, type JSX, type ReactElement, type ReactNode } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import {
   errorMessageKey,
   errorMessages,
@@ -221,12 +220,6 @@ export function Field(props: FieldProps): JSX.Element {
   // The dev checks run after render, when the root is in the page and the control has
   // registered its id with the label.
   const rootRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(
-    () => rootRef.current!.querySelectorAll("input").forEach(centerInput),
-    // Stryker disable next-line ArrayDeclaration: the field's inputs mount with it, so centering once on mount sets their font-metric padding before paint.
-    [],
-  );
 
   // A message can leave just after a press starts in its form (the change before it clears the
   // message, and the message is unmounted once its fade ends), and then the controls below it, Sign

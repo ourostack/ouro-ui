@@ -1029,12 +1029,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const searchFocusedBeforeClear = useRef(false);
   // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
   const dismissedSincePress = useRef(false);
-  // Stryker disable next-line ArrayDeclaration: writes only to a stable ref and a module function.
-  const ownInputRef = useCallback((el: HTMLInputElement | null) => {
-    resetInputRef.current = el;
-    centerInput(el);
-  }, []);
-  const setInputRef = useMergedRef(inputRef, ownInputRef);
+  const setInputRef = useMergedRef(useMergedRef(inputRef, resetInputRef), centerInput);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
     const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
@@ -1578,7 +1573,7 @@ function AutocompleteControl(props: ControlProps): JSX.Element {
   const suggestions = useMemo(() => items.map((item) => toOption(item)), [items]);
   const report = onValueChange as ((value: string) => void) | undefined;
   const resetInputRef = useRef<HTMLInputElement>(null);
-  const setInputRef = useMergedRef(inputRef, resetInputRef);
+  const setInputRef = useMergedRef(useMergedRef(inputRef, resetInputRef), centerInput);
   useCustomReset(resetInputRef, value, props.onReset);
   const directed = (
     <BaseAutocomplete.Root
