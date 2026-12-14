@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
@@ -86,7 +86,7 @@ function subject(spec: string, c: SpecCase, fire: (fire: Fire) => void): ReactNo
   }
   const { value, ...rest } = c.props as { value?: string };
   const options = (c.slots!.options ?? "").split(", ").map((text) => ({ value: text.toLowerCase(), label: text }));
-  return <Select {...(rest as { label: string })} options={options} defaultValue={value ?? null} onValueChange={(next) => fire({ event: "change", value: next })} />;
+  return <Select {...(rest as { label: string })} options={options} defaultValue={value ?? null} onValueChange={(next) => fire({ event: "change", value: next ?? "" })} />;
 }
 
 async function settle() {
