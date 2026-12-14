@@ -161,6 +161,24 @@ describe("ChatHeader", () => {
     expect(view.host.querySelector('[data-ouro-part="members"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("starts the member list's media query listener when the count is hovered or focused, and not before", async () => {
+    const calls = vi.spyOn(window, "matchMedia");
+    try {
+      for (const arm of [(button: HTMLElement) => userEvent.hover(button), async (button: HTMLElement) => act(async () => button.focus())]) {
+        const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
+        const button = header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+        await act(async () => {});
+        const before = calls.mock.calls.length;
+        await arm(button);
+        await act(async () => {});
+        expect(calls.mock.calls.length).toBeGreaterThan(before);
+        expect(document.querySelector("[data-ouro-chat-header-members]")).toBeNull();
+      }
+    } finally {
+      calls.mockRestore();
+    }
+  });
+
   it("shows a group chat as its members, says who is in it, and opens the member list from the count", async () => {
     const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
     const avatar = header.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
