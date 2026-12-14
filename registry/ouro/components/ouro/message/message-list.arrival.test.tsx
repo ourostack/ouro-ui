@@ -44,6 +44,18 @@ async function start(ids: string[], { hidden = false } = {}) {
 const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
+const settle = async (scroller: HTMLElement) => {
+  let last = "";
+  await expect
+    .poll(async () => {
+      await frames(2);
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+};
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>("[data-ouro-message-content]")!;
 
 describe("MessageList arrival", () => {
@@ -306,8 +318,8 @@ describe("MessageList arrival", () => {
     roots.push(root);
     let items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
     await act(async () => root.render(view(items)));
-    await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
     const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
@@ -316,7 +328,7 @@ describe("MessageList arrival", () => {
     liveObserver.observe(live, { childList: true });
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
     scroller.dispatchEvent(new Event("scroll"));
-    await frames(4);
+    await settle(scroller);
     const innerTextSpy = vi.spyOn(HTMLElement.prototype, "innerText", "get");
     const flushTasks = async () => {
       await new Promise((resolve) => setTimeout(resolve));
@@ -498,12 +510,12 @@ describe("MessageList arrival", () => {
         </MessageList>
       );
       await act(async () => root3.render(makeRows(25)));
-      await frames(4);
       const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      await settle(scroller3);
       const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
       scroller3.scrollTop = 0;
       scroller3.dispatchEvent(new Event("scroll"));
-      await frames(4);
+      await settle(scroller3);
       expect(host3.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
       expect(host3.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
       innerTextSpy.mockClear();

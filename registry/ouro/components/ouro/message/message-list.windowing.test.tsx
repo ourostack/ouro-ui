@@ -4985,5 +4985,27 @@ describe("MessageList windowing", () => {
     );
     await settle(second.scroller);
     expect(widthEstimate.mock.calls.length).toBeGreaterThan(60);
+    // When estimateItemHeight falls through for an undrawn key and scalar estimatedItemHeight covers it,
+    // cold-open measurements still stay in place without a redundant setMeasured fallback pass.
+    let scalarCalls = 0;
+    const scalar = await render(
+      <MessageList
+        label="Cold scalar fallback"
+        style={{ height: 400, width: 360 }}
+        estimatedItemHeight={72}
+        estimateItemHeight={(key) => {
+          scalarCalls++;
+          return key === "0" ? undefined : 72;
+        }}
+      >
+        {items.map((item) => (
+          <Message key={item.id} id={`cs-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"} style={{ height: 110, boxSizing: "border-box" }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    await settle(scalar.scroller);
+    expect(scalarCalls).toBe(60);
   });
 });
