@@ -1,6 +1,6 @@
 "use client";
 
-import type { HTMLAttributes, JSX, MouseEvent, ReactNode, Ref, SVGProps } from "react";
+import { useRef, useState, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Avatar, type AvatarMember, type AvatarNoPresenceProps, type AvatarPresence, type AvatarPresenceProps } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
@@ -141,6 +141,13 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
   const Title = `h${level}` as "h1" | "h2" | "h3" | "h4";
   const group = members.length > 1;
   const person = members.length === 1 ? members[0] : undefined;
+  const membersRef = useRef<HTMLButtonElement>(null);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [membersArmed, setMembersArmed] = useState(false);
+  if (!group && membersOpen) setMembersOpen(false);
+  const armMembers = () => {
+    if (!membersArmed) setMembersArmed(true);
+  };
   useAppearanceClassNameCheck(
     "ChatHeader",
     className,
@@ -205,30 +212,46 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
       {(group || actions != null) && (
         <div className="flex shrink-0 items-center gap-1">
           {group && (
-            <Popover
-              title={membersTitle}
-              align="end"
-              trigger={
-                <Button data-ouro-control="chat-header" data-ouro-part="members" variant="plain" tone="secondary" size="sm" startIcon={PeopleIcon} aria-label={membersLabel(members.length)}>
-                  {members.length}
-                </Button>
-              }
-            >
-              <ul data-ouro-chat-header-members="" className="m-0 grid list-none gap-3 p-0">
-                {members.map((member, index) => (
-                  <li key={`${member.name}-${index}`} className="flex min-w-0 items-center gap-3">
-                    {/* The presence's words are written beside the face, so the face says nothing more. */}
-                    <Avatar name={member.name} src={member.src} idForColor={member.idForColor} initials={member.initials} size="sm" alt="" aria-hidden {...dotOf(member)} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-sm font-medium">{member.name}</span>
-                      {(member.note !== undefined || member.presence !== undefined) && (
-                        <span className="truncate text-xs text-muted-foreground">{[member.note, member.presence !== undefined ? wordsOf(member) : undefined].filter(Boolean).join(" · ")}</span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Popover>
+            <>
+              <Button
+                ref={membersRef}
+                data-ouro-control="chat-header"
+                data-ouro-part="members"
+                variant="plain"
+                tone="secondary"
+                size="sm"
+                startIcon={PeopleIcon}
+                aria-label={membersLabel(members.length)}
+                aria-haspopup="dialog"
+                aria-expanded={membersOpen}
+                onPointerEnter={armMembers}
+                onFocus={armMembers}
+                onClick={() => {
+                  setMembersArmed(true);
+                  setMembersOpen((was) => !was);
+                }}
+              >
+                {members.length}
+              </Button>
+              {(membersArmed || membersOpen) && (
+                <Popover title={membersTitle} align="end" open={membersOpen} onOpenChange={setMembersOpen} anchor={membersRef}>
+                  <ul data-ouro-chat-header-members="" className="m-0 grid list-none gap-3 p-0">
+                    {members.map((member, index) => (
+                      <li key={`${member.name}-${index}`} className="flex min-w-0 items-center gap-3">
+                        {/* The presence's words are written beside the face, so the face says nothing more. */}
+                        <Avatar name={member.name} src={member.src} idForColor={member.idForColor} initials={member.initials} size="sm" alt="" aria-hidden {...dotOf(member)} />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate text-sm font-medium">{member.name}</span>
+                          {(member.note !== undefined || member.presence !== undefined) && (
+                            <span className="truncate text-xs text-muted-foreground">{[member.note, member.presence !== undefined ? wordsOf(member) : undefined].filter(Boolean).join(" · ")}</span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Popover>
+              )}
+            </>
           )}
           {actions}
         </div>
