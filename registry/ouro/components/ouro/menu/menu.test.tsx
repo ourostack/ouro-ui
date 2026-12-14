@@ -1646,15 +1646,29 @@ describe("Menu anchor", () => {
     const second = page.getByRole("button", { name: "Second" }).element() as HTMLButtonElement;
     await userEvent.click(first);
     await settled();
-    // Choose an item, then immediately reopen on Second while the popup is still closing.
-    await act(async () => {
-      (item("Action").element() as HTMLElement).click();
-    });
-    await act(async () => {
-      second.click();
-    });
-    // Focus lands in the reopening commit itself, before Base UI's next-frame focus effect.
-    expect(menu()?.contains(document.activeElement)).toBe(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const frames = holdFrames();
+    try {
+      // Choose an item (schedules returnFocus timer), then reopen on Second before that timer fires
+      // and before Base UI's next-frame focus effect, while the popup is still mounted and closing.
+      await act(async () => {
+        (item("Action").element() as HTMLElement).click();
+      });
+      first.focus();
+      await act(async () => {
+        second.click();
+      });
+      // Focus lands in the reopening commit itself, before any timer or animation frame.
+      expect(menu()?.contains(document.activeElement)).toBe(true);
+      // Flushing timers must not fire the cancelled close timer to pull focus out of the reopened menu.
+      await act(async () => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(menu()?.contains(document.activeElement)).toBe(true);
+    } finally {
+      frames.release();
+      vi.useRealTimers();
+    }
     // Closing programmatically via open={false} still returns focus to the anchor.
     await act(async () => {
       (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
