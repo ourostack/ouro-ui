@@ -20,6 +20,8 @@ export {
   oneEditApart,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type QueryMatch,
   type TextRange,
 };
@@ -298,4 +300,30 @@ function fairShare(natural: readonly number[], room: number): number {
     left -= width;
   }
   return Infinity;
+}
+
+/** What the list's fit recorded when it wrote its cut. @internal */
+interface SelfCutState {
+  readonly cut: string;
+  readonly winH: number;
+  readonly boxWidth: number;
+}
+
+/**
+ * Whether a size report is the one the list's own cut caused, on a box whose height follows its content: the cut is still
+ * what it wrote, and the window and the box's width are as they were, so a second fit would find the same cut.
+ *
+ * @internal
+ */
+function shouldSkipSelfCutFit(
+  fromObserver: boolean,
+  dirty: boolean,
+  selfCut: SelfCutState | null,
+  currentCut: string,
+  winH: number,
+  boxWidth: number | undefined,
+): boolean {
+  if (!fromObserver || dirty || !selfCut) return false;
+  if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
+  return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
 }

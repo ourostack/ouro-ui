@@ -287,7 +287,7 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
     let reopenFrame = 0;
     // A relative offset from where the viewport's centring puts it, so the popup's own margins (Lightbox's full
     // screen) stay as they are.
-    const place = () => {
+    const place = (entries?: readonly ResizeObserverEntry[]) => {
       if (popup.hasAttribute("data-closed") || popup.hidden) {
         held = undefined;
         screenHeight = undefined;
@@ -300,7 +300,8 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
         screenHeight = viewportHeight;
         paddingBottom = parseFloat(getComputedStyle(viewport).paddingBottom);
       }
-      const height = popup.offsetHeight;
+      const popupEntry = Array.isArray(entries) ? entries.find((entry) => entry.target === popup) : undefined;
+      const height = popupEntry?.borderBoxSize?.[0]?.blockSize ?? popup.offsetHeight;
       const natural = popup.offsetTop - (parseFloat(popup.style.top) || 0);
       const lowest = viewportHeight - paddingBottom - height;
       held ??= natural;
