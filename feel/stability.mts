@@ -171,19 +171,21 @@ try {
     }
 
     const playwright = await import("playwright");
-    const browser = await launchBrowser(playwright[engine]);
-    versions.push(`${engine} ${browser.version()}`);
+    const browsers: Awaited<ReturnType<typeof launchBrowser>>[] = [];
     const services: ProbeService[] = [];
+    // Each worker gets its own browser process so WebKit workers never share a compositor or vsync clock.
     const openWorker = async () => {
+      const browser = await launchBrowser(playwright[engine]);
+      browsers.push(browser);
       const service = await serveWithProbe(join(work, "page"), probe);
       services.push(service);
-      const context = await browser.newContext({ viewport: { width, height } });
-      const page = await context.newPage();
+      const page = await browser.newPage({ viewport: { width, height } });
       await Promise.all([service.hello(), page.goto(`${service.url}stability.html`)]);
-      return { service, context };
+      return { browser, service };
     };
     try {
       const first = await openWorker();
+      versions.push(`${engine} ${first.browser.version()}`);
       const { stories } = await call<{ stories: string[] }>(first.service, "info");
       const named = selectStories(stories);
       selected += named.length;
@@ -204,7 +206,7 @@ try {
       console.log(`${engine}: ${named.length} stories selected`);
     } finally {
       for (const service of services) service.close();
-      await browser.close();
+      await Promise.all(browsers.map((browser) => browser.close()));
     }
   }
   completed = true;

@@ -1245,3 +1245,35 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
     }
   }
 });
+
+test("painted() waits for a frame started after it was called, never resolving on a stale afterPaint message", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await page.setContent("<p>ready</p>");
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const rafs = await page.evaluate(async () => {
+        const first = window.ouroFeel.painted();
+        let rafsAfterSecondCall = 0;
+        await new Promise((done) => {
+          requestAnimationFrame(() => {
+            // The probe's rAF callback just posted its afterPaint message; a new painted()
+            // call now (like a next story's boot) must wait for the following frame.
+            const second = window.ouroFeel.painted();
+            requestAnimationFrame(() => {
+              rafsAfterSecondCall += 1;
+            });
+            second.then(done);
+          });
+        });
+        await first;
+        return rafsAfterSecondCall;
+      });
+      assert.ok(rafs >= 1, `${engine.name()}: painted() resolved after ${rafs} rAFs instead of waiting for the next frame`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
