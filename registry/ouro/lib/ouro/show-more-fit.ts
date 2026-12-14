@@ -1,3 +1,6 @@
+const FIT_CACHE_SIZE = 1000;
+const SEEDED_BOX_SIZE = 64;
+
 /**
  * What an instance last measured, by its `measureKey`, so a row that mounts again (a list that scrolls, a chat that
  * loads older messages) that has one starts with its last answer instead of folding and then undoing it. The resize
@@ -5,8 +8,6 @@
  * @internal
  */
 export const fitCache = new Map<string, boolean>();
-const FIT_CACHE_SIZE = 1000;
-const SEEDED_BOX_SIZE = 64;
 /** @internal */
 export const seededFitBoxes = new Map<string, { w: number; h: number }>();
 
