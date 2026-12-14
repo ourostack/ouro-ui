@@ -75,6 +75,8 @@ describe("mergeTriggerProps", () => {
   it("treats a capital at index 2 without an on prefix, or a non-function on-handler value, as a plain value", () => {
     const first = vi.fn();
     const second = vi.fn();
+    expect((mergeTriggerProps({ fooOnClick: first }, { fooOnClick: second }) as Record<string, unknown>).fooOnClick).toBe(second);
+    expect(first).not.toHaveBeenCalled();
     expect((mergeTriggerProps({ abC: first }, { abC: second }) as Record<string, unknown>).abC).toBe(second);
     expect(mergeTriggerProps({ onClick: first }, { onClick: "text" }).onClick).toBe("text");
   });
