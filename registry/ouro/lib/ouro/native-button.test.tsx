@@ -173,4 +173,25 @@ describe("NativeToggle", () => {
     expect(onPressedChange).not.toHaveBeenCalled();
     expect(container.querySelector("button")!.hasAttribute("data-disabled")).toBe(true);
   });
+
+  it("starts off by default, turns on with a click, and a controlled on shows data-pressed", async () => {
+    const onClick = vi.fn();
+    const onPressedChange = vi.fn();
+    const { container } = await render(
+      <>
+        <NativeToggle onClick={onClick} onPressedChange={onPressedChange}>A</NativeToggle>
+        <NativeToggle pressed>B</NativeToggle>
+      </>,
+    );
+    const [a, b] = Array.from(container.querySelectorAll("button"));
+    expect(a!.getAttribute("aria-pressed")).toBe("false");
+    expect(a!.hasAttribute("data-pressed")).toBe(false);
+    expect(b!.getAttribute("aria-pressed")).toBe("true");
+    expect(b!.getAttribute("data-pressed")).toBe("");
+    await act(async () => a!.click());
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onPressedChange).toHaveBeenLastCalledWith(true);
+    expect(a!.getAttribute("aria-pressed")).toBe("true");
+    expect(a!.getAttribute("data-pressed")).toBe("");
+  });
 });
