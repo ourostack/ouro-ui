@@ -679,11 +679,14 @@ export function Command(props: CommandProps): JSX.Element {
   const suppressListMetrics = useRef(false);
   // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
   const setSearchRef = useCallback((el: HTMLDivElement | null) => (el ? bindCommandSearchFocus(el) : undefined), []);
-  // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
-  const setSearchInputRef = useCallback((el: HTMLInputElement | null) => {
-    searchInputRef.current = el;
-    return el ? guardInputScrollMetrics(el, suppressInputMetrics) : undefined;
-  }, []);
+  const setSearchInputRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      searchInputRef.current = el;
+      return el ? guardInputScrollMetrics(el, suppressInputMetrics) : undefined;
+    },
+    // Stryker disable next-line ArrayDeclaration: the callback reads only refs and module functions, so re-creating it each render binds the same way.
+    [],
+  );
   // The dialog fits the commands it opens with, from 32rem to 40rem, and then keeps that width while it is open: taken as
   // it mounts with its rows, so filtering or a server's answer never moves the input or the rows sideways.
   const holdOnOpen = useCallback(
