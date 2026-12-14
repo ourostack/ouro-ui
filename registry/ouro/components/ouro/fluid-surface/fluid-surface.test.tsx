@@ -632,8 +632,11 @@ describe("FluidSurface", () => {
     const next = host.querySelector("button")!;
     expect(next.getAttribute("aria-label")).toBe("Next step");
     expect(next.getAttribute("aria-current")).toBe("true");
+    // What the surface shows now is soft in the primary tone; the rest are soft in the secondary one.
+    expect([next.dataset.tone, next.dataset.variant]).toEqual(["primary", "soft"]);
     await userEvent.click(next);
     expect(next.getAttribute("aria-current")).toBeNull();
+    expect([next.dataset.tone, next.dataset.variant]).toEqual(["secondary", "soft"]);
     // A control without a value sends none: the state it sets is empty, never the text "undefined".
     await press(host, "clear");
     expect(host.textContent).toContain("Picked .");
@@ -642,7 +645,7 @@ describe("FluidSurface", () => {
   it("warns in development when given state, which is run", async () => {
     // @ts-expect-error state is not a prop.
     await render(<FluidSurface {...props({ state: {} })} />);
-    expect(warn.mock.calls.flat().join(" ")).toContain("state is not a prop; the person's place is run");
+    expect(warn.mock.calls.flat().join(" ")).toContain("[ouro-ui] FluidSurface: state is not a prop; the person's place is run");
     expect(warn.mock.calls.flat().join(" ")).toContain("<FluidSurface run={kept} onRunChange={keep} />");
   });
 });

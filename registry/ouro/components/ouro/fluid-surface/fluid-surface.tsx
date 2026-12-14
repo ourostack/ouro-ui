@@ -203,7 +203,7 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     if (!live) return;
     const r = pressFluid(live.fluid, current, live.run, { on, value, from }, read());
     /* istanbul ignore next @preserve -- core lowered every event a control can send */
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: core lowered every event a control can send, so it refuses none here
+    // Stryker disable next-line ConditionalExpression,OptionalChaining,StringLiteral: core lowered every event a control can send, so it refuses none here
     if ("problems" in r) return onProblems?.(r.problems);
     update(live.fluid, r.run);
     if (r.focus !== undefined) restore.current = r.focus;
@@ -217,7 +217,7 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     if (!pointer.startsWith(`${FLUID_STATE_ROOT}/`)) return setAnswers((a) => ({ ...a, [pointer]: value }));
     const r = writeFluid(fluid, run, pointer, value);
     /* istanbul ignore next @preserve -- core lowered every field to a state that takes what it writes */
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: core lowered every field to a state that takes what it writes, so it refuses none here
+    // Stryker disable next-line ConditionalExpression,OptionalChaining,StringLiteral: core lowered every field to a state that takes what it writes, so it refuses none here
     if ("problems" in r) return onProblems?.(r.problems);
     update(fluid, r.run);
   }
