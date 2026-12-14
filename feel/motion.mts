@@ -882,7 +882,17 @@ for (const engine of engines) {
                       } else {
                         await call(service, "arm", target.target, true);
                         await page.mouse.click(at.x, at.y);
-                        const got = await call<Landing>(service, "received");
+                        let got = await call<Landing>(service, "received");
+                        // A press that went elsewhere because the row moved after it was aimed at (a list settling) is aimed
+                        // again once, where the row now rests; the miss itself is never counted.
+                        if (!got.landed) {
+                          const again = await call<{ x: number; y: number } | null>(service, "aim", target.target, at.x, at.y);
+                          if (again && (again.x !== at.x || again.y !== at.y)) {
+                            await call(service, "arm", target.target, true);
+                            await page.mouse.click(again.x, again.y);
+                            got = await call<Landing>(service, "received");
+                          }
+                        }
                         if (got.landed) count("click", target.target);
                         else (attempt.skipped ??= []).push(`${target.target}: its press 1 went to ${got.wentTo}, not to it, so it is not counted`);
                         await paint(page);
