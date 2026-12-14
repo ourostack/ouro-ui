@@ -3768,6 +3768,25 @@ describe("TimeGrid mount reads", () => {
     expect(host.querySelector<HTMLElement>("[data-ouro-event-key] > span > span[style]")?.style.getPropertyValue("--ouro-lines")).toBe("2");
   });
 
+  it("reads the body's height once to open, after the commit's layout effects and not in them", async () => {
+    const host = document.createElement("div");
+    host.style.width = "1000px";
+    document.body.append(host);
+    const root = createRoot(host);
+    onTestFinished(() => {
+      root.unmount();
+      host.remove();
+    });
+    const reads = watchLayoutReads();
+    flushSync(() => root.render(<TimeGrid {...base} view="week" events={[]} />));
+    const body = host.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
+    const bodyReads = () => reads.reads.filter((read) => read.target === body && read.name === "offsetHeight").length;
+    expect(bodyReads()).toBe(0);
+    await new Promise((done) => requestAnimationFrame(done));
+    reads.stop();
+    expect(bodyReads()).toBe(1);
+  });
+
   it("fills its room after it mounts", async () => {
     const host = document.createElement("div");
     host.style.cssText = "height: 400px; display: flex; flex-direction: column";
