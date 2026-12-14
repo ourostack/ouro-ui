@@ -1143,6 +1143,25 @@ describe("TimeGrid", () => {
     ]);
   });
 
+  it("speaks new status words after a rerender", async () => {
+    const list = [forum];
+    const { rerender } = await render({ view: "day", events: list, statusLabels: { unanswered: "awaiting your reply" } });
+    await rerender({ view: "day", events: list, statusLabels: { unanswered: "please answer" } });
+    expect(plain(titled(forum.title).getAttribute("aria-label"))).toContain("please answer");
+  });
+
+  it("selects through the newest onEventSelect, from the first render on", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = await render({ view: "day", events: [standup, forum], onEventSelect: first });
+    titled(forum.title).click();
+    expect(first).toHaveBeenCalledTimes(1);
+    await rerender({ view: "day", events: [standup, forum], onEventSelect: second });
+    titled(forum.title).click();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("says an away event is out of office in its name, and draws it in the away colour whatever its tone", async () => {
     await render({ view: "day", events: [{ id: "o", title: "Offsite", start: at(12, "15:00"), end: at(12, "16:00"), status: "away", tone: "success" }, { id: "p", title: "Planning", start: at(12, "17:00"), end: at(12, "18:00"), tone: "success" }] });
     expect(plain(titled("Offsite").getAttribute("aria-label"))).toBe("Offsite, 3:00 – 4:00 PM, Thursday, out of office");

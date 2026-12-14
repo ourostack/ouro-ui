@@ -1110,6 +1110,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const pressEvent = useCallback((piece: Piece, element: HTMLElement) => {
     if (piece.key !== eventPress.current.tabStop) setActive(piece.key);
     eventPress.current.onEventSelect?.(piece.event, { element, background: piece.background });
+    // Stryker disable next-line ArrayDeclaration: reads only a ref and a state setter, so a changing identity has no effect
   }, []);
 
   const buildEventSpec = (piece: Piece, placed?: { top: number; bottom: number; end: number }): EventRenderSpec => {
