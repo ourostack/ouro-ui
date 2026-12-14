@@ -3520,8 +3520,10 @@ test("Screens checks main's screens daily and on demand, never a pull request's:
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}workflow_dispatch:\npermissions:/m);
   assert.doesNotMatch(text.split(/^permissions:/m)[0], /^ {2}(pull_request|pull_request_target|push|merge_group):/m);
   assert.match(jobs.screens, /^ {4}needs: \[screens-shard\]\n {4}if: \$\{\{ !cancelled\(\) \}\}$/m);
-  // It reports and never fails: the gate is CI's design shards, which run on a pull request the site can reach.
-  for (const job of Object.values(jobs)) assert.match(job, /^ {8}continue-on-error: true$/m);
+  // It reports and never fails on check findings: the gate is CI's design shards, which run on a pull request the site can reach.
+  // site-build fails loudly if pnpm site:build breaks, rather than skipping every shard and turning the sweep green.
+  for (const name of ["yield", "screens-shard", "screens"]) assert.match(jobs[name], /^ {8}continue-on-error: true$/m);
+  assert.doesNotMatch(jobs["site-build"], /continue-on-error: true/);
   assert.match(ciJobs().design, /^ {4}if: .*needs\.plan\.outputs\.design != 'false'/m);
   // This workflow and the check it runs are among what the design shards' relevance reads.
   assert.equal(relevance("screens", [".github/workflows/screens.yml"]).run, true);

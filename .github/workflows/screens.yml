@@ -58,14 +58,10 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - id: build
-        continue-on-error: true
-        run: pnpm site:build
+      - run: pnpm site:build
       - id: tree
-        if: steps.build.outcome == 'success'
         run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - if: steps.build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.tree.outputs.name }}
           path: site/dist
@@ -73,7 +69,6 @@ jobs:
           overwrite: true
   screens-shard:
     needs: [yield, site-build]
-    if: ${{ !cancelled() && needs.site-build.outputs.artifact != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
