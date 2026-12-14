@@ -1470,7 +1470,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (medianOf(runs) > budgets.jank) {
         const slowness = await runnerSlowness();
         if (slowness) {
-          slowedBy ??= slowness;
+          slowedBy = slowness;
           continue;
         }
         const again = await take(true);
@@ -1806,7 +1806,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 });
                 const slowness = outcome === hung ? await runnerSlowness() : null;
                 if (slowness) {
-                  slowedBy ??= slowness;
+                  slowedBy = slowness;
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
                 } else if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
