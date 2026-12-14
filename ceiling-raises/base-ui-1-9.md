@@ -1,18 +1,18 @@
-ceiling-raise: dashboard-page JavaScript +2275 Base UI 1.9.0 itself, as CI measured this pull request's tree over its base.[^dashboard]
+ceiling-raise: dashboard-page JavaScript +2298 Base UI 1.9.0 itself, as CI measured this pull request's tree over its base.[^dashboard]
 
-ceiling-raise: list-detail-page JavaScript +2430 Base UI 1.9.0 itself, in the same run.[^list]
+ceiling-raise: list-detail-page JavaScript +2451 Base UI 1.9.0 itself, in the same run.[^list]
 
-ceiling-raise: settings-page JavaScript +2635 Base UI 1.9.0 itself, in the same run.[^settings]
+ceiling-raise: settings-page JavaScript +2606 Base UI 1.9.0 itself, in the same run.[^settings]
 
-ceiling-raise: home initial JavaScript, gzip bytes +2045 Base UI 1.9.0 itself: 302,782 bytes as CI measured this pull request's tree, 2,045 over its base.[^home]
+ceiling-raise: home initial JavaScript, gzip bytes +1943 Base UI 1.9.0 itself: 302,431 bytes as CI measured this pull request's tree, 1,943 over its base.[^home]
 
-ceiling-raise: nautilus initial JavaScript, gzip bytes +2045 The same Base UI growth on the nautilus page: 302,782 bytes in the same run.[^nautilus]
+ceiling-raise: nautilus initial JavaScript, gzip bytes +1943 The same Base UI growth on the nautilus page: 302,431 bytes in the same run.[^nautilus]
 
-ceiling-raise: docs initial JavaScript, gzip bytes +24 The same Base UI growth on the docs page: 197,340 bytes in the same run, 536 over its base against a 512 allowance.[^docs]
+ceiling-raise: docs initial JavaScript, gzip bytes +60 The same Base UI growth on the docs page: 197,274 bytes in the same run, 572 over its base against a 512 allowance.[^docs]
 
-[^dashboard]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
-[^list]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
-[^settings]: https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49143252395/job/151177578954)
-[^home]: https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072)
-[^nautilus]: https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072)
-[^docs]: https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49198521584/job/151352748072)
+[^dashboard]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956)
+[^list]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956)
+[^settings]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452735956)
+[^home]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831)
+[^nautilus]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831)
+[^docs]: https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49230213356/job/151452736831)
