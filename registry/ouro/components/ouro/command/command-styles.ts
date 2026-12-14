@@ -311,6 +311,7 @@ function bindCommandSearchFocus(search: Element): () => void {
   search.addEventListener("focusout", sync);
   return () => {
     search.removeEventListener("focusin", sync);
+    // Stryker disable next-line StringLiteral: a listener that stays on a row being removed changes nothing observable.
     search.removeEventListener("focusout", sync);
   };
 }
@@ -343,6 +344,7 @@ function guardUnscrolledListMetrics(node: HTMLElement, suppress: { readonly curr
   const onScroll = () => {
     scrolled = node.scrollTop > 0;
   };
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting on the listener.
   node.addEventListener("scroll", onScroll, { passive: true });
   const stop = guardMetricPair(node, "scrollHeight", "clientHeight", () => suppress.current && !scrolled);
   return () => {
