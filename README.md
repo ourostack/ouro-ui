@@ -740,6 +740,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-platform`,
 `lib-portal-container`,
 `lib-porthole-view`,
+`lib-press-origin`,
 `lib-refs`,
 `lib-return-focus`,
 `lib-router-link`,
