@@ -679,7 +679,7 @@ const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
 const BLOCK_SHORTCUT_START = /^[ \t]*(?:[-*+#]|\d+\.|>|```)/;
 
 /**
- * A single printable ASCII character: it holds no line break, mention or emoji, so typing it needs none of their checks.
+ * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
  * @internal
  */
 function isPlainAsciiInsert(payload: string): boolean {
