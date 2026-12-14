@@ -38,6 +38,7 @@ it("enters for one render once the code arrives after a wait, so the caller open
     arrive();
     await loading;
   });
+  await expect.poll(() => renders.at(-1)).toBe("-");
   // Repeats collapsed: each state the probe went through, in order.
   expect(renders.filter((state, index) => state !== renders[index - 1])).toEqual(["-", "w", "e", "-"]);
 });

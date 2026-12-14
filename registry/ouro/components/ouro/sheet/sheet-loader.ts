@@ -97,10 +97,15 @@ export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = fals
     const timer = setTimeout(() => setGaveUp(true), sheetWaitMs);
     return () => clearTimeout(timer);
   }, [waiting]);
-  // Whether the last committed render was waiting: a sheet mounted open shows at rest, with no entrance.
+  // Set while waiting, and cleared a frame after the code arrives: a sheet mounted open shows at rest, with no entrance, so
+  // in between the caller draws it closed, and Base UI slides it in once it opens.
   const [waited, setWaited] = useState(waiting);
-  useEffect(() => setWaited(waiting), [waiting]);
+  if (waiting && !waited) setWaited(true);
   const entering = waited && !waiting;
+  useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: clearing it while nothing enters changes nothing, as a wait sets it again in its render.
+    if (entering) requestAnimationFrame(() => setWaited(false));
+  }, [entering]);
   if (typedIn) return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true, waiting: false, entering };
   return { sheet, asSheet: wanted && sheet !== undefined && !gaveUp, waiting, entering };
 }
