@@ -675,12 +675,15 @@ export function Command(props: CommandProps): JSX.Element {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   // Layout reads that Base UI makes on a keystroke are answered with 0 while these are set, so typing forces no layout.
+  // Stryker disable next-line BooleanLiteral: the first key press sets the flag before a read it guards happens, so its starting value is not observable.
   const suppressInputMetrics = useRef(false);
   const suppressListMetrics = useRef(false);
+  // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
   const setSearchRef = useCallback((el: HTMLDivElement | null) => (el ? bindCommandSearchFocus(el) : undefined), []);
   const setSearchInputRef = useCallback((el: HTMLInputElement | null) => {
     searchInputRef.current = el;
     return el ? guardInputScrollMetrics(el, suppressInputMetrics) : undefined;
+    // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
   }, []);
   // The dialog fits the commands it opens with, from 32rem to 40rem, and then keeps that width while it is open: taken as
   // it mounts with its rows, so filtering or a server's answer never moves the input or the rows sideways.

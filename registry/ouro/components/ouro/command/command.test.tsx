@@ -750,7 +750,9 @@ describe("Command typing layout reads", () => {
     await expect.poll(() => box.scrollHeight).toBe(0);
     flag.current = false;
     expect(box.scrollHeight).toBe(200);
+    flag.current = true;
     release();
+    expect(box.scrollHeight).toBe(200);
     expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
     box.remove();
   });
