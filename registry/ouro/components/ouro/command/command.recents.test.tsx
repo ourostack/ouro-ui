@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -428,6 +429,52 @@ describe("Command recents rule", () => {
     expect(document.querySelector("[data-ouro-command-recents]")!.getAttribute("data-has-options")).toBe("");
     await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Empty group", items: [] }]} />));
     await expect.poll(() => document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(false);
+  });
+});
+
+describe("Command recents row reports", () => {
+  const palette = (labels: string[], isOpen = true) => (
+    <Command
+      title="Go to"
+      open={isOpen}
+      keepMounted
+      onOpenChange={() => {}}
+      recents={labels.map((label) => ({ label, onSelect: () => {} }))}
+      items={[{ label: "Bread", onSelect: () => {} }]}
+    />
+  );
+  const show = (labels: string[], isOpen = true) => act(async () => root().render(palette(labels, isOpen)));
+  const reports = () => vi.spyOn(ResizeObserver.prototype, "observe");
+  const rowReports = (observed: ReturnType<typeof reports>) => observed.mock.calls.filter(([target]) => (target as Element).hasAttribute("data-ouro-command-recents")).length;
+
+  it.each([
+    [["Pie"], ["Tart"]],
+    [["Ab", "c"], ["A", "bc"]],
+  ])("the row again when chips %j become %j with as many chips", async (before, after) => {
+    await render(palette(before));
+    const observed = reports();
+    await show(after);
+    expect(rowReports(observed)).toBe(1);
+  });
+
+  it("the row again only while the palette is open, and never for a query that hides the chips", async () => {
+    await render(palette(["Pie"], false));
+    const observed = reports();
+    await show(["Pie", "Soup"], false);
+    expect(rowReports(observed)).toBe(0);
+    await show(["Pie", "Soup"]);
+    await userEvent.keyboard("p");
+    await expect.poll(() => document.querySelector("[data-ouro-command-recents]")).toBeNull();
+    await show(["Pie", "Soup", "Stew"]);
+    expect(document.querySelector("[data-ouro-command-recents]")).toBeNull();
+  });
+
+  it("the search focus without scrolling in the commit that opens a palette kept mounted", async () => {
+    await render(palette(["Pie"], false));
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    flushSync(() => root().render(palette(["Pie"])));
+    expect(focused.mock.contexts.some((node, index) => node === input() && (focused.mock.calls[index]![0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    expect(document.activeElement).toBe(input());
   });
 });
 

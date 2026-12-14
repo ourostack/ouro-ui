@@ -815,11 +815,8 @@ export function Command(props: CommandProps): JSX.Element {
   useLayoutEffect(() => {
     if (!isOpenNow || lastInput() === "touch" || lastInput() === "pen") return;
     // A palette kept mounted has its search on the page already: focused here, in the commit that opens it, with no scroll.
-    const input = searchInputRef.current;
-    if (input && !popupRef.current?.hidden) {
-      input.focus({ preventScroll: true });
-      if (document.activeElement === input) return;
-    }
+    // A search that is hidden takes no focus, and the microtask below tries again.
+    searchInputRef.current?.focus({ preventScroll: true });
     // Base UI shows the palette in the commit just after this one, which a microtask comes after: still in the task of
     // the key that opened it, before any later key. A palette shut again by then has no search to focus, or a hidden one.
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
@@ -875,8 +872,8 @@ export function Command(props: CommandProps): JSX.Element {
   const setRecentsRef = useCallback((row: HTMLDivElement) => {
     chipsContainer.current = row;
     let lastRoom = Number.NaN;
-    let lastKey = "";
-    let lastNext = "";
+    let lastKey: string | undefined;
+    let lastNext: string | undefined;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
       const style = getComputedStyle(row);
@@ -910,12 +907,9 @@ export function Command(props: CommandProps): JSX.Element {
     };
     // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so it is the same function either way.
   }, []);
-  const prevRecentsKey = useRef(recentsKey);
   useLayoutEffect(() => {
     recentsKeyRef.current = recentsKey;
-    if (prevRecentsKey.current === recentsKey) return;
-    prevRecentsKey.current = recentsKey;
-    if (isOpenNow && recentsKey) shareRecentsRef.current?.();
+    if (isOpenNow) shareRecentsRef.current?.();
   }, [isOpenNow, recentsKey]);
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
     if (!showRecents || event.key !== "ArrowDown") return;
@@ -1154,7 +1148,7 @@ export function Command(props: CommandProps): JSX.Element {
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
                 initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== (searchInputRef.current ?? popupRef.current!.querySelector("input"))
+                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== searchInputRef.current
                 }
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
