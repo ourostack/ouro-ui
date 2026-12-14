@@ -62,4 +62,18 @@ describe("mergeTriggerProps", () => {
     expect(mergeTriggerProps({ on: 1 }, { on: 2 })).toEqual({ on: 2 });
     expect(mergeTriggerProps({ on1: 1 }, { on1: 2 })).toEqual({ on1: 2 });
   });
+
+  it("passes a lone style through as the same object, and merges only when both sides have one", () => {
+    const left = { top: 1 };
+    const right = { top: 2 };
+    expect(mergeTriggerProps({ style: left }, { style: undefined }).style).toBe(left);
+    expect(mergeTriggerProps({}, { style: right }).style).toBe(right);
+  });
+
+  it("calls a handler given a null event without marking anything", () => {
+    const seen = vi.fn();
+    expect(() => mergeTriggerProps({ onClick: seen }, { onClick: seen }).onClick).not.toThrow();
+    (mergeTriggerProps({ onClick: seen }) as { onClick: (e: unknown) => void }).onClick(null);
+    expect(seen).toHaveBeenCalledWith(null);
+  });
 });
