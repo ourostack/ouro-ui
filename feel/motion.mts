@@ -882,10 +882,11 @@ for (const engine of engines) {
                         await page.mouse.click(at.x, at.y);
                         let got = await call<Landing>(service, "received");
                         // A press that went elsewhere because the row moved after it was aimed at (a list settling) is aimed
-                        // again once, where the row now rests; the miss itself is never counted.
+                        // again once, where the row now rests, even when that is the same point (something that covered it for
+                        // that press has gone); the miss itself is never counted.
                         if (!got.landed) {
                           const again = await call<{ x: number; y: number } | null>(service, "aim", target.target, at.x, at.y);
-                          if (again && (again.x !== at.x || again.y !== at.y)) {
+                          if (again) {
                             await call(service, "arm", target.target, true);
                             await page.mouse.click(again.x, again.y);
                             got = await call<Landing>(service, "received");
