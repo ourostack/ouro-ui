@@ -1,1 +1,1 @@
-- Improved: TimeGrid keeps each event's drawn pieces between renders and formats each time once, so moving the selection redraws only the two events it touches.
+- Improved: TimeGrid keeps its event pieces between renders and caches formatted times, so moving the selection redraws only the events it touches.
