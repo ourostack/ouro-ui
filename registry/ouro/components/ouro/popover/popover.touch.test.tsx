@@ -44,7 +44,7 @@ async function opened() {
 
 describe("Popover on a phone", () => {
   // Module state lasts for the file: the first call to `loadSheet` decides how the sheet's code arrives, so this test runs first.
-  it("shows the trigger busy while a tap waits for the sheet's code, then opens as a sheet when it arrives", async () => {
+  it("shows the trigger busy while a tap waits for the sheet's code, then opens as a sheet that slides in when it arrives", async () => {
     let arrive!: () => void;
     const held = new Promise<void>((resolve) => (arrive = resolve));
     const loading = loadSheet(async () => {
@@ -61,9 +61,18 @@ describe("Popover on a phone", () => {
     expect(popup()).toBeNull();
     // A resting button draws no wash layer, so a drawn one is the pressed look.
     await expect.poll(() => getComputedStyle(document.querySelector(TRIGGER)!).backgroundImage).not.toBe("none");
+    // Whether the sheet had its starting style each time it changed: mounted open, it would first draw at rest, with no entrance.
+    const starts: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const sheet = document.querySelector('[data-ouro="sheet"]');
+      if (sheet) starts.push(sheet.hasAttribute("data-starting-style"));
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style"] });
     arrive();
     await act(() => loading);
     const element = await opened();
+    watch.disconnect();
+    expect(starts[0]).toBe(true);
     expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
     expect(document.querySelector(TRIGGER)!.hasAttribute("aria-busy")).toBe(false);
   });

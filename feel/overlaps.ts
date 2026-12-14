@@ -120,8 +120,16 @@ export function textOverSkeleton(line: Placed, skeletons: readonly Placed[]): Sk
   if (text.closest(SKELETON_TEXT_EXEMPT) || text.closest(SKELETON)) return null;
   const bones = skeletons.filter((bone) =>
     bone.overlay === line.overlay && !bone.element.contains(text) && !text.contains(bone.element) && !bone.element.closest('[data-ouro-allow~="overlap"], [data-ouro-allow~="skeleton-overlay"]'));
+  // A line's range box is its font's content area, which overhangs a tight line-height by a pixel or two; the block that
+  // holds the line is where layout put it, so a heading set directly on a bone does not count as on it.
+  let block: Element = text;
+  while (block.parentElement && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
+  const laid = block.getBoundingClientRect();
+  const top = Math.max(line.box.y, laid.top);
+  const bottom = Math.min(line.box.y + line.box.height, laid.bottom);
+  const box = bottom > top ? { ...line.box, y: top, height: bottom - top } : line.box;
   for (const bone of bones) {
-    const overlap = overlapOf(line.box, bone.box);
+    const overlap = overlapOf(box, bone.box);
     if (overlap) return { overlap, skeleton: bone, floating: false };
   }
   let layer: Element | null = null;
@@ -133,7 +141,7 @@ export function textOverSkeleton(line: Placed, skeletons: readonly Placed[]): Sk
   for (let pane = layer.parentElement; pane; pane = pane.parentElement) {
     const inPane = bones.filter((bone) => pane.contains(bone.element));
     if (inPane.length === 0) continue;
-    const overlap = overlapOf(line.box, hull(inPane.map((bone) => bone.box)));
+    const overlap = overlapOf(box, hull(inPane.map((bone) => bone.box)));
     return overlap ? { overlap, skeleton: inPane[0]!, floating: true } : null;
   }
   return null;
