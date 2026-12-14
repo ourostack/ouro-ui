@@ -141,6 +141,7 @@ const isStray = (child: unknown) => !isValidElement(child) || typeof child.type 
 function useByContent<T>(value: T): T {
   const [held, setHeld] = useState(value);
   if (sameContent(held, value)) return held;
+  // Stryker disable next-line CallExpression: holding the new value only keeps its identity steady across renders; the sizes it yields are the same.
   setHeld(value);
   return value;
 }

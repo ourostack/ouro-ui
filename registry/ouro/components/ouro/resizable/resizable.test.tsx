@@ -1259,6 +1259,36 @@ describe("Resizable autoSaveId", () => {
     expect(JSON.parse(localStorage.getItem("ouro-resizable:editor")!)).toEqual([55, 45]);
   });
 
+  it("follows a default size that changes while nothing is saved", async () => {
+    const group = (size: number) => (
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={size} minSize={10}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(group(30));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+    await screen.rerender(group(50));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("follows another group's saves after its own autoSaveId changes", async () => {
+    const pair = (first: string) => (
+      <>
+        <Editor key="x" autoSaveId={first} />
+        <Editor key="y" autoSaveId="b" />
+      </>
+    );
+    const screen = await render(pair("a"));
+    await screen.rerender(pair("b"));
+    const handles = screen.handles;
+    handles[1]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => handles[0]!.getAttribute("aria-valuenow")).toBe("40");
+  });
+
   it("saves under the autoSaveId of the latest render", async () => {
     const screen = await render(<Editor autoSaveId="first" />);
     await screen.rerender(<Editor autoSaveId="second" />);
