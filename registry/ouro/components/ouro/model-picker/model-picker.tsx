@@ -309,14 +309,6 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, the sheet takes focus, not its search, so the phone's keyboard stays down until the search is tapped. */
-function focusSheet(popup: HTMLDivElement | null): void {
-  if (!popup) return;
-  const input = lastInput();
-  if (input !== "touch" && input !== "pen") return;
-  requestAnimationFrame(() => requestAnimationFrame(() => popup.focus({ preventScroll: true })));
-}
-
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
 function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: () => HTMLElement | true; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("ModelPicker", true);
@@ -334,7 +326,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
-          <BaseMenu.Popup ref={sheet && !sub ? focusSheet : undefined} tabIndex={-1} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
+          <BaseMenu.Popup tabIndex={-1} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
             {sheet && !sub && sheetTitle(label)}
             {children}
           </BaseMenu.Popup>
@@ -482,6 +474,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   const row = choice({ "data-ouro-control": "model-picker", "data-ouro-part": "option" });
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
+  const tapped = useRef(false);
   const radios = (groups: Groups) => (
     <BaseMenu.RadioGroup value={value} onValueChange={(next: string) => onValueChange(next)}>
       {groups.map((group) =>
@@ -534,6 +527,17 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
           placeholder={searchPlaceholder}
           className={searchInputClass}
           // The list keeps the size it opened at as typing filters it, so the search stays where it is.
+          onPointerDown={() => {
+            tapped.current = true;
+          }}
+          // After a touch or pen opens a sheet, the sheet takes focus, not its search, so the phone's keyboard stays down until the search is tapped.
+          onFocus={(event) => {
+            const input = lastInput();
+            if (sheet && !tapped.current && (input === "touch" || input === "pen")) event.currentTarget.closest<HTMLElement>("[data-slot=model-picker-content]")!.focus({ preventScroll: true });
+          }}
+          onBlur={() => {
+            tapped.current = false;
+          }}
           onInput={(event) => {
             const popup = event.currentTarget.closest<HTMLElement>("[data-slot=model-picker-content]")!;
             popup.style.minHeight ||= getComputedStyle(popup).height;
