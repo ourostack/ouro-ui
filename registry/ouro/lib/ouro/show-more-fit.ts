@@ -46,7 +46,7 @@ export function seedShowMoreHeightFit(
   // Stryker disable next-line ConditionalExpression: an unkeyed instance never reads either map, so a stray entry is not observable
   if (key === undefined) return;
   remember(key, fit);
-  if (box && box.w > 0 && box.h > 0) {
+  if (box) {
     seededFitBoxes.delete(key);
     seededFitBoxes.set(key, { w: box.w, h: box.h });
     if (seededFitBoxes.size > SEEDED_BOX_SIZE) seededFitBoxes.delete(seededFitBoxes.keys().next().value!);

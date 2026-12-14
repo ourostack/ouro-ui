@@ -1609,6 +1609,19 @@ describe("seedShowMoreHeightFit", () => {
     expect(reads).toHaveBeenCalled();
   });
 
+  it("skips only the first report, so a later report of the seeded size reads again", async () => {
+    seedShowMoreHeightFit("seed-first", 120, undefined, false, box);
+    const { host } = mount(keyed("seed-first"));
+    await settle();
+    expect(reads).not.toHaveBeenCalled();
+    host.style.width = "200px";
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThan(0);
+    await settle();
+    reads.mockClear();
+    host.style.width = "360px";
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it("reads again when the content is not the size the seed measured, and corrects a wrong seeded answer", async () => {
     seedShowMoreHeightFit("seed-wrong", 120, undefined, true, { w: 360, h: 100 });
     const { host } = mount(keyed("seed-wrong"));
@@ -1617,13 +1630,9 @@ describe("seedShowMoreHeightFit", () => {
     expect(reads).toHaveBeenCalled();
   });
 
-  it.each([
-    ["without a size", undefined],
-    ["with no width", { w: 0, h: 300 }],
-    ["with no height", { w: 360, h: 0 }],
-  ])("reads on mount for a seed %s", async (_, size) => {
-    seedShowMoreHeightFit(`seed-${_}`, 120, undefined, false, size);
-    const { host } = mount(keyed(`seed-${_}`));
+  it("reads on mount for a seed without a size", async () => {
+    seedShowMoreHeightFit("seed-no-size", 120, undefined, false);
+    const { host } = mount(keyed("seed-no-size"));
     expect(toggle(host)).not.toBeNull();
     await settle();
     expect(reads).toHaveBeenCalled();
@@ -1671,6 +1680,7 @@ describe("seedShowMoreHeightFit", () => {
     const one = mount(keyed("frame-b"));
     const two = mount(keyed("frame-c"));
     flushSync(() => one.root.unmount());
+    expect(cancelled).toHaveBeenCalledOnce();
     await expect.poll(() => toggle(two.host)).not.toBeNull();
   });
 });

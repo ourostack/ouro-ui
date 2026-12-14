@@ -507,6 +507,7 @@ function observeFit(element: Element, fit: Fit, seededBox?: { w: number; h: numb
   fitObserver.observe(element);
   return () => {
     pendingFits.delete(element);
+    // Stryker disable next-line CallExpression: the map is weak and keyed by the element, which is gone after this, so a stale entry is not observable.
     fitSeededBoxes.delete(element);
     if (pendingFits.size === 0) {
       cancelAnimationFrame(fitFrame);
