@@ -35,6 +35,7 @@ export interface ShowMoreBaseProps {
    * A stable name for what this shows (a message id), for `lines` and `maxHeight`. A row that mounts again with the
    * same key starts from its last measured fit, so it does not mount folded and then unfold. Without it, a mount measures afresh. The browser still measures and corrects it, so a changed width costs one write.
    * With `maxHeight` and no key, content inside an element marked `data-ouro-fold-pending` is not measured: the host that marks it measures the fold itself, and a key that arrives later measures it.
+   * @claim "With `maxHeight` and no key" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore as a row mounts again > leaves an unkeyed height fold unmeasured inside a pending region, and measures it once a key arrives)
    */
   measureKey?: string | number | undefined;
 
