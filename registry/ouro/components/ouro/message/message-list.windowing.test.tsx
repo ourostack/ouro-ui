@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, extentOf, resizeEntryMatchesBox, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { OLDER_CHUNK } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
@@ -4533,6 +4533,36 @@ describe("MessageList windowing", () => {
     reads = 0;
     scrollOnce();
     expect(reads).toBeGreaterThan(0);
+  });
+
+  it("reads a slot's margins once for a single child, and matches a resize entry to the box already measured", () => {
+    const slot = document.createElement("div");
+    const child = document.createElement("div");
+    child.style.cssText = "height: 30px; margin: 4px 0";
+    slot.append(child);
+    document.body.append(slot);
+    onTestFinished(() => slot.remove());
+    const reads: Element[] = [];
+    const { size } = extentOf(slot, undefined, (element) => (reads.push(element), getComputedStyle(element)));
+    expect(reads).toHaveLength(1);
+    expect(size).toBe(38);
+    const entry = { borderBoxSize: [{ inlineSize: 100, blockSize: 30 }] };
+    expect(resizeEntryMatchesBox(entry, { width: 100.2, height: 29.8 })).toBe(true);
+    expect(resizeEntryMatchesBox(entry, { width: 100, height: 40 })).toBe(false);
+    expect(resizeEntryMatchesBox(entry, undefined)).toBe(false);
+  });
+
+  it("does not render the list again on a reader's first wheel", async () => {
+    let commits = 0;
+    const { scroller } = await render(
+      <Profiler id="list" onRender={() => void commits++}>
+        <Chat items={conversation(200)} />
+      </Profiler>,
+    );
+    await settle(scroller);
+    commits = 0;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    expect(commits).toBe(0);
   });
 
   it("updates ResizeObserver slot subscriptions only when a slot's children change, and refreshes cached window geometry on in-place measurements", async () => {

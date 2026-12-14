@@ -2,7 +2,6 @@
 
 import { Children, cloneElement, Component, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
-import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
@@ -400,7 +399,7 @@ interface BandSnapshot {
   reader: number | null;
 }
 
-/** Reads the reader's position before React changes a band. Mounted only after reader input. */
+/** Reads the reader's position before React changes a band, once the reader has acted. */
 class BeforeBand extends Component<{ read: () => BandSnapshot | null; take: (snapshot: BandSnapshot | null) => void }, unknown, BandSnapshot | null> {
   override getSnapshotBeforeUpdate(): BandSnapshot | null {
     return this.props.read();
@@ -612,9 +611,17 @@ const POST_AFTER = "data-ouro-message-list-after-post";
 /** Marks a slot whose next slot holds a continued message, so the bubble here joins it without a sibling selector. */
 const RUN_NEXT = "data-ouro-message-list-run-next";
 /** Sets a slot's run mark from the slot after it, as it is now. */
-const markRunNext = (slot?: Element | null) => void slot?.toggleAttribute(RUN_NEXT, slot.nextElementSibling?.firstElementChild?.hasAttribute("data-continued") === true);
+const markRunNext = (slot?: Element | null) => {
+  if (!slot) return;
+  const want = slot.nextElementSibling?.firstElementChild?.hasAttribute("data-continued") === true;
+  if (slot.hasAttribute(RUN_NEXT) !== want) slot.toggleAttribute(RUN_NEXT, want);
+};
 /** Sets a slot's mark from the child of the slot before it, as it is now. */
-const markPostAfter = (slot?: Element | null) => void slot?.toggleAttribute(POST_AFTER, slot.previousElementSibling?.lastElementChild?.getAttribute("data-variant") === "post");
+const markPostAfter = (slot?: Element | null) => {
+  if (!slot) return;
+  const want = slot.previousElementSibling?.lastElementChild?.getAttribute("data-variant") === "post";
+  if (slot.hasAttribute(POST_AFTER) !== want) slot.toggleAttribute(POST_AFTER, want);
+};
 
 /**
  * Each child's height as last measured, by key, with its margins and without the gap before it; the gap; and the height
@@ -667,19 +674,45 @@ function averageOf(heights: ReadonlyMap<string, number>): number {
   return sum / heights.size;
 }
 
+/** @internal */
+export interface MeasuredBox {
+  width: number;
+  height: number;
+}
+
+/**
+ * Whether a ResizeObserver entry's border box matches a box already measured.
+ * @internal
+ */
+export function resizeEntryMatchesBox(entry: { borderBoxSize?: readonly { inlineSize: number; blockSize: number }[] }, recorded: MeasuredBox | undefined): boolean {
+  const size = entry.borderBoxSize?.[0];
+  if (!recorded || !size) return false;
+  return Math.abs(size.inlineSize - recorded.width) < 0.5 && Math.abs(size.blockSize - recorded.height) < 0.5;
+}
+
 /**
  * Where a slot's child sits, from the top of its first box's margin to the bottom of its last one's, in viewport pixels
  * (less the springs): a slot draws no box of its own (`display: contents`). One with nothing drawn has no size.
  * @claim "a slot draws no box of its own" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > puts each child in a slot that draws no box, keeping a continued message's spacing, in a list of any length)
  * @claim "One with nothing drawn has no size" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /if \(parts\.length === 0\) return \{ top: 0, size: 0 \};/)
  */
-function extentOf(slot: Element): { top: number; size: number } {
+/** @internal */
+export function extentOf(
+  slot: Element,
+  recordBox?: (part: Element, box: MeasuredBox) => void,
+  readStyle: (element: Element) => { marginTop: string; marginBottom: string } = (element) => getComputedStyle(element),
+): { top: number; size: number } {
   const parts = [...slot.children].filter((part) => part.getClientRects().length > 0);
   if (parts.length === 0) return { top: 0, size: 0 };
   const first = parts[0]!;
   const last = parts.at(-1)!;
-  const top = boxOf(first).top - parseFloat(getComputedStyle(first).marginTop);
-  return { top, size: boxOf(last).bottom + parseFloat(getComputedStyle(last).marginBottom) - top };
+  const firstBox = boxOf(first);
+  const lastBox = last === first ? firstBox : boxOf(last);
+  if (recordBox && shifted === 0) for (const part of parts) recordBox(part, part === first ? firstBox : part === last ? lastBox : part.getBoundingClientRect());
+  const firstStyle = readStyle(first);
+  const lastStyle = last === first ? firstStyle : readStyle(last);
+  const top = firstBox.top - parseFloat(firstStyle.marginTop);
+  return { top, size: lastBox.bottom + parseFloat(lastStyle.marginBottom) - top };
 }
 
 /**
@@ -805,12 +838,12 @@ function useIndexByKey(keys: readonly string[]): Map<string, number> {
 }
 
 /** Where an element is laid out: its box, less the spring of the message it is in. */
-function boxOf(element: Element): { top: number; bottom: number; height: number } {
+function boxOf(element: Element): { top: number; bottom: number; width: number; height: number } {
   const box = element.getBoundingClientRect();
   if (shifted === 0) return box;
   let shift = 0;
   for (let item = element.closest(items); item !== null; item = item.parentElement!.closest(items)) shift += shifts.get(item) ?? 0;
-  return { top: box.top - shift, bottom: box.bottom - shift, height: box.height };
+  return { top: box.top - shift, bottom: box.bottom - shift, width: box.width, height: box.height };
 }
 
 /**
@@ -1822,7 +1855,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     held: all.length > 0,
     switches: 0,
   });
-  const [track, setTrack] = useState<ReturnType<typeof initialTrack> & { guardEnabled?: boolean | undefined }>(initialTrack);
+  const [track, setTrack] = useState(initialTrack);
   // Messages that share no key with `keys`: another conversation's, or the first ones.
   const strangers = (keys: ReadonlySet<Key | null>) => !all.some((child) => keyOf(child) !== null && keys.has(keyOf(child)));
   const changed = top !== track.first || recent.length !== track.recent.length || recent.some((key, at) => key !== track.recent[at]);
@@ -1899,7 +1932,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held: track.held || all.length > 0,
       // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
       switches: track.switches + (opening ? 1 : 0),
-      guardEnabled: track.guardEnabled,
     });
   }
   const latest = useRef(all);
@@ -2522,9 +2554,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const carry = (by: number) => {
       carriedRef.current += by;
-      drawCarried(content, carriedRef.current);
       if (nearEnd()) pay();
-      else rest();
+      else {
+        drawCarried(content, carriedRef.current);
+        rest();
+      }
     };
     const onWheel = (event: WheelEvent) => {
       heading = Math.sign(event.deltaY) || heading;
@@ -2636,7 +2670,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const near = readTop(scroller) > 0 || taken < scroller.clientHeight;
       // Where an app turned the browser's own anchoring back on, the browser corrects.
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
-      const native = getComputedStyle(scroller).overflowAnchor === "auto";
+      const native = scrollCache.readAnchoring(scroller.style.overflowAnchor, browserAnchors);
       if (pinned.current) {
         // Whole first: followed to a fractional end, the list would move by the fraction for a frame until the window rounds it.
         // Stryker disable next-line CallExpression: the render's own windowSync pass makes the content whole again right after, and the end the list follows is read from the settled content, so what this call changes is only the frame order inside one layout phase, never a painted state.
@@ -2969,6 +3003,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // What each slot's box is found by: a slot itself draws none of its own (`display: contents`), so this watches its
   // children, the boxes `extentOf` reads. Only children entering or leaving a slot change its subscriptions.
   const slotWatch = useRef<ResizeObserver | null>(null);
+  const measuredBoxes = useRef(new WeakMap<Element, MeasuredBox>());
   // What the window last read, so a render that changed none of it (the app drawing again as someone types) reads no layout.
   const synced = useRef<{ keys: readonly string[]; band: Band | null; measured: Measured; reach: Reach | null; windowed: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -3062,6 +3097,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const found = new Map<string, { top: number; size: number }>();
         // The heights measured that differ from those the list holds, by key.
         const moved = new Map<string, number>();
+        const recordChildBox = (part: Element, box: MeasuredBox) => void measuredBoxes.current.set(part, { width: box.width, height: box.height });
         for (const slot of content.querySelectorAll(`:scope > [${SLOT}]`)) {
           const key = slot.getAttribute(SLOT)!;
           const children = [...slot.children];
@@ -3072,7 +3108,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             before.some((child, index) => child !== children[index]);
           // Stryker disable next-line ConditionalExpression: when regrouped is false, before and children hold the exact same elements so both loops are no-ops and the map already holds them; this guard only skips scanning unchanged slots.
           if (regrouped) {
-            for (const child of before ?? []) if (!children.includes(child)) slotWatch.current!.unobserve(child);
+            for (const child of before ?? []) if (!children.includes(child)) slotWatch.current!.unobserve(child), measuredBoxes.current.delete(child);
             for (const child of children) if (!before?.includes(child)) slotWatch.current?.observe(child);
             watchedChildren.current.set(key, children);
           }
@@ -3088,7 +3124,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             regrouped ||
             dirtySlots.current.has(key);
           if (fresh) {
-            const { top, size } = extentOf(slot);
+            const { top, size } = extentOf(slot, recordChildBox);
             if (size > 0) found.set(key, { top: top - contentTop, size });
             // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
             // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
@@ -3383,9 +3419,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
-    if (track.guardEnabled) {
+    const guard = reader.current.guard;
+    if (guard !== undefined) {
       // Input initialized the guard; BeforeBand only snapshots a changed band.
-      const guard = reader.current.guard!;
       const before = guard.snapshot;
       guard.snapshot = null;
       // WebKit can move a reader's scroll position when a band swaps rows for space, without a list or app write.
@@ -3415,11 +3451,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const state = reader.current;
     const byReader = () => {
       state.at = performance.now();
-      if (state.guard === undefined) {
-        state.guard = { top: null, snapshot: null };
-        // Mount the snapshot before this reader action can change the band.
-        flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
-      }
+      if (state.guard === undefined) state.guard = { top: null, snapshot: null };
     };
     const press = () => ((state.held = true), byReader());
     const release = () => void (state.held = false);
@@ -3455,16 +3487,22 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const dirty = dirtySlots.current;
     // A row growing often changes the content height in the same layout. Mark all changed rows before one window sync.
     const slots = new ResizeObserver((entries) => {
+      let changed = false;
       // A target is usually still its slot's own child; one swapped out for a different element under the same key is
       // removed before a notification already queued for it arrives, so it finds no slot left to mark dirty.
       for (const entry of entries) {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: scroller and content sit outside every slot so closest([SLOT]) is already null for them; this skips walking up the tree.
-        if (entry.target === scroller || entry.target === content) continue;
+        if (entry.target === scroller || entry.target === content) {
+          changed = true;
+          continue;
+        }
+        if (resizeEntryMatchesBox(entry, measuredBoxes.current.get(entry.target))) continue;
+        changed = true;
         const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
         // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
         if (key) dirty.add(key);
       }
-      windowSync.current!(false);
+      if (changed) windowSync.current!(false);
     });
     slotWatch.current = slots;
     slots.observe(scroller);
@@ -4095,19 +4133,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
-      {track.guardEnabled && (
-        <BeforeBand
-          read={() => {
-            // Reader input mounts this only after the scroller and its first window sync exist.
-            return windowed && synced.current!.band !== band
-              ? { top: readTop(scrollerRef.current!), own: ownTop.current, reader: reader.current.guard!.top }
-              : null;
-          }}
-          take={(snapshot) => {
-            reader.current.guard!.snapshot = snapshot;
-          }}
-        />
-      )}
+      <BeforeBand
+        read={() => {
+          const guard = reader.current.guard;
+          return guard !== undefined && windowed && synced.current !== null && synced.current.band !== band ? { top: readTop(scrollerRef.current!), own: ownTop.current, reader: guard.top } : null;
+        }}
+        take={(snapshot) => {
+          if (reader.current.guard !== undefined) reader.current.guard.snapshot = snapshot;
+        }}
+      />
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
