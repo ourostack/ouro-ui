@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, isFlingKick, isTailAppend, rawKey, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, isFlingKick, isTailAppend, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -66,13 +66,3 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  * @internal
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
-
-/**
- * Strips React's `Children.toArray` key prefix and unescapes `=` and `:` from a child key.
- *
- * @internal
- */
-function rawKey(childKey: string): string {
-  const at = childKey.indexOf("$");
-  return at !== -1 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;
-}

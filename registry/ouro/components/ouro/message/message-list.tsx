@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, rawKey, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -1656,7 +1656,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const known = measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`);
         if (known !== undefined) return known;
         if (estimateItemHeight !== undefined) {
-          const hinted = estimateItemHeight(rawKey(key));
+          const stripped = key.slice(key.indexOf("$") + 1);
+          const hinted = estimateItemHeight(stripped.replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")));
           if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
         }
         return estimate ?? measured.estimate;

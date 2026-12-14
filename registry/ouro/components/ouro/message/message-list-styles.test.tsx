@@ -1,18 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTailAppend, pastEnd, rawKey, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
-
-describe("rawKey", () => {
-  it("strips React's Children.toArray prefix and unescapes =0 and =2 while leaving unprefixed keys untouched", () => {
-    expect(rawKey(".$foo")).toBe("foo");
-    expect(rawKey(".0:$bar")).toBe("bar");
-    expect(rawKey("$lead")).toBe("lead");
-    expect(rawKey(".$")).toBe("");
-    expect(rawKey(".$msg=0a=22=1")).toBe("msg=a:2=1");
-    expect(rawKey(".0:$a=0b=2c=0d=2")).toBe("a=b:c=d:");
-    expect(rawKey(".0")).toBe(".0");
-    expect(rawKey(".0=0")).toBe(".0=0");
-  });
-});
+import { isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 
 describe("isTailAppend", () => {
   const base = { windowed: false, keys: ["a", "b"], reach: null };
