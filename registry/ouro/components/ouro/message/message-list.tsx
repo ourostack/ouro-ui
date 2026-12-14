@@ -3181,9 +3181,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       /* istanbul ignore if @preserve -- the newest message always draws; this only keeps a list whose messages are all hidden from drawing every child */
       // Stryker disable next-line ConditionalExpression: the newest message always draws, so there is always a slot to place by.
       if (placed === undefined) return;
+      const near = indexes.get(placed[0])!;
       // Stryker disable next-line ConditionalExpression: recomputing starts and extents on every scroll yields the exact same offsets while no measurement or commit has changed them; this guard only spares O(n) work per scroll frame.
       if (!geometry) {
-        const near = indexes.get(placed[0])!;
         // Each child's height with the gap before it, read once for the walks below.
         const extents = keys.map((key, index) => {
           const size = tops.current.get(key)?.size ?? sizeOf(index);
