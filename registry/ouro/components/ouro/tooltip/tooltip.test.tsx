@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -358,6 +358,16 @@ describe("Tooltip", () => {
     await userEvent.click(trigger());
     expect(onClick).toHaveBeenCalledOnce();
     expect(parentClick).toHaveBeenCalledOnce();
+  });
+
+  it("reads as shown outside any container that hides its controls", async () => {
+    let seen: boolean | undefined;
+    function Probe() {
+      seen = useContext(TooltipsHidden);
+      return null;
+    }
+    await render(<Probe />);
+    expect(seen).toBe(false);
   });
 
   it("closes as the container it is in hides, and opens again as usual after", async () => {
