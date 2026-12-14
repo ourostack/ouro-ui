@@ -746,6 +746,13 @@ const calls = {
     feel.watchMotion({ case: name });
     return { playError };
   },
+  /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
+  async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
+    const element = find(target);
+    if (!element) return undefined;
+    await rests(element);
+    return find(target) ? reachablePoint(find(target)!) : undefined;
+  },
   /** Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it. */
   reset: (name: string) => mount(name),
   /** Waits for the story to rest, holding its intervals first when it declares them. */
