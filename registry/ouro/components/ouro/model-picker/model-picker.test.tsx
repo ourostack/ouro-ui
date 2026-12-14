@@ -145,8 +145,8 @@ describe("ModelPicker", () => {
     await open(trigger());
     expect(headings()).toEqual(["Standard", "Premium"]);
     expect(shown()).toEqual(["GPT-6 mini", "Claude Haiku 5", "Claude Sonnet 5", "GPT-6", "Claude Opus 5"]);
-    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent(/Fast for everyday tasks/);
-    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent(/0x/);
+    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("Fast for everyday tasks");
+    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("0x");
     await expect.element(option(/^Claude Haiku 5/)).toHaveAttribute("aria-checked", "true");
     await expect.element(option(/^GPT-6 mini/)).toHaveAttribute("aria-checked", "false");
   });
