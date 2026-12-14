@@ -1,7 +1,7 @@
-ceiling-raise: dashboard-page JavaScript +62 visibleAnimation's inert-subtree skip: 92,762 bytes as CI job 151494778645 measured this pull request's tree, 62 over its base's 92,700.[^scripts]
+ceiling-raise: dashboard-page JavaScript +70 visibleAnimation's inert-subtree skip: 92,770 bytes as CI job 151666962772 measured this pull request's tree, 70 over its base's 92,700.[^scripts]
 
-ceiling-raise: list-detail-page JavaScript +94 visibleAnimation's inert-subtree skip: 92,048 bytes as CI job 151494778645 measured this pull request's tree, 94 over its base's 91,954.[^scripts]
+ceiling-raise: list-detail-page JavaScript +95 visibleAnimation's inert-subtree skip: 92,049 bytes as CI job 151666962772 measured this pull request's tree, 95 over its base's 91,954.[^scripts]
 
-ceiling-raise: settings-page JavaScript +75 visibleAnimation's inert-subtree skip: 111,458 bytes as CI job 151494778645 measured this pull request's tree, 75 over its base's 111,383.[^scripts]
+ceiling-raise: settings-page JavaScript +76 visibleAnimation's inert-subtree skip: 111,459 bytes as CI job 151666962772 measured this pull request's tree, 76 over its base's 111,383.[^scripts]
 
-[^scripts]: https://github.com/ourostack/ouro-ui/actions/runs/49241354576/job/151494778645 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49241354576/job/151494778645) verify:fileLine(registry/ouro/lib/ouro/visible-animation.ts, /closest\("\[inert\]"\)/)
+[^scripts]: https://github.com/ourostack/ouro-ui/actions/runs/49293396719/job/151666962772 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49293396719/job/151666962772) verify:fileLine(registry/ouro/lib/ouro/visible-animation.ts, /closest\("\[inert\]"\)/)
