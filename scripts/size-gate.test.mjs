@@ -262,9 +262,16 @@ test("a raise that matches the run's measurement to the byte passes", () => {
   assert.equal(judgeSizes(docs(192_103), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: true }).ok, true);
 });
 
+test("a raise that only buys growth past the budget is exact at the growth it needs, even far under the ceiling", () => {
+  const base = { [named]: { bytes: 196_804, ceiling: 200_000, budget: 512, raise: 0 } };
+  const run = (raise) => judgeSizes(docs(197_340, 200_000), { mode: "pull", base, raises: { [named]: raise }, exact: true });
+  assert.equal(run(24).ok, true, "536 grown over a 512 budget needs +24");
+  assert.deepEqual(run(25).failures, [`${named}: 197340 bytes, under the ceiling of 200025 this pull request raised by 25: 1 bytes of slack. Set the raise to +24, the exact figure this run measured`]);
+});
+
 test("a raise a pull request did not need at all fails, and says to drop it", () => {
   const verdict = judgeSizes(docs(191_990), { mode: "pull", base: recorded(191_980, 0), raises: { [named]: 100 }, exact: true });
-  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 113 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
+  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 100 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
 });
 
 test("only this pull request's own raise is judged: the raises its base already carried are not", () => {
