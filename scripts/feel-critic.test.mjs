@@ -219,3 +219,12 @@ test('a worker count of 0, or a confidence that is not a number, is bad input', 
   assert.equal(await main(['frames', '--min-confidence', 'abc']), 2);
   assert.equal(await main(['frames', '--rules', 'r.txt']), 2);
 });
+
+test('the critic rubric guards ghost-avatar-gutter and floating-plane-tangent with their Feel chrome detectors', () => {
+  const byId = new Map(RUBRIC.classes.map((entry) => [entry.id, entry]));
+  assert.equal(byId.get('ghost-avatar-gutter')?.detector, 'ghostAvatarGutter');
+  assert.equal(byId.get('floating-plane-tangent')?.detector, 'floatingPlaneTangent');
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.match(prompt, /ghost-avatar-gutter/);
+  assert.match(prompt, /floating-plane-tangent/);
+});

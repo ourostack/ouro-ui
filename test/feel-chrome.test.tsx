@@ -370,9 +370,35 @@ describe("chrome check fixtures", () => {
     ["opaqueScrollShelf", "veil-sticky-strip"],
     ["opaqueScrollShelf", "veil-fade-bottom"],
     ["opaqueScrollShelf", "veil-fade-top"],
+    ["ghostAvatarGutter", "ghost-gutter-avatarless"],
+    ["floatingPlaneTangent", "floating-composer-tangent"],
+    ["floatingPlaneTangent", "floating-composer-asymmetric"],
   ] as const)("%s identifies %s", async (measure, fixtureName) => {
     await fixture(fixtureName);
     expect(chromeChecks[measure]().length).toBeGreaterThan(0);
+  });
+
+  it("tells a ghost avatar gutter apart from an avatar-bearing list and catches floating composer edge tangents and asymmetry", async () => {
+    await fixture("ghost-gutter-avatarless");
+    const ghost = chromeChecks.ghostAvatarGutter();
+    expect(ghost).toHaveLength(1);
+    expect(ghost[0]!.measurements).toMatchObject({ gutterWidthPx: 32, visibleAvatars: 0, asymmetryPx: 40 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-tangent");
+    const tangent = chromeChecks.floatingPlaneTangent();
+    expect(tangent).toHaveLength(1);
+    expect(tangent[0]!.measurements).toMatchObject({ leftOverhangPx: 0, rightOverhangPx: 0, tangentOrWider: 1, asymmetric: 0 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-asymmetric");
+    const asymmetric = chromeChecks.floatingPlaneTangent();
+    expect(asymmetric).toHaveLength(1);
+    expect(asymmetric[0]!.measurements).toMatchObject({ leftOverhangPx: 32, rightOverhangPx: 12, asymmetryPx: 20, tangentOrWider: 0, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
   });
 
   it("tells a bottom shelf, a solid backing over content and a fade over content apart", async () => {
@@ -414,6 +440,11 @@ describe("chrome check fixtures", () => {
       ["opaqueScrollShelf", "veil-floating-card"],
       ["opaqueScrollShelf", "veil-glass-bar"],
       ["opaqueScrollShelf", "veil-allowed"],
+      ["ghostAvatarGutter", "ghost-gutter-clean-pair"],
+      ["ghostAvatarGutter", "ghost-gutter-with-avatars"],
+      ["ghostAvatarGutter", "ghost-gutter-allowed"],
+      ["floatingPlaneTangent", "floating-composer-clean"],
+      ["floatingPlaneTangent", "floating-composer-allowed"],
     ] as const) {
       await fixture(fixtureName);
       expect(chromeChecks[measure]()).toEqual([]);
@@ -539,6 +570,8 @@ describe("chrome check fixtures", () => {
       "textOffCenter",
       "agentPresence",
       "opaqueScrollShelf",
+      "ghostAvatarGutter",
+      "floatingPlaneTangent",
     ]);
     for (const [name, findings] of Object.entries(report.evidence)) {
       expect(report.measures[name]).toBe(findings.length);
