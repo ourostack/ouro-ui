@@ -643,6 +643,8 @@ describe("Command typing layout reads", () => {
     await openPalette();
     await expect.poll(() => document.activeElement).toBe(input().element());
     const field = input().element();
+    expect(field.scrollWidth).toBe(realRead("scrollWidth", field));
+    expect(field.scrollWidth).toBeGreaterThan(0);
     const reads = spyReads("scrollWidth", () => field);
     await userEvent.keyboard("a");
     expect(reads).toHaveLength(0);

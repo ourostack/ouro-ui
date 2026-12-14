@@ -675,7 +675,6 @@ export function Command(props: CommandProps): JSX.Element {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   // Layout reads that Base UI makes on a keystroke are answered with 0 while these are set, so typing forces no layout.
-  // Stryker disable next-line BooleanLiteral: the first key press sets the flag before a read it guards happens, so its starting value is not observable.
   const suppressInputMetrics = useRef(false);
   const suppressListMetrics = useRef(false);
   // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
