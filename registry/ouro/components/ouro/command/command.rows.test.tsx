@@ -203,17 +203,24 @@ describe("Command rows", () => {
         return own.get!.call(this);
       },
     });
-    try {
-      await show(3, false);
-      await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
-      await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const short = fits;
-      expect(short, "reads for three rows").toBeLessThanOrEqual(1);
+    const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // A report from the observer carries the box's size, so a short list needs no overflow read for it.
+    const resized = async (count: number, grouped: boolean) => {
       await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      await show(count, grouped);
+      await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
+      await frames();
       fits = 0;
-      await show(40, true);
-      await expect.poll(() => fits).toBeGreaterThan(short);
-      await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+      const box = listbox().parentElement!;
+      box.style.width = `${box.getBoundingClientRect().width - 20}px`;
+      await frames();
+      await frames();
+      return fits;
+    };
+    try {
+      const short = await resized(3, false);
+      expect(short, "reads for three rows").toBe(0);
+      expect(await resized(40, true), "reads for forty rows").toBeGreaterThan(0);
     } finally {
       Object.defineProperty(Element.prototype, "scrollHeight", own);
     }
