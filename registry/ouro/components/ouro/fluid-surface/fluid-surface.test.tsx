@@ -445,13 +445,27 @@ afterEach(async () => {
 describe("FluidSurface", () => {
   it("peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek", async () => {
     const onRunChange = vi.fn<(run: FluidRun) => void>();
-    const { host } = await render(<FluidSurface {...props({ onRunChange, className: "max-w-md" })} />);
+    const onProblems = vi.fn();
+    const onReads = vi.fn();
+    const { host } = await render(<FluidSurface {...props({ onRunChange, onProblems, onReads, className: "max-w-md" })} />);
     expect(surface(host).className).toContain("max-w-md");
+    // The surface takes focus from code only, never a Tab stop of its own.
+    expect(surface(host).tabIndex).toBe(-1);
     expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 1 of 5"]);
     await toStep3(host);
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "10:00 left"]);
-    // The main control is solid; the rest are soft.
+    // A press that keeps the view leaves focus where the person pressed (by keyboard, as WebKit focuses no clicked button).
+    control(host, "next")!.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 4 of 5"]);
+    expect(document.activeElement).toBe(control(host, "next"));
+    await press(host, "prev");
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5"]);
+    clock = 4000;
+    await press(host, "start-timer");
+    // The main control is solid and the rest soft, so the two look apart.
+    expect(control(host, "next")!.className).not.toBe(control(host, "peek-ingredients")!.className);
     expect(control(host, "next")!.getAttribute("aria-current")).toBeNull();
     clock = 5500;
     await press(host, "peek-ingredients");
@@ -460,6 +474,8 @@ describe("FluidSurface", () => {
     expect(document.activeElement).toBe(surface(host));
     await page.getByRole("textbox", { name: "Find an ingredient" }).fill("lem");
     await expect.poll(() => texts(host, "[data-fluid-id^='pick.']")).toEqual(["Lemon, 2", "Lemon thyme, 4 sprigs"]);
+    // Typing redraws the list and leaves focus in the field.
+    expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Find an ingredient" }).element());
     await press(host, "pick.Lemon");
     expect(page.getByRole("heading", { level: 1, name: "Lemon" }).element()).toBeTruthy();
     await press(host, "back-to-list");
@@ -467,11 +483,17 @@ describe("FluidSurface", () => {
     expect((page.getByRole("textbox", { name: "Find an ingredient" }).element() as HTMLInputElement).value).toBe("lem");
     expect(control(host, "pick.Lemon")!.getAttribute("aria-current")).toBe("true");
     expect(document.activeElement).toBe(control(host, "pick.Lemon"));
+    // What the surface shows now looks apart from the rest.
+    expect(control(host, "pick.Lemon")!.className).not.toBe(control(host, "pick.Lemon thyme")!.className);
     clock = 64000;
     await press(host, "back-to-step");
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:00 left"]);
     expect(document.activeElement).toBe(control(host, "peek-ingredients"));
     expect(onRunChange.mock.calls.at(-1)![0]).toEqual({ values: { step: 2, timer: { endsAt: 604000 }, query: "lem", picked: "Lemon" }, stack: [{ view: "cook", focus: "peek-ingredients" }] });
+    // A program that runs and reads nothing tells the app of no problem and no read, and warns of nothing.
+    expect(onProblems).not.toHaveBeenCalled();
+    expect(onReads).not.toHaveBeenCalled();
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("FluidSurface");
   });
 
   it("leaves a peek with Escape, as the platform's own back", async () => {
@@ -491,9 +513,12 @@ describe("FluidSurface", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { host } = await render(<FluidSurface {...props()} />);
     await toStep3(host);
-    clock = 5000;
-    await act(async () => vi.advanceTimersByTime(1000));
-    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:59 left"]);
+    // The clock is read again at the next second, not before: a jump in between shows only then.
+    clock = 9000;
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "10:00 left"]);
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:55 left"]);
     await press(host, "next");
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 4 of 5"]);
   });
@@ -531,9 +556,15 @@ describe("FluidSurface", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Servings" }), "6");
     await expect.poll(() => host.textContent).toContain("For 6");
     const kept: FluidRun = { values: { step: 2, timer: { endsAt: 604000 }, query: "", picked: null }, stack: [{ view: "cook" }] };
+    // Held timers: the surface reads the clock when it mounts, not only when its timer wakes it.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     clock = 64000;
-    const { host: resumed } = await render(<FluidSurface {...props({ run: kept })} />);
+    const element = (now: () => number) => <FluidSurface {...props({ run: kept, now })} />;
+    const { host: resumed, root } = await render(element(() => clock));
     expect(texts(resumed, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:00 left"]);
+    // A new clock is read at once.
+    await act(async () => root.render(element(() => 124000)));
+    expect(texts(resumed, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "8:00 left"]);
   });
 
   it("shows a short alert for a program it can't run, and keeps the last one that ran when a new one can't", async () => {
@@ -541,10 +572,12 @@ describe("FluidSurface", () => {
     const element = (p: unknown) => <FluidSurface {...props({ program: p, onProblems })} />;
     const { host, root } = await render(element({ fluid: 1, start: "v", views: { v: [{ chart: "/recipe" }] } }));
     expect(host.textContent).toContain("This view can't be shown");
-    expect(onProblems.mock.calls[0]![0][0]).toMatchObject({ path: "/views/v/0" });
+    expect(onProblems.mock.calls[0]![0].map((p: { path: string }) => p.path)).toEqual(["/views/v/0"]);
     // Escape does nothing while nothing runs.
     surface(host).focus();
+    const heard = onProblems.mock.calls.length;
     await userEvent.keyboard("{Escape}");
+    expect(onProblems.mock.calls.length).toBe(heard);
     await act(async () => root.render(element(program)));
     await act(async () => root.render(element({ ...program, start: "nowhere" })));
     expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
@@ -552,10 +585,17 @@ describe("FluidSurface", () => {
     // A catalog that isn't one is a problem too, without onProblems to hear it.
     const { host: bad } = await render(<FluidSurface {...props({ catalog: {} })} />);
     expect(bad.textContent).toContain("This view can't be shown");
+    const onBadCatalog = vi.fn();
+    const onNoReads = vi.fn();
+    await render(<FluidSurface {...props({ catalog: {}, onProblems: onBadCatalog, onReads: onNoReads })} />);
+    expect(onBadCatalog.mock.calls[0]![0]).toEqual([{ path: "/catalog", message: expect.stringContaining("not an A2UI catalog") }]);
+    expect(onNoReads).not.toHaveBeenCalled();
     // So is a view too long to draw.
     const many = { recipe: { ingredients: Array.from({ length: 2001 }, (_, i) => ({ name: `Item ${i}` })) } };
-    const { host: long } = await render(<FluidSurface {...props({ data: many, program: { fluid: 1, start: "v", views: { v: [{ for: "/recipe/ingredients", each: [{ text: "{./name}" }] }] } } })} />);
+    const onLong = vi.fn();
+    const { host: long } = await render(<FluidSurface {...props({ data: many, onProblems: onLong, program: { fluid: 1, start: "v", views: { v: [{ for: "/recipe/ingredients", each: [{ text: "{./name}" }] }] } } })} />);
     expect(long.textContent).toContain("This view can't be shown");
+    expect(onLong.mock.calls[0]![0]).toEqual([{ path: "/views/v/0/each/0", message: expect.stringContaining("more than 2000 nodes") }]);
   });
 
   it("draws the app's own part with its renderer, a part without one as a problem, and asks the app for the reads it needs", async () => {
@@ -573,24 +613,36 @@ describe("FluidSurface", () => {
     expect(onProblems.mock.calls[0]![0]).toEqual([{ path: "/components", message: "AppNote is your app's own component, and components has no renderer for it." }]);
     // A read whose input the data gives in the wrong kind is a problem the app hears, never a read it runs.
     const onBadRead = vi.fn();
+    const onBadReads = vi.fn();
     const askId: FluidProgram = { ...withPart, reads: { "/recipe": { action: "get_recipe", input: { recipe: "/id" } } } };
-    await render(<FluidSurface {...props({ catalog: own, program: askId, data: { ...data, id: 7 }, onReads, onProblems: onBadRead, components: { AppNote: () => null } })} />);
+    await render(<FluidSurface {...props({ catalog: own, program: askId, data: { ...data, id: 7 }, onReads: onBadReads, onProblems: onBadRead, components: { AppNote: () => null } })} />);
     expect(onBadRead.mock.calls[0]![0][0]).toMatchObject({ path: "/reads/~1recipe/input/recipe" });
+    expect(onBadReads).not.toHaveBeenCalled();
+    // A read whose input a state gives is asked for again when the state changes.
+    const onAsk = vi.fn();
+    const asks: FluidProgram = { fluid: 1, start: "v", state: { pick: { text: "a" } }, reads: { "/recipe": { action: "get_recipe", input: { recipe: "@pick" } } }, views: { v: [{ button: "Pick b", on: "pick", with: "b", id: "pick-b" }] }, on: { pick: [{ set: "pick", to: "$value" }] } };
+    const { host: asking } = await render(<FluidSurface {...props({ program: asks, onReads: onAsk })} />);
+    await press(asking, "pick-b");
+    expect(onAsk.mock.calls.map((c) => c[0][0].input.recipe)).toEqual(["a", "b"]);
   });
 
   it("names a view button with its label, and says when one marks what the surface shows now", async () => {
-    const named: FluidProgram = { fluid: 1, start: "v", state: { on: { flag: true } }, views: { v: [{ button: "Next", on: "go", label: "Next step", current: "@on" }] }, on: { go: [{ toggle: "on" }] } };
+    const named: FluidProgram = { fluid: 1, start: "v", state: { on: { flag: true }, who: { text: "Sam" } }, views: { v: [{ button: "Next", on: "go", label: "Next step", current: "@on" }, { button: "Nobody", on: "clear", id: "clear" }, { text: "Picked {@who}.", id: "who" }] }, on: { go: [{ toggle: "on" }], clear: [{ set: "who", to: "$value" }] } };
     const { host } = await render(<FluidSurface {...props({ program: named, data: undefined })} />);
     const next = host.querySelector("button")!;
     expect(next.getAttribute("aria-label")).toBe("Next step");
     expect(next.getAttribute("aria-current")).toBe("true");
     await userEvent.click(next);
     expect(next.getAttribute("aria-current")).toBeNull();
+    // A control without a value sends none: the state it sets is empty, never the text "undefined".
+    await press(host, "clear");
+    expect(host.textContent).toContain("Picked .");
   });
 
   it("warns in development when given state, which is run", async () => {
     // @ts-expect-error state is not a prop.
     await render(<FluidSurface {...props({ state: {} })} />);
+    expect(warn.mock.calls.flat().join(" ")).toContain("state is not a prop; the person's place is run");
     expect(warn.mock.calls.flat().join(" ")).toContain("<FluidSurface run={kept} onRunChange={keep} />");
   });
 });

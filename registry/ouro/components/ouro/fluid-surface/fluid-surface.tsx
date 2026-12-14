@@ -91,22 +91,22 @@ function lower(catalog: unknown, program: unknown): Lowered {
 /** The clock as the surface reads it: a fixed time on a server and while hydrating, so the HTML matches, then the reader's. */
 function useClock(now: () => number): [number, () => number] {
   const store = useRef<{ value: number; tell: Set<() => void> }>({ value: 0, tell: new Set() });
+  // React renders again only when the value differs, so telling every listener on each read costs nothing.
   const read = useCallback(() => {
-    const at = Math.trunc(now());
-    if (at !== store.current.value) {
-      store.current.value = at;
-      for (const tell of store.current.tell) tell();
-    }
-    return at;
+    store.current.value = Math.trunc(now());
+    for (const tell of store.current.tell) tell();
+    return store.current.value;
   }, [now]);
   const subscribe = useCallback(
     (tell: () => void) => {
       store.current.tell.add(tell);
       read();
+      // Stryker disable next-line ArrowFunction: an unmounted surface's clock is read by nothing, as its wake timer is cleared
       return () => void store.current.tell.delete(tell);
     },
     [read],
   );
+  // Stryker disable next-line ArrowFunction: only a server render and hydration read the server snapshot, and these tests run in a browser
   const server = /* istanbul ignore next @preserve -- only a server render and hydration read it */ () => 0;
   return [useSyncExternalStore(subscribe, () => store.current.value, server), read];
 }
@@ -164,26 +164,26 @@ function ViewButton({ node, onPress }: { node: ComposedNode; onPress: (node: Com
 export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
   const { catalog, program, data, onPress, onHandoff, run: resume, onRunChange, onReads, onProblems, components, now = Date.now, className, state } = props;
   const lowered = useMemo(() => lower(catalog, program), [catalog, program]);
-  // The program that runs: the newest that lowered, with the run carried over to it.
-  const [held, setHeld] = useState<{ fluid: CompiledFluid | null; run: FluidRun | null }>({ fluid: null, run: null });
-  let { fluid, run } = held;
-  if ("fluid" in lowered && lowered.fluid !== held.fluid) {
-    fluid = lowered.fluid;
-    run = carryRun(fluid, held.run ?? resume ?? startRun(fluid));
-    setHeld({ fluid, run });
+  // The program that runs, the newest that lowered, and the run carried over to it; null until one lowers.
+  const [held, setHeld] = useState<{ fluid: CompiledFluid; run: FluidRun } | null>(null);
+  let live = held;
+  if ("fluid" in lowered && lowered.fluid !== held?.fluid) {
+    live = { fluid: lowered.fluid, run: carryRun(lowered.fluid, held?.run ?? resume ?? startRun(lowered.fluid)) };
+    setHeld(live);
   }
-  // The person's answers in the app's data, kept over what the app gives.
-  const [answers, setAnswers] = useState<readonly (readonly [string, Json])[]>([]);
-  const current = useMemo(() => answers.reduce<Json>((d, [pointer, value]) => setPointer(d, pointer, value), data ?? {}), [answers, data]);
+  // The person's answers in the app's data, by pointer, kept over what the app gives.
+  const [answers, setAnswers] = useState<Obj>({});
+  const current = useMemo(() => Object.entries(answers).reduce<Json>((d, [pointer, value]) => setPointer(d, pointer, value), data ?? {}), [answers, data]);
   // The id to focus once the press's render has committed; a ref, so focusing it renders nothing again.
   const restore = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [at, read] = useClock(now);
-  const shown = fluid && run ? renderFluid(fluid, current, run, at) : null;
+  const shown = live ? renderFluid(live.fluid, current, live.run, at) : null;
   const tree = shown && "tree" in shown ? shown : null;
   const renderers: Readonly<Record<string, ComposedRenderer>> = { ...components, ViewButton: (node) => <ViewButton node={node} onPress={pressNode} /> };
   const missing = tree ? missingParts(tree.tree, renderers) : [];
-  const asked = fluid && run ? fluidReads(fluid, current, run, at) : { reads: [] };
+  // Stryker disable next-line ObjectLiteral: an empty object gives no reads either, as it has no reads
+  const asked = live ? fluidReads(live.fluid, current, live.run, at) : { reads: [] };
   // A part the app can't draw would leave a gap, so it is a problem, never drawn as nothing; so is a read the app can't run.
   const problems = [
     ...("problems" in lowered ? lowered.problems : []),
@@ -194,36 +194,40 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
   const problemText = JSON.stringify(problems);
   const wakeAt = tree?.wakeAt;
 
-  function update(next: FluidRun) {
-    setHeld((h) => ({ ...h, run: next }));
+  function update(fluid: CompiledFluid, next: FluidRun) {
+    setHeld({ fluid, run: next });
     onRunChange?.(next);
   }
   function press(on: string, from?: string, value?: string) {
     // Escape reaches here while a program that can't run shows its alert, and does nothing.
-    if (!fluid || !run) return;
-    const r = pressFluid(fluid, current, run, { on, value, from }, read());
+    if (!live) return;
+    const r = pressFluid(live.fluid, current, live.run, { on, value, from }, read());
     /* istanbul ignore next @preserve -- core lowered every event a control can send */
+    // Stryker disable next-line ConditionalExpression,OptionalChaining: core lowered every event a control can send, so it refuses none here
     if ("problems" in r) return onProblems?.(r.problems);
-    update(r.run);
+    update(live.fluid, r.run);
     if (r.focus !== undefined) restore.current = r.focus;
   }
   function pressNode(node: ComposedNode) {
     press(String(node.props.event), node.id, node.props.value === undefined ? undefined : String(node.props.value));
   }
   function onWrite(pointer: string, value: Json) {
-    /* istanbul ignore next @preserve -- a field shows only while a program runs */
-    if (!fluid || !run) return;
-    if (pointer !== FLUID_STATE_ROOT && !pointer.startsWith(`${FLUID_STATE_ROOT}/`)) return setAnswers((a) => [...a.filter(([p]) => p !== pointer), [pointer, value]]);
+    // A field draws only while a program runs.
+    const { fluid, run } = live!;
+    if (!pointer.startsWith(`${FLUID_STATE_ROOT}/`)) return setAnswers((a) => ({ ...a, [pointer]: value }));
     const r = writeFluid(fluid, run, pointer, value);
     /* istanbul ignore next @preserve -- core lowered every field to a state that takes what it writes */
+    // Stryker disable next-line ConditionalExpression,OptionalChaining: core lowered every field to a state that takes what it writes, so it refuses none here
     if ("problems" in r) return onProblems?.(r.problems);
-    update(r.run);
+    update(fluid, r.run);
   }
 
   // A running timer's text changes each second: read the clock again then.
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: with no timer running, reading the clock again changes nothing on screen
     if (wakeAt === undefined) return;
     const timer = setTimeout(read, Math.max(0, wakeAt - now()));
+    // Stryker disable next-line ArrowFunction: a timeout that fires after a change or an unmount only reads the clock, which redraws nothing new
     return () => clearTimeout(timer);
   }, [wakeAt, read, now]);
   // Back where the person was: the control that opened the peek, focused and so scrolled into view, or the surface itself
