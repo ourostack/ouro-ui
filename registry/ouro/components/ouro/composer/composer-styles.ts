@@ -266,7 +266,7 @@ function writePictureSource(src: string, size: PictureSize | undefined): string 
 }
 
 /**
- * What a rich box answers to its `value`, its selection and the two calls that change them, as a textarea does.
+ * What a rich box answers to its `value`, its selection and the calls that change them, as a textarea does.
  *
  * @internal
  */
@@ -298,7 +298,7 @@ const richControlMethods = {
 
 /**
  * Gives a rich box its `value`, selection and the calls that change them, from `control`; the last one bound answers, as
- * the editor's does over the plain box it binds to. Returns what takes it off again, and the box has none of them when
+ * the editor's does over the plain box it binds to. Returns what takes it off again, which leaves the box without them once
  * the last is gone.
  *
  * @internal
