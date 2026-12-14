@@ -514,6 +514,12 @@ const normalizeLineBreaks = (text: string) => text.replace(/\r\n?|\u2028|\u2029/
 
 type HtmlWhiteSpace = "normal" | "pre" | "pre-line";
 
+const whiteSpaceText: Record<HtmlWhiteSpace, (raw: string) => string> = {
+  normal: (raw) => raw.replace(/\s+/g, " "),
+  "pre-line": (raw) => normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " "),
+  pre: normalizeLineBreaks,
+};
+
 function htmlWhiteSpace(element: Element, inherited: HtmlWhiteSpace): HtmlWhiteSpace {
   const style = element.getAttribute("style");
   if (!style) return inherited;
@@ -559,7 +565,7 @@ function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
   const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
     if (node.nodeType === Node.TEXT_NODE) {
       const raw = node.textContent!;
-      const text = ws === "normal" ? raw.replace(/\s+/g, " ") : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : normalizeLineBreaks(raw);
+      const text = whiteSpaceText[ws](raw);
       return text.split("\n").flatMap((part, index) => {
         const out = $createTextNode(part);
         formats.forEach((format) => out.toggleFormat(format));
