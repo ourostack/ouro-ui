@@ -906,9 +906,8 @@ export function Command(props: CommandProps): JSX.Element {
       shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable ArrayDeclaration: the callback reads only refs, so it is the same function either way.
+    // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so it is the same function either way.
   }, []);
-  // Stryker restore ArrayDeclaration
   useLayoutEffect(() => {
     recentsKeyRef.current = recentsKey;
     if (isOpenNow) shareRecentsRef.current?.();
