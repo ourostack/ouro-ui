@@ -61,4 +61,23 @@ describe("Composer rich editor clearing", () => {
     await act(async () => document.querySelector<HTMLButtonElement>("[data-clear]")!.click());
     await expect.poll(() => editor.value).toBe("");
   });
+
+  it("does not set the page's selection again when it clears a typed line", async () => {
+    const editor = await render(<Held start="" clear />);
+    editor.focus();
+    await userEvent.keyboard("hello");
+    await expect.poll(() => editor.value).toBe("hello");
+    let sets = 0;
+    const spies = (["setBaseAndExtent", "collapse", "addRange", "setPosition"] as const).map((name) => {
+      const set = Selection.prototype[name] as (...args: unknown[]) => void;
+      return vi.spyOn(Selection.prototype, name).mockImplementation(function (this: Selection, ...args: unknown[]) {
+        sets += 1;
+        return set.apply(this, args);
+      } as never);
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-clear]")!.click());
+    await expect.poll(() => editor.value).toBe("");
+    spies.forEach((spy) => spy.mockRestore());
+    expect(sets).toBe(0);
+  });
 });
