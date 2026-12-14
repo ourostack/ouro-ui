@@ -211,6 +211,20 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("reads the other icons once an ancestor becomes inert, and survives a changed text node that has left the page", async () => {
+    const [icon, other] = render("<div><svg></svg></div><p>one</p><svg></svg>");
+    await frames();
+    const read = vi.spyOn(other!, "checkVisibility");
+    icon!.parentElement!.setAttribute("inert", "");
+    await frames();
+    expect(read).toHaveBeenCalled();
+    const text = host.querySelector("p")!.firstChild!;
+    text.textContent = "two";
+    text.remove();
+    await frames();
+    expect(running(icon!)).toBe(false);
+  });
+
   it("tracks visibility controlled by siblings and replacement stylesheets", async () => {
     const [icon] = render('<style>.closed + .panel {opacity:0}</style><div class="closed"></div><div class="panel"><svg></svg></div>');
     const sibling = host.querySelector<HTMLElement>(".closed")!;

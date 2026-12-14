@@ -52,7 +52,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       // Only a stylesheet's text can change what a box shows; other text is content.
       const hit = ({ type, attributeName, target }: MutationRecord) => {
         const element = target instanceof Element ? target : target.parentElement;
-        return attributeName !== paused && (attributeName === "inert" || ((type !== "characterData" || element?.tagName === "STYLE") && !element?.closest("[inert]")));
+        return attributeName !== paused && (attributeName === "inert" || ((type !== "characterData" || element?.tagName === "STYLE") && !element!.closest("[inert]")));
       };
       if (records.some(hit)) schedule();
     });
