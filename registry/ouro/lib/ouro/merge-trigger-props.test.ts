@@ -63,6 +63,15 @@ describe("mergeTriggerProps", () => {
     expect(mergeTriggerProps({ on1: 1 }, { on1: 2 })).toEqual({ on1: 2 });
   });
 
+  it("lets the rightmost function win for names that are not events, instead of chaining", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    for (const key of ["on", "only", "foo"]) {
+      const merged = mergeTriggerProps({ [key]: first }, { [key]: second })[key] as () => void;
+      expect(merged).toBe(second);
+    }
+  });
+
   it("passes a lone style through as the same object, and merges only when both sides have one", () => {
     const left = { top: 1 };
     const right = { top: 2 };
