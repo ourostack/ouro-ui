@@ -485,6 +485,8 @@ const remember = (key: string | undefined, value: boolean): void => {
  * leaves out its own first read. `box` is the content's measured width and height; the observer's first report of the
  * same size is not read again, and a report of another size is.
  * @group Lists
+ * @example
+ * seedShowMoreHeightFit(message.id, 180, undefined, true, { w: 360, h: 420 });
  */
 export function seedShowMoreHeightFit(
   measureKey: string | number | undefined,
