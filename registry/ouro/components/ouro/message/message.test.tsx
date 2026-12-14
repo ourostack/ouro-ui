@@ -2080,6 +2080,29 @@ describe("Message rows", () => {
     expect(box(bubbleOf(reply!)).width).toBeLessThan(measure / 2);
     expect(box(barOf(reply!)).left).toBeCloseTo(box(bubbleOf(reply!)).right + 4, 0);
   });
+
+  it("takes the whole measure from fillsMeasure when passed, and looks for a code block or table itself when left out", async () => {
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Mara Quill" fillsMeasure>
+          Short
+        </Message>
+        <Message variant="chat" role="assistant" name="Mara Quill" fillsMeasure={false}>
+          <CodeBlock code="ls" />
+        </Message>
+        <Message variant="chat" role="assistant" name="Mara Quill">
+          <CodeBlock code="ls" />
+        </Message>
+      </>,
+    );
+    const [passedTrue, passedFalse, omitted] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const measure = box(host).width * 0.85;
+    expect(box(bubbleOf(passedTrue!)).width).toBeCloseTo(measure, 0);
+    expect(box(bubbleOf(passedFalse!)).width).toBeLessThan(measure - 20);
+    expect(box(bubbleOf(omitted!)).width).toBeCloseTo(measure, 0);
+    expect(passedTrue!.querySelector("[data-ouro-message-content]")!.className).not.toContain("has-[[data-ouro=code-block]");
+    expect(omitted!.querySelector("[data-ouro-message-content]")!.className).toContain("has-[[data-ouro=code-block]");
+  });
 });
 
 describe("Message post", () => {
