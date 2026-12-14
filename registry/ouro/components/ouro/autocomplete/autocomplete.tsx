@@ -31,7 +31,7 @@ import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { caretRect, filterItems, findMatch, matchAt, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 
 /** One suggestion in the list a trigger opens. */
@@ -146,8 +146,6 @@ type ControlProps = {
 
 const defaultResultsLabel = (count: number) => (count === 1 ? "1 suggestion" : `${count} suggestions`);
 const preventDefault = (event: MouseEvent) => event.preventDefault();
-const sameMatch = (a: AutocompleteMatch | null, b: AutocompleteMatch | null) =>
-  a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query;
 
 const popupClass = cn(
   floatingSurfaceClass,
@@ -394,13 +392,16 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
   const empty = visible && items.length === 0 && !/\s/.test(match.query);
   const current = Math.min(active, items.length - 1);
 
+  const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
     // Null for an input type with no caret (email, number), which finds no match.
     const caret = element.selectionStart!;
     const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    setMatch((previous) => (sameMatch(previous, next) ? previous : next));
+    if (sameAutocompleteMatch(lastMatch.current, next)) return;
+    lastMatch.current = next;
+    setMatch(next);
     if (next) setAnchorAt(next.start);
-    if (!sameMatch(match, next)) setActive(0);
+    setActive(0);
     if (next?.start !== dismissed) setDismissed(null);
   };
 
@@ -482,6 +483,9 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
       own.onSelect?.(event);
     },
     onFocus: (event) => {
+      // A held match that no longer reads from the text (a box reused for another conversation) is read again; one that does keeps its place, as a browser may move the caret on focus.
+      const { match } = state;
+      if (match !== null && !event.currentTarget.value.startsWith(match.query, match.start + 1)) state.evaluate(event.currentTarget);
       state.setFocused(true);
       own.onFocus?.(event);
     },

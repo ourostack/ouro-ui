@@ -29,9 +29,10 @@ jobs:
   start:
     runs-on: ubuntu-latest
     permissions:
-      actions: write # start Release
+      actions: write # start Release and read main's push runs and in-progress Release runs (scripts/release-wait.mjs)
       contents: read # read changes/ and the newest release
       issues: write # open or comment on "Release waiting" when a release has waited over an hour (wait_for)
+      pull-requests: read # read PR merged_at when measuring a pending commit's wait on main (scripts/release-wait.mjs)
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
@@ -68,8 +69,9 @@ jobs:
             printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
             [ -n "$last" ] || return 0
             # GitHub's shallow negotiation fails now and then ("error processing shallow info"), so each fetch gets three tries.
+            # --shallow-exclude walks commits rather than dates, so a merge-queue commit whose CommitDate predates $last^ still fetches cleanly.
             for try in 1 2 3; do git fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last" && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
-            for try in 1 2 3; do git fetch -q --no-tags --shallow-since="$(git log -1 --format=%cI "$last^")" origin main && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
+            for try in 1 2 3; do git fetch -q --no-tags --shallow-exclude="refs/tags/$last" origin main && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
             age=$(node scripts/release-wait.mjs "$last")
             read -r oldest minutes state <<< "$age" || true
             [ "${state:-}" = over ] || return 0

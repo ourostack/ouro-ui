@@ -9,7 +9,8 @@
 //   node scripts/motion-actions.mjs check <motion-report.json>           list the drops in one sweep's report
 //   node scripts/motion-actions.mjs compare <old baseline> [--allow <story>]...
 //                                                                         compare each story attempt's totals with an older
-//                                                                         baseline's, and fail on a fall outside --allow
+//                                                                         baseline's, shared and each engine's own, and fail
+//                                                                         on a fall outside --allow
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,7 +22,45 @@ export const baselinePath = join(repoRoot, "feel/motion-actions.json");
 /** The actions the baseline counts on each control, in the order each control's counts are stored. */
 export const actions = ["hover", "click", "reversal", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space", "typing", "menu"];
 
+const keyActions = ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"];
+const pointerActions = ["hover", "click", "reversal"];
+
 const interactions = ["exercise", "frequent"];
+
+/**
+ * The actions a skipped or incomplete entry's reason covers. A reason naming one action ("gone before Tab",
+ * "not reachable for repeated hover: ...") covers only that action; one naming a group ("takes no focus, so no key
+ * reaches it", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
+ */
+export function actionsFor(reason) {
+  const single = /^(?:gone before|takes focus but did not for) ([A-Za-z]+)\b/.exec(reason);
+  if (single && actions.includes(single[1])) return [single[1]];
+  const unjudged = /^unjudged for ([A-Za-z]+)\b/.exec(reason);
+  if (unjudged && keyActions.includes(unjudged[1])) return keyActions.slice(keyActions.indexOf(unjudged[1]));
+  if (/^takes no focus\b/.test(reason)) return keyActions;
+  if (/^(?:not reachable for repeated hover\b|its (?:resting )?hover\b)|\b(?:no pointer hovers it|not hovered(?: again)?)$/.test(reason)) return ["hover"];
+  if (/^its press \d+\b|\bnot pressed again$/.test(reason)) return ["click", "reversal"];
+  if (/^(?:menu trigger not reachable\b|its menu press \d+\b)/.test(reason)) return ["menu"];
+  if (/^visually hidden, so only the keyboard reaches it$/.test(reason)) return pointerActions;
+  return actions;
+}
+
+/** Per-control set of actions covered by `entries` ("<control>: <reason>"), keyed by `keyFn`. */
+function markedActions(entries, keyFn = (name) => name) {
+  const byControl = new Map();
+  for (const entry of entries ?? []) {
+    const at = entry.indexOf(": ");
+    const name = at < 0 ? entry : entry.slice(0, at);
+    const reason = at < 0 ? "" : entry.slice(at + 2);
+    const key = keyFn(name);
+    let set = byControl.get(key);
+    if (!set) byControl.set(key, set = new Set());
+    for (const action of actionsFor(reason)) set.add(action);
+  }
+  return byControl;
+}
+const marks = (byControl, control, action) => byControl.get(control)?.has(action) === true;
+const marksAny = (byControl, control) => (byControl.get(control)?.size ?? 0) > 0;
 
 /**
  * A control's key in the baseline: the last step of its name, which says what it is, and a hash of the whole name, which
@@ -63,12 +102,13 @@ export function secondsFrom(reports, components, runs) {
 /**
  * The baseline from full sweeps' reports, for `components`: each story's attempt, control by control, with each action's
  * count the least any engine in any report made. A control one engine or report never visited is left out, so a control
- * only one of them reaches never fails a run. A run whose incomplete entries name a control (a bar gone before its keys)
- * did not count it fully, so it cannot lower the control's count when a run of the same engine counted it fully: the
- * least is taken over the other runs. An engine that names it in every run does so steadily, so its runs count. When every
- * run names it, the count in `previous` (the committed baseline's stories) stays. A run that swept a story and recorded no
- * attempt for it (the story timed out) counted none of it: it lowers nothing, and when every run of an engine that swept
- * the story recorded none, the story's committed counts stay.
+ * only one of them reaches never fails a run. A run whose incomplete entries cover an action of a control (a bar gone
+ * before Tab) did not count that action fully, so it cannot lower that action's count when a run of the same engine
+ * counted it fully: the least is taken over the other runs. An engine that marks that action in every run does so
+ * steadily, so its runs count. When every run marks that action, its count in `previous` (the committed baseline's
+ * stories) stays, while actions the entries do not cover still take the least over the runs. A run that swept a story and
+ * recorded no attempt for it (the story timed out) counted none of it: it lowers nothing, and when every run of an engine
+ * that swept the story recorded none, the story's committed counts stay.
  */
 export function baselineFrom(reports, components, previous = {}) {
   const groups = new Map();
@@ -77,7 +117,7 @@ export function baselineFrom(reports, components, previous = {}) {
       if (!interactions.includes(attempt.interaction) || !components.includes(componentOf(attempt.story)) || attempt.error) continue;
       const key = keyOf(attempt);
       if (!groups.has(key)) groups.set(key, new Map());
-      const marked = new Set((attempt.incomplete ?? []).map((entry) => entry.split(": ")[0]));
+      const marked = markedActions(attempt.incomplete);
       groups.get(key).set(`${index} ${attempt.engine}`, { engine: attempt.engine, counts: attempt.controls ?? {}, marked });
     }
   });
@@ -98,19 +138,23 @@ export function baselineFrom(reports, components, previous = {}) {
       continue;
     }
     const controls = {};
-    for (const control of [...new Set(all.flatMap((run) => Object.keys(run.counts)))].sort()) {
-      // A run that marks it is left out only when a run of its own engine counted it fully: an engine that marks it in
-      // every run does so steadily, and its count is what that engine does.
-      const fullIn = new Set(all.filter((run) => !run.marked.has(control)).map((run) => run.engine));
-      const full = all.filter((run) => !run.marked.has(control) || !fullIn.has(run.engine));
+    for (const control of [...new Set(all.flatMap((run) => [...Object.keys(run.counts), ...run.marked.keys()]))].sort()) {
+      // A run that omitted the control altogether while marking it incomplete is excluded when another run of its own
+      // engine did visit the control.
+      const seenIn = new Set(all.filter((run) => Boolean(run.counts[control])).map((run) => run.engine));
+      const eligible = all.filter((run) => Boolean(run.counts[control]) || !marksAny(run.marked, control) || !seenIn.has(run.engine));
+      if (eligible.some((run) => !run.counts[control] && !marksAny(run.marked, control))) continue;
       const kept = previous[key]?.[controlKey(control)];
-      if (fullIn.size === 0 && kept !== undefined) {
-        controls[controlKey(control)] = kept;
-        continue;
-      }
-      const runs = full.length > 0 ? full : all;
-      if (!runs.every((run) => run.counts[control])) continue;
-      const least = actions.map((action) => Math.min(...runs.map((run) => run.counts[control][action] ?? 0)));
+      const keptCounts = kept === undefined ? undefined : unpack(kept);
+      const least = actions.map((action, index) => {
+        // A run that marks this action is left out only when a run of its own engine counted it without marking it: an
+        // engine that marks it in every run does so steadily, and its count is what that engine does.
+        const fullIn = new Set(eligible.filter((run) => !marks(run.marked, control, action)).map((run) => run.engine));
+        if (fullIn.size === 0 && keptCounts !== undefined) return keptCounts[index];
+        const full = eligible.filter((run) => !marks(run.marked, control, action) || !fullIn.has(run.engine));
+        const runs = full.length > 0 ? full : eligible;
+        return Math.min(...runs.map((run) => run.counts[control]?.[action] ?? 0));
+      });
       if (least.some((count) => count > 0)) controls[controlKey(control)] = pack(least);
     }
     if (Object.keys(controls).length > 0) stories[key] = controls;
@@ -119,45 +163,123 @@ export function baselineFrom(reports, components, previous = {}) {
 }
 
 /**
- * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
- * an action fell, unless the attempt's skipped or incomplete entries name the control, or the story's attempt errored.
- * A control whose count fell while the attempt made at least the baseline's whole count of that action across its
- * controls is no drop: a toast that came a moment later took another's name, and the work is all there. An incomplete
- * entry (a control gone before its keys) excuses a drop only when another attempt of the story's same interaction in the
- * report counted the control fully, with no entry naming it and none of its counts below its baseline: a control
- * incomplete in every attempt is what a control that stopped working looks like, so it fails.
+ * `stories` lowered until none of `reports` drops against them: where a run made less of an action on a control and no
+ * entry excuses it, the count is what that run made, and a control left with no count goes. The rules above keep a count
+ * a run left incomplete when another run counted it fully, but the guard fails that run unless another attempt of the
+ * same run counted it, so a control that is reached in only some runs keeps the lower count rather than failing them.
  */
-export function dropsAgainst(stories, report) {
+export function passed(stories, reports) {
+  const next = Object.fromEntries(Object.entries(stories).map(([key, controls]) => [key, { ...controls }]));
+  for (let drops = reports.flatMap((report) => dropsAgainst(next, report)); drops.length > 0; drops = reports.flatMap((report) => dropsAgainst(next, report))) {
+    for (const { story, motion, interaction, control, action, now } of drops) {
+      const controls = next[`${story} ${motion} ${interaction}`];
+      const id = controls[control] === undefined ? controlKey(control) : control;
+      // Another report's drop of the same control already took it out.
+      if (controls[id] === undefined) continue;
+      const counts = unpack(controls[id]);
+      counts[actions.indexOf(action)] = Math.min(counts[actions.indexOf(action)], now);
+      if (counts.some((count) => count > 0)) controls[id] = pack(counts);
+      else delete controls[id];
+    }
+  }
+  return Object.fromEntries(Object.entries(next).filter(([, controls]) => Object.keys(controls).length > 0));
+}
+
+/** `stories` with an engine's own counts in place of the shared ones, for each story attempt it overrides. */
+export const withOverrides = (stories, overrides, engine) => ({ ...stories, ...overrides[engine] });
+
+const onlyEngine = (report, engine) => ({ ...report, selected: (report.selected ?? []).filter((item) => item.engine === engine), attempts: (report.attempts ?? []).filter((item) => item.engine === engine) });
+
+/**
+ * `own` counts with `shared` as their floor, control by control and action by action: an engine keeps a control the shared
+ * counts hold, and never less of an action than they do.
+ */
+const floored = (own, shared = {}) => Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(shared)])].map((control) => {
+  const mine = unpack(own[control] ?? "");
+  return [control, pack(unpack(shared[control] ?? "").map((count, index) => Math.max(count, mine[index])))];
+}));
+
+/** Whether two story attempts hold the same counts for the same controls, in any order. */
+const sameCounts = (a = {}, b = {}) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([control, counts]) => b[control] === counts);
+
+/**
+ * Each engine's counts where they exceed the shared baseline's `stories` (the least over both engines), so one engine's
+ * gap never sets the other's bar. An engine's counts never fall below the shared ones: a count it keeps from before,
+ * because every one of its runs left that action incomplete, rises to the shared count, which its runs made too. Only
+ * story attempts that differ are kept. The overrides in `previous` for components not in `components` stay; with fewer
+ * than two engines in the reports nothing can be told apart, so all of them stay.
+ */
+export function overridesFrom(stories, reports, components, previous = {}) {
+  const names = [...new Set(reports.flatMap((report) => (report.selected ?? []).map(({ engine }) => engine)))].sort();
+  if (names.length < 2) return previous;
+  const overrides = {};
+  for (const engine of new Set([...names, ...Object.keys(previous)])) {
+    const kept = Object.fromEntries(Object.entries(previous[engine] ?? {}).filter(([key]) => !components.includes(componentOf(key.split(" ")[0]))));
+    const mine = reports.map((report) => onlyEngine(report, engine));
+    const own = names.includes(engine) ? passed(baselineFrom(mine, components, withOverrides(stories, previous, engine)), mine) : {};
+    const differs = Object.fromEntries(Object.entries(own).map(([key, controls]) => [key, floored(controls, stories[key])])
+      .filter(([key, controls]) => !sameCounts(controls, stories[key])));
+    const all = Object.fromEntries(Object.entries({ ...kept, ...differs }).sort(([a], [b]) => a.localeCompare(b)));
+    if (Object.keys(all).length > 0) overrides[engine] = all;
+  }
+  return overrides;
+}
+
+/**
+ * The baseline from full sweeps' reports: the shared counts (`baselineFrom`, then `passed`) and each engine's own
+ * (`overridesFrom`), so the new baseline passes the check of every report it was built from.
+ */
+export function baselineAndEngines(reports, components, previous = {}) {
+  const stories = passed(baselineFrom(reports, components, previous.stories), reports);
+  return { stories, engines: overridesFrom(stories, reports, components, previous.engines) };
+}
+
+/**
+ * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
+ * an action fell, unless the attempt's skipped or incomplete entries cover that action on the control, or the story's
+ * attempt errored. A control whose count fell while the attempt made at least the baseline's whole count of that action
+ * across its controls is no drop: a toast that came a moment later took another's name, and the work is all there. A
+ * skipped or incomplete entry excuses a drop only for the actions it covers (one naming no specific action covers them
+ * all), and only when another attempt of the story's same interaction in the same engine counted that action fully, up to
+ * that engine's own count, with no incomplete entry covering it: an action incomplete in every attempt is what a control
+ * that stopped working looks like, so it fails.
+ */
+export function dropsAgainst(stories, report, overrides = {}) {
   const drops = [];
   const selected = new Set((report.selected ?? []).map(({ engine, story }) => `${engine} ${story}`));
   const engines = [...new Set((report.selected ?? []).map(({ engine }) => engine))];
   for (const engine of engines) {
-    for (const [key, controls] of Object.entries(stories)) {
+    const bars = withOverrides(stories, overrides, engine);
+    for (const [key, controls] of Object.entries(bars)) {
       const [story, motion, interaction] = key.split(" ");
       if (!selected.has(`${engine} ${story}`)) continue;
+      // A sweep that ran only some motion preferences (a gate, motion-modes.mts) owes nothing in the others.
+      if (report.modes && !report.modes.includes(motion)) continue;
       const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
       if (tries.some((attempt) => attempt.error)) continue;
       const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);
       const counted = new Map(Object.entries(attempt?.controls ?? {}).map(([name, counts]) => [controlKey(name), { name, counts }]));
-      const namesIn = (entries) => new Set((entries ?? []).map((entry) => controlKey(entry.split(": ")[0])));
-      const skipped = namesIn(attempt?.skipped);
-      const incomplete = namesIn(attempt?.incomplete);
-      const others = (report.attempts ?? []).filter((other) => other !== attempt && other.story === story && other.interaction === interaction && !other.error);
-      const fullElsewhere = (control, packed) => others.some((other) => {
-        if (namesIn(other.incomplete).has(control)) return false;
+      const skipped = markedActions(attempt?.skipped, controlKey);
+      const incomplete = markedActions(attempt?.incomplete, controlKey);
+      const others = (report.attempts ?? []).filter((other) => other !== attempt && other.engine === engine && other.story === story && other.interaction === interaction && !other.error)
+        .map((other) => ({ other, incomplete: markedActions(other.incomplete, controlKey) }));
+      const fullElsewhere = (control, packed, index) => others.some(({ other, incomplete: otherIncomplete }) => {
+        const action = actions[index];
+        if (marks(otherIncomplete, control, action)) return false;
         const entry = Object.entries(other.controls ?? {}).find(([name]) => controlKey(name) === control);
-        const bar = unpack(stories[`${story} ${other.motion} ${interaction}`]?.[control] ?? packed);
-        return !!entry && bar.every((had, index) => (entry[1][actions[index]] ?? 0) >= had);
+        const bar = unpack(bars[`${story} ${other.motion} ${interaction}`]?.[control] ?? packed);
+        return !!entry && (entry[1][action] ?? 0) >= bar[index];
       });
       const made = actions.map((action) => Object.values(attempt?.controls ?? {}).reduce((sum, counts) => sum + (counts[action] ?? 0), 0));
       const owed = actions.map((_, index) => Object.values(controls).reduce((sum, packed) => sum + unpack(packed)[index], 0));
       for (const [control, packed] of Object.entries(controls)) {
-        const excused = skipped.has(control) || incomplete.has(control);
-        if (excused && fullElsewhere(control, packed)) continue;
         const now = counted.get(control);
         unpack(packed).forEach((had, index) => {
-          const count = now?.counts[actions[index]] ?? 0;
-          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action: actions[index], was: had, now: count, ...(excused ? { named: true } : {}) });
+          const action = actions[index];
+          const excused = marks(skipped, control, action) || marks(incomplete, control, action);
+          if (excused && fullElsewhere(control, packed, index)) return;
+          const count = now?.counts[action] ?? 0;
+          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action, was: had, now: count, ...(excused ? { named: true } : {}), ...(!excused && attempt?.incomplete?.length ? { incomplete: attempt.incomplete } : {}) });
         });
       }
     }
@@ -229,12 +351,15 @@ export function stale(baseline, now, folders) {
  * components whose baseline was measured on other sources, for the summary.
  */
 export function guard(baseline, sweeps, now, folders) {
-  return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report)), stale: stale(baseline, now, folders) };
+  return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report, baseline.engines)), stale: stale(baseline, now, folders) };
 }
 
-/** The lines that describe `drops`, for a job's log and summary. */
-export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now, named }) =>
-  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, ${named ? "and no other attempt of the story in this run counted it fully, so its skipped or incomplete entry does not excuse it" : "with no skipped or incomplete entry naming it"}`);
+/**
+ * The lines that describe `drops`, for a job's log and summary. A drop no entry names says what the attempt left
+ * incomplete (a popup's trigger whose press went elsewhere), which is where a control that never showed went.
+ */
+export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now, named, incomplete }) =>
+  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, ${named ? "and no other attempt of the story in this run counted it fully, so its skipped or incomplete entry does not excuse it" : `with no skipped or incomplete entry naming it${incomplete ? `; the attempt left incomplete: ${incomplete.join("; ")}` : ""}`}`);
 
 /** What `next` lowers against `previous`: each control it drops or counts less of, by story. */
 export function lowered(previous, next) {
@@ -276,23 +401,42 @@ export function describeTotals(previous, next, allowed = []) {
   return { falls, text: [...lines, `All other ${equal} story attempts have the same total of every action.`].join("\n") };
 }
 
+/**
+ * The comparison of two baseline files: the shared counts, then each engine's own (the shared counts with its overrides in
+ * place), so an engine's own count that falls back to the shared one is a fall. Each fall names its engine, or `shared`.
+ */
+export function compareBaselines(previous, next, allowed = []) {
+  const names = [...new Set([...Object.keys(previous.engines ?? {}), ...Object.keys(next.engines ?? {})])].sort();
+  const sections = [["shared", "Shared", previous.stories, next.stories],
+    ...names.map((engine) => [engine, engine, withOverrides(previous.stories, previous.engines ?? {}, engine), withOverrides(next.stories, next.engines ?? {}, engine)])];
+  const compared = sections.map(([engine, title, before, after]) => ({ engine, title, ...describeTotals(before, after, allowed) }));
+  return {
+    falls: compared.flatMap(({ engine, falls }) => falls.map((fall) => ({ engine, ...fall }))),
+    text: compared.map(({ title, text }) => `#### ${title}\n\n${text}`).join("\n\n"),
+  };
+}
+
 /** The baseline file `previous` becomes with `stories`: refused when it lowers a count without a reason, which it logs. */
-export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds) {
-  const changes = lowered(previous?.stories ?? {}, stories);
+export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds, engines = previous?.engines ?? {}) {
+  const changes = [
+    ...lowered(previous?.stories ?? {}, stories),
+    ...Object.keys({ ...previous?.engines, ...engines }).flatMap((engine) => lowered(withOverrides(previous?.stories ?? {}, previous?.engines ?? {}, engine), withOverrides(stories, engines, engine)).map((change) => `${engine} ${change}`)),
+  ];
   if (changes.length > 0 && !(reason && reason.trim().length >= 10)) {
     throw new Error(`The new baseline lowers ${changes.length} counts:\n${changes.slice(0, 20).join("\n")}\nSay why with --reason "<why>", naming the pull request and the run that measured it.`);
   }
   const log = [...(previous?.lowered ?? []), ...(changes.length > 0 ? [{ date, reason: reason.trim(), changes: changes.length }] : [])];
-  return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), stories };
+  return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), ...(Object.keys(engines).length > 0 ? { engines } : {}), stories };
 }
 
 /** The baseline file's text: one line per story attempt, so a change shows as the attempts it changes. */
-export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, stories }) => [
+export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, engines, stories }) => [
   "{",
   `  "actions": ${JSON.stringify(names)},`,
   `  "lowered": ${JSON.stringify(log)},`,
   ...(measuredOn ? [`  "sources": ${JSON.stringify(measuredOn)},`] : []),
   ...(seconds ? [`  "seconds": ${JSON.stringify(seconds)},`] : []),
+  ...(engines ? [`  "engines": {`, Object.entries(engines).map(([engine, own]) => `    ${JSON.stringify(engine)}: {\n${Object.entries(own).map(([key, controls]) => `      ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n")}\n    }`).join(",\n"), "  },"] : []),
   `  "stories": {`,
   Object.entries(stories).map(([key, controls]) => `    ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n"),
   "  }",
@@ -316,9 +460,9 @@ async function main(args) {
     const { gatedMotion } = await import("./feel-gate.mjs");
     const swept = dirs.flatMap(reports);
     const previous = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : undefined;
-    const stories = baselineFrom(swept, gatedMotion.motionSettleJumps, previous?.stories);
     // Measured on the sources the sweeps ran: update from reports of this checkout's code.
-    writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length))));
+    const { stories, engines } = baselineAndEngines(swept, gatedMotion.motionSettleJumps, previous);
+    writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length), engines)));
     console.log(`Wrote ${Object.keys(stories).length} story attempts to ${baselinePath}.`);
     return 0;
   }
@@ -329,9 +473,9 @@ async function main(args) {
   }
   if (args[0] === "compare") {
     const allowed = args.flatMap((arg, index) => (args[index - 1] === "--allow" ? [arg] : []));
-    const { falls, text } = describeTotals(JSON.parse(readFileSync(args[1], "utf8")).stories, JSON.parse(readFileSync(baselinePath, "utf8")).stories, allowed);
+    const { falls, text } = compareBaselines(JSON.parse(readFileSync(args[1], "utf8")), JSON.parse(readFileSync(baselinePath, "utf8")), allowed);
     console.log(text);
-    if (falls.length > 0) console.error(`${falls.length} totals fell outside ${allowed.join(", ") || "no allowed story"}:\n${falls.map(({ key, action, before, after }) => `${key}: ${action} ${before} -> ${after}`).join("\n")}`);
+    if (falls.length > 0) console.error(`${falls.length} totals fell outside ${allowed.join(", ") || "no allowed story"}:\n${falls.map(({ engine, key, action, before, after }) => `${engine} ${key}: ${action} ${before} -> ${after}`).join("\n")}`);
     return falls.length === 0 ? 0 : 1;
   }
   console.error("Usage: node scripts/motion-actions.mjs update <dir>... [--reason \"<why>\"] | check <motion-report.json> | compare <old baseline> [--allow <story>]...");

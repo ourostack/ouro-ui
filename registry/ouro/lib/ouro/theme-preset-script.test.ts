@@ -6,6 +6,8 @@ const run = (script: string) => new Function(script)() as void;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
+  for (const style of document.head.querySelectorAll("style[data-test-theme-color]")) style.remove();
   localStorage.removeItem("ouro-theme-preset");
   localStorage.removeItem("app-look");
   root.removeAttribute("data-theme");
@@ -47,5 +49,14 @@ describe("themePresetScript", () => {
     root.removeAttribute("data-theme");
     run(themePresetScript([]));
     expect(root.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("syncs meta[name=theme-color] to the applied preset's --background", () => {
+    const style = document.createElement("style");
+    style.setAttribute("data-test-theme-color", "");
+    style.textContent = '[data-theme="pearl"] { --background: #ffffff; } [data-theme="abyss"] { --background: #e6f6f4; }';
+    document.head.append(style);
+    run(themePresetScript(["pearl", "abyss"], { defaultPreset: "abyss" }));
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#e6f6f4");
   });
 });

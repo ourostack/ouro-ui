@@ -24,6 +24,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
   const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return {
@@ -36,6 +37,14 @@ async function render(node: ReactNode) {
       return host.querySelector<HTMLButtonElement>('[data-ouro-control="composer"][data-ouro-part="send"]')!;
     },
   };
+}
+
+/** Renders, then focuses the editor and waits for the caret the focus places at the end of the text, which lands just after it. */
+async function renderFocused(node: ReactNode) {
+  const view = await render(node);
+  view.editor.focus();
+  await act(async () => {});
+  return view;
 }
 
 beforeEach(() => {
@@ -766,7 +775,7 @@ describe("Composer rich mode", () => {
   it("formats and inserts through editorRef, and ignores both in a read-only box", async () => {
     const handle = createRef<ComposerEditor>();
     const seen: string[] = [];
-    const { editor, rerender } = await render(rich({ editorRef: handle, defaultValue: "hi", onValueChange: (value) => void seen.push(value) }));
+    const { editor, rerender } = await renderFocused(rich({ editorRef: handle, defaultValue: "hi", onValueChange: (value) => void seen.push(value) }));
     editor.focus();
     await act(async () => handle.current!.insert(" you"));
     await expect.poll(() => seen.at(-1)).toBe("hi you");
@@ -971,16 +980,44 @@ describe("Composer rich mode", () => {
   });
 });
 
+describe("Composer rich mode focused together", () => {
+  it("puts the caret at the end of the text in the microtask after focus, before the next one", async () => {
+    const view = await render(<Composer label="Draft" format="rich" defaultValue="hello" onSend={() => {}} />);
+    view.editor.focus();
+    await Promise.resolve();
+    const selection = getSelection()!;
+    expect(selection.anchorNode?.textContent).toBe("hello");
+    expect(selection.anchorOffset).toBe(5);
+  });
+
+  it("settles with one of two composers focused in the same tick, without focus passing between them on later frames", async () => {
+    const first = await render(<Composer label="First" format="rich" onSend={() => {}} />);
+    const second = await render(<Composer label="Second" format="rich" onSend={() => {}} />);
+    const events: string[] = [];
+    for (const editor of [first.editor, second.editor]) editor.addEventListener("focus", () => events.push("focus"));
+    await act(async () => {
+      first.editor.focus();
+      second.editor.focus();
+    });
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    await frame();
+    const settled = events.length;
+    for (let at = 0; at < 6; at++) await frame();
+    expect(events).toHaveLength(settled);
+    expect(document.activeElement).toBe(second.editor);
+  });
+});
+
 describe("Composer rich mode with offsets in Markdown", () => {
   // The box has the focus, as it does for a person who has a selection in it.
   const field = (editor: HTMLElement) => (editor.focus(), editor) as HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void; setRangeText: (text: string, start: number, end: number) => void };
 
   it("answers value and selection over the text without its marks by default, and over the Markdown with offsets=\"markdown\"", async () => {
-    const plain = await render(rich({ defaultValue: "a **b** c" }));
+    const plain = await renderFocused(rich({ defaultValue: "a **b** c" }));
     expect(field(plain.editor).value).toBe("a b c");
     await act(async () => field(plain.editor).setSelectionRange(2, 3));
     expect([field(plain.editor).selectionStart, field(plain.editor).selectionEnd]).toEqual([2, 3]);
-    const { editor } = await render(rich({ defaultValue: "a **b** c", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "a **b** c", offsets: "markdown" }));
     expect(field(editor).value).toBe("a **b** c");
     await act(async () => field(editor).setSelectionRange(4, 5));
     // The Markdown offset 4 is inside the bold, which is the text offset 2 before it as well; the same two characters are selected.
@@ -992,7 +1029,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
   });
 
   it("reads a caret in the Markdown after the person moves it, one block to a line and a blank line between blocks", async () => {
-    const { editor } = await render(rich({ defaultValue: "- one\n- two\n\nend", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "- one\n- two\n\nend", offsets: "markdown" }));
     expect(field(editor).value).toBe("- one\n- two\n\nend");
     await act(async () => field(editor).setSelectionRange(8, 8));
     expect([field(editor).selectionStart, field(editor).selectionEnd]).toEqual([8, 8]);
@@ -1006,7 +1043,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
   });
 
   it("puts the caret at the end of the Markdown when the box holds no selection yet, and keeps an empty line's place", async () => {
-    const { editor } = await render(rich({ defaultValue: "- a\n\n\nb", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "- a\n\n\nb", offsets: "markdown" }));
     expect(field(editor).selectionStart).toBe(field(editor).value.length);
     await act(async () => field(editor).setSelectionRange(5, 5));
     expect(field(editor).selectionStart).toBe(5);
@@ -1014,7 +1051,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
 
   it("replaces a range of the Markdown with Markdown, reports it, and leaves the caret after it", async () => {
     const seen: string[] = [];
-    const { editor } = await render(rich({ defaultValue: "a **b** c", offsets: "markdown", onValueChange: (value) => void seen.push(value) }));
+    const { editor } = await renderFocused(rich({ defaultValue: "a **b** c", offsets: "markdown", onValueChange: (value) => void seen.push(value) }));
     await act(async () => field(editor).setRangeText("X", 4, 5));
     await expect.poll(() => field(editor).value).toBe("a **X** c");
     expect(seen.at(-1)).toBe("a **X** c");
@@ -1226,7 +1263,7 @@ describe("Composer rich mode with a catalogue", () => {
   });
 
   it("keeps a plain selection's text offsets over a token, as the token's own text", async () => {
-    const { editor } = await render(rich({ catalogue, defaultValue: "a :party: b" }));
+    const { editor } = await renderFocused(rich({ catalogue, defaultValue: "a :party: b" }));
     expect(field(editor).value).toBe("a :party: b");
     (editor as HTMLElement & { setSelectionRange: (s: number, e: number) => void }).setSelectionRange(0, 9);
     await expect.poll(() => (editor as HTMLElement & { selectionEnd: number }).selectionEnd).toBe(9);
@@ -1252,7 +1289,7 @@ describe("Composer rich mode with a catalogue", () => {
     [3, 0, "X:party: b"],
     [8, 8, ":party: Xb"],
   ])("puts the caret at %i before, after or over a picture by its token's Markdown offsets", async (at, expected, written) => {
-    const { editor } = await render(withCatalogue({ defaultValue: ":party: b" }));
+    const { editor } = await renderFocused(withCatalogue({ defaultValue: ":party: b" }));
     const box = field(editor) as unknown as HTMLElement & { value: string; setSelectionRange: (s: number, e: number) => void; selectionStart: number; setRangeText: (t: string, s: number, e: number) => void };
     box.setSelectionRange(at, at);
     await expect.poll(() => box.selectionStart).toBe(expected);
@@ -1441,7 +1478,7 @@ describe("Composer rich mode highlights", () => {
 
   it("moves the marks with the text the person types, tells the app, and leaves what is typed unmarked", async () => {
     const changes = vi.fn();
-    const { host, editor } = await render(rich({ defaultValue: "Hello world", highlights: [{ start: 6, end: 11, label: "a" }], onHighlightsChange: changes }));
+    const { host, editor } = await renderFocused(rich({ defaultValue: "Hello world", highlights: [{ start: 6, end: 11, label: "a" }], onHighlightsChange: changes }));
     await expect.poll(() => boxes(host).length).toBe(1);
     const before = boxes(host)[0]!.getBoundingClientRect().left;
     editor.focus();
@@ -1523,7 +1560,7 @@ describe("Composer rich mode highlights", () => {
     const first = vi.fn();
     const last = vi.fn();
     const marks = [{ start: 6, end: 11, label: "a" }];
-    const { editor, rerender } = await render(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: first }));
+    const { editor, rerender } = await renderFocused(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: first }));
     await rerender(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: last }));
     editor.focus();
     await act(async () => (editor as unknown as { setSelectionRange: (a: number, b: number) => void }).setSelectionRange(0, 0));
@@ -1614,6 +1651,13 @@ describe("Composer rich mode highlights", () => {
     expect(code.textContent).toBe("npm test");
     expect(code.closest("a")).not.toBeNull();
   });
+
+  it("draws a link in the theme's accent with a soft underline, not the browser's bare blue", async () => {
+    const { editor } = await render(rich({ defaultValue: "see [the build](https://example.com/builds/4521)" }));
+    const link = editor.querySelector("a")!;
+    expect(link.textContent).toBe("the build");
+    expect(link.className).toBe("text-primary underline decoration-current/40 decoration-1 underline-offset-4");
+  });
 });
 
 describe("Composer rich mode Escape", () => {
@@ -1649,7 +1693,7 @@ describe("Composer rich mode pasteText", () => {
   });
 
   it("inserts the Markdown at the caret, among the text", async () => {
-    const { editor } = await render(rich({ defaultValue: "ab", pasteText: (data) => data.getData("text/plain") }));
+    const { editor } = await renderFocused(rich({ defaultValue: "ab", pasteText: (data) => data.getData("text/plain") }));
     editor.focus();
     await act(async () => (editor as unknown as { setSelectionRange: (a: number, b: number) => void }).setSelectionRange(1, 1));
     await paste(editor, " **x** ");
@@ -1658,7 +1702,7 @@ describe("Composer rich mode pasteText", () => {
   });
 
   it("replaces the selected text with the Markdown, and leaves the caret after it", async () => {
-    const { editor } = await render(rich({ defaultValue: "one two three", pasteText: () => "**2**" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "one two three", pasteText: () => "**2**" }));
     editor.focus();
     const field = editor as unknown as { setSelectionRange: (a: number, b: number) => void; selectionStart: number };
     await act(async () => field.setSelectionRange(4, 7));

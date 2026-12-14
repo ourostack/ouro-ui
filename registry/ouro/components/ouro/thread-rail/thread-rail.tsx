@@ -35,6 +35,8 @@ export interface ThreadRailProps {
   returnFocus?: RefObject<HTMLElement | null> | undefined;
   /** The thread: usually a `MessageList` and a `Composer`, which fill the rail's height. */
   children?: ReactNode;
+  /** The rail's `id`, for the control that opens it to point at (`<SubagentThread controls={id}>`). */
+  id?: string | undefined;
   /** Layout only: the rail's size and margins. Appearance classes warn in development; the colors come from the theme. */
   className?: string | undefined;
   /** Not a prop. The rail shows while it is rendered: `{thread && <ThreadRail onClose={close}>}`. */
@@ -112,6 +114,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
     returnFocus,
     children,
     className,
+    id,
     open,
     onOpenChange,
   } = props;
@@ -210,6 +213,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
   return (
     <aside
       ref={rail}
+      id={id}
       data-ouro="thread-rail"
       aria-labelledby={headingId}
       tabIndex={-1}

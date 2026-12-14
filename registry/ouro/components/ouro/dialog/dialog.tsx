@@ -191,7 +191,6 @@ type TriggerProps = {
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
   "aria-busy"?: boolean | undefined;
-  "data-ouro-waiting"?: string | undefined;
 };
 
 /**
@@ -462,7 +461,7 @@ export function DialogFrame({
   // software keyboard); the cloned trigger records it here instead.
   const [lastPointer, setLastPointer] = useState<string>();
   const [tapOpened, setTapOpened] = useState(false);
-  const { sheet, asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const { sheet, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
   const triggerElement = serverElement(trigger);
   const triggerProps = (triggerElement?.props ?? {}) as TriggerProps;
@@ -492,7 +491,6 @@ export function DialogFrame({
       "aria-expanded": isOpenNow,
       // A tap that beat the sheet's code shows busy until the sheet opens.
       "aria-busy": waiting || undefined,
-      "data-ouro-waiting": waiting ? "" : undefined,
     });
   // Focus returns to the trigger on close, in either presentation, unless a dialog opened since has it. The
   // sheet's frame makes that check for its own popup; the centered popup makes it here.
@@ -521,7 +519,7 @@ export function DialogFrame({
       side="bottom"
       closeOnOutsidePress={closeOnOutsidePress}
       className={className}
-      open={isOpenNow}
+      open={isOpenNow && !entering}
       onOpenChange={setOpen}
       footer={footer}
       presentation="sheet"

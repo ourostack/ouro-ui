@@ -894,6 +894,66 @@ describe("audit", () => {
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
     });
 
+    /** #kept far down a list that scrolls, out of its sight, inside `behind`'s box, with #below under the list where #kept would be unclipped. */
+    const hiddenInList = (behind: string) =>
+      `<div tabindex="0" role="region" aria-label="List" id="list" style="height:60px;overflow:auto"><div style="height:200px"></div>` +
+      `<div id="behind" style="${behind}"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:100px"></div></div>` +
+      '<div id="below" aria-hidden="true" style="height:400px;background:#fff"></div>';
+
+    it("holds while what changes lies outside the list that hides the text, where the list draws none of it", async () => {
+      // As a calendar's later hours, far down its own scrolling day, lie where another calendar below it changes.
+      mountPage(hiddenInList(""));
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#below")!.style.backgroundColor = "#eee";
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
+    it("is measured again once what changes lies behind the text in the list that hides them both, as scrolling the list to the text shows them together", async () => {
+      mountPage(hiddenInList("background:#fff"));
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#behind")!.style.backgroundColor = "#eee";
+      expect(await shotsDuring(async () => keepingScan())).toBeGreaterThan(0);
+    });
+
+    it("is measured again once what changes lies under the frosted bar it is drawn on, beside the text, as the bar's blur draws it", async () => {
+      mountPage(
+        '<div style="position:relative;height:80px"><div id="under" aria-hidden="true" style="position:absolute;left:200px;top:0;width:40px;height:80px;background:#fff"></div>' +
+          '<div style="position:absolute;inset:0;backdrop-filter:blur(8px);background:linear-gradient(90deg,rgb(255 255 255 / 0.6),rgb(230 230 230 / 0.6))">' +
+          '<p id="kept" style="display:inline-block;margin:0;padding:8px;color:#111;font-size:16px;line-height:24px">Measured once</p></div></div>',
+      );
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#under")!.style.backgroundColor = "#000";
+      expect(await shotsDuring(async () => keepingScan())).toBeGreaterThan(0);
+    });
+
+    /** A box that scrolls, `box` its own style, with a sticky bar at its top and #kept far enough down to scroll. */
+    const scrollingBox = (box: string, over = "") =>
+      `<div style="position:relative">${over}<div tabindex="0" role="region" aria-label="List" id="list" style="height:160px;overflow:auto;${box}">` +
+      '<div aria-hidden="true" style="position:sticky;top:0;height:40px;background:#222"></div>' +
+      `<div style="height:80px"></div><div style="padding:0 32px"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:400px"></div></div></div>`;
+
+    it("holds while the box that scrolls it moves the text with everything behind it, so the scan takes no picture of it again", async () => {
+      // A frosted bar elsewhere on the page, as another calendar's sticky header is, paints only inside its own box.
+      mountPage(scrollingBox("background:#fff") + '<div aria-hidden="true" style="height:40px;background:rgb(255 255 255 / 0.8);backdrop-filter:blur(8px)"></div>');
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector("#list")!.scrollTop = 20;
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
+    it("is measured again once the box that scrolls it moves it over what stays put: a background image, a sticky bar, a layer beside", async () => {
+      const overlay = '<div aria-hidden="true" style="position:absolute;left:0;top:40px;width:100%;height:40px;background:rgba(0,0,0,0.5);z-index:1"></div>';
+      for (const [name, page, top] of [
+        ["background image", scrollingBox("background:#fff linear-gradient(#fff,#ccc)"), 20],
+        ["sticky bar", scrollingBox("background:#fff"), 100],
+        ["layer beside", scrollingBox("background:#fff", overlay), 70],
+      ] as const) {
+        mountPage(page);
+        expect(await keepingScan(), name).toEqual([]);
+        document.querySelector("#list")!.scrollTop = top;
+        expect(await shotsDuring(async () => keepingScan()), name).toBeGreaterThan(0);
+      }
+    });
+
     it("is measured again once a shadow from beside the text reaches it", async () => {
       mountPage(
         `<div style="position:relative"><p id="kept" style="${onGradient}">Measured once</p>` +

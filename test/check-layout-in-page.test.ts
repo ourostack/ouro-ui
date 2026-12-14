@@ -289,8 +289,17 @@ describe("findLayoutIssues: near-miss", () => {
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
-    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="dialog"]')!.setAttribute("role", "group");
     expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
+  });
+
+  it("judges a floating non-modal sheet apart from the sticky header behind it, and still fails a near miss within one plane", () => {
+    render(`
+      <header id="header" style="position:fixed;left:0;width:600px;top:0;height:60px;background:#eee"></header>
+      <div role="dialog" data-ouro="sheet" style="position:fixed;left:0;top:20px;width:240px;height:200px;background:white;z-index:2">
+        ${box("text", 10, 63, 60, 30)}${box("other", 74, 63, 60, 30)}
+      </div>`);
+    expect(found()).toEqual([["div#text and div#other", "4px"]]);
   });
 
   it("keeps a modal's inner spacing separate from a surface outside its unfilled frame", () => {
@@ -301,7 +310,7 @@ describe("findLayoutIssues: near-miss", () => {
         </div>
       </div>`);
     expect(found()).toEqual([]);
-    host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="alertdialog"]')!.setAttribute("role", "group");
     expect(found()).toEqual([["div#background and div#inside", "4px"]]);
   });
 

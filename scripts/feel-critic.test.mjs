@@ -15,6 +15,14 @@ test('every rubric class has an id, a title and a question', () => {
   assert.equal(new Set(RUBRIC.classes.map((c) => c.id)).size, RUBRIC.classes.length);
 });
 
+test('the critic judges cold-launch and loading frames from the first one, and words on a loading skeleton are a class its detector guards', () => {
+  const prompt = promptFor([frame('s1-f001')], { craft: '' });
+  assert.match(prompt, /Judge cold-launch, boot and loading frames, from the first one, by the same bar as a settled screen/);
+  assert.match(prompt, /a loading skeleton on its own is not a defect, but words on it are/);
+  assert.match(prompt, /- loading-overlay-clutter: Words on a loading skeleton\./);
+  assert.equal(RUBRIC.classes.find((c) => c.id === 'loading-overlay-clutter')?.detector, 'textOverSkeleton');
+});
+
 test("the critic reads its principles from Ouro's design craft, and the prompt carries them", () => {
   const craft = principles();
   assert.match(craft, /Find the one thing/);
@@ -184,8 +192,39 @@ test('a run with Place pictures tags frames, judges each Place against its own p
   assert.ok(report.errors.some((e) => /named no Place/.test(e.error)));
 });
 
+test('the report names the input each source stands for, by its file or folder name, and no prompt does', async () => {
+  const dir = scratchDir('critic-sources');
+  const inputs = ['before-change', 'after-change'].map((name) => {
+    const folder = path.join(dir, name);
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, 'a.png'), 'x');
+    return folder;
+  });
+  const prompts = [];
+  const models = async ({ prompt }) => {
+    prompts.push(prompt);
+    return '[]';
+  };
+  const out = path.join(dir, 'out');
+  await critique({ inputs, out, models });
+  const written = JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8'));
+  assert.deepEqual(written.sources, { s1: 'before-change', s2: 'after-change' });
+  assert.deepEqual(written.frames.map((f) => f.source), ['s1', 's2']);
+  assert.ok(prompts.length > 0);
+  for (const prompt of prompts) assert.doesNotMatch(prompt, /before-change|after-change/);
+});
+
 test('a worker count of 0, or a confidence that is not a number, is bad input', async () => {
   assert.equal(await main(['frames', '--workers', '0']), 2);
   assert.equal(await main(['frames', '--min-confidence', 'abc']), 2);
   assert.equal(await main(['frames', '--rules', 'r.txt']), 2);
+});
+
+test('the critic rubric guards ghost-avatar-gutter and floating-plane-tangent with their Feel chrome detectors', () => {
+  const byId = new Map(RUBRIC.classes.map((entry) => [entry.id, entry]));
+  assert.equal(byId.get('ghost-avatar-gutter')?.detector, 'ghostAvatarGutter');
+  assert.equal(byId.get('floating-plane-tangent')?.detector, 'floatingPlaneTangent');
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.match(prompt, /ghost-avatar-gutter/);
+  assert.match(prompt, /floating-plane-tangent/);
 });

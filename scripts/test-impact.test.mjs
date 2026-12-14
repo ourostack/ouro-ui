@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
-import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
+import { browserShards, conformanceShards, decideReducedRun, e2eArgs, installShards, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -187,12 +187,12 @@ test("no changed file at all runs everything", () => {
 });
 
 test("docs, change fragments, generated files, the site and Ouro Feel affect no component's tests", () => {
-  const impact = testImpact(["README.md", "docs/Checkbox.md", "changes/checkbox.md", "registry.json", "site/src/docs/catalog.json", "site/public/llms.txt", "UPGRADING.md", "feel/probe/probe.ts"], fixture());
+  const impact = testImpact(["README.md", "docs/Checkbox.md", "changes/checkbox.md", "ceiling-raises/5905-site-menu.md", "registry.json", "site/src/docs/catalog.json", "site/public/llms.txt", "UPGRADING.md", "feel/probe/probe.ts"], fixture());
   assert.ok(impact.reasons.some((reason) => reason.startsWith("site/src/docs/catalog.json: the site")));
   assert.ok(impact.reasons.includes("feel/probe/probe.ts: Ouro Feel, which its own workflow runs (feel.yml), no component's tests"));
   assert.equal(impact.full, false);
   assert.deepEqual(impact.components, []);
-  assert.equal(impact.reasons.length, 8);
+  assert.equal(impact.reasons.length, 9);
 });
 
 test("the reduced Vitest run keeps every project, measures coverage over the selected folders and the lib/ files they load, and filters the stories", () => {
@@ -384,6 +384,15 @@ test("in this repository, a reduced run checks conformance on one shard for a fe
   assert.equal(conformanceShards(button.rendered), "[1,2,3]");
 });
 
+test("in this repository, a reduced run plans twelve browser shards for a few components' stories and eighteen for most of them", () => {
+  const slider = browserShards(testImpact([`${components}/slider/slider.tsx`]).rendered);
+  assert.equal(slider.count, 12);
+  assert.deepEqual(JSON.parse(slider.list), Array.from({ length: 12 }, (_, index) => index + 1));
+  const button = browserShards(testImpact([`${components}/button/button.tsx`]).rendered);
+  assert.equal(button.count, 18);
+  assert.equal(JSON.parse(button.list).length, 18);
+});
+
 test("a test file that renders no story and that no other file imports, and the evidence folder, keep a pull request a reduced run", () => {
   for (const path of ["test/field-contract.test.tsx", "test/check-known.test.ts", "test/stock-theme.test.tsx", "evidence/4351-scroll-publication.json"]) {
     const impact = testImpact([path]);
@@ -411,4 +420,13 @@ test("no test file a rule narrows renders a story or is imported by another file
     const importers = [...sources].filter(([other, text]) => other !== path && text.includes(`${stem}"`) && /import|from|require/.test(text)).map(([other]) => other);
     assert.deepEqual(importers, [], `${path} is imported: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
   }
+});
+
+test("installShards plans one shard for no components and never more than ten", () => {
+  assert.deepEqual(installShards([]), { count: 1, list: "[1]" });
+  const button = installShards(["button"]);
+  assert.ok(button.count >= 1 && button.count <= 10);
+  assert.equal(button.list, JSON.stringify(Array.from({ length: button.count }, (_, index) => index + 1)));
+  const all = installShards(readdirSync(join(root, components)));
+  assert.equal(all.count, 10);
 });

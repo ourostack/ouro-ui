@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { caretRect, filterItems, findMatch, matchAt } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -220,6 +220,52 @@ describe("Autocomplete", () => {
     await expect.poll(labels).toEqual(["Party popper", "Taco"]);
     const glyph = options()[0]!.querySelector('[aria-hidden="true"]')!;
     expect(glyph.textContent).toBe("🎉");
+  });
+
+  it("reads the match again on focus, so words that changed while it was away do not reopen an old list", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(view.control, "hello");
+      view.control.setSelectionRange(5, 5);
+    });
+    await act(async () => view.control.focus());
+    await expect.poll(listbox).toBeNull();
+  });
+
+  it("keeps the list open on focus when the trigger follows other words", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+  });
+
+  it("keeps the list open on focus when words follow the query and the page moves the caret", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo tail");
+    await moveCaret(view.control, 6);
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    view.control.addEventListener("focus", () => view.control.setSelectionRange(11, 11), { once: true });
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
   });
 
   it("filters by what follows the trigger, and shows No matches when nothing does", async () => {
@@ -1195,5 +1241,22 @@ describe("Autocomplete first frame", () => {
     await type(control, "@");
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("sameAutocompleteMatch", () => {
+  const match = { trigger: 0, start: 3, query: "av" };
+
+  it("counts two absent matches as unchanged, so plain typing sets no state", () => {
+    expect(sameAutocompleteMatch(null, null)).toBe(true);
+    expect(sameAutocompleteMatch(match, null)).toBe(false);
+    expect(sameAutocompleteMatch(null, match)).toBe(false);
+  });
+
+  it("tells matches apart by trigger, start and query", () => {
+    expect(sameAutocompleteMatch(match, { ...match })).toBe(true);
+    expect(sameAutocompleteMatch(match, { ...match, query: "avi" })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, start: 4 })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, trigger: 1 })).toBe(false);
   });
 });
