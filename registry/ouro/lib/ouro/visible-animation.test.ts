@@ -172,6 +172,25 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("asks for no frame on an event while every icon is inert", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    icon!.parentElement!.inert = true;
+    await frames();
+    const ask = vi.spyOn(window, "requestAnimationFrame");
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("lets go of its one-shot layout observer after each read", async () => {
+    render("<div><svg></svg></div>");
+    await frames();
+    const stop = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    await frames();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it("does not check visibility for a change to text outside a stylesheet", async () => {
     const [icon] = render("<p>one</p><svg></svg>");
     await frames();

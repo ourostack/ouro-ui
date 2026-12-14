@@ -66,7 +66,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     let frame = 0;
     const prune = () => {
       transitions.forEach((target) => [...elements].some((icon) => target.contains(icon)) || transitions.delete(target));
-      if (!transitions.size && frame) {
+      if (!transitions.size) {
         window.cancelAnimationFrame(frame);
         frame = 0;
       }
