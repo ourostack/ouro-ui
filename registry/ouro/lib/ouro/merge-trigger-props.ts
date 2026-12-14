@@ -3,7 +3,7 @@ type Handler = (...args: unknown[]) => unknown;
 type Preventable = { nativeEvent?: unknown; baseUIHandlerPrevented?: boolean; preventBaseUIHandler?: () => void };
 
 const isHandler = (key: string, value: unknown) =>
-  key.length > 2 && key.startsWith("on") && key[2] === key[2]!.toUpperCase() && key[2] !== key[2]!.toLowerCase() && (typeof value === "function" || value === undefined);
+  /^on[A-Z]/.test(key) && (typeof value === "function" || value === undefined);
 
 const preventable = (event: unknown): Preventable | undefined => {
   if (event === null || typeof event !== "object" || !("nativeEvent" in event)) return undefined;

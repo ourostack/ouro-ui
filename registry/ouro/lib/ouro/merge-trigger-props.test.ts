@@ -72,6 +72,13 @@ describe("mergeTriggerProps", () => {
     }
   });
 
+  it("treats a capital at index 2 without an on prefix, or a non-function on-handler value, as a plain value", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    expect((mergeTriggerProps({ abC: first }, { abC: second }) as Record<string, unknown>).abC).toBe(second);
+    expect(mergeTriggerProps({ onClick: first }, { onClick: "text" }).onClick).toBe("text");
+  });
+
   it("passes a lone style through as the same object, and merges only when both sides have one", () => {
     const left = { top: 1 };
     const right = { top: 2 };
