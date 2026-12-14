@@ -1,1 +1,1 @@
-- Ouro Feel critic: a model's grouping of findings never merges findings from different recordings.
+- Ouro Feel critic: keep findings from different recordings apart when a model groups duplicates.
