@@ -437,6 +437,8 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/common.ts",
   "feel/probe/chrome/agent-presence.ts",
   "feel/probe/chrome/elevation-mismatch.ts",
+  "feel/probe/chrome/ghost-avatar-gutter.ts",
+  "feel/probe/chrome/floating-plane-tangent.ts",
   "feel/probe/chrome/label-grouping.ts",
   "feel/probe/chrome/nested-surface.ts",
   "feel/probe/chrome/opaque-scroll-shelf.ts",
