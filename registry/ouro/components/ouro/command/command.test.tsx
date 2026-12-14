@@ -913,6 +913,24 @@ describe("Command results that stream in", () => {
     }
   });
 
+  it("arms one timer for the count however fast the results change, and still says the last count after the last change", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const real = window.setTimeout;
+    let armed = 0;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (delay === 400) armed++;
+      return real(handler, delay, ...rest);
+    }) as typeof window.setTimeout);
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    expect(armed).toBe(1);
+    await expect.poll(() => region().textContent).toBe("1 result");
+  });
+
   it("says nothing of an empty search's results, which are the palette's own list", async () => {
     const said = watchAnnouncements();
     try {
