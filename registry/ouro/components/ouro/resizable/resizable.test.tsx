@@ -1409,6 +1409,7 @@ describe("Resizable autoSaveId", () => {
     const closing = await render(<Closing autoSaveId="closing" />);
     await expect.poll(() => closing.handles[0]!.getAttribute("aria-valuenow")).toBe("0");
     expect(closing.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+    await closing.unmount();
     // A saved size between 0 and minSize is not a closed panel: it opens to minSize.
     localStorage.setItem("ouro-resizable:closing", JSON.stringify([5, 95]));
     const open = await render(<Closing autoSaveId="closing" />);
@@ -1426,6 +1427,7 @@ describe("Resizable autoSaveId", () => {
     );
     await expect.poll(() => after.handles[0]!.getAttribute("aria-valuenow")).toBe("100");
     expect(after.panels[1]!.hasAttribute("data-collapsed")).toBe(true);
+    await after.unmount();
     localStorage.setItem("ouro-resizable:editor", JSON.stringify([0, 100]));
     const editor = await render(<Editor autoSaveId="editor" />);
     await expect.poll(() => editor.handles[0]!.getAttribute("aria-valuenow")).toBe("20");
