@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
-import { sameContent } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
+import { cachedSavedText, notifySavedText, sameContent, subscribeSavedText } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -2609,7 +2609,72 @@ describe("sameContent", () => {
     ["null and an object", [null], [{ a: 1 }], false],
     ["an object and a number", [{ a: 1 }], [1], false],
     ["a number and an object", [1], [{ a: 1 }], false],
+    ["a number and a list", 1, [1], false],
+    ["a text and a list of the same length", "a", ["a"], false],
+    ["a list and a text of the same length", ["a"], "a", false],
+    ["a number and an empty object", [1], [{}], false],
+    ["an empty object and a number", [{}], [1], false],
   ])("compares %s", (_name, a, b, same) => {
     expect(sameContent(a, b)).toBe(same);
+  });
+});
+
+describe("saved layout subscriptions", () => {
+  it("tells only the listeners of the id that saved, and stops once they leave", () => {
+    const a = vi.fn();
+    const a2 = vi.fn();
+    const b = vi.fn();
+    const stopA = subscribeSavedText("sub-a", a);
+    const stopA2 = subscribeSavedText("sub-a", a2);
+    const stopB = subscribeSavedText("sub-b", b);
+    notifySavedText("sub-a", "x");
+    expect([a.mock.calls.length, a2.mock.calls.length, b.mock.calls.length]).toEqual([1, 1, 0]);
+    stopA();
+    notifySavedText("sub-a", "y");
+    expect([a.mock.calls.length, a2.mock.calls.length]).toEqual([1, 2]);
+    expect(cachedSavedText("sub-a")).toBe("y");
+    stopA2();
+    notifySavedText("sub-a", "z");
+    expect([a.mock.calls.length, a2.mock.calls.length]).toEqual([1, 2]);
+    stopB();
+  });
+
+  it("keeps a saved text while a listener remains and lets it go with the last one", () => {
+    const stopOne = subscribeSavedText("sub-keep", vi.fn());
+    const stopTwo = subscribeSavedText("sub-keep", vi.fn());
+    notifySavedText("sub-keep", "kept");
+    stopOne();
+    localStorage.removeItem("sub-keep");
+    expect(cachedSavedText("sub-keep")).toBe("kept");
+    stopTwo();
+    expect(cachedSavedText("sub-keep")).toBeNull();
+    const stop = subscribeSavedText("sub-keep", vi.fn());
+    stop();
+    expect(cachedSavedText("sub-keep")).toBeNull();
+  });
+
+  it("drops a cached text and calls back when another tab saves, and only while subscribed", () => {
+    const listener = vi.fn();
+    const stop = subscribeSavedText("sub-tab", listener);
+    notifySavedText("sub-tab", "cached");
+    listener.mockClear();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(cachedSavedText("sub-tab")).toBeNull();
+    stop();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls back on storage changes without an id, and never for another id's save", () => {
+    const listener = vi.fn();
+    const stop = subscribeSavedText(undefined, listener);
+    notifySavedText("sub-other", "x");
+    expect(listener).not.toHaveBeenCalled();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
