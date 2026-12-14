@@ -507,7 +507,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   if (!searchable) {
     return (
       <>
-        <div data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
           {items}
         </div>
         {footerOf(footer)}
@@ -547,7 +547,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       <BaseMenu.Empty data-slot="model-picker-empty" className={emptyClass}>
         {emptyLabel}
       </BaseMenu.Empty>
-      <BaseMenu.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <BaseMenu.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
         {items}
       </BaseMenu.List>
       {footerOf(footer)}

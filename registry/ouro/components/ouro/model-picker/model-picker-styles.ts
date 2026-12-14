@@ -318,7 +318,7 @@ const separatorClass = "mx-2 my-1 h-px shrink-0 border-0 bg-border/40";
  *
  * @internal
  */
-const badgeClass = "inline-flex h-4 shrink-0 items-center rounded-ouro-sm bg-muted px-1 text-xs leading-none whitespace-nowrap text-muted-foreground";
+const badgeClass = "inline-flex h-4 shrink-0 items-center rounded-ouro-sm bg-muted px-1 text-xs leading-none whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * A model's row: Select's option, with the name (and the badge at its end) over its line, beside the check

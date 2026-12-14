@@ -215,8 +215,8 @@ export const ContextWindows: Story = { args: { defaultValue: "claude-sonnet-5" }
 /** An app's own line under the list, such as how full the conversation's context window is. */
 export const WithFooter: Story = { args: { footer: "~12k of ~200k tokens, estimated" } };
 
-/** Off while a reply streams: the model can be seen but not changed. */
-export const Disabled: Story = { args: { disabled: true } };
+/** Off while a reply streams: the model can be seen but not changed, and the button says why. */
+export const Disabled: Story = { args: { disabled: true, disabledReason: "The model can't change while a reply streams" } };
 
 /** Before the models load: the button says Model, stays focusable, and its tooltip says why it is off. */
 export const Loading: Story = { args: { models: [], defaultValue: undefined, disabledReason: "Models appear once you're signed in" } };
