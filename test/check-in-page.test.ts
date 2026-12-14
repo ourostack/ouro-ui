@@ -1177,6 +1177,27 @@ describe("aliases", () => {
     expect(await findSizeIssues()).toMatchObject([{ rule: "broken-image", element: 'img "Backdrop"' }]);
   });
 
+  it("skips hidden and offscreen unloaded lazy images in decodeImages while still decoding visible or eager ones", async () => {
+    render(`
+      <img id="hidden-lazy" loading="lazy" style="display:none;width:40px;height:40px" alt="">
+      <div style="height:2400px"></div>
+      <img id="offscreen-lazy" loading="lazy" style="width:40px;height:40px" alt="">
+      <img id="visible-lazy" loading="lazy" style="position:fixed;left:8px;top:8px;width:40px;height:40px" alt="">
+      <img id="eager" style="position:fixed;left:60px;top:8px;width:40px;height:40px" alt="">
+    `);
+    const called: string[] = [];
+    for (const id of ["hidden-lazy", "offscreen-lazy", "visible-lazy", "eager"]) {
+      const img = host.querySelector<HTMLImageElement>(`#${id}`)!;
+      Object.defineProperty(img, "complete", { value: false, configurable: true });
+      img.decode = () => {
+        called.push(id);
+        return id.endsWith("lazy") && id !== "visible-lazy" ? new Promise(() => {}) : Promise.resolve();
+      };
+    }
+    await decodeImages();
+    expect(called).toEqual(["visible-lazy", "eager"]);
+  });
+
   it("lists every opt-out with a reason, and none without one, nor blurry-image, which no opt-out allows", () => {
     render(`
       <p id="ticker" data-ouro-allow="long-lines clipped-text" data-ouro-allow-why="a ticker">${LONG}</p>

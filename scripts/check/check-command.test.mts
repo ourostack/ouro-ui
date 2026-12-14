@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 
-import { caption, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
+import { caption, check, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
 import { BASE_EXIT_CODES } from "../../registry/ouro/ax/exit-codes.ts";
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { browser, dir, fixtures, playwrightModule, require, root, run, scratch, site, two } from "./kit.mts";
@@ -210,6 +210,52 @@ module.exports = { chromium: { launch: async (options) => {
     assert.equal(crash.code, 1);
     assert.match(crash.err, /stopped before it finished: browserType\.launch: Target page/);
     assert.doesNotMatch(crash.out, /downloading/);
+  });
+
+  test("passes --use-mock-keychain and --password-store=basic to Chromium via both the CLI and programmatic check(), and leaves WebKit without Chromium flags", async () => {
+    const spyFolder = dir("keychain-spy");
+    const logFile = join(spyFolder, "calls.json");
+    writeFileSync(
+      join(spyFolder, "index.js"),
+      `const { writeFileSync } = require("node:fs");
+const real = require(${JSON.stringify(playwrightModule)});
+const record = (engine, options) => {
+  writeFileSync(${JSON.stringify(logFile)}, JSON.stringify({ engine, args: options?.args ?? null }));
+  throw new Error("spy-stop");
+};
+module.exports = {
+  chromium: { name: () => "chromium", launch: async (options) => record("chromium", options) },
+  webkit: { name: () => "webkit", launch: async (options) => record("webkit", options) },
+};
+`,
+    );
+    writeFileSync(join(spyFolder, "package.json"), '{ "type": "commonjs" }');
+    const cliChromium = await run([folder, ...fast, "--no-axe", "--out", "kc-cli-chromium"], { env: { PLAYWRIGHT_MODULE: join(spyFolder, "index.js") } });
+    assert.equal(cliChromium.code, 1);
+    const cliChromiumCall = JSON.parse(readFileSync(logFile, "utf8")) as { engine: string; args: string[] | null };
+    assert.equal(cliChromiumCall.engine, "chromium");
+    assert.ok(cliChromiumCall.args?.includes("--use-mock-keychain"), JSON.stringify(cliChromiumCall));
+    assert.ok(cliChromiumCall.args?.includes("--password-store=basic"), JSON.stringify(cliChromiumCall));
+
+    const cliWebkit = await run([folder, ...fast, "--no-axe", "--engine", "webkit", "--out", "kc-cli-webkit"], { env: { PLAYWRIGHT_MODULE: join(spyFolder, "index.js") } });
+    assert.equal(cliWebkit.code, 1);
+    const cliWebkitCall = JSON.parse(readFileSync(logFile, "utf8")) as { engine: string; args: string[] | null };
+    assert.equal(cliWebkitCall.engine, "webkit");
+    assert.equal(cliWebkitCall.args, null);
+
+    const directCalls: (string[] | undefined)[] = [];
+    const directChromium = {
+      name: () => "chromium",
+      launch: async (options?: { args?: string[] }) => {
+        directCalls.push(options?.args);
+        throw new Error("spy-stop");
+      },
+    };
+    await assert.rejects(
+      check({ targets: [folder], out: dir("kc-direct"), sizes: [[390, 844]], themes: ["light"], chromium: directChromium as never, log: () => {} }),
+      /spy-stop/,
+    );
+    assert.deepEqual(directCalls, [["--use-mock-keychain", "--password-store=basic"]]);
   });
 
   test("keeps a report in the sweep's order, size then theme then page, whichever page of those checked at once finishes first", () => {

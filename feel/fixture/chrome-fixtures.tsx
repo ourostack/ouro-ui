@@ -209,6 +209,94 @@ const fixtures: Record<string, ReactNode> = {
       </div>
     </div>
   ),
+  "shelf-bottom-cliff": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ height: 56, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Reply to the thread</span>
+      </div>
+    </div>
+  ),
+  "shelf-bottom-bordered": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ height: 56, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderTop: "1px solid var(--border)" }}>
+        <span>Reply to the thread</span>
+      </div>
+    </div>
+  ),
+  "veil-composer-backing": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, background: "var(--background)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
+  "veil-sticky-strip": (
+    <div style={{ width: 360, height: 320, overflowY: "auto", background: "var(--background)" }}>
+      <div style={{ position: "sticky", top: 0, height: 40, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>Looking at the design review</div>
+      <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+    </div>
+  ),
+  "veil-fade-bottom": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, height: 64, pointerEvents: "none", background: "linear-gradient(to top, var(--background), transparent)" }} />
+    </div>
+  ),
+  "veil-fade-top": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, top: 0, height: 48, pointerEvents: "none", background: "linear-gradient(to bottom, var(--background) 40%, transparent)" }} />
+    </div>
+  ),
+  "veil-floating-card": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 12, bottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
+  "veil-glass-bar": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+        <span>Looking at the design review</span>
+      </div>
+    </div>
+  ),
+  "veil-allowed": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="a full-bleed keyboard tray that the content above stops at" style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, background: "var(--background)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
   "shelf-allowed": (
     <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
       <div data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="intentional flush surface above a custom canvas" style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>

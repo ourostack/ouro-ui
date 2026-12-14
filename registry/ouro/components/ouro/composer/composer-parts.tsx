@@ -7,7 +7,7 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -438,6 +438,9 @@ const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "b
 // What a change from the app, rather than the person, carries, so the editor does not report it back.
 // Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
 const synced = "composer-sync";
+// What an edit that Lexical took from the browser carries, so the box does not report it a second time.
+// Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
+const hadInput = "composer-input";
 // Stryker disable next-line ArrayDeclaration: a list with one constant item runs an effect once, as an empty list does.
 const MOUNT_ONLY: never[] = [];
 
@@ -1229,7 +1232,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           if (typeof payload !== "string" || !$isRangeSelection(selection)) return false;
           const hasEmoji = emoji.current ? splitEmojiText(payload, emoji.current).some((part) => typeof part !== "string") : false;
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
-          if (!hasEmoji && !payload.includes("\n")) return false;
+          if (!hasEmoji && !payload.includes("\n")) {
+            // The first letter fits on an empty box: keep Lexical's selection update without measuring every ancestor to scroll it.
+            if (held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
+            return false;
+          }
           // A line dictation or an input method delivers whole, unlike a key at a time, keeps its line break the way a plain-text paste does: as raw text, not spliced into a text node where it would be lost to whitespace collapsing.
           $insertWithEmoji(selection, payload, emoji.current, (run) => selection.insertRawText(run));
           return true;
@@ -1324,7 +1331,18 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      editor.registerUpdateListener(({ tags }) => {
+      // Lexical handles some keys in beforeinput and lets the browser insert others: only the former need a synthetic input event.
+      editor.registerCommand(
+        INPUT_COMMAND,
+        () => {
+          $addUpdateTag(hadInput);
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
+        // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
+        if (!dirtyElements.size && !dirtyLeaves.size) return;
         const markdown = readMarkdown();
         showEmpty.current(markdown === "");
         if (picturesReport.current) {
@@ -1338,7 +1356,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (attaching || tags.has(synced) || markdown === held.current) return;
         held.current = markdown;
         report.current(markdown);
-        rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
     editor.update(
