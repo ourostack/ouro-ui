@@ -248,6 +248,7 @@ The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the 
 [^critic-classes]: test:scripts/feel-critic.test.mjs::every rubric class has an id, a title and a question verify:testExists(scripts/feel-critic.test.mjs::every rubric class has an id, a title and a question)
 [^critic-drops]: test:scripts/feel-critic.test.mjs::findings that cite a frame not shown, or an unknown class, are dropped and counted verify:testExists(scripts/feel-critic.test.mjs::findings that cite a frame not shown, or an unknown class, are dropped and counted)
 [^critic-incomplete]: test:scripts/feel-critic.test.mjs::a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean verify:testExists(scripts/feel-critic.test.mjs::a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean)
+[^critic-sources]: test:scripts/feel-critic.test.mjs::the report names the input each source stands for, by its file or folder name, and no prompt does verify:testExists(scripts/feel-critic.test.mjs::the report names the input each source stands for, by its file or folder name, and no prompt does)
 [^critic-recall]: test:scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
 [^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
 
@@ -270,6 +271,7 @@ The measures and checks above judge what a probe can count. The critic ([`critic
 
 - **It stays off the merge path.** A review takes minutes, so it runs beside a pull request's checks and posts what it finds; only the deterministic checks gate. A class the critic confirms gets a check: each class lists its `detector`, and `null` means nothing guards it yet.[^critic-classes]
 - **It drops what it can't back.** A finding that cites a frame the model was not shown, or a class `classes.json` does not list, is dropped and counted.[^critic-drops] A batch the model left unanswered makes the run incomplete (exit 3), never clean.[^critic-incomplete]
+- **Its report says what it looked at.** `critic-report.json` names the input each source id (`s1`, `s2`) stands for, by its file or folder name, so the report reads without the command that made it; the model's prompts still name frames by id only.[^critic-sources]
 - **It scores itself.** Given `--expect`, a file of `{ "id", "text" }` expectations, it asks the model which findings describe each one and reports recall, so a change to the rubric is measured, not hoped for.[^critic-recall]
 
 ```sh
