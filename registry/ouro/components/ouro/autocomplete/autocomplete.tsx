@@ -4,6 +4,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import {
   cloneElement,
   isValidElement,
+  memo,
   useEffect,
   useId,
   useLayoutEffect,
@@ -248,6 +249,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const showing = open || empty;
+  const warmedRef = useRef(false);
+  if (state.focused || showing) warmedRef.current = true;
   const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
   // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
   useLayoutEffect(() => {
@@ -280,8 +283,9 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onKeyDown,
         ...watchedHandlers(control.props, state),
       } as ControlProps & Record<string, unknown>)}
+      {warmedRef.current && (
       <SuggestionList
-        open={open || empty}
+        open={showing}
         emptyLabel={empty ? emptyLabel! : undefined}
         boundary={boundary}
         listId={listId}
@@ -293,6 +297,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onHover={state.setActive}
         onPick={(item) => pick(item, controlRef.current!)}
       />
+      )}
     </>
   );
 }
@@ -356,6 +361,7 @@ interface SuggestionState {
   items: readonly AutocompleteItem[];
   open: boolean;
   empty: boolean;
+  focused: boolean;
   current: number;
   anchorAt: number;
   setActive: (index: number) => void;
@@ -405,7 +411,7 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
     if (next?.start !== dismissed) setDismissed(null);
   };
 
-  return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+  return { match, trigger, items, open, empty, focused, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
 }
 
 /** A catalogue's emoji as a suggestion in a skin tone: its name, its token as the description and what it inserts, and its image. */
@@ -521,7 +527,7 @@ function composerSpan(control: Element | null): { x: number; y: number; width: n
 }
 
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
   return (
     <BasePopover.Root open={open}>
@@ -558,6 +564,8 @@ function SuggestionList({ open, emptyLabel, boundary, listId, label, query, item
     </BasePopover.Root>
   );
 }
+// While closed a render changes nothing the popover shows, so it is skipped.
+const SuggestionList = memo(SuggestionListInner, (a, b) => !a.open && !b.open);
 
 /** A suggestion's row: its avatar, emoji or glyph, its label with the typed part in bold, and its description. */
 function OptionContent({ item, query, active }: { item: AutocompleteItem; query: string; active: boolean }): JSX.Element {

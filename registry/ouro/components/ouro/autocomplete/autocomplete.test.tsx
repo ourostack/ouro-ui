@@ -240,6 +240,21 @@ describe("Autocomplete", () => {
     await expect.poll(listbox).toBeNull();
   });
 
+  it("opens and closes the list again after the first open, and mounts no list before the field is focused", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    expect(listbox()).toBeNull();
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
+    await userEvent.keyboard(" @av");
+    await expect.poll(labels).toEqual(["Avery Kim"]);
+  });
+
   it("keeps the list open on focus when the trigger follows other words", async () => {
     const view = await render(
       <Autocomplete triggers={[peopleTrigger]}>
