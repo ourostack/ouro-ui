@@ -302,13 +302,21 @@ const groupRows = (models: ModelPickerModels, query: string, keep: (model: Model
 /** A chevron pointing to the inline end, after a row that opens a menu; turned, the Back row's. */
 function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={cn(chevronClass, back ? "rotate-180 rtl:rotate-0" : "rtl:rotate-180")}>
+    <svg data-slot="model-picker-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={cn(chevronClass, back ? "rotate-180 rtl:rotate-0" : "rtl:rotate-180")}>
       <path d="M6 3.5 10.5 8 6 12.5" />
     </svg>
   );
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
+/** A sheet takes focus itself once it is open, not its search, so a phone's keyboard stays down until the search is tapped. */
+function focusSheet(popup: HTMLDivElement | null): void {
+  if (!popup) return;
+  requestAnimationFrame(() => {
+    if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
+  });
+}
+
 function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: () => HTMLElement | true; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("ModelPicker", true);
   const presentation = sheet ? "sheet" : undefined;
@@ -325,7 +333,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
-          <BaseMenu.Popup data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
+          <BaseMenu.Popup ref={sheet && !sub ? focusSheet : undefined} tabIndex={-1} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
             {sheet && !sub && sheetTitle(label)}
             {children}
           </BaseMenu.Popup>
