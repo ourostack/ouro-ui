@@ -1,9 +1,10 @@
 import { moves, type Box } from "./transition-check.ts";
+import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -52,8 +53,14 @@ interface Snapshot {
   animated: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
+  /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
+  transforming: Set<Element>;
+  /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
+  layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
+  /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
+  borderColorAnimated: Set<Element>;
   scroll: Map<Element | Window, [number, number]>;
   focus: FocusSample;
   scrollers: Map<Element, Scroller>;
@@ -79,6 +86,10 @@ interface Snapshot {
   borders: Map<Element, BorderWidths>;
   /** Overflowing vertical scroll viewports with visible text and any mid-glyph sliced edges (at rest). */
   scrollClips: ScrollClipSample[];
+  /** Controls and text lines running past the edge of the box around them, and how many had such a box (at rest). */
+  escapes: { escapes: EdgeEscape[]; framed: number } | null;
+  /** Loading skeleton bones on screen. */
+  skeletons: ControlSample[];
 }
 
 interface ElementVisibility {
@@ -93,6 +104,8 @@ interface ElementVisibility {
 interface ControlSample {
   element: Element;
   box: Box;
+  /** The element's own rectangle as read in the walk, before clipping. */
+  raw: Box;
   overlay: Element | null;
   fixed: Element | null;
 }
@@ -100,6 +113,8 @@ interface ControlSample {
 interface TextLineSample {
   parent: Element;
   box: Box;
+  /** The parent's rectangle as read in the walk. */
+  raw: Box;
   overlay: Element | null;
   fixed: Element | null;
 }
@@ -201,9 +216,7 @@ const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
 const TRANSIENT_GONE_OPACITY = 0.05;
-const TEXT_CONTROL_OVERLAP_PX = 1;
-const INTERACTIVE_CONTROL = 'button, [role="button"], input, select, [data-ouro-control]';
-const OVERLAY_LAYER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [popover], [data-ouro$="-portal"], [data-ouro="toast"], [data-ouro="toaster"]';
+const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
 const POST_SETTLE_SHIFT_PX = 1;
 const POST_SETTLE_BORDER_PX = 0.5;
@@ -263,8 +276,11 @@ const MEASURES: LayoutResult["measures"] = {
   radiusSnaps: 0,
   transientDisappearances: 0,
   textControlCollisions: 0,
+  controlOverlaps: 0,
+  containerEdgeEscapes: 0,
   postSettleSnaps: 0,
   unframedScrollClips: 0,
+  textOverSkeleton: 0,
 };
 
 function describe(element: Element): string {
@@ -1075,12 +1091,16 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const finiteAnimated = new Set<Element>();
+  const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
+  const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
+  const borderColorAnimated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
   const scrollers = new Map<Element, Scroller>();
   const visibility = new Map<Element, ElementVisibility>();
   const controls: ControlSample[] = [];
   const textLines: TextLineSample[] = [];
+  const skeletons: ControlSample[] = [];
   const borders = new Map<Element, BorderWidths>();
   const vScrollCandidates = new Set<HTMLElement>();
   const rawLinesByScroller = new Map<HTMLElement, Box[]>();
@@ -1141,9 +1161,13 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
+    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
+    // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
+    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
     if (isGeometry) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
@@ -1178,7 +1202,7 @@ function snapshot(): Snapshot {
     const { width, height } = box;
     if (
       (element.parentElement && hiddenClips.has(element.parentElement)) ||
-      (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none"))
+      (width <= 1 && height <= 1 && style.overflowX === "hidden" && style.overflowY === "hidden" && ((style.position === "absolute" && style.clip !== "auto") || style.clipPath !== "none"))
     ) {
       hiddenClips.add(element);
       continue;
@@ -1225,8 +1249,11 @@ function snapshot(): Snapshot {
       vScrollCandidates.add(element);
     }
     if (style.visibility === "visible" && ownContext.opacity >= TRANSIENT_GONE_OPACITY) {
-      if (element.matches(INTERACTIVE_CONTROL) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
-        controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+      if (isOverlapControl(element) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
+        controls.push({ element, box: visibleInView, raw: box, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+      }
+      if (element.matches(SKELETON) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX) {
+        skeletons.push({ element, box: visibleInView, raw: box, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
       const textVisible = resolveColor(style.color)[3] > 0 && (!textFillColor || resolveColor(textFillColor)[3] > 0);
@@ -1266,7 +1293,7 @@ function snapshot(): Snapshot {
               const vis = shown(raw, textClips);
               const visInView = vis ? intersect(vis, viewport) : null;
               if (visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX) {
-                textLines.push({ parent: element, box: visInView, overlay, fixed: ownContext.fixed });
+                textLines.push({ parent: element, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
               }
             }
           }
@@ -1288,11 +1315,31 @@ function snapshot(): Snapshot {
       seen: style.visibility === "visible" && !ownContext.transparent,
     });
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
-      capsules.set(element, {
-        box,
-        overflowX: style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
-        overflowY: style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
-      });
+      const clips = (value: string) => value === "hidden" || value === "clip";
+      let [overflowX, overflowY] = [
+        style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
+        style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
+      ];
+      // A clipping capsule whose child slides endlessly (an indeterminate bar) clips that child by design: judge the rest of its content.
+      if (overflowX + overflowY > 0 && clips(style.overflowX) && clips(style.overflowY) && [...sliding].some((mover) => element.contains(mover) && mover !== element)) {
+        [overflowX, overflowY] = [0, 0];
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if ([...sliding].some((mover) => mover.contains(node))) continue;
+          let rect: DOMRect;
+          if (node.nodeType === Node.TEXT_NODE) {
+            if ((node.textContent ?? "").trim() === "") continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rect = range.getBoundingClientRect();
+          } else rect = (node as Element).getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          overflowX = Math.max(overflowX, rect.right - box.x - box.width, box.x - rect.left);
+          overflowY = Math.max(overflowY, rect.bottom - box.y - box.height, box.y - rect.top);
+        }
+        [overflowX, overflowY] = [Math.max(0, overflowX), Math.max(0, overflowY)];
+      }
+      capsules.set(element, { box, overflowX, overflowY });
     }
   }
   const scrollClips: ScrollClipSample[] = [];
@@ -1330,11 +1377,16 @@ function snapshot(): Snapshot {
       scrollClips.push({ element: scroller, box, sliced });
     }
   }
+  let escapes: { escapes: EdgeEscape[]; framed: number } | null = null;
+  if (animated.size === 0) {
+    const lines: Placed[] = textLines.map((line) => ({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }));
+    escapes = edgeEscapes([...controls, ...lines], new Set(lines));
+  }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, borderAnimated, scroll, focus: focusSample(), scrollers,
+    animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
-    visibility, controls, textLines, borders, scrollClips,
+    visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
 }
 
@@ -1359,7 +1411,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, postSettle: 0, scrollClip: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0, skeleton: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -1600,6 +1652,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const was = before.pinned.get(element);
       if (!was) continue;
       if (slides.some((target) => target === element || target.contains(element))) continue;
+      // A control inside the panel the toggle names (a sidebar collapsing to its rail) moves as the toggle intends.
+      if (phase === "panel-toggle" && intended?.contains(element)) continue;
       observed.pinned += 1;
       const valuePx = Math.max(Math.abs(now.x - was.x), Math.abs(now.x + now.width - (was.x + was.width)));
       if (valuePx <= PINNED_DRIFT_THRESHOLD_PX) continue;
@@ -1713,27 +1767,65 @@ function createWatch(hooks: Hooks): LayoutWatch {
   }
 
   /**
-   * Visible text line boxes overlapping sibling interactive controls by more than 1px in both dimensions,
-   * at rest or on any sampled animation frame (excluding ancestor/descendant controls, different overlay/fixed layers,
+   * Visible text line boxes overlapping sibling interactive controls by more than 1px in both dimensions, and visible
+   * sibling controls overlapping each other, at rest or on any sampled animation frame (feel/overlaps.ts says what is
+   * excluded: controls around or inside each other, different overlay or fixed layers, a surface drawn over on purpose,
    * and elements marked data-ouro-allow="overlap").
    */
-  function recordTextControlCollisions(sample: Snapshot, atMs: number): void {
-    if (sample.textLines.length === 0 || sample.controls.length === 0) return;
-    const isFieldBackdrop = (textEl: Element, controlEl: Element): boolean => {
-      if (!controlEl.matches('textarea, [contenteditable], [role="textbox"], [role="combobox"], [data-ouro-composer-editor]')) return false;
-      const ariaHidden = textEl.closest('[aria-hidden="true"]');
-      if (!ariaHidden) return false;
-      const field = controlEl.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? controlEl.parentElement;
-      return Boolean(field && field.contains(ariaHidden));
+  function recordOverlaps(sample: Snapshot, atMs: number): void {
+    // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    const sharesTransform = (a: Element, b: Element): boolean => {
+      for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
+      return false;
     };
-    for (const line of sample.textLines) {
-      for (const control of sample.controls) {
-        if (control.element === line.parent || control.element.contains(line.parent) || line.parent.contains(control.element)) continue;
-        if (control.overlay !== line.overlay || control.fixed !== line.fixed) continue;
-        if (isFieldBackdrop(line.parent, control.element)) continue;
+    const rectOf = (element: Element): Box => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+      if (!sharesTransform(a, b)) return [boxA, boxB];
+      let first = rectOf(a);
+      let second = rectOf(b);
+      let again = rectOf(a);
+      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+        first = rectOf(a);
+        second = rectOf(b);
+        again = rectOf(a);
+        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+      }
+      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      return [move(boxA, rawA, first), move(boxB, rawB, second)];
+    };
+    if (sample.skeletons.length > 0) {
+      for (const line of sample.textLines) {
+        observed.skeleton += 1;
+        const over = textOverSkeleton({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }, sample.skeletons);
+        if (!over) continue;
+        record({
+          measure: "textOverSkeleton",
+          phase,
+          element: describe(line.parent),
+          measurement: over.floating ? "text-floats-over-skeleton-pane" : "text-overlaps-skeleton",
+          frame,
+          atMs: Math.round(atMs),
+          valuePx: Math.min(over.overlap.width, over.overlap.height),
+          before: line.box,
+          after: over.skeleton.box,
+        }, line.parent);
+      }
+    }
+    for (const [index, control] of sample.controls.entries()) {
+      for (const line of sample.textLines) {
+        const text = { element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed };
+        if (!siblings(text, control)) continue;
         observed.textControl += 1;
-        const overlap = intersect(line.box, control.box);
-        if (!overlap || overlap.width <= TEXT_CONTROL_OVERLAP_PX || overlap.height <= TEXT_CONTROL_OVERLAP_PX) continue;
+        let overlap = textCollides(text, control);
+        if (overlap) {
+          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
+        }
+        if (!overlap) continue;
         record({
           measure: "textControlCollisions",
           phase,
@@ -1745,6 +1837,29 @@ function createWatch(hooks: Hooks): LayoutWatch {
           before: line.box,
           after: control.box,
         }, line.parent);
+      }
+      for (const other of sample.controls.slice(index + 1)) {
+        if (!siblings(control, other)) continue;
+        observed.controlOverlap += 1;
+        let overlap = controlsCollide(control, other);
+        if (overlap) {
+          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
+        }
+        if (!overlap) continue;
+        // The later control in document order is the one that moved onto the other.
+        const [first, second] = control.element.compareDocumentPosition(other.element) & Node.DOCUMENT_POSITION_FOLLOWING ? [control, other] : [other, control];
+        record({
+          measure: "controlOverlaps",
+          phase,
+          element: describe(second.element),
+          measurement: "control-overlaps-control",
+          frame,
+          atMs: Math.round(atMs),
+          valuePx: Math.min(overlap.width, overlap.height),
+          before: first.box,
+          after: second.box,
+        }, second.element);
       }
     }
   }
@@ -1760,15 +1875,16 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (Math.abs(was.layout[sideIndex]! - now.layout[sideIndex]!) >= POST_SETTLE_BORDER_PX) return false;
     const scope = element.closest("[data-ouro]") ?? element.parentElement;
     if (!scope) return false;
-    const elBox = after.visibleBoxes.get(element) ?? before.visibleBoxes.get(element);
-    if (!elBox) return false;
+    const elBefore = before.visibleBoxes.get(element) ?? after.visibleBoxes.get(element);
+    const elAfter = after.visibleBoxes.get(element) ?? before.visibleBoxes.get(element);
+    if (!elBefore || !elAfter) return false;
     const sameBox = (a: Box, b: Box) =>
       Math.abs(a.x - b.x) <= 1.5 && Math.abs(a.y - b.y) <= 1.5 && Math.abs(a.width - b.width) <= 1.5 && Math.abs(a.height - b.height) <= 1.5;
     if (was.painted[sideIndex] === 0 && now.painted[sideIndex]! >= POST_SETTLE_BORDER_PX) {
       for (const [other, otherBefore] of before.borders) {
         if (other === element || !scope.contains(other)) continue;
         const otherBox = before.visibleBoxes.get(other);
-        if (!otherBox || !sameBox(elBox, otherBox)) continue;
+        if (!otherBox || !sameBox(elBefore, otherBox)) continue;
         if (Math.abs(otherBefore.painted[sideIndex]! - now.painted[sideIndex]!) >= POST_SETTLE_BORDER_PX) continue;
         const otherAfter = after.borders.get(other);
         if (!otherAfter || otherAfter.painted[sideIndex] === 0) return true;
@@ -1777,7 +1893,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       for (const [other, otherAfter] of after.borders) {
         if (other === element || !scope.contains(other)) continue;
         const otherBox = after.visibleBoxes.get(other);
-        if (!otherBox || !sameBox(elBox, otherBox)) continue;
+        if (!otherBox || !sameBox(elAfter, otherBox)) continue;
         if (Math.abs(otherAfter.painted[sideIndex]! - was.painted[sideIndex]!) >= POST_SETTLE_BORDER_PX) continue;
         const otherBefore = before.borders.get(other);
         if (!otherBefore || otherBefore.painted[sideIndex] === 0) return true;
@@ -1818,9 +1934,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     const checkBorderSnap = (element: Element, baseSnapshot: Snapshot, baseBorders: BorderWidths, nowBorders: BorderWidths, baseBox: Box, nowBox: Box) => {
       if (baseSnapshot.borderAnimated.has(element) || after.borderAnimated.has(element)) return;
+      if (after.borderColorAnimated.has(element)) baseSnapshot.borderColorAnimated.add(element);
+      const colorFaded = baseSnapshot.borderColorAnimated.has(element);
       let worst = 0;
       for (let i = 0; i < 4; i++) {
         const diff = Math.abs(nowBorders.painted[i]! - baseBorders.painted[i]!);
+        if (colorFaded && nowBorders.layout[i] === baseBorders.layout[i]) continue;
         if (diff >= POST_SETTLE_BORDER_PX && !cleanBorderHandoff(element, i, baseSnapshot, after, baseBorders, nowBorders)) {
           worst = Math.max(worst, diff);
         }
@@ -1850,7 +1969,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // 1. Evaluate active post-settle watch windows before opening new ones.
     for (const [element, watch] of postSettleWatches) {
-      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.finiteAnimated)) {
+      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.layoutFiniteAnimated)) {
         postSettleWatches.delete(element);
         continue;
       }
@@ -1888,7 +2007,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (hasAnimatedAncestor(target, after.finiteAnimated)) continue;
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
-      const alreadyStable = Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
+      const alreadyStable = !inTransform && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
@@ -1946,6 +2066,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
       } else {
         motionTrack.delete(element);
       }
+    }
+  }
+
+  /** Controls and text lines that run past the edge their container draws, where it doesn't clip them (at rest). */
+  function recordEdgeEscapes(sample: Snapshot, atMs: number): void {
+    if (!sample.escapes) return;
+    observed.edge += sample.escapes.framed;
+    for (const { item, container, px, side } of sample.escapes.escapes) {
+      const { x, y, width, height } = container.getBoundingClientRect();
+      record({
+        measure: "containerEdgeEscapes",
+        phase,
+        element: describe(item.element),
+        measurement: `escapes-${side}-edge`,
+        frame,
+        atMs: Math.round(atMs),
+        valuePx: px,
+        before: item.box,
+        after: { x, y, width, height },
+      }, item.element);
     }
   }
 
@@ -2067,9 +2207,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
     recordScrollers(sample, atMs);
     recordFocus(sample, atMs);
     recordTransientDisappearances(previous, sample, atMs);
-    recordTextControlCollisions(sample, atMs);
+    recordOverlaps(sample, atMs);
     if (previous) recordPostSettleSnaps(previous, sample, atMs);
     recordUnframedScrollClips(sample, atMs);
+    recordEdgeEscapes(sample, atMs);
     pressSinceSample = false;
     discreteInputSinceSample = false;
     prevPrev = previous;
@@ -2143,8 +2284,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["radiusSnaps", observed.fade],
         ["transientDisappearances", observed.transient],
         ["textControlCollisions", observed.textControl],
+        ["controlOverlaps", observed.controlOverlap],
+        ["containerEdgeEscapes", observed.edge],
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
+        ["textOverSkeleton", observed.skeleton],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -2183,10 +2327,16 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "fewer than three sampled frames held a visible element to check for transient disappearance";
         } else if (measure === "textControlCollisions" && seen === 0) {
           unmeasured[measure] = "no visible text line box and sibling interactive control were seen together in a sampled frame";
+        } else if (measure === "controlOverlaps" && seen === 0) {
+          unmeasured[measure] = "no two visible sibling interactive controls were seen together in a sampled frame";
+        } else if (measure === "containerEdgeEscapes" && seen === 0) {
+          unmeasured[measure] = "no visible control or text line was seen at rest inside a box that draws an edge";
         } else if (measure === "postSettleSnaps" && seen === 0) {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
         } else if (measure === "unframedScrollClips" && seen === 0) {
           unmeasured[measure] = "no overflowing vertical scroll viewport with visible text content was measured at rest";
+        } else if (measure === "textOverSkeleton" && seen === 0) {
+          unmeasured[measure] = "no visible text line was seen with a loading skeleton in a sampled frame";
         }
       }
       for (const measure of Object.keys(measures) as Finding["measure"][]) {

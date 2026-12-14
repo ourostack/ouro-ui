@@ -1,4 +1,4 @@
-/* global window, document, requestAnimationFrame, KeyboardEvent, performance, ouroFeel, spring */
+/* global window, document, requestAnimationFrame, KeyboardEvent, performance, ouroFeel, spring, springAt */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
@@ -934,15 +934,17 @@ const frames = (page, count) => page.evaluate(async (count) => {
   for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done));
 }, count);
 
-async function dragAndRelease(page, mode, { interrupt = false } = {}) {
-  await page.evaluate((mode) => {
+async function dragAndRelease(page, mode, { interrupt = false, cut = false } = {}) {
+  await page.evaluate(({ mode, cut }) => {
     window.mode = mode;
     window.handle?.stop();
     window.handle = undefined;
     window.offset = 0;
     document.getElementById("item").style.transform = "";
     ouroFeel.watchMotion({ case: mode, gesture: "#item" });
-  }, mode);
+    // The sweep moving the page when no settle is under way cuts nothing.
+    if (cut) ouroFeel.cutMotion();
+  }, { mode, cut });
   await frames(page, 2);
   await page.mouse.move(150, 120);
   await page.mouse.down();
@@ -1047,6 +1049,47 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+// A spring under way, as a list's message springs after a scroll, which the sweep cuts short by scrolling to its next control
+// (`cut`) or not, five frames in; then it comes home at once, as a list rests a message that scroll carried out of sight.
+const cutShort = (page, cut) => page.evaluate(async (cut) => {
+  const item = document.getElementById("item");
+  const place = (value) => void (item.style.transform = `translateX(${value}px)`);
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  item.style.transform = "";
+  ouroFeel.watchMotion({ case: "cut" });
+  await frame();
+  const handle = spring({ from: 30, to: 0, element: item, onUpdate: place });
+  for (let i = 0; i < 5; i++) await frame();
+  if (cut) ouroFeel.cutMotion();
+  handle.stop();
+  item.removeAttribute("data-ouro-settling");
+  place(0);
+  for (let i = 0; i < 6; i++) await frame();
+  return ouroFeel.stopMotion(true);
+}, cut);
+
+test("settle jumps: a settle the sweep's own scroll cuts short is not judged as a whole one, and one it leaves alone is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const whole = await cutShort(page, false);
+      assert.equal(whole.measures.motionSettleJumps, 1, `${engine.name()} not cut: ${JSON.stringify(whole.motionDetails)}`);
+      const cut = await cutShort(page, true);
+      assert.equal(cut.measures.motionSettleJumps, 0, `${engine.name()} cut: ${JSON.stringify(cut.motionDetails)}`);
+      assert.equal(cut.unmeasured.motionSettleJumps, undefined, engine.name());
+      // A cut with no settle under way leaves the next one whole: a spring is clean, and a snap back is still a jump.
+      const sprung = await dragAndRelease(page, "spring", { cut: true });
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
+      const snapped = await dragAndRelease(page, "snap", { cut: true });
+      assert.equal(snapped.measures.motionSettleJumps, 1, `${engine.name()} snap: ${JSON.stringify(snapped.motionDetails)}`);
       await page.close();
     } finally {
       await browser.close();
@@ -1306,6 +1349,145 @@ test("settle jumps: a row a key moves focus to lands at once with no finding, wh
       const [detail] = other.motionDetails.filter((d) => d.measure === "motionSettleJumps");
       assert.match(detail.element, /div#rows > div:nth-child\(2\)$/, engine.name());
       assert.match(detail.detail, /^settled 20\.0px with 20\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a scroll while a settling row is out of sight does not bleed into an adjacent visible frame, while a real jump on return does, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+          change();
+          done();
+        }));
+        document.getElementById("scroller")?.remove();
+        const scroller = document.body.appendChild(document.createElement("div"));
+        scroller.id = "scroller";
+        scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+        const row = scroller.appendChild(document.createElement("div"));
+        row.id = "row";
+        row.style.cssText = "height: 40px; margin-top: 20px; margin-bottom: 1600px;";
+        const place = (value) => { row.style.transform = `translateY(${value}px)`; };
+        if (mode !== "leave") scroller.scrollTop = 300;
+        await frame();
+        ouroFeel.watchMotion({ case: mode });
+        await frame();
+        row.setAttribute("data-ouro-settling", "");
+        if (mode === "leave") {
+          // A first scroll frame settles initial pending parity; then frame 2 scrolls the row out of view and frame 3 scrolls the other way while it is still out of sight.
+          await inFrame(() => { scroller.scrollTop = 10; });
+          await inFrame(() => { scroller.scrollTop = 600; });
+          await inFrame(() => { scroller.scrollTop = 560; });
+        } else {
+          // Frame 2 scrolls while out of sight above; frame 3 scrolls the row back into view (with a real jump in enter-jump).
+          await inFrame(() => { scroller.scrollTop = 310; });
+          await inFrame(() => { scroller.scrollTop = 350; });
+          await inFrame(() => {
+            scroller.scrollTop = 0;
+            if (mode === "enter-jump") place(40);
+          });
+        }
+        await frame();
+        row.removeAttribute("data-ouro-settling");
+        for (let i = 0; i < 4; i++) await frame();
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      for (const mode of ["leave", "enter"]) {
+        const clean = await run(mode);
+        assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(clean.motionDetails)}`);
+        assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      }
+      const jumped = await run("enter-jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} enter-jump: ${JSON.stringify(jumped.motionDetails)}`);
+      assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/, `${engine.name()} enter-jump`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: an even-length scroll run whose row trails a frame later is no finding, while a jump past the scroll is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+          change();
+          done();
+        }));
+        document.getElementById("scroller")?.remove();
+        const scroller = document.body.appendChild(document.createElement("div"));
+        scroller.id = "scroller";
+        scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+        const row = scroller.appendChild(document.createElement("div"));
+        row.id = "row";
+        row.style.cssText = "height: 40px; margin-top: 250px; margin-bottom: 1600px;";
+        const place = (value) => { row.style.transform = `translateY(${value}px)`; };
+        scroller.scrollTop = 100;
+        await frame();
+        ouroFeel.watchMotion({ case: mode });
+        await frame();
+        row.setAttribute("data-ouro-settling", "");
+        // Six consecutive scroll frames (even length), ending with a 40 px scroll up whose spring response lands in frame 7.
+        await inFrame(() => { scroller.scrollTop = 130; place(2); });
+        await inFrame(() => { scroller.scrollTop = 160; place(4); });
+        await inFrame(() => { scroller.scrollTop = 190; place(6); });
+        await inFrame(() => { scroller.scrollTop = 220; place(8); });
+        await inFrame(() => { scroller.scrollTop = 250; place(8); });
+        await inFrame(() => { scroller.scrollTop = 210; });
+        if (mode === "even-trail") {
+          await inFrame(() => { place(4.3); });
+          // MessageList's own spring entering frame 8 with inward velocity from the preceding scroll settles the remaining 4.3 px in 7 frames.
+          let x = 4.3;
+          let v = -0.058;
+          for (let i = 0; i < 12; i++) {
+            await inFrame(() => {
+              const next = springAt(x, 0, v, 1000 / 60, { response: 0.42, damping: 0.72 });
+              if (Math.abs(next.value) < 0.25 && Math.abs(next.velocity) < 0.01) {
+                place(0);
+                row.removeAttribute("data-ouro-settling");
+                x = 0;
+                v = 0;
+              } else {
+                x = next.value;
+                v = next.velocity;
+                place(x);
+              }
+            });
+            if (!row.hasAttribute("data-ouro-settling")) break;
+          }
+        } else if (mode === "even-hurry") {
+          // A hurried 5-frame linear ease right after the scroll is still a finding.
+          for (const at of [6.4, 4.8, 3.2, 1.6, 0]) await inFrame(() => { place(at); });
+          row.removeAttribute("data-ouro-settling");
+        } else {
+          // A real 40 px jump further in the direction of frame 6's scroll, not a trail against it.
+          await inFrame(() => { place(48); });
+          await frame();
+          row.removeAttribute("data-ouro-settling");
+        }
+        for (let i = 0; i < 4; i++) await frame();
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      const clean = await run("even-trail");
+      assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} even-trail: ${JSON.stringify(clean.motionDetails)}`);
+      assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} even-trail`);
+      const hurried = await run("even-hurry");
+      assert.equal(hurried.measures.motionSettleJumps, 1, `${engine.name()} even-hurry: ${JSON.stringify(hurried.motionDetails)}`);
+      assert.match(hurried.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /under the 11\dms a settle as quick as Ouro's stiffest spring takes/, `${engine.name()} even-hurry`);
+      const jumped = await run("even-jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} even-jump: ${JSON.stringify(jumped.motionDetails)}`);
+      assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/, `${engine.name()} even-jump`);
       await page.close();
     } finally {
       await browser.close();

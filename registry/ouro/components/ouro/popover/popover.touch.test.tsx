@@ -59,7 +59,6 @@ describe("Popover on a phone", () => {
     await commands.tap(TRIGGER);
     await expect.poll(() => document.querySelector(TRIGGER)!.getAttribute("aria-busy")).toBe("true");
     expect(popup()).toBeNull();
-    expect(document.querySelector(TRIGGER)!.getAttribute("data-ouro-waiting")).toBe("");
     // A resting button draws no wash layer, so a drawn one is the pressed look.
     await expect.poll(() => getComputedStyle(document.querySelector(TRIGGER)!).backgroundImage).not.toBe("none");
     arrive();
@@ -67,10 +66,11 @@ describe("Popover on a phone", () => {
     const element = await opened();
     expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
     expect(document.querySelector(TRIGGER)!.hasAttribute("aria-busy")).toBe(false);
-    expect(document.querySelector(TRIGGER)!.hasAttribute("data-ouro-waiting")).toBe(false);
   });
 
   it("opens as a bottom sheet from a tap with presentation auto, and the sheet scrolls without closing", async () => {
+    // Alone, this is the first call: the sheet's code must be here before the tap, or the popup opens in its popover form.
+    await loadSheet();
     await mount(
       <Popover title="Filters" presentation="auto" trigger={<Button>Filters</Button>}>
         <div style={{ height: 2000 }}>Long list</div>

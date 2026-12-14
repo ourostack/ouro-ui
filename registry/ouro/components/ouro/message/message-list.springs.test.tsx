@@ -60,14 +60,14 @@ async function render(node: ReactNode) {
 }
 
 // Whole, unless a test asks for windowing: the springs move what is drawn, and these conversations are short.
-function Chat({ count, from = 0, height = 300, springy, windowing = false }: { count: number; from?: number; height?: number; springy?: boolean; windowing?: boolean }) {
+function Chat({ count, from = 0, height = 300, springy, windowing = false, words = 3 }: { count: number; from?: number; height?: number; springy?: boolean; windowing?: boolean; words?: number }) {
   return (
     <div>
       <button type="button">Before</button>
       <MessageList label="Conversation" style={{ height }} springy={springy} windowing={windowing}>
         {Array.from({ length: count }, (_, index) => (
           <Message key={from + index} id={`m-${from + index}`} role={(from + index) % 2 ? "assistant" : "user"} name={(from + index) % 2 ? "Ouro" : "Ana"}>
-            {`Message ${from + index}: ${"rest the dough ".repeat(3)}`}
+            {`Message ${from + index}: ${"rest the dough ".repeat(words)}`}
           </Message>
         ))}
       </MessageList>
@@ -113,7 +113,7 @@ async function scrollInCode(scroller: HTMLElement, top: number) {
 
 /** Where a message stands `ms` into a spring that a scroll of `kick` px and a push of `push` px started. */
 function springFor(reach: number, kick: number, push: number, ms: number) {
-  return springAt(SPREAD * Math.tanh((kick * LAG * reach - push * (1 - reach)) / SPREAD), 0, 0, ms, SPRING);
+  return springAt(SPREAD * Math.tanh((kick * LAG * reach - push * (1 - LAG * reach)) / SPREAD), 0, 0, ms, SPRING);
 }
 
 /**
@@ -231,12 +231,12 @@ describe("MessageList springs", () => {
     expectAtRest(messages());
   });
 
-  it("spreads the messages apart on a push past either end, and draws them back", async () => {
+  it("moves the whole conversation on a push past either end, each message trailing it a little, and draws it back", async () => {
     const { scroller, messages } = await render(<Chat count={30} />);
     const frames = holdFrames();
     const view = scroller.getBoundingClientRect();
     const pointer = view.top + view.height * 0.75;
-    // At the bottom, a wheel down has nowhere to scroll: the messages near the pointer rise most.
+    // At the bottom, a wheel down has nowhere to scroll: every message rises, those near the pointer most.
     const bottom = scroller.scrollTop;
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 80, clientY: pointer, bubbles: true }));
     frames.step(16);
@@ -248,6 +248,32 @@ describe("MessageList springs", () => {
     frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
     expect(scroller.scrollTop).toBe(bottom);
     expectAtRest(messages());
+  });
+
+  it("moves a conversation shorter than the list as one on a push, so no message runs into the next", async () => {
+    // A short conversation has no scroll range, so every turn of the wheel either way pushes past an end.
+    const { scroller, messages } = await render(<Chat count={10} height={900} />);
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+    const frames = holdFrames();
+    const all = messages();
+    const pointer = laidOut(all.at(-1)!).middle;
+    expect(pointer - laidOut(all[0]!).bottom).toBeGreaterThan(REACH);
+    // Where neighbours are drawn, less where they are laid out: how far each gap has closed.
+    const closed = () => all.slice(1).map((message, index) => shiftOf(all[index]!) - shiftOf(message));
+    let most = 0;
+    let farthest = 0;
+    for (const delta of [40, 40, 40, 40, -40, -40, -40, -40]) {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: delta, clientY: pointer, bubbles: true }));
+      frames.step(16);
+      most = Math.max(most, ...closed());
+      farthest = Math.max(farthest, Math.abs(shiftOf(all[0]!)));
+    }
+    // The message farthest from the pointer moves with the rest, and each trails by its share of the push alone (LAG
+    // of each 10px push, 1.4px, at most): no gap closes by more.
+    expect(farthest).toBeGreaterThan(SPREAD / 2);
+    expect(most).toBeLessThan(LAG * 10);
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expectAtRest(all);
   });
 
   it("pushes the messages down at the top, counting a wheel's lines as 40px each", async () => {
@@ -429,7 +455,7 @@ describe("MessageList springs", () => {
   });
 
   it("follows the keys, with the focused message where the scroll starts, and its focus ring moves with it", async () => {
-    const { scroller, messages } = await render(<Chat count={30} />);
+    const { scroller, messages } = await render(<Chat count={30} words={24} height={500} />);
     (document.querySelector("button") as HTMLElement).focus();
     await pressTab();
     const frames = holdFrames();
@@ -451,7 +477,8 @@ describe("MessageList springs", () => {
     scroller.dispatchEvent(new Event("scroll"));
     frames.step(16);
     const paged = document.activeElement as HTMLElement;
-    expect(expectFirstFrame(messages().filter((message) => near(scroller, message)), laidOut(paged), scroller.scrollTop - top)).toBeGreaterThan(2);
+    const nearby = messages().filter((message) => near(scroller, message));
+    expect(expectFirstFrame(nearby, laidOut(paged), scroller.scrollTop - top)).toBeGreaterThan(2);
     expect(paged).not.toBe(newest);
     expect(paged.style.transform).toBe("");
     // Within a pixel: scrolling lands on whole pixels, layout on fractions.
@@ -485,6 +512,32 @@ describe("MessageList springs", () => {
     expect(document.activeElement).toBe(messages()[index + 1]);
     await userEvent.keyboard("{End}");
     expect(document.activeElement).toBe(messages().at(-1));
+  });
+
+  it("keeps a trailing message springing on pointer or programmatic focus even after keyboard navigation", async () => {
+    const { scroller, messages } = await render(<Chat count={30} words={24} height={500} />);
+    (document.querySelector("button") as HTMLElement).focus();
+    await pressTab();
+    const frames = holdFrames();
+    await userEvent.keyboard("{PageUp}");
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    const trailing = messages().find((message) => message !== document.activeElement && message.style.transform !== "")!;
+    expect(trailing).toBeTruthy();
+    // Programmatic focus in a later task (after the key press ended) keeps the message springing.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    trailing.focus({ preventScroll: true });
+    expect(trailing.style.transform).not.toBe("");
+    // A pointer press in the same task as a key clears keyboard-focus snapping too.
+    const next = messages().find((message) => message !== trailing && message.style.transform !== "")!;
+    expect(next).toBeTruthy();
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    next.addEventListener("pointerdown", () => next.focus({ preventScroll: true }), { once: true });
+    next.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(next.style.transform).not.toBe("");
+    scroller.dispatchEvent(new Event("scrollend"));
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expectAtRest(messages());
   });
 
   it("never springs for scrolling the reader did not do: new messages it follows, or scrollTop set in code", async () => {
@@ -850,7 +903,7 @@ describe("MessageList springs", () => {
     const { scroller, messages } = await render(<Chat count={30} />);
     const frames = holdFrames();
     const y = scroller.getBoundingClientRect().top + 200;
-    // At the bottom, a finger moving up has nowhere to scroll: the messages near it rise.
+    // At the bottom, a finger moving up has nowhere to scroll: the conversation rises with it.
     finger(scroller, "touchstart", y);
     finger(scroller, "touchmove", y - 40);
     frames.step(16);

@@ -29,7 +29,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
         <div style="width:110px;height:10px"></div>
       </div>`);
     await page.locator("#capsule").evaluate((capsule) => {
-      capsule.insertAdjacentHTML("afterend", `<span id="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">A visually hidden label that is wider than one pixel</span>`);
+      capsule.insertAdjacentHTML("afterend", `<a id="sr-only-flow" style="display:inline-block;width:1px;height:1px;border-radius:9999px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)">A visually hidden link wider than one pixel</a><span id="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">A visually hidden label that is wider than one pixel</span>`);
     });
 
     await page.addScriptTag({ content: feelProbeScript(root) });
@@ -77,6 +77,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
     assert.equal(result.result.measures.capsuleOverflows, 1);
     assert.ok(result.result.details.some((detail) => detail.measure === "capsuleOverflows" && detail.element.includes("#capsule") && detail.measurement === "horizontal-overflow" && detail.valuePx >= 1));
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#sr-only")), "clipped screen-reader text is not a visible capsule");
+    assert.ok(!result.result.details.some((detail) => detail.element.includes("#sr-only-flow")), "a clip-path hidden capsule in the flow, as a resting skip link is, is not a visible capsule");
     assert.ok(result.result.details.every((detail) => detail.before || detail.after), "every finding has measured box evidence");
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#animated:") && detail.atMs >= result.animationStartedAt), "geometry changes on an active expected animation are ignored");
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#animated-sibling") && detail.atMs >= result.animationStartedAt), "layout shifts in the animated Ouro component are expected too");
@@ -139,6 +140,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
         .wide { width: 110px; height: 10px; }
         .tall { width: 10px; height: 54px; }
         .both { width: 120px; height: 54px; }
+        @keyframes slide { from { translate: -100% 0; } to { translate: 300% 0; } }
+        .bar { width: 33%; height: 100%; animation: slide 1s linear infinite; background: gray; }
       </style>
       <div id="visible-x" class="capsule" style="overflow:visible"><div class="wide"></div></div>
       <div id="visible-y" class="capsule" style="overflow:visible"><div class="tall"></div></div>
@@ -149,6 +152,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
       <div id="computed-auto" class="capsule" style="overflow-x:visible;overflow-y:hidden"><div class="wide"></div></div>
       <div id="scroll-y" class="capsule" style="overflow:scroll"><div class="tall"></div></div>
       <div id="one-pixel" class="capsule" style="overflow:hidden"><div style="width:81px;height:10px"></div></div>
+      <div id="slide-clean" class="capsule" style="overflow:hidden"><div class="bar"></div></div>
+      <div id="slide-text" class="capsule" style="overflow:hidden;white-space:nowrap"><div class="bar"></div>A long static label that is clipped beside a sliding bar</div>
       <div id="fits" class="capsule" style="overflow:hidden"><div style="width:80px;height:24px"></div></div>
     `);
     await page.addScriptTag({ content: feelProbeScript(root) });
@@ -177,7 +182,7 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
     assert.equal(dimensions["scroll-y"].overflowY, "scroll");
     assert.equal(dimensions["one-pixel"].excessX, 1);
     const details = result.details.filter((detail) => detail.measure === "capsuleOverflows");
-    assert.equal(result.measures.capsuleOverflows, 7, JSON.stringify(result));
+    assert.equal(result.measures.capsuleOverflows, 8, JSON.stringify(result));
     for (const [id, axis, excess] of [
       ["text-x", "horizontal-overflow", "excessX"],
       ["icon-y", "vertical-overflow", "excessY"],
@@ -192,7 +197,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
       assert.equal(detail.measurement, axis, id);
       assert.equal(detail.valuePx, dimensions[id][excess], id);
     }
-    for (const id of ["visible-x", "visible-y", "fits"]) {
+    assert.ok(details.some((detail) => detail.element.includes("#slide-text:") && detail.valuePx >= 1), "static text clipped beside a sliding bar is reported");
+    for (const id of ["visible-x", "visible-y", "fits", "slide-clean"]) {
       assert.ok(!details.some((detail) => detail.element.includes(`#${id}:`)), `${id} must not be reported`);
     }
   } finally {
@@ -260,7 +266,7 @@ async function watchScript(page, html, script) {
     const watch = window.ouroFeel.layoutStability();
     await watch.ready();
     await frames(2);
-    await new Function("frames", `return (async () => { ${script} })();`)(frames);
+    await new Function("frames", "watch", `return (async () => { ${script} })();`)(frames, watch);
     await frames(3);
     return watch.stop();
   }, script);
@@ -295,6 +301,9 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
 test("pinned control drift: a control in a fixed or sticky bar that moves sideways while the page scrolls is a finding, transitioned or not, and a bar that only changes color or a control that slides on purpose is not, in Chromium and WebKit", async () => {
   const page = (position) => `<style>body { margin:0; height:3000px } #bar { position:${position}; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box; transition:padding 150ms linear }
     #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;
+  const panelPage = (drifting) => `<style>body { margin:0; height:3000px } #bar { position:fixed; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box }
+    #panel { display:flex } #action, #other { width:32px; height:32px }</style><div id="bar"><div id="panel">${drifting === "action" ? '<button id="action">A</button>' : ""}</div>${drifting === "other" ? '<button id="action">A</button>' : ""}</div>`;
+  const panelChange = 'const bar = document.getElementById("bar"); if (!bar.dataset.toggled) { bar.dataset.toggled = "1"; watch.phase("panel-toggle", document.getElementById("panel")); } else if (!bar.dataset.moved) { bar.dataset.moved = "1"; bar.style.paddingInline = "16px"; }';
   const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
     for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
   for (const engine of [chromium, webkit]) {
@@ -304,6 +313,8 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
       for (const [label, html, change, expected] of [
         ["fixed bar gains padding at once", page("fixed"), 'const bar = document.getElementById("bar"); bar.style.transition = "none"; bar.style.paddingInline = "16px";', true],
         ["sticky bar's padding transitions", page("sticky"), 'document.getElementById("bar").style.paddingInline = "16px";', true],
+        ["control inside the toggled panel", panelPage("action"), panelChange, false],
+        ["control outside the toggled panel", panelPage("other"), panelChange, true],
         ["bar changes color only", page("fixed"), 'document.getElementById("bar").style.background = "rgb(0 0 0 / 0.1)";', false],
         ["control slides on purpose", page("fixed"), 'const action = document.getElementById("action"); if (!action.dataset.slid) { action.dataset.slid = "1"; action.animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }], { duration: 400, fill: "forwards" }); }', false],
       ]) {
@@ -313,7 +324,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
         assert.equal(result.measures.pinnedControlDrift, expected ? 1 : 0, `${name} ${JSON.stringify(result.details.filter((d) => d.measure === "pinnedControlDrift"))}`);
         if (expected) {
           const [detail] = result.details.filter((d) => d.measure === "pinnedControlDrift");
-          assert.match(detail.element, /button#action:0$/, name);
+          assert.match(detail.element, /button#action:[01]$/, name);
           assert.equal(detail.measurement, "horizontal-drift-during-scroll", name);
           assert.ok(detail.valuePx > 0.5, name);
         }
@@ -556,6 +567,91 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "text beside a roving container is not a collision with the whole container",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <article id="row" data-ouro-control="message" tabindex="0" style="display:block; height:60px">Row</article>
+             <time id="when" style="position:absolute; top:20px; right:4px">9:41</time>
+           </div><button id="other" style="margin-top:12px">Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "text on an opaque absolute panel drawn over a sibling button",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <ul id="panel" style="position:absolute; z-index:10; top:10px; left:0; margin:0; padding:4px; list-style:none; background:#fff"><li>Detail line</li></ul>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "a floating pill's words over a button, in a positioned row that paints nothing itself",
+          `${baseStyle}<div style="position:relative; width:300px; height:120px"><button style="width:300px; height:100px; display:flex; align-items:flex-start">An attachment</button>
+             <div style="position:absolute; inset-inline:0; bottom:30px; display:flex; justify-content:center"><button id="jump" style="background:#222; color:#fff; border:0">Jump to latest</button></div>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "a raised bar of a row's actions drawn over the row's words",
+          `${baseStyle}<div style="position:relative; width:300px; height:48px"><p id="preview" style="margin:0; padding-top:24px">A long preview of the latest message in this row</p>
+             <div style="position:absolute; z-index:1; top:8px; right:8px; display:flex; background:#fff; box-shadow:0 1px 2px #0003"><button>Archive</button></div>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "a floating label over the scroller region a control marks",
+          `${baseStyle}<div style="position:relative; width:300px">
+             <div data-ouro-control="scroller" tabindex="0" style="height:120px; overflow:auto"><p style="margin:0">Message one</p><p style="margin:0">Message two</p></div>
+             <span id="loading" style="position:absolute; top:40px; left:80px">Loading older</span>
+           </div><button>Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "text really over a button inside a running transform is still a collision",
+          `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
+           </div></div>`,
+          `document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
+          true,
+          /#float:/,
+        ],
+        [
+          "a button the walk reads a moment late inside a running transform is not over text beside it",
+          `${baseStyle}<div id="mover" style="transition:transform 30s linear; transform:translateY(0)"><div style="position:relative; width:240px; height:100px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="note" style="position:absolute; top:60px; left:10px">Note</span>
+           </div></div>`,
+          `const toggle = document.getElementById("toggle");
+           const read = toggle.getBoundingClientRect.bind(toggle);
+           toggle.getBoundingClientRect = () => {
+             const rect = read();
+             if (new Error().stack.includes("rectOf")) return rect;
+             return new DOMRect(rect.x, rect.y + 50, rect.width, rect.height);
+           };
+           document.getElementById("mover").style.transform = "translateY(300px)"; await frames(4);`,
+          false,
+          null,
+        ],
+        [
+          "transparent absolute text floating over a button is a collision",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
+           </div>`,
+          `await frames(2);`,
+          true,
+          /#float:/,
+        ],
+        [
           "portaled dialog button above page text is in another overlay layer",
           `${baseStyle}<p style="margin:20px">Underlying page text behind an open dialog</p>
            <div role="dialog" style="position:fixed; top:10px; left:10px; background:#fff; padding:12px"><button>Confirm</button></div>`,
@@ -579,6 +675,178 @@ test("text-control collisions: visible text overlapping sibling interactive cont
       const textOnly = await watchScript(page, `${baseStyle}<p>Just text with no controls</p>`, `await frames(1);`);
       assert.equal(textOnly.measures.textControlCollisions, undefined, engine.name());
       assert.match(textOnly.unmeasured.textControlCollisions, /sibling interactive control/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+// The page layout a pair of controls must hold to collide: a flex row whose second control a negative margin pulls
+// back over the first, in either writing direction, and a receipt chevron pinned over a flex-wrapped row of pills.
+const overlapPages = (allow = "") => ({
+  pulled: (dir) => `<div dir="${dir}" style="display:flex; width:300px"><button id="pill" style="width:160px">Audience</button><button id="chevron" ${allow} style="margin-inline-start:-40px">Open</button></div>`,
+  pinned: `<div style="position:relative; width:200px">
+     <div style="display:flex; flex-wrap:wrap; gap:4px"><button class="pill">Design</button><button class="pill">Engineering and research</button><button class="pill">Everyone</button></div>
+     <button id="receipt" ${allow} style="position:absolute; top:0; right:0; width:32px">R</button>
+   </div>`,
+});
+
+test("text over a skeleton: words on a loading skeleton's bone, or a status line floating over a pane of bones, are findings, and an error, allow-overlap, hidden text and text beside a skeleton are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif }</style>`;
+  const pane = (overlay) => `${baseStyle}<div style="position:relative; width:320px; height:160px">
+     <div data-ouro="skeleton" style="height:16px; width:240px; background:#e4e4e7; border-radius:6px"></div>
+     <div data-ouro="skeleton" style="height:16px; width:200px; margin-top:96px; background:#e4e4e7; border-radius:6px"></div>
+     ${overlay}
+   </div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, measurement] of [
+        ["a status line on a bone", pane(`<span id="status" style="position:absolute; top:0; left:24px">Waiting for the app to start</span>`), "text-overlaps-skeleton"],
+        ["a status line floating in the gap between bones", pane(`<p id="status" style="position:absolute; top:56px; left:24px; margin:0">Waiting for the app to start</p>`), "text-floats-over-skeleton-pane"],
+        ["shadcn's skeleton by its slot", `${baseStyle}<div style="position:relative; width:320px"><div data-slot="skeleton" style="height:40px; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["an error over the bones", pane(`<p role="alert" style="position:absolute; top:56px; left:24px; margin:0">Couldn't load. Try again.</p>`), null],
+        ["text allowed to overlap", pane(`<p data-ouro-allow="skeleton-overlay" data-ouro-allow-why="a progress caption the design asks for" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
+        ["text hidden from assistive technology", pane(`<p aria-hidden="true" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
+        ["text beside a skeleton", `${baseStyle}<div style="display:flex; gap:8px; align-items:center"><div data-ouro="skeleton" style="width:40px; height:40px; background:#e4e4e7; border-radius:6px"></div><span>Ada Lovelace</span></div>`, null],
+        ["a floating label beside the pane, not over it", `${baseStyle}<div style="position:relative; width:320px; height:160px"><div style="width:200px"><div data-ouro="skeleton" style="height:16px; background:#e4e4e7; border-radius:6px"></div><div data-ouro="skeleton" style="height:16px; margin-top:96px; background:#e4e4e7; border-radius:6px"></div></div><span style="position:absolute; top:56px; left:220px">Side note</span></div>`, null],
+      ]) {
+        const result = await watchScript(page, html, `await frames(2);`);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "textOverSkeleton");
+        assert.equal(result.unmeasured?.textOverSkeleton, undefined, name);
+        if (measurement) {
+          assert.equal(result.measures.textOverSkeleton, 1, `${name} ${JSON.stringify(result)}`);
+          assert.ok(found.some((d) => /#status/.test(d.element) && d.measurement === measurement && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          assert.equal(result.measures.textOverSkeleton, 0, `${name} ${JSON.stringify(found)}`);
+        }
+      }
+      const bonesOnly = await watchScript(page, `${baseStyle}<div data-ouro="skeleton" style="width:240px; height:16px; background:#e4e4e7; border-radius:6px"></div>`, `await frames(1);`);
+      assert.equal(bonesOnly.measures.textOverSkeleton, undefined, engine.name());
+      assert.match(bonesOnly.unmeasured.textOverSkeleton, /loading skeleton/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("control overlaps: two visible sibling controls drawn over each other is a finding, in both directions and over a wrapped row, and spacing, touching edges, allow-overlap, a panel or dialog drawn over, a control inside another, hidden and clipped controls are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff; white-space:nowrap } .pill { width:90px; overflow:hidden }</style>`;
+  const pages = overlapPages();
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, matchElement] of [
+        ["a control a negative margin pulls over its sibling", pages.pulled("ltr"), /#chevron:/],
+        ["the same pull right to left", pages.pulled("rtl"), /#chevron:/],
+        ["a receipt chevron pinned over a flex-wrapped row of pills", pages.pinned, /#receipt:/],
+        ["controls spaced by a gap", `<div style="display:flex; gap:8px"><button>One</button><button>Two</button></div>`, null],
+        ["controls whose edges touch", `<div style="display:flex"><button>One</button><button>Two</button></div>`, null],
+        ["the pull, allowed to overlap", overlapPages('data-ouro-allow="overlap"').pulled("ltr"), null],
+        ["the pinned chevron, allowed to overlap", overlapPages('data-ouro-allow="overlap"').pinned, null],
+        [
+          "a button on an opaque panel drawn over a page button",
+          `<div style="position:relative"><button style="width:200px; height:40px">Page</button>
+             <div style="position:absolute; z-index:10; top:10px; left:0; background:#fff; padding:4px"><button>Inside</button></div></div>`,
+          null,
+        ],
+        ["a dialog's button over a page button", `<button style="width:200px">Page</button><div role="dialog" style="position:fixed; top:0; left:0; background:#fff"><button>Confirm</button></div>`, null],
+        ["a button inside a control row", `<div data-ouro-control="row" tabindex="0" style="display:block; height:40px"><button>Inner</button></div>`, null],
+        ["a hidden control over another", `<button style="width:200px">Shown</button><button style="display:block; visibility:hidden; margin-top:-24px">Hidden</button>`, null],
+        [
+          "a splitter's hit area over the region a panel marks",
+          `<div style="display:flex"><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px"></div><button style="width:13px; height:100px; margin-inline-start:-6px">|</button><div data-ouro-control="panel" tabindex="0" style="width:200px; height:100px; margin-inline-start:-6px"></div></div>`,
+          null,
+        ],
+        [
+          "a sheet's close button over a drag handle's transparent hit area",
+          `<div style="position:relative; width:300px; margin-top:40px"><button style="width:300px; height:36px; border:0; background:transparent"><span style="display:block; margin:auto; width:36px; height:4px; background:#ccc"></span></button><button style="position:absolute; right:8px; top:-16px; width:32px">X</button></div>`,
+          null,
+        ],
+        [
+          "a row's own action sitting wholly inside the row's button",
+          `<div style="position:relative; width:300px"><button style="width:300px; height:40px">Row</button><button style="position:absolute; right:8px; top:8px; height:24px">More</button></div>`,
+          null,
+        ],
+        [
+          "a control clipped out of its box before a sibling below it",
+          `<div style="height:40px; overflow:hidden"><div style="padding-top:50px"><button>Clipped</button></div></div><button style="width:200px">Below</button>`,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "controlOverlaps");
+        if (matchElement) {
+          assert.equal(result.unmeasured?.controlOverlaps, undefined, name);
+          assert.equal(result.measures.controlOverlaps, 1, `${name} ${JSON.stringify(found)}`);
+          assert.ok(found.every((d) => matchElement.test(d.element) && d.measurement === "control-overlaps-control" && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          // A layer of its own, or a control inside another, leaves no sibling pair to measure: unmeasured, never a finding.
+          assert.equal(result.measures.controlOverlaps ?? 0, 0, `${name} ${JSON.stringify(found)}`);
+          assert.equal(found.length, 0, name);
+        }
+      }
+      const single = await watchScript(page, `${baseStyle}<p>Text</p><button>Only</button>`, "await frames(1);");
+      assert.equal(single.measures.controlOverlaps, undefined, engine.name());
+      assert.match(single.unmeasured.controlOverlaps, /two visible sibling interactive controls/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+// A sidecar with a wrapped metadata row, one of whose chips can't wrap: with room it fits, with too long a word it runs
+// past the sidecar's border.
+const sidecar = ({ dir = "ltr", clip = "", allow = "", chip = "Everyone-in-the-organisation-and-guests" } = {}) =>
+  `<aside dir="${dir}" style="width:200px; border:1px solid #ccc; ${clip}"><div style="display:flex; flex-wrap:wrap; gap:4px">
+     <span>Audience</span><span id="chip" ${allow} style="white-space:nowrap">${chip}</span></div></aside>`;
+
+test("container edge escapes: a control or text line running past the edge its container draws is a finding, either side, out of its own control and past a fixed height, and a clipping box, room to wrap, a hung badge, allow-escape, an edgeless box, hidden or transformed content are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:8px; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, matchElement, side] of [
+        ["a wrapped metadata row whose long chip runs past a sidecar's border", sidecar(), /#chip:/, "right"],
+        ["the same row right to left", sidecar({ dir: "rtl" }), /#chip:/, "left"],
+        ["a long label running out of its own button", `<button id="label" style="width:80px; white-space:nowrap">Send to everyone in the room</button>`, /#label:/, "right"],
+        ["a painted button taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button id="tall" style="height:38px">Next</button></div>`, /#tall:/, "bottom"],
+        ["a chip pushed past a card's fixed height", `<div style="height:24px; width:200px; background:#eee"><div style="padding-top:16px"><span id="low">Late</span></div></div>`, /#low:/, "bottom"],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "containerEdgeEscapes");
+        assert.equal(result.unmeasured?.containerEdgeEscapes, undefined, name);
+        assert.equal(result.measures.containerEdgeEscapes, 1, `${name} ${JSON.stringify(found)}`);
+        assert.ok(found.every((d) => matchElement.test(d.element) && d.measurement === `escapes-${side}-edge` && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+      }
+      for (const [label, html] of [
+        ["the same sidecar clipping its content", sidecar({ clip: "overflow:hidden" })],
+        ["a chip with room to wrap", sidecar({ chip: "Everyone" })],
+        ["a ghost button's hit area taller than its painted bar", `<div style="display:flex; height:30px; background:#eee"><button style="height:38px; border:0; background:transparent"><span style="display:block; width:16px; height:16px; background:#333"></span></button></div>`],
+        ["a badge hung over a card's corner", `<div style="position:relative; width:120px; height:40px; background:#eee"><span style="position:absolute; top:-8px; right:-8px">3</span></div>`],
+        ["the long chip, allowed to escape", sidecar({ allow: 'data-ouro-allow="edge-escape"' })],
+        ["a long word in a box that draws no edge", `<div style="width:100px"><span style="white-space:nowrap">Everyone-in-the-organisation</span></div><div style="background:#eee">Edge</div>`],
+        ["a long chip in a hidden sidecar", `<div style="visibility:hidden">${sidecar()}</div><div style="background:#eee">Edge</div>`],
+        ["a long chip slid by a transform", `<div style="width:200px; background:#eee"><span style="display:inline-block; transform:translateX(150px)">Moved</span></div>`],
+      ]) {
+        const result = await watchScript(page, `${baseStyle}${html}`, "await frames(2);");
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "containerEdgeEscapes");
+        assert.equal(result.measures.containerEdgeEscapes ?? 0, 0, `${name} ${JSON.stringify(found)}`);
+        assert.equal(found.length, 0, name);
+      }
+      const bare = await watchScript(page, `${baseStyle}<p>Plain text with no box around it</p>`, "await frames(1);");
+      assert.equal(bare.measures.containerEdgeEscapes, undefined, engine.name());
+      assert.match(bare.unmeasured.containerEdgeEscapes, /inside a box that draws an edge/, engine.name());
       await page.close();
     } finally {
       await browser.close();
@@ -656,6 +924,34 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           /#box:/,
         ],
         [
+          "box that holds its starting scale until a stepped transform transition ends is in transition, not a snap",
+          baseHtml("transition:transform 120ms steps(1,end);transform:scale(.96)"),
+          `const box = document.getElementById("box");
+           box.setAttribute("data-starting-style", "");
+           await frames(2);
+           box.removeAttribute("data-starting-style");
+           box.style.transform = "none";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(12);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "a 12px box jump when an opacity-only fade ends is still a snap",
+          baseHtml("transition:opacity 120ms linear;opacity:.5"),
+          `const box = document.getElementById("box");
+           box.style.opacity = "1";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           box.style.width = "272px";
+           await frames(3);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
           "clean CSS transition stays still for >150ms after settle",
           baseHtml(),
           `const box = document.getElementById("box");
@@ -666,6 +962,90 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           false,
           null,
           null,
+        ],
+        [
+          "clean border-color fade in with a constant border width",
+          baseHtml("border-color:transparent;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "abrupt border-color pop-in with no border-color transition is a snap",
+          baseHtml("border-color:transparent"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
+          "border-width jump is a snap even while the border colour transitions",
+          baseHtml("border-color:#a1a1aa;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderWidth = "2px"; box.style.borderColor = "#52525b";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
+          "border handoff from a ring that matched the frame's box before it shrank in the same frame is clean",
+          `<style>body { margin:0 } #wrap { position:relative; margin:20px; width:260px }
+           #box { width:260px; height:48px; box-sizing:border-box; border:1px solid transparent; transition:height 120ms linear }
+           #ring { position:absolute; top:0; left:0; width:260px; height:120px; box-sizing:border-box; border:1px solid #a1a1aa; pointer-events:none }</style>
+           <div id="wrap"><div id="box">Box</div><div id="ring"></div></div>`,
+          `const box = document.getElementById("box");
+           const ring = document.getElementById("ring");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.transition = "none";
+           box.style.height = "119.2px";
+           box.style.borderColor = "#a1a1aa";
+           ring.style.display = "none";
+           await frames(6);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "border handoff from a ring that matched neither the frame's box before nor after is a snap",
+          `<style>body { margin:0 } #wrap { position:relative; margin:20px; width:260px }
+           #box { width:260px; height:48px; box-sizing:border-box; border:1px solid transparent; transition:height 120ms linear }
+           #ring { position:absolute; top:0; left:0; width:260px; height:200px; box-sizing:border-box; border:1px solid #a1a1aa; pointer-events:none }</style>
+           <div id="wrap"><div id="box">Box</div><div id="ring"></div></div>`,
+          `const box = document.getElementById("box");
+           const ring = document.getElementById("ring");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.transition = "none";
+           box.style.height = "119.2px";
+           box.style.borderColor = "#a1a1aa";
+           ring.style.display = "none";
+           await frames(6);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
         ],
         [
           "clean border handoff from ring layer to frame on teardown",

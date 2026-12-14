@@ -1915,6 +1915,176 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  describe("with a slideTravel", () => {
+    const settling = (hidden: boolean, travel: string | undefined = "24px", onHidden?: () => void, duration = "2s") => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", ["--travel" as string]: "30px" }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideTravel={travel} slideDuration={duration} onHidden={onHidden}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    // Hidden for good: shown first so the panel has a place, then hidden and let run to its end.
+    const hideFirst = async (screen: Awaited<ReturnType<typeof render>>, travel = "24px") => {
+      await settle();
+      await screen.rerender(settling(true, travel));
+      screen.panels[1]!.getAnimations().forEach((animation) => animation.finish());
+      await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
+      await settle();
+    };
+    const frames = (target: Element) => (target.getAnimations()[0]!.effect as KeyframeEffect).getKeyframes();
+
+    it("fades a hiding panel out where it is, with its handle and the one before it staying put", async () => {
+      const screen = await render(settling(false));
+      await settle();
+      const [left, middle] = screen.panels as [HTMLElement, HTMLElement];
+      await screen.rerender(settling(true));
+      expect(middle.getAnimations()).toHaveLength(1);
+      expect(frames(middle).map((frame) => [frame.transform, frame.opacity])).toEqual([[undefined, "1"], ["none", "0"]]);
+      expect(middle.style.position).toBe("absolute");
+      expect(screen.handles.flatMap((handle) => handle.getAnimations())).toHaveLength(0);
+      expect(left.getAnimations()).toHaveLength(0);
+      await screen.unmount();
+    });
+
+    it("settles a showing panel in from the travel, drawn there from the first frame, and leaves it untouched when it has arrived", async () => {
+      const screen = await render(settling(false));
+      await hideFirst(screen);
+      const middle = screen.panels[1]!;
+      await screen.rerender(settling(false));
+      // Drawn where it comes in from before the motion's first frame.
+      expect(middle.style.transform).toBe("translateX(-24px)");
+      expect(middle.style.opacity).toBe("0");
+      expect(frames(middle).map((frame) => [frame.transform, frame.opacity])).toEqual([["translateX(-24px)", "0"], ["none", "1"]]);
+      expect(screen.handles.flatMap((handle) => handle.getAnimations())).toHaveLength(0);
+      middle.getAnimations().forEach((animation) => animation.finish());
+      await expect.poll(() => middle.style.transform + middle.style.opacity).toBe("");
+      expect(middle.getAnimations()).toHaveLength(0);
+      await screen.unmount();
+    });
+
+    it("reads the travel from a token, and a travel that does not read keeps the panel's slide past the row's edge", async () => {
+      const screen = await render(settling(false, "var(--travel)"));
+      await hideFirst(screen, "var(--travel)");
+      await screen.rerender(settling(false, "var(--travel)"));
+      expect(frames(screen.panels[1]!)[0]!.transform).toBe("translateX(-30px)");
+      await screen.unmount();
+      const plain = await render(settling(false, "far"));
+      await hideFirst(plain, "far");
+      await plain.rerender(settling(false, "far"));
+      expect(frames(plain.panels[1]!)[0]!.opacity).toBeUndefined();
+      expect(String(frames(plain.panels[1]!)[0]!.transform)).not.toBe("translateX(-24px)");
+      await plain.unmount();
+    });
+
+    it("draws a hiding panel, and a panel shown without a travel, from their own style", async () => {
+      const screen = await render(settling(false));
+      await settle();
+      await screen.rerender(settling(true));
+      expect(screen.panels[1]!.style.opacity).toBe("");
+      expect(screen.panels[1]!.style.transform).toBe("");
+      await screen.unmount();
+      const plain = await render(settling(false, ""));
+      await hideFirst(plain, "");
+      await plain.rerender(settling(false, ""));
+      expect(plain.panels[1]!.getAnimations().length).toBeGreaterThan(0);
+      expect(plain.panels[1]!.style.transform).toBe("");
+      expect(plain.panels[1]!.style.opacity).toBe("");
+      await plain.unmount();
+    });
+
+    it("reads a travel written as a bare number", async () => {
+      const bare = await render(settling(false, "18"));
+      await hideFirst(bare, "18");
+      await bare.rerender(settling(false, "18"));
+      expect(frames(bare.panels[1]!)[0]!.transform).toBe("translateX(-18px)");
+      await bare.unmount();
+    });
+
+    it("keeps the panel's own slide for a travel with other text around it", async () => {
+      for (const travel of ["x18px", "18pxx", "18em"]) {
+        const screen = await render(settling(false, travel));
+        await hideFirst(screen, travel);
+        await screen.rerender(settling(false, travel));
+        expect(frames(screen.panels[1]!)[0]!.opacity).toBeUndefined();
+        await screen.unmount();
+      }
+    });
+
+    it("tells the app the callback it has now, not the one the panel was hidden with", async () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const screen = await render(settling(false, "24px", first, "200ms"));
+      await settle();
+      await screen.rerender(settling(true, "24px", first, "200ms"));
+      await screen.rerender(settling(true, "24px", second, "200ms"));
+      await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+      expect(first).not.toHaveBeenCalled();
+      await screen.unmount();
+    });
+
+    it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {
+      const screen = await render(settling(false));
+      await hideFirst(screen);
+      const middle = screen.panels[1]!;
+      await screen.rerender(settling(false));
+      await settle();
+      const drawn = getComputedStyle(middle);
+      const opacity = Number(drawn.opacity);
+      expect(opacity).toBeGreaterThan(0);
+      expect(opacity).toBeLessThan(1);
+      const transform = drawn.transform;
+      await screen.rerender(settling(true));
+      const out = frames(middle);
+      expect(Number(out[0]!.opacity)).toBeCloseTo(opacity, 1);
+      const x = (value: unknown) => new DOMMatrixReadOnly(String(value)).m41;
+      expect(x(out[0]!.transform)).toBeCloseTo(x(transform), 0);
+      expect(out[1]!.transform).toBe(out[0]!.transform);
+      expect(out[1]!.opacity).toBe("0");
+      await settle();
+      const fading = Number(getComputedStyle(middle).opacity);
+      await screen.rerender(settling(false));
+      const back = frames(middle);
+      expect(Number(back[0]!.opacity)).toBeCloseTo(fading, 1);
+      expect([back[1]!.transform, back[1]!.opacity]).toEqual(["none", "1"]);
+      await screen.unmount();
+    });
+
+    it("tells the app once the panel is out of view, and not before its motion out has ended", async () => {
+      const hidden = vi.fn();
+      const screen = await render(settling(false, "24px", hidden, "200ms"));
+      await settle();
+      await screen.rerender(settling(true, "24px", hidden, "200ms"));
+      expect(hidden).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(hidden).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+      await screen.rerender(settling(true, "24px", hidden, "200ms"));
+      expect(hidden).toHaveBeenCalledTimes(1);
+      await screen.rerender(settling(false, "24px", hidden, "200ms"));
+      expect(hidden).toHaveBeenCalledTimes(1);
+      await screen.unmount();
+    });
+
+    it("tells the app at once when the panel starts hidden, and under reduced motion once it has faded", async () => {
+      const first = vi.fn();
+      const shown = await render(settling(true, "24px", first));
+      expect(first).toHaveBeenCalledTimes(1);
+      await shown.unmount();
+      vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+      const second = vi.fn();
+      const screen = await render(settling(false, "24px", second, "200ms"));
+      await settle();
+      await screen.rerender(settling(true, "24px", second, "200ms"));
+      expect(second).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+      await screen.unmount();
+    });
+  });
+
   it("fades, and slides nothing, under reduced motion: the others reflow once, after the panel has faded out", async () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);

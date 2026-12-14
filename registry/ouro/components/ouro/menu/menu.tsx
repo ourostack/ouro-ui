@@ -5,9 +5,11 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Menubar } from "@base-ui/react/menubar";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type HTMLAttributes,
@@ -484,6 +486,17 @@ function MenuSurface({
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
+  // A menu the app opens at an anchor takes focus in the task its popup attaches. Base UI focuses it a frame later, and
+  // a frame can take 300 ms on a slow machine: keys pressed meanwhile went to the trigger, and Enter reopened the menu.
+  const anchored = anchor !== undefined;
+  const takeFocus = useCallback(
+    (popup: HTMLDivElement | null) => {
+      if (!popup) return;
+      if (anchored) popup.focus({ preventScroll: true });
+    },
+    // Stryker disable next-line ArrayDeclaration: a menu does not gain or lose its anchor while it is open, so the callback is only ever made once.
+    [anchored],
+  );
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
@@ -532,6 +545,7 @@ function MenuSurface({
           align={align}
         >
           <BaseMenu.Popup
+            ref={takeFocus}
             data-ouro="menu"
             data-ouro-presentation={sheet ? "sheet" : "menu"}
             aria-label={label}
@@ -755,8 +769,14 @@ export function Menu(props: MenuProps): JSX.Element {
   // Stryker disable next-line ConditionalExpression: Base UI reads an `open` of undefined as uncontrolled, as it reads none.
   const control = open !== undefined ? { open, onOpenChange: changed } : { onOpenChange: changed };
 
+  // One object per point: a new one each render makes Base UI set its position reference again, which renders again.
+  const pointX = point?.x;
+  const pointY = point?.y;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: past the point's own check this only runs for a menu without a point, whose place is read from its anchor instead, so a guard that passes or fails on it changes nothing read.
+  const pointPlace = useMemo(() => (pointX === undefined || pointY === undefined ? undefined : { getBoundingClientRect: () => new DOMRect(pointX, pointY, 0, 0) }), [pointX, pointY]);
+
   if (anchor !== undefined) {
-    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
+    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : pointPlace!;
     // Focus goes back in `changed`, once the closing event is over and any chosen item has run.
     // Stryker disable next-line ArrowFunction: with no trigger, Base UI has no focus of its own to give back, so a finalFocus that says nothing does as false does.
     const finalFocus = () => false;

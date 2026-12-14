@@ -59,6 +59,14 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
         assert.ok(found.length, `${engine} ${story} ${measure}`);
         assert.ok(found.every((f) => f.element && f.measurement && f.valuePx > 0 && f.frame > 0 && f.before && f.after));
       }
+      // A boot records when it mounted, when the observer first reported and which frame judged each finding, to read a flake against.
+      const shifted = report.runs.find((r) => r.engine === engine && r.story === "feel-fixture/BootShift" && r.phase === "boot");
+      assert.ok(shifted.trace.mountMs > 0, `${engine} mount time`);
+      assert.equal(typeof shifted.trace.sampledBeforeObserver, "boolean");
+      assert.ok(shifted.trace.frames.length > 0 && shifted.trace.frames.every((f) => f.sampleMs >= f.rafMs), `${engine} frames`);
+      assert.equal(shifted.trace.findings.length, shifted.result.details.filter((d) => d.phase === "boot").length);
+      assert.ok(shifted.trace.findings.every((f) => f.rafMs !== undefined && f.sampleMs >= f.rafMs), `${engine} finding frames`);
+      assert.ok(report.runs.filter((r) => r.engine === engine && r.phase !== "boot").every((r) => r.trace === undefined));
       // StreamStable's words arrive at its end and grow the page downward only: the page filling in, not a jump.
       assert.deepEqual(report.findings.filter((f) => f.engine === engine && /Stable$/.test(f.story)), []);
       assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/StreamStable" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));

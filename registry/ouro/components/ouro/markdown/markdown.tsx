@@ -197,6 +197,14 @@ function renderBlock(block: MarkdownBlock, key: number, context: Context): React
   }
 }
 
+/**
+ * Splits inline code after forward slashes and backslashes with `<wbr>` break opportunities, so file paths wrap
+ * between segments instead of inside names while copying still copies only the text.
+ */
+function pathBreaks(text: string): ReactNode[] {
+  return text.split(/(?<=[/\\])(?=.)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+}
+
 function renderInline(runs: readonly MarkdownInline[], context: Context): ReactNode[] {
   return runs.map((run, key) => {
     switch (run.type) {
@@ -207,7 +215,7 @@ function renderInline(runs: readonly MarkdownInline[], context: Context): ReactN
       case "code":
         return (
           <code key={key} data-slot="markdown-code-span" className={codeSpanClass}>
-            {run.text}
+            {pathBreaks(run.text)}
           </code>
         );
       case "strong":
