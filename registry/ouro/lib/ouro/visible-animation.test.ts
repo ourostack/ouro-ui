@@ -182,6 +182,17 @@ describe("visibleAnimation", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("still reads a live icon on an event while another icon is inert", async () => {
+    const [icon, live] = render("<div><svg></svg></div><svg></svg>");
+    await frames();
+    icon!.parentElement!.inert = true;
+    await frames();
+    const read = vi.spyOn(live!, "checkVisibility");
+    document.body.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    await frames();
+    expect(read).toHaveBeenCalled();
+  });
+
   it("lets go of its one-shot layout observer after each read", async () => {
     render("<div><svg></svg></div>");
     await frames();
