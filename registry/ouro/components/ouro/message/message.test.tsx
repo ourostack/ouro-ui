@@ -1796,6 +1796,25 @@ describe("Message statusMark", () => {
 
 describe("Message chat", () => {
 
+  it("joins a standalone message's corner to a continued sibling by its own rule, and leaves that rule to the list inside a list's layer", async () => {
+    const layer = createRowLayer<MessageBarData>();
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Ana">
+          Alone
+        </Message>
+        <RowLayerContext.Provider value={layer as RowLayer<unknown>}>
+          <Message variant="chat" role="user" name="Bo">
+            Listed
+          </Message>
+        </RowLayerContext.Provider>
+      </>,
+    );
+    const [alone, listed] = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")];
+    expect(alone!.className).toContain("group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr)");
+    expect(listed!.className).not.toContain("group-has-[+[data-continued]]");
+  });
+
   it("adds time, continued runs, a footer and a thread to the default layout too", async () => {
     const { host } = await render(
       <>
