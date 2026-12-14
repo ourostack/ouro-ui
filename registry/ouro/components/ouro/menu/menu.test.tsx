@@ -1624,7 +1624,7 @@ describe("Menu anchor", () => {
       const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
       return (
         <>
-          <button type="button" data-test-harness="" onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
+          <button type="button" data-test-harness="" aria-controls={open && anchor?.textContent === "First" ? "shared-menu" : undefined} onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
             First
           </button>
           <button type="button" data-test-harness="" onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
@@ -1647,7 +1647,7 @@ describe("Menu anchor", () => {
     await userEvent.click(first);
     const opened = await settled();
     expect(opened.id).toBe("shared-menu");
-    // Focusing the anchor's returnFocus button while open leaves the menu open (like a trigger); closing
+    // Focusing the button that controls the menu (aria-controls={id}) leaves it open (like a trigger); closing
     // programmatically while focus is already there must not pull focus back onto the closing popup.
     await act(async () => {
       first.focus();
@@ -1663,8 +1663,8 @@ describe("Menu anchor", () => {
       vi.useRealTimers();
     }
     await expect.poll(menu).toBeNull();
-    // Focusing a control outside the menu and its anchor closes it.
-    await userEvent.click(first);
+    // Focusing returnFocus without aria-controls (as when returnFocus is a whole message row) closes the menu.
+    await userEvent.click(second);
     await settled();
     await act(async () => {
       second.focus();

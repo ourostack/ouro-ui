@@ -755,7 +755,7 @@ export function Menu(props: MenuProps): JSX.Element {
     movedTo.current = null;
     const away = (event: FocusEvent) => {
       const target = event.target as Element;
-      if ((triggerRef.current ?? returnTo.current)?.contains(target) || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
+      if (triggerRef.current?.contains(target) || target.getAttribute("aria-controls") === id || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
       movedTo.current = target as HTMLElement;
       actions.current!.close();
     };
@@ -770,7 +770,7 @@ export function Menu(props: MenuProps): JSX.Element {
         if (backToTrigger()) (movedTo.current?.isConnected ? movedTo.current : returnTo.current)?.focus({ preventScroll: true });
       });
     };
-  }, [isShown, anchor]);
+  }, [isShown, anchor, id]);
   const changed = (next: boolean) => {
     setShown(next);
     onOpenChange?.(next);
