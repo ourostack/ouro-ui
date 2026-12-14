@@ -80,6 +80,17 @@ const viewports = {
 const focusable =
   "a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex='-1']),[contenteditable='true']";
 
+// Whether a viewport lets its content scroll up and down, read once for each set of its classes: its own classes (its
+// orientation) set its overflow, so a scroll, or an <Activity> that hides it and shows it again, reads no style.
+const scrollsUpAndDown = new WeakMap<Element, { classes: string; scrolls: boolean }>();
+function scrollsY(viewport: HTMLElement): boolean {
+  const known = scrollsUpAndDown.get(viewport);
+  if (known?.classes === viewport.className) return known.scrolls;
+  const scrolls = getComputedStyle(viewport).overflowY !== "hidden";
+  scrollsUpAndDown.set(viewport, { classes: viewport.className, scrolls });
+  return scrolls;
+}
+
 /**
  * Makes the viewport a tab stop while its content overflows, so a keyboard user can scroll it, and
  * says how far it hides content above and below: `data-overflow-y-start` and `data-overflow-y-end`
@@ -137,7 +148,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       const start = Math.max(0, viewport.scrollTop);
       const end = Math.max(0, hidden - start);
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel taller
-      const scrolls = hidden > 1 && getComputedStyle(viewport).overflowY !== "hidden";
+      const scrolls = hidden > 1 && scrollsY(viewport);
       // Stryker disable next-line ConditionalExpression: initial ResizeObserver calls update(true) so hasFocusable is populated before scroll can call update(false)
       if (scrollsAtAll && (checkFocusable || hasFocusable === null)) hasFocusable = viewport.querySelector(focusable) !== null;
       // Content inside can already take focus and scroll the viewport to it, so the viewport itself
