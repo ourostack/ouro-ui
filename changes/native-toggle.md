@@ -1,0 +1,1 @@
+- Changed: Toggle is a native button with its own pressed state, so it no longer loads Base UI's toggle on first load.
