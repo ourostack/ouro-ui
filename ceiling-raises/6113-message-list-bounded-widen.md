@@ -1,5 +1,0 @@
-ceiling-raise: home initial JavaScript, gzip bytes +132 MessageList steps post-open overscan widening in bounded 320 px per-frame slices, preserves already-mounted pre-widen rows within overscan across frame 1, and tracks existing windowed slot keys so trailing removals do not trigger user-send auto-follow (#6113): 300,753 bytes as CI job 151227005630 measured this pull request's tree, 135 over its base's 300,618 and 132 over the base ceiling of 300,621.[^boundedwiden]
-
-ceiling-raise: nautilus initial JavaScript, gzip bytes +132 The same MessageList bounded post-open widening, pre-widen preservation, and existing-slot key tracking change on the nautilus page: 300,753 bytes in the same run, 132 over the base ceiling of 300,621.[^boundedwiden]
-
-[^boundedwiden]: https://github.com/ourostack/ouro-ui/actions/runs/49159602907/job/151227005630 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49159602907/job/151227005630) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /Math\.min\(scroller\.clientHeight, 320\)/)

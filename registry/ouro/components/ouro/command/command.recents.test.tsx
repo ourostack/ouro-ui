@@ -347,6 +347,19 @@ describe("Command recents", () => {
     expect(fairShare([50, 50], 100)).toBe(Infinity);
     expect(fairShare([100, 90, 300], 300)).toBe(110);
   });
+
+  it("draws each recent chip as a round pill, not a squircle", async () => {
+    await open();
+    await expect.poll(chips).toHaveLength(3);
+    for (const chip of chips()) {
+      const style = getComputedStyle(chip);
+      expect(chip.className).toContain("rounded-full");
+      expect(style.getPropertyValue("--corner-shape")).toBe("round");
+      expect(style.getPropertyValue("corner-shape")).not.toMatch(/squircle|superellipse\((?!1\))/);
+      expect(style.clipPath).toBe("none");
+      expect(parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(chip.getBoundingClientRect().height / 2);
+    }
+  });
 });
 
 describe("Command recents Escape in the dialog", () => {

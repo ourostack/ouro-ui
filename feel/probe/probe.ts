@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -120,6 +120,11 @@ export interface OuroFeel {
   watchMotion(options: MotionOptions): void;
   /** Stops the motion watch and returns its counts and findings. */
   stopMotion(settled: boolean): RunResult;
+  /**
+   * Tells the motion watch that the sweep itself moved the page (a scroll to its next control): each settle under way is cut
+   * short, as a new press cuts one, and is not judged as a whole settle. One that starts after is judged in full.
+   */
+  cutMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -931,6 +936,9 @@ function install(): OuroFeel {
       motionWatch?.stop();
       motionWatch = createMotionProbe(options);
       motionCase = options.case;
+    },
+    cutMotion() {
+      motionWatch?.cut();
     },
     stopMotion(settled) {
       if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
