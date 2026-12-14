@@ -104,6 +104,8 @@ test("triggers: a run or job ID, a run's URL and a commit SHA are not numbers, a
   assert.deepEqual(kinds("Deadbeef and facade are helper names."), []);
   // A brand sync's title names its source commit, and a short SHA can be digits only (#2286).
   assert.deepEqual(kinds("Sync the storybook art with ourostack/.github@9836987"), []);
+  assert.deepEqual(kinds("Session: 9071ebe0-e36b-4819-a697-2fd33e5bacaa"), []);
+  assert.deepEqual(triggers("Session 9071ebe0-e36b-4819-a697-2fd33e5bacaa synced 12 files.")[0].words, ["12"]);
   assert.deepEqual(triggers("Synced 12 files from ourostack/.github@9836987.")[0].words, ["12"]);
   assert.deepEqual(lintMarkdown("Evidence: run 43625890667 was green.\n", { file: "a.md" }), []);
   assert.deepEqual(triggers("Each ran 11 to 12 minutes in run 43558819164.").map((found) => found.words), [["11", "12"], ["Each"]]);

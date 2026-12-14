@@ -1,7 +1,7 @@
 "use client";
 
 import { Toggle } from "@base-ui/react/toggle";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -336,6 +336,25 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     // Stryker disable next-line OptionalChaining: target is always inside segments
     segments[target]?.focus();
   };
+  const thumbRef = useRef<HTMLSpanElement>(null);
+  const before = useRef<number | null>(null);
+  // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
+  // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
+  // reads nothing: anchor positioning already places the thumb.
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = index;
+    if (from === null || from === -1 || index === -1) return;
+    const thumb = thumbRef.current!;
+    const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
+    const [a, b] = [segments[from]!, segments[index]!];
+    if (b.offsetWidth <= 0) return;
+    thumb.style.transition = "none";
+    thumb.style.transform = `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+    thumb.style.transform = "";
+  }, [index]);
   const thumbStyle = {
     opacity: index === -1 ? 0 : undefined,
   } as CSSProperties;
@@ -371,7 +390,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
         className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
       >
-        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
+        <span ref={thumbRef} aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
           <Segment
             key={item.value}

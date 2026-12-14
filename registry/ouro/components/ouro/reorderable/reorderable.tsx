@@ -21,6 +21,7 @@ import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { Menu } from "@/registry/ouro/components/ouro/menu/menu";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -686,7 +687,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const withTooltip = (handle: ReactElement) => ("disabledReason" in props ? <Tooltip content={reason}>{handle}</Tooltip> : handle);
 
   return (
-    <div data-ouro="reorderable" className={cn(rootClass, className)}>
+    <div ref={scrollThumbsRef} data-ouro="reorderable" className={cn(rootClass, className)}>
       <ol ref={listRef} role="list" aria-label={label} data-ouro-reorderable-list="" data-dragging={dragging !== null ? "" : undefined} className={listClass}>
         {order.map((id) => {
           const item = byId.get(id)!;

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 
-import { caption, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
+import { caption, check, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
 import { BASE_EXIT_CODES } from "../../registry/ouro/ax/exit-codes.ts";
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { browser, dir, fixtures, playwrightModule, require, root, run, scratch, site, two } from "./kit.mts";
@@ -212,6 +212,52 @@ module.exports = { chromium: { launch: async (options) => {
     assert.doesNotMatch(crash.out, /downloading/);
   });
 
+  test("passes --use-mock-keychain and --password-store=basic to Chromium via both the CLI and programmatic check(), and leaves WebKit without Chromium flags", async () => {
+    const spyFolder = dir("keychain-spy");
+    const logFile = join(spyFolder, "calls.json");
+    writeFileSync(
+      join(spyFolder, "index.js"),
+      `const { writeFileSync } = require("node:fs");
+const real = require(${JSON.stringify(playwrightModule)});
+const record = (engine, options) => {
+  writeFileSync(${JSON.stringify(logFile)}, JSON.stringify({ engine, args: options?.args ?? null }));
+  throw new Error("spy-stop");
+};
+module.exports = {
+  chromium: { name: () => "chromium", launch: async (options) => record("chromium", options) },
+  webkit: { name: () => "webkit", launch: async (options) => record("webkit", options) },
+};
+`,
+    );
+    writeFileSync(join(spyFolder, "package.json"), '{ "type": "commonjs" }');
+    const cliChromium = await run([folder, ...fast, "--no-axe", "--out", "kc-cli-chromium"], { env: { PLAYWRIGHT_MODULE: join(spyFolder, "index.js") } });
+    assert.equal(cliChromium.code, 1);
+    const cliChromiumCall = JSON.parse(readFileSync(logFile, "utf8")) as { engine: string; args: string[] | null };
+    assert.equal(cliChromiumCall.engine, "chromium");
+    assert.ok(cliChromiumCall.args?.includes("--use-mock-keychain"), JSON.stringify(cliChromiumCall));
+    assert.ok(cliChromiumCall.args?.includes("--password-store=basic"), JSON.stringify(cliChromiumCall));
+
+    const cliWebkit = await run([folder, ...fast, "--no-axe", "--engine", "webkit", "--out", "kc-cli-webkit"], { env: { PLAYWRIGHT_MODULE: join(spyFolder, "index.js") } });
+    assert.equal(cliWebkit.code, 1);
+    const cliWebkitCall = JSON.parse(readFileSync(logFile, "utf8")) as { engine: string; args: string[] | null };
+    assert.equal(cliWebkitCall.engine, "webkit");
+    assert.equal(cliWebkitCall.args, null);
+
+    const directCalls: (string[] | undefined)[] = [];
+    const directChromium = {
+      name: () => "chromium",
+      launch: async (options?: { args?: string[] }) => {
+        directCalls.push(options?.args);
+        throw new Error("spy-stop");
+      },
+    };
+    await assert.rejects(
+      check({ targets: [folder], out: dir("kc-direct"), sizes: [[390, 844]], themes: ["light"], chromium: directChromium as never, log: () => {} }),
+      /spy-stop/,
+    );
+    assert.deepEqual(directCalls, [["--use-mock-keychain", "--password-store=basic"]]);
+  });
+
   test("keeps a report in the sweep's order, size then theme then page, whichever page of those checked at once finishes first", () => {
     const at = (page: string, width: number, theme: string, rule: string) => ({ site: "s", page, width, height: 800, theme, rule });
     const pages = [{ site: "s", page: "/a" }, { site: "s", page: "/b" }];
@@ -263,12 +309,15 @@ module.exports = { chromium: { launch: async (options) => {
     // A press setting JSON leaves unchecked: a string would read as its letters, and 0 presses would turn inp off.
     for (const [config, message] of [
       [{ cornerChecks: false }, /"cornerChecks" takes true/],
+      [{ corners: "square" }, /"corners" takes "rounded", for a theme that draws rounded corners; leave it out for one with square corners/],
+      [{ corners: true }, /"corners" takes "rounded"/],
       [{ skipPaint: ["/"] }, /"skipPaint" takes pages, each with the reason/],
       [{ skipPaint: { "/": " " } }, /"skipPaint" takes pages, each with the reason/],
       [{ windowRadius: -1 }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowRadius: "32" }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowBounds: { x: 0, y: -52, width: 390, height: 352 } }, /"windowBounds" also needs "windowRadius"/],
       [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 0, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
+      [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 390, height: 0 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowRadius: 48, windowBounds: { x: "0", y: -52, width: 390, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowInsets: { top: 52, right: 0, bottom: 0, left: 0 } }, /"windowInsets" also needs "windowRadius"/],
       [{ windowRadius: 48, windowInsets: { top: -1, right: 0, bottom: 0, left: 0 } }, /"windowInsets" takes non-negative top, right, bottom and left/],
@@ -277,6 +326,8 @@ module.exports = { chromium: { launch: async (options) => {
       [{ press: ["[role=tab]", " "] }, /"press" takes a list of CSS selectors/],
       [{ pressRepeat: 0 }, /"pressRepeat" takes a whole number of presses, 1 or more/],
       [{ pressRepeat: 2.5 }, /"pressRepeat" takes a whole number/],
+      [{ pageWeights: ["/"] }, /"pageWeights" takes pages, each with the seconds/],
+      [{ pageWeights: { "/": 0 } }, /"pageWeights" takes pages, each with the seconds/],
       [{ pressAll: "yes" }, /"pressAll" takes true or false/],
       [{ pressLimit: 0 }, /"pressLimit" takes a whole number of controls, 1 or more/],
       [{ states: ["text=Open"] }, /"states" takes pages, each with its states' names/],

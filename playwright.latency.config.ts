@@ -17,9 +17,9 @@ export default defineConfig({
   forbidOnly: !!process.env["CI"],
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never", outputFolder: "playwright-report/latency" }]] : "list",
   projects: [
-    { name: "site-latency", testIgnore: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:4179/" } },
+    { name: "site-latency", testIgnore: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, baseURL: "http://127.0.0.1:4179/" } },
     // The page patterns' first paint (site/e2e/patterns.latency.spec.ts), each a production app of its own.
-    { name: "patterns-latency", testMatch: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:4183/" } },
+    { name: "patterns-latency", testMatch: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, baseURL: "http://127.0.0.1:4183/" } },
     // The switch to still water's frames in WebKit too, where its costs were found (#667). Served as GitHub Pages serves
     // the site (site/scripts/serve-pages.mjs), as the site's other WebKit specs are: under Vite preview WebKit lost pages.
     { name: "site-latency-webkit", testMatch: /(stage-switch|tabs)\.latency\.spec\.ts$/, use: { ...devices["Desktop Safari"], baseURL: "https://127.0.0.1:4181/", ignoreHTTPSErrors: true } },

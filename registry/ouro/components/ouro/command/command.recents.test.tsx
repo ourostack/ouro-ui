@@ -42,7 +42,7 @@ describe("Command recents", () => {
         open
         onOpenChange={() => {}}
         recents={[{ label: "Pie", onSelect }, { label: "Soup", onSelect }, { label: "Stew", onSelect }]}
-        items={[{ label: "Bread", onSelect: () => {} }]}
+        items={[{ label: "Bread", onSelect: () => {} }, { label: "Pasta", onSelect: () => {} }]}
       />,
     );
 
@@ -56,6 +56,29 @@ describe("Command recents", () => {
     expect(observed.mock.calls.filter(([target]) => target === box)).toEqual([]);
     await userEvent.keyboard("p");
     await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
+  });
+
+  it("watches the recents row anew when the recents change, and lets the old watch go", async () => {
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command
+            title="Go to"
+            open
+            onOpenChange={() => {}}
+            recents={labels.map((label) => ({ label, onSelect: () => {} }))}
+            items={[{ label: "Bread", onSelect: () => {} }]}
+          />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
+    await show(["Pie"]);
+    const row = document.querySelector("[data-ouro-command-recents]")!;
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const released = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    await show(["Pie", "Soup"]);
+    expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
+    expect(released).toHaveBeenCalled();
   });
 
   it("asks for a fit again when only loading, the number of rows or which rows they are changes, and not when a render brings the same rows", async () => {
@@ -324,6 +347,19 @@ describe("Command recents", () => {
     expect(fairShare([50, 50], 100)).toBe(Infinity);
     expect(fairShare([100, 90, 300], 300)).toBe(110);
   });
+
+  it("draws each recent chip as a round pill, not a squircle", async () => {
+    await open();
+    await expect.poll(chips).toHaveLength(3);
+    for (const chip of chips()) {
+      const style = getComputedStyle(chip);
+      expect(chip.className).toContain("rounded-full");
+      expect(style.getPropertyValue("--corner-shape")).toBe("round");
+      expect(style.getPropertyValue("corner-shape")).not.toMatch(/squircle|superellipse\((?!1\))/);
+      expect(style.clipPath).toBe("none");
+      expect(parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(chip.getBoundingClientRect().height / 2);
+    }
+  });
 });
 
 describe("Command recents Escape in the dialog", () => {
@@ -363,8 +399,12 @@ describe("Command recents rule", () => {
     await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
     await expect.poll(chips).toHaveLength(1);
     expect(rule()).toBe(0);
+    expect(document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(false);
     await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />));
     await expect.poll(rule).toBeGreaterThan(0);
+    expect(document.querySelector("[data-ouro-command-recents]")!.getAttribute("data-has-options")).toBe("");
+    await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Empty group", items: [] }]} />));
+    await expect.poll(() => document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(false);
   });
 });
 

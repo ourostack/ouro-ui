@@ -248,6 +248,12 @@ describe("Command", () => {
     expect(page.getByRole("option", { name: /^New recipe/ }).element().querySelector('[data-ouro="kbd"]')).not.toBeNull();
   });
 
+  it("numbers its rows in one run across the groups, so the active descendant needs no correcting", async () => {
+    await openPalette();
+    const ids = [...document.querySelectorAll("[data-ouro-command-value]")].map((row) => Number(row.id.slice(row.id.lastIndexOf("-") + 1)));
+    expect(ids).toEqual([0, 1, 2, 3]);
+  });
+
   it("filters by label and keywords, ignoring case and accents, and hides empty groups", async () => {
     await openPalette();
     await userEvent.type(input(), "PASTE");
@@ -967,6 +973,20 @@ describe("Command match highlighting", () => {
     expect(marks(row("Launch notes"))).toEqual(["Launch"]);
   });
 
+  it("marks the label by the search only for a command with no ranges of its own", async () => {
+    await openPalette({
+      items: [
+        { label: "Launch notes", description: "Notes from the review", highlight: { description: [[0, 5]] }, onSelect: run },
+        { label: "Launch plans", description: "Notes from the review", onSelect: run },
+      ],
+      highlightMatches: true,
+    });
+    await userEvent.type(input(), "launch");
+    await expect.poll(options).toEqual(["Launch notes", "Launch plans"]);
+    expect(marks(row("Launch notes"))).toEqual(["Notes"]);
+    expect(marks(row("Launch plans"))).toEqual(["Launch"]);
+  });
+
   it("marks nothing without highlightMatches, and searches a command's description", async () => {
     await openPalette({ items: recipes });
     await userEvent.type(input(), "busy");
@@ -990,26 +1010,26 @@ describe("Command match highlighting", () => {
   });
 
   it("draws marked words that keep their contrast in light and dark, highlighted or not, and in forced colours", async () => {
+    // One palette, opened once: the scheme and forced colours change under it, so each look is read without opening and typing again.
+    await openPalette({ items: recipes, highlightMatches: true });
+    await userEvent.type(input(), "link");
+    await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
     for (const dark of [false, true]) {
       document.documentElement.classList.toggle("dark", dark);
       try {
-        await openPalette({ items: recipes, highlightMatches: true });
-        await userEvent.type(input(), "link");
-        await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
+        // The switch of scheme eases the rows' colours: measure once they have landed, not a frame in between.
+        await expect.poll(() => popup()!.getAnimations({ subtree: true }).length).toBe(0);
         for (const mark of document.querySelectorAll('[role="option"] mark')) {
           expect(await measureTextContrast(mark, 4.5), `${dark ? "dark" : "light"}: ${mark.textContent}`).toEqual({ pass: true });
           expect(getComputedStyle(mark).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         }
-        await act(async () => roots.splice(0).forEach((root) => root.unmount()));
       } finally {
         document.documentElement.classList.remove("dark");
       }
     }
     await commands.emulateMedia({ forcedColors: "active" });
     try {
-      await openPalette({ items: recipes, highlightMatches: true });
-      await userEvent.type(input(), "link");
-      const mark = await expect.poll(() => document.querySelector('[role="option"] mark')).not.toBeNull().then(() => document.querySelector<HTMLElement>('[role="option"] mark')!);
+      const mark = document.querySelector<HTMLElement>('[role="option"] mark')!;
       const probe = document.createElement("span");
       probe.style.cssText = "background: Mark; color: MarkText";
       document.body.append(probe);
@@ -1174,6 +1194,44 @@ describe("Command with useCommandShortcut", () => {
     await expect.poll(() => document.activeElement).toBe(input().element());
     await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
     await expect.poll(popup).toBeNull();
+  });
+});
+
+describe("Command title", () => {
+  beforeEach(async () => {
+    await loadSheet();
+  });
+
+  it("shows the title above the search input with showTitle", async () => {
+    const element = await openPalette({ showTitle: true });
+    const heading = element.querySelector<HTMLElement>("[data-ouro-command-heading]")!;
+    expect(heading.textContent).toBe("Command palette");
+    expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    expect(heading.closest("[data-slot=command-header]")).not.toBeNull();
+    expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(input().element().getBoundingClientRect().top);
+  });
+
+  it("keeps the title for screen readers alone without showTitle", async () => {
+    const element = await openPalette();
+    expect(element.querySelector("[data-ouro-command-heading]")).toBeNull();
+    expect(element.querySelector("[data-slot=command-header]")).toBeNull();
+    await expect.element(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  });
+
+  it("shows the title in the phone sheet with showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette({ showTitle: true });
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().height).toBeGreaterThan(1);
+  });
+
+  it("hides the title in the phone sheet without showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette();
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(1);
   });
 });
 
@@ -1683,31 +1741,21 @@ describe("Command server search", () => {
     expect(document.querySelector("[data-ouro-command-loading]")?.textContent).toBe("Searching the directory…");
   });
 
-  it("holds the place of results on their way with rows a result's height, gone once loading ends", async () => {
+  it("keeps the results shown, marked busy, while loading, with no placeholder rows, and unmarked once loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
     );
     await render(jump(true));
     await settled();
-    const block = document.querySelector<HTMLElement>("[data-ouro-command-loading-rows]")!;
-    expect(block.getAttribute("aria-hidden")).toBe("true");
-    const rows = [...block.children] as HTMLElement[];
-    expect(rows).toHaveLength(3);
-    const item = document.querySelector<HTMLElement>('[data-ouro-part="item"]')!;
-    for (const row of rows) {
-      expect(row.getBoundingClientRect().height).toBe(item.getBoundingClientRect().height);
-      expect(row.querySelectorAll('[data-ouro="skeleton"]')).toHaveLength(2);
-    }
-    // Their lines differ in width, as results' labels do.
-    const widths = rows.map((row) => row.querySelector<HTMLElement>('[data-shape="text"]')!.getBoundingClientRect().width / row.getBoundingClientRect().width);
-    expect(new Set(widths.map((w) => w.toFixed(2))).size).toBe(3);
-    for (const w of widths) expect(w).toBeLessThan(0.8);
+    const list = () => document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    expect(list().getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     await act(async () => roots[0]!.render(jump(false)));
-    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    expect(list().hasAttribute("aria-busy")).toBe(false);
   });
 
-  it("keeps the highlighted result where it is, and highlighted, as the loading rows go", async () => {
+  it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command
         title="Jump to a chat"

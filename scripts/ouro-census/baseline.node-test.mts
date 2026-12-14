@@ -106,6 +106,24 @@ test("a tool source's passthrough and approvals are part of what can't be remove
   ]);
 });
 
+test("declaring a passthrough's sources tightens it, so the base's passthrough is kept; adding a source loosens it (#6071)", () => {
+  const tools = { walker: "tool-schemas", module: "dist", source: "src", passthrough: ["src/m.ts#schema"], approvals: ["src/t.ts#classify"] };
+  const sourced = (...sources: string[]) => ({ ...tools, passthrough: [["src/m.ts#schema", ...sources].join("#")] });
+  // Sources only add checks on the calls, so declaring them, or dropping one, or narrowing one to a property read from it, keeps the base's.
+  deepEqual(checkSources([sourced("view", "entry")], [tools]), []);
+  deepEqual(checkSources([sourced("view")], [sourced("view", "entry")]), []);
+  deepEqual(checkSources([sourced("view.entries")], [sourced("view")]), []);
+  // Taking the sources away, adding one or widening one lets calls through that the base checked.
+  const missing = (base: typeof tools) => [
+    `tool-schemas dist src passthrough ${base.passthrough[0]} approvals src/t.ts#classify: a walker source on the base branch is missing here. Fix: restore it in ax/census.config.json; removing a source makes its doors vanish from the count.`,
+  ];
+  deepEqual(checkSources([tools], [sourced("view")]), missing(sourced("view")));
+  deepEqual(checkSources([sourced("view", "harness")], [sourced("view")]), missing(sourced("view")));
+  deepEqual(checkSources([sourced("view")], [sourced("view.entries")]), missing(sourced("view.entries")));
+  // Sources on another function are no tightening of this one.
+  deepEqual(checkSources([{ ...tools, passthrough: ["src/m.ts#other#view"] }], [tools]), missing(tools));
+});
+
 test("a source's re-encodings are part of its key", () => {
   const tools = { walker: "tool-schemas", module: "dist", source: "src", handlers: ["src/d.ts"], reshape: ["src/s.ts#flat"] };
   deepEqual(checkSources([{ ...tools, reshape: [...tools.reshape, "src/r.ts#more"] }], [tools]).length, 1);

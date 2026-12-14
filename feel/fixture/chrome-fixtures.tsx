@@ -120,6 +120,193 @@ const fixtures: Record<string, ReactNode> = {
       <input id="far-toolbar-control" data-ouro-control="toolbar" style={{ position: "absolute", right: 8, top: 48 }} />
     </div>
   ),
+  "shelf-opaque-cliff": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-pushed-floating-pills": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderBottom: "1px solid var(--border)" }}>
+        <span>Sidebar bar</span>
+      </div>
+      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+        <header style={{ position: "absolute", insetInline: 0, top: 0, display: "flex", justifyContent: "space-between", padding: 12, zIndex: 2 }}>
+          <div style={{ height: 44, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 9999, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+            Design review
+          </div>
+        </header>
+        <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 600, padding: "72px 12px 12px" }}>Scrolled thread body</div>
+        </div>
+      </div>
+    </div>
+  ),
+  "shelf-unexplained-allow": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div data-ouro-allow="opaque-scroll-shelf" style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-bordered-toolbar": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderBottom: "1px solid var(--border)" }}>
+        <span>Toolbar</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-shadowed-bar": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", boxShadow: "var(--shadow-sm)" }}>
+        <span>Formatting</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-glass-blur": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 16px", background: "color-mix(in oklab, var(--background) 80%, transparent)", backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderBottom: "1px solid var(--border)" }}>
+        <span>Calendar</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 16px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-mask-fade": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)", maskImage: "linear-gradient(to bottom, transparent, black 24px)", WebkitMaskImage: "linear-gradient(to bottom, transparent, black 24px)" }}>
+        <div style={{ height: 600, padding: "24px 12px 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-floating-over-scrollport": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <header style={{ position: "absolute", insetInline: 0, top: 0, display: "flex", justifyContent: "space-between", padding: 12, zIndex: 2 }}>
+        <div style={{ height: 44, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 9999, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+          Design review
+        </div>
+      </header>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "72px 12px 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
+  "shelf-bottom-cliff": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ height: 56, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Reply to the thread</span>
+      </div>
+    </div>
+  ),
+  "shelf-bottom-bordered": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ height: 56, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)", borderTop: "1px solid var(--border)" }}>
+        <span>Reply to the thread</span>
+      </div>
+    </div>
+  ),
+  "veil-composer-backing": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, background: "var(--background)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
+  "veil-sticky-strip": (
+    <div style={{ width: 360, height: 320, overflowY: "auto", background: "var(--background)" }}>
+      <div style={{ position: "sticky", top: 0, height: 40, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>Looking at the design review</div>
+      <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+    </div>
+  ),
+  "veil-fade-bottom": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, height: 64, pointerEvents: "none", background: "linear-gradient(to top, var(--background), transparent)" }} />
+    </div>
+  ),
+  "veil-fade-top": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, top: 0, height: 48, pointerEvents: "none", background: "linear-gradient(to bottom, var(--background) 40%, transparent)" }} />
+    </div>
+  ),
+  "veil-floating-card": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 12, bottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
+  "veil-glass-bar": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", background: "color-mix(in oklab, var(--background) 72%, transparent)" }}>
+        <span>Looking at the design review</span>
+      </div>
+    </div>
+  ),
+  "veil-allowed": (
+    <div style={{ position: "relative", width: 360, height: 320, background: "var(--background)" }}>
+      <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "12px 12px 96px" }}>Scrolled thread body</div>
+      </div>
+      <div data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="a full-bleed keyboard tray that the content above stops at" style={{ position: "absolute", insetInline: 0, bottom: 0, padding: 12, background: "var(--background)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 8, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }}>
+          <textarea aria-label="Message" rows={1} style={{ flex: 1, resize: "none", border: 0, background: "transparent" }} />
+        </div>
+      </div>
+    </div>
+  ),
+  "shelf-allowed": (
+    <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "var(--background)" }}>
+      <div data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="intentional flush surface above a custom canvas" style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+        <span>Design review</span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+        <div style={{ height: 600, padding: "0 12px" }}>Scrolled thread body</div>
+      </div>
+    </div>
+  ),
 };
 
 export function ChromeFixture({ name }: { name: string }) {

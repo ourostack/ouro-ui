@@ -9,7 +9,6 @@ export {
   commandListClass,
   commandListboxClass,
   commandLoadingClass,
-  commandLoadingRowClass,
   commandSearchClass,
   commandSheetListClass,
   commandSheetSearchClass,
@@ -219,15 +218,6 @@ function matchesQuery(label: string, keywords: readonly string[], query: string)
   return queryMatch(label, keywords, query) !== undefined;
 }
 
-/**
- * A row's shape while results are on their way: the item's own height, padding and line, so
- * the results that arrive take its place without moving the rows around them.
- *
- * @internal
- */
-const commandLoadingRowClass =
-  "box-border flex min-h-ouro-11 pointer-fine:min-h-9 items-center gap-3 px-2 py-1.5 text-base leading-5 pointer-fine:text-sm";
-
 /** A range of a text, from `start` up to, and not including, `end`. */
 type TextRange = readonly [start: number, end: number];
 
@@ -290,11 +280,11 @@ const commandMarkClass =
   "forced-colors:bg-[Mark] forced-colors:text-[MarkText]";
 
 /** The single row of recent chips under the search: it scrolls sideways rather than wrapping. @internal */
-const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-solid border-border has-[+[data-ouro-command-list]_[role=option]]:border-b px-4 py-2";
+const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-solid border-border data-has-options:border-b px-4 py-2";
 
 /** One recent chip: a quiet pill that shows focus and press. @internal */
 const commandRecentClass =
-  "press relative box-border inline-flex min-h-ouro-8 shrink-0 cursor-default items-center gap-1.5 rounded-ouro-4xl border-0 bg-secondary px-3 text-sm leading-5 text-secondary-foreground outline-none data-highlighted:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
+  "press relative box-border inline-flex min-h-ouro-8 shrink-0 cursor-default items-center gap-1.5 rounded-full border-0 bg-secondary px-3 text-sm leading-5 text-secondary-foreground outline-none data-highlighted:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
 
 // The widest a chip may be so that chips share a row fairly: each is as wide as its name, up to an equal share of
 // what the shorter ones leave. Infinity when every name fits.

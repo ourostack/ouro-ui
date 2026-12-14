@@ -569,6 +569,7 @@ Components:
 `message`,
 `message-list`,
 `message-list-row`,
+`model-picker`,
 `moment`,
 `native-select`,
 `navbar`,
@@ -659,6 +660,7 @@ Ouro AX, for the interfaces agents use ([Ouro AX](#ouro-ax)): the example tool `
 `ax-doctor`,
 `ax-effects`,
 `ax-exit-codes`,
+`ax-feedback-command`,
 `ax-flows`,
 `ax-lint`,
 `ax-mcp`,
@@ -688,6 +690,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-announce`,
 `lib-appearance-hints`,
 `lib-avatar-pictures`,
+`lib-bounded-cache`,
 `lib-celebration-cap`,
 `lib-claims`,
 `lib-class-name-check`,
@@ -695,6 +698,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-color-scheme`,
 `lib-color-scheme-script`,
 `lib-control-ref`,
+`lib-copy-text`,
 `lib-css-panel`,
 `lib-current-path`,
 `lib-dev`,
@@ -712,13 +716,16 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-halve`,
 `lib-hero-preload-script`,
 `lib-insert-text`,
+`lib-intl-cache`,
 `lib-keep-clear`,
 `lib-keep-focus-clear`,
 `lib-key-shortcuts`,
 `lib-last-input`,
 `lib-mcp-app`,
 `lib-measure-interaction`,
+`lib-merge-trigger-props`,
 `lib-message-list-item`,
+`lib-native-button`,
 `lib-navigation-key`,
 `lib-one-text`,
 `lib-open-mode`,
@@ -738,18 +745,25 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-router-link`,
 `lib-roving-row`,
 `lib-row-hover`,
+`lib-scroll-header`,
+`lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
 `lib-size-observer`,
 `lib-spring`,
+`lib-spring-easing`,
+`lib-squircle-boot`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
+`lib-squircle-size`,
 `lib-stretched-link`,
+`lib-theme-color`,
 `lib-theme-preset`,
 `lib-theme-preset-script`,
 `lib-toast`,
 `lib-tones`,
 `lib-touch-target`,
+`lib-update-placement`,
 `lib-use-backdrop-anchor`,
 `lib-use-command-shortcut`,
 `lib-use-counts`,
@@ -1010,6 +1024,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ContextMeter** — How much of the model's context window an agent's conversation takes, in the actions row of a `Composer`: a small ring that fills as the conversation grows. [Docs](docs/ContextMeter.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
+- **ConversationListSectionHeader** — A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight, indent and press of the headers inside the list, so the list's headers match. [Docs](docs/ConversationListSectionHeader.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
@@ -1018,6 +1033,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **MessageListRow** — The headless building block behind `MessageList`'s "your own message components": one item marked `data-ouro-message-list-item` and carrying the list's own `tabindex`, `aria-posinset`, `aria-setsize` and the rest from its first render (via `useMessageListItem()`), so the list tracks its place and its growth the way it does its own `Message`, follows it live without a frame of visual lag, keeps the reader's place among them on a re-key, and announces it once, when `streaming` clears - the same contract `Message` has, without `Message`'s own bubble, avatar or action bar. [Docs](docs/MessageListRow.md)
+- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for, an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`) and an optional `provider`, drawn as a small round mark with its first letter, under optional headings. [Docs](docs/ModelPicker.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
 - **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
@@ -1038,7 +1054,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### App setup
 
-- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
+- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, syncs `<meta name="theme-color" data-ouro-theme-color>` to `--background`, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
 - **createUseCounts** — Counts, from real use, the moments a person got stuck, so an agent has evidence from people's use. [Docs](docs/createUseCounts.md)
 - **fragmentFocusScript** — The inline script that keeps a person's focus where it is on a page whose address names a place on it (`#reviews`). [Docs](docs/fragmentFocusScript.md)
 - **Inspector** — X-ray for a page built with Ouro HX: outlines every Ouro component on the page with its name, linked to its docs, and lists them all for keyboard and screen reader users. [Docs](docs/Inspector.md)

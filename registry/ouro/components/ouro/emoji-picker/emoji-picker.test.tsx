@@ -165,22 +165,25 @@ describe("EmojiPicker surfaces", () => {
     expect(measured()).toBe("35px");
   });
 
-  it.each([390, 1280])("remeasures returned category headings while choosing a tone at %s px", async (width) => {
+  it.each([
+    [390, "a long unbroken search", "overflow ".repeat(12)],
+    [390, "a search with no match", "ouro-feel-no-matching-result-839271"],
+    [1280, "a long unbroken search", "overflow ".repeat(12)],
+    [1280, "a search with no match", "ouro-feel-no-matching-result-839271"],
+  ])("remeasures returned category headings while choosing a tone at %s px after %s", async (width, _name, query) => {
     await page.viewport(width, 844);
     try {
       await open({ presentation: width === 390 ? "sheet" : "popover" });
       await userEvent.click(toneButton()!);
-      for (const query of ["overflow ".repeat(64), "ouro-feel-no-matching-result-839271"]) {
-        await userEvent.fill(search(), query);
-        expect(cells()).toHaveLength(0);
-        await userEvent.clear(search());
-        expect(headings()).toEqual(["Smileys", "People", "Food"]);
-        const heading = document.getElementById(panel()!.querySelector('[role="grid"]')!.getAttribute("aria-labelledby")!)!;
-        heading.style.height = "48px";
-        await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("48px");
-        heading.style.height = "64px";
-        await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("64px");
-      }
+      await userEvent.fill(search(), query);
+      expect(cells()).toHaveLength(0);
+      await userEvent.clear(search());
+      expect(headings()).toEqual(["Smileys", "People", "Food"]);
+      const heading = document.getElementById(panel()!.querySelector('[role="grid"]')!.getAttribute("aria-labelledby")!)!;
+      heading.style.height = "48px";
+      await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("48px");
+      heading.style.height = "64px";
+      await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("64px");
       await userEvent.click(toneButton()!);
       expect(toneOptions()).toHaveLength(6);
     } finally {
@@ -640,6 +643,38 @@ describe("EmojiPicker content", () => {
     expect(headings()).not.toContain("Nothing");
   });
 
+  it("rests its category bar at --ouro-emoji-bar-rest and shows it in full with focus inside", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    const opacity = () => getComputedStyle(bar).opacity;
+    expect(opacity()).toBe("1");
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    expect(opacity()).toBe("0.5");
+    await act(async () => categoryButtons()[0]!.focus());
+    expect(opacity()).toBe("1");
+    // Focus moving between its buttons keeps it in full; focus leaving it rests it again.
+    await act(async () => categoryButtons()[1]!.focus());
+    expect(opacity()).toBe("1");
+    await act(async () => categoryButtons()[1]!.blur());
+    expect(opacity()).toBe("0.5");
+  });
+
+  it("shows its resting category bar in full under a mouse, and not for a finger", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    const opacity = () => getComputedStyle(bar).opacity;
+    const pointer = (type: "pointerover" | "pointerout", pointerType: string) =>
+      act(async () => void bar.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, relatedTarget: document.body })));
+    await pointer("pointerover", "touch");
+    expect(opacity()).toBe("0.5");
+    await pointer("pointerout", "touch");
+    await pointer("pointerover", "mouse");
+    expect(opacity()).toBe("1");
+    await pointer("pointerout", "mouse");
+    expect(opacity()).toBe("0.5");
+  });
+
   it("chooses a quick reaction with a press", async () => {
     const onSelect = vi.fn();
     await open({ quick, onSelect });
@@ -745,6 +780,12 @@ describe("EmojiPicker categories", () => {
     await userEvent.click(categoryButtons()[4]!);
     expect(focused()).toBe(cells()[75]);
     await expect.poll(() => categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
+    // The jump's own scrolling (the focused first emoji being revealed) ends before the grid is scrolled by hand: wait
+    // until two frames agree on the position, then scroll to the top once. Nothing is re-applied, so a scroll that
+    // the component or the browser carried back afterwards would fail here.
+    const frame = () => new Promise<number>((resolve) => requestAnimationFrame(() => resolve(scroller.scrollTop)));
+    let settled = await frame();
+    await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
     scroller.scrollTop = 0;
     await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");

@@ -21,7 +21,9 @@ import {
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
 import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { audit, axeExclude, describeFindings } from "@/registry/ouro/lib/ouro/testing/axe";
 import { paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -266,9 +268,14 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
   const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
   const target = document.elementFromPoint(x, y)!;
   let at = 0;
+  // Each press and move, as the sheet reads them: when (the event's own time) and where.
+  let moves: { t: number; at: number }[] = [];
   const fire = (type: "down" | "move" | "up") => {
     const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + at };
-    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 }));
+    const pointer = new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 });
+    if (type === "down") moves = [];
+    if (type !== "up") moves.push({ t: pointer.timeStamp, at });
+    target.dispatchEvent(pointer);
     if (pointerType === "mouse") return;
     const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + at });
     const held = type === "up" ? [] : [touch];
@@ -292,6 +299,12 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
       await nextFrame();
     },
     up: () => fire("up"),
+    /** The finger's speed (px/ms) over its last 100 ms of moving, from the events' own times, as the sheet reads it at the lift. */
+    speed() {
+      const last = moves.at(-1)!;
+      const first = moves.find((each) => last.t - each.t <= 100)!;
+      return (last.at - first.at) / (last.t - first.t || 1);
+    },
   };
 }
 
@@ -859,6 +872,7 @@ describe("dragging (Chromium)", () => {
 
   chromiumOnly("lets a settle that a finger catches and drags stay gone: the next release settles from where that finger let go", async () => {
     const sheet = await openUncontrolled();
+    const rest = sheet.getBoundingClientRect().top;
     // A long settle from a standstill, so the next press lands while it runs.
     document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
     try {
@@ -873,7 +887,20 @@ describe("dragging (Chromium)", () => {
       const letGo = sheet.getBoundingClientRect().top;
       second.up();
       await nextFrame();
-      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(8);
+      // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it (#5323). It
+      // starts where the finger let go, not where the caught settle was headed, and goes on as Ouro's stiffest spring carries a
+      // sheet let go there at the finger's speed. That speed is the events' own (a loaded runner sends them closer together, or
+      // further apart), so it is read from them, not assumed (#5631). Read at the settle's first linear() point, which is the
+      // spring itself, rounded to four places.
+      const settle = sheet.getAnimations().at(-1)!;
+      settle.pause();
+      settle.currentTime = 0;
+      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+      const step = Number(settle.effect!.getTiming().duration) / 40;
+      settle.currentTime = step;
+      const carried = rest + springAt(letGo - rest, 0, second.speed(), step, { response: STIFFEST_RESPONSE }).value;
+      expect(Math.abs(sheet.getBoundingClientRect().top - carried)).toBeLessThan(0.5);
+      settle.play();
     } finally {
       document.documentElement.style.removeProperty("--ouro-duration-sheet");
     }
@@ -2186,5 +2213,143 @@ describe("SheetContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+});
+
+describe("keepMounted", () => {
+  it.each([true, false])("keeps a closed sheet mounted, hidden and non-interactive, and opens the same node cleanly (modal %s)", async (modal) => {
+    await page.viewport(1280, 800);
+    const onPage = vi.fn();
+    const onOpenChange = vi.fn();
+    function KeptPage() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <main style={{ height: 1600 }}>
+            <h1>Settings</h1>
+            <Button onClick={onPage}>Page action</Button>
+            <Button onClick={() => setOpen(true)}>Open sheet</Button>
+            <Button>After page</Button>
+          </main>
+          <Sheet
+            title="Details"
+            side="right"
+            modal={modal}
+            {...(!modal ? { scrim: true, closeOnOutsidePress: true } : {})}
+            keepMounted
+            open={open}
+            onOpenChange={(next) => {
+              onOpenChange(next);
+              setOpen(next);
+            }}
+          >
+            <input aria-label="Note" style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)" }} />
+            <Button>Inside action</Button>
+          </Sheet>
+        </>
+      );
+    }
+    await render(<KeptPage />);
+
+    // Pre-mounted while closed, hidden from sight, pointer, keyboard and assistive technology.
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(sheet!.checkVisibility()).toBe(false);
+    expect(viewport()!.hidden).toBe(true);
+    expect(getComputedStyle(viewport()!).display).toBe("none");
+    const layer = modal ? backdrop() : document.querySelector<HTMLElement>('[data-ouro="sheet-scrim-backdrop"]');
+    expect(layer).not.toBeNull();
+    expect(layer!.hidden).toBe(true);
+    expect(getComputedStyle(layer!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Inside action" }).elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Close" }).elements()).toHaveLength(0);
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    const pageAction = page.getByRole("button", { name: "Page action" }).element() as HTMLElement;
+    const openSheet = page.getByRole("button", { name: "Open sheet" }).element() as HTMLElement;
+    const afterPage = page.getByRole("button", { name: "After page" }).element() as HTMLElement;
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    expect(getComputedStyle(document.documentElement).overflow).not.toBe("hidden");
+
+    // Tab walks the page and skips the hidden sheet completely.
+    pageAction.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(openSheet);
+    await pressTab();
+    expect(document.activeElement).toBe(afterPage);
+    expect(sheet!.contains(document.activeElement)).toBe(false);
+
+    // Page stays reachable by pointer without spuriously calling onOpenChange.
+    const box = pageAction.getBoundingClientRect();
+    expect(pageAction.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
+    await userEvent.click(pageAction);
+    expect(onPage).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // Opening reveals the same mounted DOM node with proper modal/non-modal semantics and zero axe violations.
+    await userEvent.click(openSheet);
+    await expect.element(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect(sheet!.hidden).toBe(false);
+    expect(sheet!.checkVisibility()).toBe(true);
+    expect(sheet!.getAttribute("aria-modal")).toBe(modal ? "true" : null);
+    expect(sheet!.contains(document.activeElement)).toBe(true);
+    if (modal) expect(pageAction.closest('[aria-hidden="true"], [inert]')).not.toBeNull();
+    else expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    // Closing hides the same node again and leaves no focus guards or hidden/inert state on the page.
+    if (modal) await userEvent.keyboard("{Escape}");
+    else await userEvent.click(pageAction);
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    if (!modal) expect(onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps child state across close and reopen with keepMounted, and unmounts when keepMounted is false", async () => {
+    await render(
+      <Sheet title="Draft" keepMounted trigger={<Button>Open</Button>}>
+        <input aria-label="Draft note" />
+      </Sheet>,
+    );
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    await userEvent.type(page.getByRole("textbox", { name: "Draft note" }), "remember me");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+
+    // Reopening shows the same node with the typed input value preserved.
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect((page.getByRole("textbox", { name: "Draft note" }).element() as HTMLInputElement).value).toBe("remember me");
+
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted.splice(0)) node.remove();
+
+    // Without keepMounted (or keepMounted={false}), the closed sheet is not mounted in the page.
+    await render(
+      <Sheet title="Ephemeral" keepMounted={false} trigger={<Button>Open</Button>}>
+        <p>Body</p>
+      </Sheet>,
+    );
+    expect(popup()).toBeNull();
   });
 });

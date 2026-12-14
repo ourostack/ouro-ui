@@ -4,9 +4,10 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import { judge, markdown, html } from "../feel/report.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchBrowser(chromium); });
 after(async () => { await browser?.close(); });
 
 async function pageWithProbe() {
@@ -37,6 +38,29 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
     assert.match(result.motionDetails.find((d) => d.measure === "motionProperties").detail, /width/);
     assert.equal(result.unmeasured.motionGesture, undefined);
     assert.equal(result.unmeasured.motionScripted, undefined);
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      ouroFeel.watchMotion({ case: "spinner" });
+      el.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.equal(result.measures.motionDurations, 0);
+    assert.equal(result.measures.motionEasing, 0);
+    assert.equal(result.measures.motionProperties, 0);
+    const moving = await page.evaluate(async () => {
+      ouroFeel.watchMotion({ case: "looping-left" });
+      document.querySelector("#item").animate([{ left: "0px" }, { left: "10px" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.ok(moving.measures.motionProperties > 0);
   } finally { await page.close(); }
 });
 
@@ -122,6 +146,54 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
     assert.equal(results[3].measures.motionFrequent, 1);
     assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms/);
     assert.equal(results[0].unmeasured.motionTokenSource, undefined);
+  } finally { await page.close(); }
+});
+
+test("Feel motion lets a frequent press scale last the press token, and holds opacity to the fast token", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      document.documentElement.style.setProperty("--ouro-duration-press", "250ms");
+      const run = async (property, from, to, duration) => {
+        el.style.transition = "none";
+        el.style[property] = from;
+        el.getBoundingClientRect();
+        ouroFeel.watchMotion({ case: property, frequent: true });
+        el.style.transition = `${property} ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
+        el.style[property] = to;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        el.style.transition = "none";
+        return result;
+      };
+      return [await run("scale", "1", "0.97", 250), await run("opacity", "1", "0.5", 250)];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
+  } finally { await page.close(); }
+});
+
+test("Feel motion does not count a modal's entrance as frequent, but counts a menu's", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const run = async (attributes) => {
+        const el = document.createElement("div");
+        for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+        document.body.append(el);
+        ouroFeel.watchMotion({ case: "overlay", frequent: true });
+        const animation = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        el.remove();
+        return result;
+      };
+      return [await run({ "aria-modal": "true", role: "dialog" }), await run({ role: "menu" })];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
   } finally { await page.close(); }
 });
 
@@ -467,6 +539,31 @@ test("Feel motion samples the latest pointer move in a frame and detects a laggi
     assert.equal(results[1].measures.motionGesture, 1);
     assert.match(results[1].motionDetails[0].detail, /pointer moved 30.0px, element moved 15.0px/);
     assert.equal(results[0].unmeasured.motionInterruption, undefined);
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves a drag that starts at a separator's bound unmeasured, and judges one that starts between", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      el.setAttribute("role", "separator");
+      el.setAttribute("aria-valuemin", "40");
+      el.setAttribute("aria-valuemax", "200");
+      const run = async (now) => {
+        el.setAttribute("aria-valuenow", String(now));
+        ouroFeel.watchMotion({ case: "edge", gesture: "#item" });
+        el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, clientX: 0, bubbles: true }));
+        el.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 30, bubbles: true }));
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+        return ouroFeel.stopMotion(true);
+      };
+      return [await run(40), await run(100)];
+    });
+    assert.equal(results[0].measures.motionGesture, undefined);
+    assert.match(results[0].unmeasured.motionGesture, /least or most size/);
+    assert.equal(results[1].measures.motionGesture, 1);
   } finally { await page.close(); }
 });
 

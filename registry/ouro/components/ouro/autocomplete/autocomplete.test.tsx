@@ -222,6 +222,52 @@ describe("Autocomplete", () => {
     expect(glyph.textContent).toBe("🎉");
   });
 
+  it("reads the match again on focus, so words that changed while it was away do not reopen an old list", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(view.control, "hello");
+      view.control.setSelectionRange(5, 5);
+    });
+    await act(async () => view.control.focus());
+    await expect.poll(listbox).toBeNull();
+  });
+
+  it("keeps the list open on focus when the trigger follows other words", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+  });
+
+  it("keeps the list open on focus when words follow the query and the page moves the caret", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo tail");
+    await moveCaret(view.control, 6);
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    view.control.addEventListener("focus", () => view.control.setSelectionRange(11, 11), { once: true });
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+  });
+
   it("filters by what follows the trigger, and shows No matches when nothing does", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>
@@ -503,6 +549,56 @@ describe("Autocomplete", () => {
     );
     await type(control, "@qq");
     await expect.poll(() => options().map((option) => option.textContent)).toEqual(["No matches"]);
+  });
+
+  it("opens no emoji list for an emoticon: a query pattern asks for a letter first, and a null emptyLabel closes the list when nothing matches", async () => {
+    const letters: AutocompleteTrigger = { ...emojiTrigger, queryPattern: /^\p{L}/u };
+    const { control } = await render(
+      <Autocomplete triggers={[letters]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    for (const text of ["hello :))", "sad :(", "grin :D)", "wink :-)"]) {
+      await userEvent.clear(control);
+      await type(control, text);
+      await new Promise((done) => setTimeout(done, 100));
+      expect(listbox()).toBeNull();
+    }
+    await userEvent.clear(control);
+    await type(control, "go :zzqx");
+    await new Promise((done) => setTimeout(done, 100));
+    expect(listbox()).toBeNull();
+    await userEvent.clear(control);
+    await type(control, "go :ta");
+    await expect.poll(labels).toEqual(["Party popper", "Taco"]);
+    const box = control.closest<HTMLElement>('[data-ouro-composer-frame]')!.getBoundingClientRect();
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+  });
+
+  it("opens above a composer at the foot of the window, inside its width, with room for several rows", async () => {
+    const grins = ["Grinning face with smiling eyes", "Smiling face with sunglasses", "Smiling face with hearts", "Smiling face with halo", "Smiling cat with heart eyes", "Smiling face with tear"].map((label, index) => ({ value: `smile${index}`, label, glyph: "😀", insert: "😀", description: `:${label.toLowerCase().replaceAll(" ", "")}:` }));
+    const wide: AutocompleteTrigger = { char: ":", label: "Emoji", minQueryLength: 2, queryPattern: /^\p{L}/u, items: filter(grins) };
+    const { host, control } = await render(
+      <Autocomplete triggers={[wide]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    Object.assign(host.style, { position: "fixed", bottom: "0", left: "300px", width: "320px", padding: "0" });
+    await type(control, "look :smi");
+    await expect.poll(() => options().length).toBeGreaterThanOrEqual(5);
+    const box = control.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect();
+    await expect.poll(() => listbox()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.top);
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+    const seen = options().filter((option) => {
+      const row = option.getBoundingClientRect();
+      return row.top >= list.top && row.bottom <= list.bottom + 1;
+    });
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(options()[0]!.querySelector<HTMLElement>(".truncate")!.scrollWidth).toBeLessThanOrEqual(options()[0]!.querySelector<HTMLElement>(".truncate")!.clientWidth + 120);
   });
 
   it("follows the pointer and picks on click, keeping focus in the text", async () => {
@@ -949,6 +1045,8 @@ describe("Autocomplete text helpers", () => {
   it("finds the nearest trigger before the caret, with its query", () => {
     expect(findMatch("hi @av", 6, triggers)).toEqual({ trigger: 0, start: 3, query: "av" });
     expect(findMatch("@", 1, triggers)).toEqual({ trigger: 0, start: 0, query: "" });
+    // A query pattern tests the text once there is some, so the trigger alone still opens its list.
+    expect(findMatch("@", 1, [{ char: "@", queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "" });
     expect(findMatch("(@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("“@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("a :tad", 6, triggers)).toEqual({ trigger: 1, start: 2, query: "tad" });
@@ -962,6 +1060,8 @@ describe("Autocomplete text helpers", () => {
     expect(findMatch("@a\nb", 4, triggers)).toBeNull();
     expect(findMatch("@a b", 4, triggers)).toBeNull();
     expect(findMatch(":t", 2, triggers)).toBeNull();
+    expect(findMatch(":))", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toBeNull();
+    expect(findMatch(":sm", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "sm" });
     expect(findMatch("# x", 3, triggers)).toBeNull();
     expect(findMatch("plain", 5, triggers)).toBeNull();
     expect(findMatch("", 0, triggers)).toBeNull();

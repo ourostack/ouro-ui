@@ -922,6 +922,111 @@ describe("Dialog's top edge while its content changes", () => {
     expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
   });
 
+  it("reads the viewport's padding once per viewport height, however often its content resizes", async () => {
+    const { rerender } = await render(<KeptSteps open height={80} />);
+    await settled();
+    const viewport = dialogPopup()!.parentElement!;
+    await nextFrame();
+    await nextFrame();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await rerender(<KeptSteps open height={240} />);
+    await expect.poll(() => box().height).toBeGreaterThan(200);
+    await rerender(<KeptSteps open height={120} />);
+    await expect.poll(() => box().height).toBeLessThan(200);
+    await nextFrame();
+    expect(styles.mock.calls.filter(([node]) => node === viewport)).toHaveLength(0);
+    styles.mockRestore();
+  });
+
+  it("places a reopened popup a frame later, forcing no layout read in the reopening itself", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await rerender(<KeptSteps open={false} height={240} />);
+    await expect.poll(() => element.hidden).toBe(true);
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    element.hidden = false;
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    await expect.poll(() => tops.mock.contexts.filter((node) => node === element).length).toBeGreaterThan(0);
+    tops.mockRestore();
+  });
+
+  it("writes the popup's top only when it changes", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const real = element.style;
+    const writes: string[] = [];
+    const spy = new Proxy(real, {
+      set(target, key, value) {
+        if (key === "top") writes.push(value);
+        return Reflect.set(target, key, value);
+      },
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    Object.defineProperty(element, "style", { configurable: true, get: () => spy });
+    const viewport = element.parentElement!;
+    const before = viewport.clientWidth;
+    await page.viewport(window.innerWidth - 40, window.innerHeight);
+    await expect.poll(() => viewport.clientWidth).toBeLessThan(before);
+    await nextFrame();
+    await nextFrame();
+    delete (element as { style?: unknown }).style;
+    expect(writes).toEqual([]);
+  });
+
+  it("does not place a popup whose open state was toggled and restored before its frame, as it never moved", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    await act(async () => {
+      element.setAttribute("data-closed", "");
+      element.removeAttribute("data-closed");
+    });
+    await nextFrame();
+    await nextFrame();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    tops.mockRestore();
+  });
+
+  it("cancels the pending placement frame when the popup changes state again and when it unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const requests = vi.spyOn(window, "requestAnimationFrame");
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    const pending = () => requests.mock.results[requests.mock.results.length - 1]!.value as number;
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    const first = pending();
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cancels).toHaveBeenCalledWith(first);
+    const second = pending();
+    cancels.mockClear();
+    await rerender(<div />);
+    expect(cancels).toHaveBeenCalledWith(second);
+    requests.mockRestore();
+    cancels.mockRestore();
+  });
+
   it.each(["full", "reduced", "instant"] as const)("reopens centred before paint without a resize notification, with %s motion", async (motion) => {
     await commands.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
     try {
@@ -1662,6 +1767,18 @@ describe("Dialog and the page's scroll", () => {
     });
     await userEvent.keyboard("{ArrowDown}");
     if (await scrollStarted) await arrowScroll;
+    // scrollend is not always the last word on a loaded runner: the arrow's scroll is over once the
+    // page holds the same position across two frames.
+    let last = -1;
+    await expect
+      .poll(async () => {
+        await frame();
+        await frame();
+        const settled = window.scrollY === last;
+        last = window.scrollY;
+        return settled;
+      })
+      .toBe(true);
     window.scrollTo({ top: 1500, behavior: "instant" });
     await frame();
     await frame();

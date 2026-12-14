@@ -132,6 +132,25 @@ function waitMergeable(id, attempts = 12) {
   return "UNKNOWN";
 }
 
+/**
+ * Makes sure the updated head's checks started. A push made while GitHub is still settling a dequeued pull request
+ * can start no workflow at all, which leaves the pull request unqueueable (#5533, #5632). Looks `attempts` times with a
+ * `wait` between, and when none ran, `restart`s the pull request (close and reopen fire the pull_request event) and
+ * looks again. Returns "started", "restarted" or "none".
+ */
+export function ensureChecks({ started, restart, wait, attempts = 6 }) {
+  const look = () => {
+    for (let i = 0; i < attempts; i++) {
+      if (started()) return true;
+      wait();
+    }
+    return false;
+  };
+  if (look()) return "started";
+  restart();
+  return look() ? "restarted" : "none";
+}
+
 export function run(repo) {
   const seen = pickUnmergeable(readQueue(repo));
   if (!seen) return console.log("No UNMERGEABLE entry in the queue.");
@@ -153,6 +172,16 @@ export function run(repo) {
       if (pull.head.repo?.full_name !== repo) throw new Error("the head is in a fork, which the app token cannot push to");
       mergeMainAsAuthor({ ref: pull.head.ref, sha: pull.head.sha, local: `refs/pr/${number}`, identity: authorIdentity(pull.user) });
       updated = true;
+      const head = git(["rev-parse", "HEAD"]).out.trim();
+      const checks = ensureChecks({
+        started: () => Number(gh(["api", `repos/${repo}/actions/runs?head_sha=${head}`, "--jq", ".total_count"]).trim()) > 0,
+        restart: () => {
+          gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=closed"]);
+          gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=open"]);
+        },
+        wait: () => execFileSync("sleep", ["10"]),
+      });
+      console.log(`Checks on #${number}'s updated head: ${checks}.`);
       mergeable = waitMergeable(id);
     } catch (error) {
       console.log(`Updating #${number} failed: ${String(error.stderr ?? error.message).trim()}`);

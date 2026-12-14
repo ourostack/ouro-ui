@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton" | "fadeMaskedJumps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -98,6 +98,8 @@ export interface LayoutStabilityWatch {
   ready(): Promise<void>;
   /** Starts a new measurement phase, taking its baseline immediately. `scope` is the panel the input toggles: its own subtree is the intended transition, so `panelToggleGeometryJumps` skips it. */
   phase(name: LayoutPhase, scope?: Element | null): void;
+  /** Ends the boot judgment of geometry and scroll jumps; later frames still judge the resting measures. */
+  endBoot(): void;
   /** Stops sampling and returns counts and element-level evidence. */
   stop(): LayoutStabilityResult;
 }
@@ -118,6 +120,11 @@ export interface OuroFeel {
   watchMotion(options: MotionOptions): void;
   /** Stops the motion watch and returns its counts and findings. */
   stopMotion(settled: boolean): RunResult;
+  /**
+   * Tells the motion watch that the sweep itself moved the page (a scroll to its next control): each settle under way is cut
+   * short, as a new press cuts one, and is not judged as a whole settle. One that starts after is judged in full.
+   */
+  cutMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -236,8 +243,9 @@ export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding
   const chrome = elements.filter((element) => {
     const style = styleOf(element);
     if (!["sticky", "fixed", "absolute"].includes(style.position) || !visible(element) || element.matches('[data-ouro$="-backdrop"]')) return false;
-    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome.
-    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble]") ||
+    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome; a drawn
+    // scroll thumb stands where the browser's own scrollbar would, which is never chrome either.
+    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble], [data-ouro-scroll-affordance]") ||
       element.closest("[data-ouro='avatar']"))) return false;
     if (emptyHitArea(element)) return false;
     const box = clipped(element, element.getBoundingClientRect());
@@ -928,6 +936,9 @@ function install(): OuroFeel {
       motionWatch?.stop();
       motionWatch = createMotionProbe(options);
       motionCase = options.case;
+    },
+    cutMotion() {
+      motionWatch?.cut();
     },
     stopMotion(settled) {
       if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
