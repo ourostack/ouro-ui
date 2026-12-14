@@ -158,6 +158,15 @@ test('findings a model groups as one defect are merged into the most confident, 
   assert.equal(mergeGroups(list, null).merged, 0);
 });
 
+test('a model grouping across recordings never merges them: each keeps its own source, and same-source members still merge', () => {
+  const f = (title, conf, id) => ({ class: 'a', title, frames: [id], frame: Number(id.split('-f')[1]), confidence: conf });
+  const list = [f('a', 0.9, 's1-f006'), f('b', 0.6, 's2-f006'), f('c', 0.5, 's1-f007')];
+  const { kept, merged } = mergeGroups(list, [[0, 1, 2]]);
+  assert.equal(merged, 1);
+  assert.deepEqual(kept.map((k) => [k.title, k.frames]), [['a', ['s1-f006', 's1-f007']], ['b', ['s2-f006']]]);
+  assert.equal(mergeGroups(list, [[0, 1]]).merged, 0);
+});
+
 test('frames are judged per Place against that Place\'s own picture', () => {
   const { general, places } = splitReference({ images: ['ref/place-chat.png', 'ref/place-mail.png', 'ref/motion-pane.png'], rules: 'r' });
   assert.deepEqual([...places.keys()], ['chat', 'mail']);

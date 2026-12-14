@@ -1,0 +1,1 @@
+- Ouro Feel critic: a model's grouping of findings never merges findings from different recordings.
