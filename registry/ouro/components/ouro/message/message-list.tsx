@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, Component, isValidElement, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
@@ -2786,7 +2786,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
   // children the view and OVERSCAN reach.
-  const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
+  const windowSync = useRef<(scrolled: boolean, moved?: boolean, useTransition?: boolean) => void>(undefined);
   // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
   const keepWholeRef = useRef<(deferWrite?: boolean) => (() => boolean) | null>(undefined);
   const pendingEndRef = useRef<(() => void) | null>(null);
@@ -2821,7 +2821,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
         wide.current = true;
         // Stryker disable next-line BooleanLiteral: measuring as it widens finds the heights the last sync measured, and changes nothing.
-        windowSync.current!(true);
+        windowSync.current!(true, false, true);
       });
     };
     pending.frame = requestAnimationFrame(frame);
@@ -2873,7 +2873,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         pending.waiting = true;
         budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
-        windowSync.current!(true);
+        windowSync.current!(true, false, true);
         budget.current = 0;
         if (setting.current === null) dripping.current = null;
       });
@@ -2984,7 +2984,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       return null;
     };
     keepWholeRef.current = keepWhole;
-    windowSync.current = (scrolled, moved) => {
+    windowSync.current = (scrolled, moved, useTransition = false) => {
       try {
       const finishWhole = keepWhole(true);
       pendingWholeRef.current = finishWhole;
@@ -3279,7 +3279,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (band?.id !== id || (farJump.current && setting.current !== null)) {
         setting.current = id;
         // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
-        setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+        const applyBand = () => setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+        // Rows only in the overscan can follow the frame; the rows a scroll or a far jump brings into view cannot.
+        if (useTransition && !farJump.current) startTransition(applyBand);
+        else applyBand();
       } else if (farJump.current) {
         farJump.current = false;
         widen(performance.now());

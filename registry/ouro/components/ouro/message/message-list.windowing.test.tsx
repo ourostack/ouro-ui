@@ -2288,7 +2288,7 @@ describe("MessageList windowing", () => {
       expect(tasks).toHaveLength(1);
       tasks.shift()!();
     });
-    expect(older()).toBeGreaterThan(0);
+    await expect.poll(older).toBeGreaterThan(0);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -2422,7 +2422,7 @@ describe("MessageList windowing", () => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(0);
+    await expect.poll(older).toBeGreaterThan(0);
     scheduled.mockRestore();
     frames.release();
   });
@@ -2455,7 +2455,7 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    await expect.poll(older).toBe(OLDER_CHUNK);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
     expect(older()).toBe(OLDER_CHUNK);
     flushSync(() => {
@@ -2467,7 +2467,7 @@ describe("MessageList windowing", () => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    await expect.poll(older).toBeGreaterThan(OLDER_CHUNK);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);

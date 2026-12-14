@@ -137,7 +137,7 @@ it("waits for the newest far jump's frame before widening", async () => {
     frames.step();
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -163,7 +163,7 @@ it("waits for the newest far-jump band to commit and paint before widening", asy
     frames.step();
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -187,7 +187,7 @@ it("keeps the current view when a second jump returns before the first band comm
     frames.step();
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -211,7 +211,7 @@ it("waits for a returned band's pending commit before widening it", async () => 
     frames.step();
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -234,7 +234,7 @@ it("does not ask for another widening frame after the far-jump band widens", asy
       frames.step();
       vi.runOnlyPendingTimers();
     });
-    expect(outsideView(scroller).length).toBeGreaterThan(0);
+    await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
     expect(requests).toBe(1);
   } finally {
     window.requestAnimationFrame = request;
@@ -256,7 +256,7 @@ it("opens another conversation without inheriting a far jump's frame delay", asy
     frames.step(0);
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -275,7 +275,7 @@ it("widens again after scrolling inside an empty view at the end", async () => {
     frames.step();
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
 });
@@ -318,7 +318,7 @@ it("does not read the far-jump clock while opening a conversation", () => {
   }
 });
 
-it("keeps the opening schedule when a scroll arrives before the first band commits", () => {
+it("keeps the opening schedule when a scroll arrives before the first band commits", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -343,7 +343,7 @@ it("keeps the opening schedule when a scroll arrives before the first band commi
     frames.step(0);
     vi.runOnlyPendingTimers();
   });
-  expect(outsideView(scroller).length).toBeGreaterThan(openingOutside);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(openingOutside);
   vi.useRealTimers();
   frames.release();
 });
