@@ -319,7 +319,7 @@ function bindCommandSearchFocus(search: Element): () => void {
   };
 }
 
-/** Answers 0 for a pair of layout reads on an element while `skip` says so, and the real sizes otherwise. */
+/** Answers zero for a pair of layout reads on an element while `skip` says so, and the real sizes otherwise. */
 function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: "clientWidth" | "clientHeight", skip: () => boolean): () => void {
   for (const prop of [a, b]) {
     Object.defineProperty(el, prop, {

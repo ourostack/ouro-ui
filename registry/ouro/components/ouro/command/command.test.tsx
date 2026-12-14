@@ -52,6 +52,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
@@ -608,11 +609,31 @@ describe("Command search focus", () => {
 
 describe("Command typing layout reads", () => {
   const realRead = (prop: string, node: Element) => Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!.call(node) as number;
+  /** Reads made while a ResizeObserver callback runs come after layout, so they cost none. */
+  const observing = { current: false };
+  const watchObservers = () => {
+    const Real = ResizeObserver;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super((entries, observer) => {
+            observing.current = true;
+            try {
+              callback(entries, observer);
+            } finally {
+              observing.current = false;
+            }
+          });
+        }
+      },
+    );
+  };
   const spyReads = (prop: string, target: () => Element | null) => {
     const reads: number[] = [];
     const get = Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!;
     vi.spyOn(Element.prototype, prop as "scrollWidth", "get").mockImplementation(function (this: Element) {
-      if (this === target()) reads.push(1);
+      if (this === target() && !observing.current) reads.push(1);
       return get.call(this);
     });
     return reads;
@@ -631,6 +652,7 @@ describe("Command typing layout reads", () => {
   });
 
   it("does not measure the unscrolled results list on a keystroke, and measures it once the list has scrolled", async () => {
+    watchObservers();
     await openPalette();
     await expect.poll(() => document.activeElement).toBe(input().element());
     const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
