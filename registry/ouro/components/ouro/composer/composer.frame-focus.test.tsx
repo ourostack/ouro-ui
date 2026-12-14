@@ -1,4 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
+import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -42,5 +43,24 @@ describe("Composer frame focus", () => {
     await act(async () => invalid.box.focus());
     expect(invalid.frame.hasAttribute("data-ouro-composer-invalid")).toBe(true);
     expect(invalid.frame.hasAttribute("data-ouro-composer-focused")).toBe(true);
+  });
+});
+
+describe("Composer shortcuts", () => {
+  it("do not look up the platform while a plain key is typed, only for a key held with Meta or Control", async () => {
+    const { box } = await render();
+    let asked = 0;
+    Object.defineProperty(navigator, "userAgentData", { configurable: true, get: () => ((asked += Number(/isApple/.test(new Error().stack ?? ""))), { platform: "macOS" }) });
+    try {
+      await act(async () => box.focus());
+      asked = 0;
+      await userEvent.keyboard("ab");
+      expect(asked).toBe(0);
+      await userEvent.keyboard("{Meta>}e{/Meta}");
+      expect(asked).toBeGreaterThan(0);
+    } finally {
+      // @ts-expect-error removes the own property so the browser's own one shows again
+      delete navigator.userAgentData;
+    }
   });
 });

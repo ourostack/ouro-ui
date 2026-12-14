@@ -1796,15 +1796,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (event.defaultPrevented || event.keyCode === 229) return;
     // A stale isComposing (ourostack/ouro-ui#3843) is trusted only until the editor itself has reported the word committed.
     if (event.nativeEvent.isComposing && !(richOn && richComposed.current)) return;
-    const apple = isApple();
+    // Every shortcut here holds Meta or Control, so a plain key skips the platform lookup.
+    const mod = event.metaKey || event.ctrlKey;
+    const apple = mod && isApple();
     const keys = richOn ? richShortcuts : composerShortcuts;
-    const key = formatting || richOn ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
+    const key = mod && (formatting || richOn) ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
     if (key) {
       event.preventDefault();
       format(key);
       return;
     }
-    if (canExpand && pressed(event, composerShortcuts.expand, apple)) {
+    if (mod && canExpand && pressed(event, composerShortcuts.expand, apple)) {
       event.preventDefault();
       setExpanded(!expanded);
       return;
