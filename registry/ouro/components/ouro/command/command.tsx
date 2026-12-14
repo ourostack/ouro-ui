@@ -583,6 +583,16 @@ export function Command(props: CommandProps): JSX.Element {
     };
   }, [searching, loadingDelay]);
   const loading = searching && (loadingDelay <= 0 || late);
+  // The list keeps its busy mark and held height for a moment after results land, so keys typed in a run that each search again
+  // do not set and clear them on every key: the style and attribute writes that cost the page a style pass per key.
+  const [trailing, setTrailing] = useState(false);
+  if (searching && !trailing) setTrailing(true);
+  useEffect(() => {
+    if (searching || !trailing) return;
+    const timer = setTimeout(() => setTrailing(false), LIST_RELEASE_MS);
+    return () => clearTimeout(timer);
+  }, [searching, trailing]);
+  const listBusy = searching || trailing;
 
   checkOpenMode("Command", "command palette", trigger !== undefined, open, onOpenChange);
   if (items === undefined) {
@@ -988,7 +998,7 @@ export function Command(props: CommandProps): JSX.Element {
         )}
         <div
           data-ouro-command-list=""
-          aria-busy={searching || undefined}
+          aria-busy={listBusy || undefined}
           onPointerMove={(event) => {
             // Stryker disable next-line ConditionalExpression,LogicalOperator: focusing the search while it already has focus changes nothing, and the touch case is the next test.
             if (chipActive && event.pointerType !== "touch") searchInputRef.current!.focus();
@@ -1009,7 +1019,7 @@ export function Command(props: CommandProps): JSX.Element {
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
-            holding={searching}
+            holding={listBusy}
           >
             {(group: Group, index: number, offset: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1325,6 +1335,9 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
+/** How long the list keeps its busy mark and held height after results land, in milliseconds: longer than the gap between fast keys. */
+const LIST_RELEASE_MS = 300;
+
 function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;

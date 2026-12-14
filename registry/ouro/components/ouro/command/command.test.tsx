@@ -1752,7 +1752,29 @@ describe("Command server search", () => {
     expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     await act(async () => roots[0]!.render(jump(false)));
-    expect(list().hasAttribute("aria-busy")).toBe(false);
+    await expect.poll(() => list().hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("leaves the list's busy mark and held height alone between keys that each search again", async () => {
+    const jump = (loading: boolean, labels: string[]) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={labels.map((label) => ({ label, onSelect() {} }))} onQueryChange={() => {}} loading={loading} />
+    );
+    await render(jump(true, ["Noor Haddad", "Noor Hale"]));
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    const records: string[] = [];
+    const observer = new MutationObserver((batch) => batch.forEach((record) => records.push(`${record.attributeName}:${list.getAttribute(record.attributeName!)}`)));
+    observer.observe(list, { attributes: true, attributeFilter: ["style", "aria-busy"] });
+    for (const labels of [["Noor Haddad"], ["Noor Hale", "Noor Haddad"], ["Noor Hale"]]) {
+      await act(async () => roots[0]!.render(jump(false, labels)));
+      await act(async () => roots[0]!.render(jump(true, labels)));
+    }
+    observer.disconnect();
+    expect(records.filter((record) => record.startsWith("aria-busy"))).toEqual([]);
+    expect(records.filter((record) => record.includes("min-height:") && !record.includes("px"))).toEqual([]);
+    await act(async () => roots[0]!.render(jump(false, ["Noor Hale"])));
+    await expect.poll(() => list.hasAttribute("aria-busy")).toBe(false);
+    expect(list.style.minHeight).toBe("");
   });
 
   it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
