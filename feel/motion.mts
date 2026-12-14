@@ -777,6 +777,12 @@ for (const engine of engines) {
                 }
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
+              // are tried waits for it, up to a second and a half, rather than reading gone before them.
+              if (found?.absent && focus && ancestors.length > 0) {
+                await call(service, "appears", target);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
               // shape among the controls the last ancestor press just added.
