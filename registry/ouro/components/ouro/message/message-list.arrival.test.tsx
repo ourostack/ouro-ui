@@ -337,28 +337,36 @@ describe("MessageList arrival", () => {
         expect(spoken).toEqual([]);
         // 2) Second arrival while speakFrame is pending: 1 commit and coalesces into the same scheduled frame.
         commits = 0;
-        const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-        items = [...items, { id: "s-41", text: "Second deferred" }];
-        flushSync(() => root.render(view(items)));
-        await flushTasks();
-        expect(commits).toBe(1);
-        expect(rafSpy).not.toHaveBeenCalled();
-        rafSpy.mockRestore();
-        expect(innerTextSpy).not.toHaveBeenCalled();
-        // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
-        held.step(16);
-        const timerRafSpy = vi.spyOn(window, "requestAnimationFrame");
-        items = [...items, { id: "s-42", text: "Third deferred" }];
-        flushSync(() => root.render(view(items)));
-        await Promise.resolve();
-        expect(timerRafSpy).not.toHaveBeenCalled();
-        timerRafSpy.mockRestore();
+        let rafCalls = 0;
+        const heldRaf = window.requestAnimationFrame;
+        window.requestAnimationFrame = (cb) => {
+          rafCalls++;
+          return heldRaf(cb);
+        };
+        try {
+          items = [...items, { id: "s-41", text: "Second deferred" }];
+          flushSync(() => root.render(view(items)));
+          await flushTasks();
+          expect(commits).toBe(1);
+          expect(rafCalls).toBe(0);
+          expect(innerTextSpy).not.toHaveBeenCalled();
+          // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
+          held.step(16);
+          rafCalls = 0;
+          items = [...items, { id: "s-42", author: "Ana\nBot", text: "Third\ndeferred" }];
+          flushSync(() => root.render(view(items)));
+          await Promise.resolve();
+          expect(rafCalls).toBe(0);
+        } finally {
+          window.requestAnimationFrame = heldRaf;
+        }
       } finally {
         held.release();
       }
       await expect.poll(() => spoken.length).toBe(3);
-      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ouro: Third deferred"]);
-      expect(innerTextSpy).toHaveBeenCalled();
+      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ana Bot: Third deferred"]);
+      // Only the formatted multi-line author and reply read innerText; plain replies and plain author names avoid it.
+      expect(innerTextSpy).toHaveBeenCalledTimes(2);
       // 2b) Multi-message burst on a windowed scrolled-up list drops the intermediate row via setHeard and trims fallback author text.
       const heldBurst = holdFrames();
       try {
@@ -469,6 +477,54 @@ describe("MessageList arrival", () => {
       await flushTasks();
       expect(labelSpy).not.toHaveBeenCalled();
       expect(innerTextSpy).not.toHaveBeenCalled();
+      // 6) First scrolled-up arrival isolates JumpRoom and Announcements into leaf commits without re-rendering MessageList,
+      // and making the list inert before flushSpeech cancels speech without reading innerText.
+      let listCommits = 0;
+      const trackList = (actions: MessageListActions | null) => {
+        if (actions) listCommits++;
+      };
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      const makeRows = (count: number) => (
+        <MessageList label="Isolated" actionsRef={trackList} springy={false} style={{ height: 300, width: 360 }}>
+          {Array.from({ length: count }, (_, i) => (
+            <Message key={`iso-${i}`} id={`iso-${i}`} role="assistant" name="Ouro" style={{ minHeight: 80 }}>
+              {`Isolated ${i}`}
+            </Message>
+          ))}
+        </MessageList>
+      );
+      await act(async () => root3.render(makeRows(25)));
+      await frames(4);
+      const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      scroller3.scrollTop = 0;
+      scroller3.dispatchEvent(new Event("scroll"));
+      await frames(4);
+      expect(host3.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+      expect(host3.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+      innerTextSpy.mockClear();
+      const beforeArrival = listCommits;
+      await act(async () => root3.render(makeRows(26)));
+      await expect.poll(() => host3.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+      await expect.poll(() => live3.textContent ?? "").toContain("Isolated 25");
+      // Only the parent's own render(makeRows(26)) committed MessageList; neither JumpRoom nor Announcements re-rendered it.
+      expect(listCommits).toBe(beforeArrival + 1);
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // Making host3 inert before flushSpeech drops queued speech cleanly.
+      const heldInert = holdFrames();
+      try {
+        flushSync(() => root3.render(makeRows(27)));
+        host3.inert = true;
+      } finally {
+        heldInert.release();
+      }
+      await flushTasks();
+      expect(live3.textContent ?? "").not.toContain("Isolated 26");
+      host3.inert = false;
     } finally {
       liveObserver.disconnect();
     }

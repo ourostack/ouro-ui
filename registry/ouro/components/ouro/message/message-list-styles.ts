@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, isFlingKick, isTailAppend, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, isFlingKick, isTailAppend, plainTextWithoutLayout, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -66,3 +66,44 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  * @internal
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
+
+const COMPLEX_SPEECH_TAG = /^(?:BR|HR|TABLE|TR|TD|TH|LI|UL|OL|PRE|BLOCKQUOTE|SCRIPT|STYLE|TEMPLATE|SELECT|TEXTAREA|OPTION|NOSCRIPT|SVG)$/;
+const BLOCK_SPEECH_TAG = /^(?:P|DIV|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|ASIDE|MAIN|NAV|FIGURE|FIGCAPTION)$/;
+// Split utility names so Tailwind's source scanner does not emit unused text-transform rules from this regex.
+const HIDDEN_OR_TRANSFORM_CLASS = /(?:^|\s)(?:hidden|sr-only|invisible|(?:upper|lower)case|capita[l]ize)(?:\s|$)/;
+
+/**
+ * Reads plain spoken text without `.innerText` when `el` is a single-block plain-text subtree, or `null` when `.innerText` is needed.
+ *
+ * @internal
+ */
+function plainTextWithoutLayout(el: Pick<HTMLElement, "textContent" | "children" | "childNodes">): string | null {
+  if (Object.hasOwn(el, "innerText")) return null;
+  const text = el.textContent.trim();
+  if (/[\r\n\t]| {2}/.test(text)) return null;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: fast path skips allocating the stack when el has no child elements; the loop below returns the same text.
+  if (el.children.length === 0) return text;
+  const stack: Element[] = [el as Element];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    let blocks = 0;
+    let inlineText = false;
+    for (const child of cur.childNodes) {
+      if (child.nodeType === 3) {
+        if ((child as Text).data.trim().length > 0) inlineText = true;
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const elem = child as Element;
+      const tag = elem.tagName.toUpperCase();
+      if (COMPLEX_SPEECH_TAG.test(tag)) return null;
+      if (elem.hasAttribute("hidden") || elem.getAttribute("aria-hidden") === "true" || elem.hasAttribute("style")) return null;
+      if (HIDDEN_OR_TRANSFORM_CLASS.test(elem.getAttribute("class") ?? "")) return null;
+      if (BLOCK_SPEECH_TAG.test(tag)) blocks++;
+      else if (elem.textContent!.trim().length > 0) inlineText = true;
+      stack.push(elem);
+    }
+    if (blocks > (inlineText ? 0 : 1)) return null;
+  }
+  return text;
+}
