@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -227,4 +227,40 @@ test('the critic rubric guards ghost-avatar-gutter and floating-plane-tangent wi
   const prompt = promptFor([frame('s1-f001')]);
   assert.match(prompt, /ghost-avatar-gutter/);
   assert.match(prompt, /floating-plane-tangent/);
+});
+
+const clip = (video, filter, rate, seconds) =>
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `${filter}=size=160x100:rate=${rate}:duration=${seconds}`, '-pix_fmt', 'yuv420p', video]).status === 0;
+
+for (const scene of [0, 0.03]) {
+  test(`the last frame of a video always reaches the critic at its own time, with scene ${scene}`, { skip: !haveFfmpeg }, () => {
+    const dir = scratchDir('critic-last-');
+    const video = path.join(dir, 'v.mp4');
+    assert.ok(clip(video, 'testsrc', 25, 15.6));
+    const frames = collectFrames([video], path.join(dir, 'f'), { everyMs: 2000, scene });
+    assert.equal(frames.at(-1).atMs, 15560);
+    assert.deepEqual(frames.map((f) => f.atMs), [...frames.map((f) => f.atMs)].sort((a, b) => a - b));
+    assert.equal(new Set(frames.map((f) => f.atMs)).size, frames.length);
+    assert.ok(frames.every((f) => fs.existsSync(f.file)));
+  });
+}
+
+test('a last frame that was already sampled is not added again, and a one-frame clip is one frame', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-last-once-');
+  const video = path.join(dir, 'v.mp4');
+  assert.ok(clip(video, 'testsrc', 1, 3));
+  const frames = collectFrames([video], path.join(dir, 'f'), { everyMs: 1000, scene: 0 });
+  assert.deepEqual(frames.map((f) => f.atMs), [0, 1000, 2000]);
+  const short = path.join(dir, 's.mp4');
+  assert.ok(clip(short, 'testsrc', 1, 1));
+  assert.equal(collectFrames([short], path.join(dir, 'g'), { everyMs: 1000 }).length, 1);
+});
+
+test('a truncated or empty video fails instead of passing clean', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-last-bad-');
+  const video = path.join(dir, 'v.mp4');
+  assert.ok(clip(video, 'testsrc', 25, 4));
+  const bad = path.join(dir, 'bad.mp4');
+  fs.writeFileSync(bad, fs.readFileSync(video).subarray(0, 40));
+  assert.throws(() => collectFrames([bad], path.join(dir, 'f')), /ffmpeg could not read|no decodable/);
 });

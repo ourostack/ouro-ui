@@ -3,7 +3,7 @@
 // confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
 // guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -84,7 +84,16 @@ export function principles(guide = GUIDE): string {
     .trim();
 }
 
-/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; a folder's images are taken in name order. */
+/** When a video's last decodable frame shows, in ms, read from the video itself; fails if it has no frames. */
+function finalFrameMs(input: string, ffmpeg: string): number {
+  const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-i", input, "-map", "0:v:0", "-vf", "showinfo", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
+  const last = [...(r.stderr ?? "").matchAll(/showinfo.*?pts_time:\s*([0-9.]+)/g)].at(-1)?.[1];
+  if (last === undefined) throw new Error(`${input} has no decodable video frame`);
+  return Math.round(Number(last) * 1000);
+}
+
+/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; the video's last frame is always kept, at its own time; a folder's images are taken in name order. */
 export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
@@ -107,6 +116,15 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2
         .filter((f) => f.startsWith(`${source}-f`))
         .sort()
         .forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: times[n] ?? n * everyMs }));
+      const finalMs = finalFrameMs(input, ffmpeg);
+      const mine = frames.filter((f) => f.source === source);
+      if ((mine.at(-1)?.atMs ?? -1) < finalMs) {
+        const id = `${source}-f${String(mine.length + 1).padStart(3, "0")}`;
+        const file = join(framesDir, `${id}.jpg`);
+        spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(Math.max(0, finalMs / 1000 - 0.0005)), "-i", input, "-frames:v", "1", "-vf", `scale='min(${width},iw)':-2`, "-q:v", "3", file], { encoding: "utf8" });
+        if (!existsSync(file)) throw new Error(`ffmpeg could not read the last frame of ${input}, at ${finalMs} ms`);
+        frames.push({ id, source, input, file, atMs: finalMs });
+      }
     } else throw new Error(`${input} is not a video (${VIDEO.source}) or a folder of images`);
   });
   if (!frames.length) throw new Error("no frames to review");
