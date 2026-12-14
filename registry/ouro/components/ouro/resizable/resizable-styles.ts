@@ -274,6 +274,7 @@ const savedListeners = new Map<string, Set<() => void>>();
 const currentStorage = () => {
   try {
     return globalThis.localStorage;
+    // Stryker disable next-line BlockStatement: an empty catch answers undefined as well.
   } catch {
     return undefined;
   }
