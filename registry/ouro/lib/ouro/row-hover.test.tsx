@@ -1201,7 +1201,10 @@ describe("useRowHover", () => {
     expect(probe.hover.via).toBe("pointer");
   });
 
-  it("shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", async () => {
+  it.each([
+    ["shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", false],
+    ["shows nothing on a row drawn under a pointer whose last press landed on the document, until it moves", true],
+  ])("%s", async (_name, pressedOnDocument) => {
     const layer = createRowLayer<string>();
     // A row the pointer went to, then another drawn in its place under the pointer, which stays still (a thread opened by a
     // press, drawn where the pointer pressed), then the layer's code arriving.
@@ -1234,6 +1237,7 @@ describe("useRowHover", () => {
     }
     const swapped = await render(<Swapped id="r0" ready={false} />);
     await userEvent.hover(row("r0"));
+    if (pressedOnDocument) await act(async () => void document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
     await swapped.rerender(<Swapped id="r1" ready={false} />);
     // The browser hit-tests the still pointer again: the new row is under it, and :hover says so.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
