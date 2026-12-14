@@ -165,6 +165,8 @@ test('a model grouping across recordings never merges them: each keeps its own s
   assert.equal(merged, 1);
   assert.deepEqual(kept.map((k) => [k.title, k.frames]), [['a', ['s1-f006', 's1-f007']], ['b', ['s2-f006']]]);
   assert.equal(mergeGroups(list, [[0, 1]]).merged, 0);
+  const g = [f('a', 0.9, 's1-f001'), f('b', 0.6, 's2-f002'), f('c', 0.7, 's2-f003')];
+  assert.equal(mergeGroups(g, [[0, 1], [1, 2]]).merged, 1);
 });
 
 test('frames are judged per Place against that Place\'s own picture', () => {
