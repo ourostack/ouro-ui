@@ -34,7 +34,7 @@ import type { PageIssue } from "./size-check.ts";
 //               (`picture={{ light, dark }}`) beside it, so dark mode shows the day scene. Read from the markup, so it
 //               is found in either theme; live media (`media`) that is not a picture is left alone
 //   theme-tree  an element whose classes hide, show or reorder it only in dark, with increased contrast or in forced colours
-//               (`dark:hidden`, `contrast-more:order-1`), so a screen reader reads another tree there; with no twin
+//               (`dark:hidden`, a `contrast-more` variant of an order utility), so a screen reader reads another tree there; with no twin
 //               (a sibling that changes with the scheme and reads the same name) and not aria-hidden. Core's
 //               theme.same-tree rule: a theme never changes the accessibility tree
 //
