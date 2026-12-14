@@ -1045,6 +1045,32 @@ describe("keepFocusClear", () => {
       advance(FADE_MS);
       expect(stateOf(bar).moved).toBe("top");
     });
+
+    it("keeps the stack where it is for a press on it while it fades out to move, and moves it for the next keyboard focus it covers (#6151)", async () => {
+      const bar = setup();
+      control("covered", COVERED);
+      control("covered-too", { left: 100, top: 795, width: 100, height: 20 });
+      await tab("covered");
+      expect(bar.hasAttribute("data-ouro-toaster-fading")).toBe(true);
+      // A press begins on a toast, and the fade ends before its release: a move then would send the release elsewhere.
+      bar.querySelector('[data-ouro="toast"]')!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      bar.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName: "opacity" }));
+      advance(FADE_MS);
+      await frames();
+      expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+      await tab("covered-too");
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
+    });
+
+    it("lets a move land for a press outside the stack while it fades out", async () => {
+      const bar = setup();
+      control("covered", COVERED);
+      await tab("covered");
+      caseOf("covered").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      advance(FADE_MS);
+      expect(stateOf(bar)).toEqual({ moved: "top", collapsed: false, fading: false, edge: "top" });
+    });
   });
 
   describe("the padding", () => {

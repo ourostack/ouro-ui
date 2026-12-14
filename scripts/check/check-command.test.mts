@@ -87,6 +87,13 @@ describe("Ouro check's command", () => {
     }
   });
 
+  test("a runner too starved to judge a page makes the command fail with exit 1 and say it is unjudged", async () => {
+    const slow = site("command-starved", { "slow.html": `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Slow</title></head><body><main><button id="open" type="button" aria-expanded="false">Show the plan</button><div id="panel" hidden>The plan.</div><div style="height:1200px"></div></main><script>const open = document.getElementById("open"); open.addEventListener("click", () => { const start = performance.now(); while (performance.now() - start < 400); const shown = open.getAttribute("aria-expanded") === "true"; open.setAttribute("aria-expanded", String(!shown)); document.getElementById("panel").hidden = shown; });</script></body></html>` });
+    const starved = await run([slow, ...fast, "--no-axe"], { env: { OURO_CHECK_RUNNER_BASELINE_MS: "0.0001" } });
+    assert.equal(starved.code, 1, starved.err);
+    assert.match(starved.err, /unjudged: runner slow/);
+  });
+
   test("prints the kit's help for --help, and refuses an unknown flag in one line that names its fix, with exit 2", async () => {
     const help = await run(["--help"]);
     assert.equal(help.code, 0);

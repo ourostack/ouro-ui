@@ -1143,6 +1143,25 @@ describe("TimeGrid", () => {
     ]);
   });
 
+  it("speaks new status words after a rerender", async () => {
+    const list = [forum];
+    const { rerender } = await render({ view: "day", events: list, statusLabels: { unanswered: "awaiting your reply" } });
+    await rerender({ view: "day", events: list, statusLabels: { unanswered: "please answer" } });
+    expect(plain(titled(forum.title).getAttribute("aria-label"))).toContain("please answer");
+  });
+
+  it("selects through the newest onEventSelect, from the first render on", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = await render({ view: "day", events: [standup, forum], onEventSelect: first });
+    titled(forum.title).click();
+    expect(first).toHaveBeenCalledTimes(1);
+    await rerender({ view: "day", events: [standup, forum], onEventSelect: second });
+    titled(forum.title).click();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("says an away event is out of office in its name, and draws it in the away colour whatever its tone", async () => {
     await render({ view: "day", events: [{ id: "o", title: "Offsite", start: at(12, "15:00"), end: at(12, "16:00"), status: "away", tone: "success" }, { id: "p", title: "Planning", start: at(12, "17:00"), end: at(12, "18:00"), tone: "success" }] });
     expect(plain(titled("Offsite").getAttribute("aria-label"))).toBe("Offsite, 3:00 – 4:00 PM, Thursday, out of office");
@@ -1725,6 +1744,33 @@ describe("TimeGrid", () => {
     expect(events().filter((element) => element.tabIndex === 0)).toEqual([titled("Standup")]);
     await rerender({ events: [], selectedId: null });
     expect(events()).toEqual([]);
+  });
+
+  it("moves the selection without formatting any event's time again, and keeps the other events' own nodes", async () => {
+    const list = [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }, { ...forum, start: at(12, "14:00"), end: at(12, "15:00") }];
+    const { rerender } = await render({ view: "day", events: list, selectedId: "standup" });
+    const before = events();
+    const original = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, "format")!;
+    const formattedAt: number[] = [];
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get(this: Intl.DateTimeFormat) {
+        const bound: (date?: Date | number) => string = original.get!.call(this);
+        return (date?: Date | number) => {
+          formattedAt.push(new Date(date ?? 0).getTime());
+          return bound(date);
+        };
+      },
+    });
+    try {
+      await rerender({ view: "day", events: list, selectedId: "focus" });
+    } finally {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, "format", original);
+    }
+    const starts = list.flatMap((event) => [new Date(event.start).getTime(), new Date(event.end).getTime()]);
+    expect(formattedAt.filter((time) => starts.includes(time))).toEqual([]);
+    events().forEach((element, index) => expect(element).toBe(before[index]));
+    expect(events().map((element) => element.getAttribute("aria-current"))).toEqual(before.map((element) => (element === titled("Focus time") ? "true" : null)));
   });
 
   it("draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill", async () => {
