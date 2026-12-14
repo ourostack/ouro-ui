@@ -316,7 +316,7 @@ function subscribeSavedText(autoSaveId: string | undefined, onChange: () => void
   };
 }
 
-/** Whether two values hold the same content: equal, or arrays whose items are equal or objects with equal fields. @internal */
+/** Whether values hold the same content: equal, or arrays whose items are equal or objects with equal fields. @internal */
 function sameContent(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
