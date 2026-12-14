@@ -1,4 +1,4 @@
-// Sweep every registry story in normal and reduced motion.
+// Sweep every registry story in normal and reduced motion (a gate sweeps only the preferences its measures are judged in).
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
@@ -13,6 +13,7 @@ import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
+import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
@@ -113,6 +114,7 @@ const { values } = parseArgs({
     width: { type: "string", default: "900" },
     height: { type: "string", default: "700" },
     "reuse-build": { type: "boolean", default: false },
+    modes: { type: "string" },
     "internal-discover": { type: "boolean", default: false },
     "internal-story": { type: "boolean", default: false },
   },
@@ -129,6 +131,9 @@ const shardIndex = Number(match[1]), shardCount = Number(match[2]);
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
 const gate = values.gate ?? [];
+// A gate sweeps only the motion preferences its measures are judged in (motion-modes.mts); the parent hands its workers the list.
+const modes: MotionMode[] = values.modes ? (values.modes.split(",") as MotionMode[]) : sweptModes(gate);
+for (const mode of modes) if (mode !== "normal" && mode !== "reduced") throw new Error(`--modes takes normal, reduced or both, not "${mode}".`);
 // The harness's own stories: `feel-fixture/` with --fixtures, and the others (`feel-timeout-fixture/`, `feel-reach-fixture/`) only when --story names them.
 const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
@@ -143,12 +148,6 @@ const versions: string[] = [];
 const selected: { engine: string; story: string }[] = [];
 const available: { engine: string; stories: number }[] = [];
 function report() {
-  const notApplicable = (a: Attempt, measure: Measure) =>
-    (measure === "motionReduced" && a.motion === "normal") ||
-    (measure === "motionSettleJumps" && a.motion === "reduced") ||
-    (measure === "motionKeyboard" && a.interaction !== "exercise") ||
-    (measure === "motionFrequent" && a.interaction !== "frequent") ||
-    ((measure === "motionGesture" || measure === "motionInterruption") && a.interaction !== "gesture");
   const totals = Object.fromEntries(measures.map((measure) => {
     const applicable = attempts.filter((a) => !notApplicable(a, measure));
     const observed = applicable.filter((a) => typeof a.result?.measures[measure] === "number" && !a.result?.unmeasured?.[measure]);
@@ -187,11 +186,11 @@ function report() {
       const entry = group[measure];
       const interaction = measure === "motionFrequent" ? "frequent" :
         measure === "motionGesture" || measure === "motionInterruption" ? "gesture" : "exercise";
-      const modes = measure === "motionReduced" ? ["reduced"] : measure === "motionSettleJumps" ? ["normal"] : ["normal", "reduced"];
+      const needed = (["normal", "reduced"] as const).filter((motion) => modes.includes(motion) && !notApplicable({ motion, interaction }, measure));
       const gestureMeasure = measure === "motionGesture" || measure === "motionInterruption";
       if (gestureMeasure ? storyAttempts.some((attempt) => attempt.error) || applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
           typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure]) :
-        modes.some((mode) => !storyAttempts.some((attempt) => attempt.interaction === interaction && attempt.motion === mode)) ||
+        needed.some((mode) => !storyAttempts.some((attempt) => attempt.interaction === interaction && attempt.motion === mode)) ||
         !applicable.length || applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
           typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure])) entry.unmeasuredStories++;
       for (const attempt of applicable) {
@@ -266,7 +265,7 @@ function report() {
   });
   const md = [
     `## Ouro Feel motion: ${pass ? "pass" : "incomplete or failed"}`, "",
-    `${versions.join(", ")}: ${available.map((a) => `${a.engine}: ${a.stories} matching stories before sharding`).join("; ")}; ${selected.length} engine/story pairs selected, ${exercises.length} of ${selected.length * 2} normal/reduced exercises recorded; ${attempts.length} total attempts, ${incomplete.length} incomplete attempts.`,
+    `${versions.join(", ")}: ${available.map((a) => `${a.engine}: ${a.stories} matching stories before sharding`).join("; ")}; ${selected.length} engine/story pairs selected, ${exercises.length} of ${selected.length * modes.length} ${modes.join("/")} exercises recorded; ${attempts.length} total attempts, ${incomplete.length} incomplete attempts.`,
     "Each exercise runs the story's play function, discovers visible controls, repeats hover and activation, reverses activation without waiting, and tries applicable keyboard input; it renders the story again to reach a control that an earlier one took away or covered. Gesture attempts are recorded separately. Unobserved measures and a play function that failed remain incomplete.", "",
     "| Measure | Observed attempts | Clean | Attempts with findings | Findings | Unmeasured attempts | Not applicable to attempt | Stories not proven |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows, "",
@@ -276,7 +275,7 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
     writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
@@ -291,7 +290,7 @@ if (!internal) {
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
   async function isolated(engine: string, story?: string): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story"];
+      story === undefined ? "--internal-discover" : "--internal-story", "--modes", modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
     if (story !== undefined) args.push("--story", story);
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
@@ -461,7 +460,7 @@ for (const engine of engines) {
         page.on("request", leaves);
         const runStory = async () => {
         const attempts = storyAttempts;
-        for (const motion of ["normal", "reduced"] as const) {
+        for (const motion of modes) {
           currentMotion = motion;
           currentInteraction = "exercise";
           const attempt: Attempt = { engine, story, motion, interaction: "exercise", actions: {}, incomplete: [] };
@@ -634,12 +633,13 @@ for (const engine of engines) {
                 return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
               }
               // Each press follows a control the one before moved from under the pointer.
-              const second = first.movedTo ?? at;
+              // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
+              const second = first.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? first.movedTo) : at;
               await page.mouse.click(second.x, second.y);
               if (first.movedTo) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
-              const third = moved.present && moved.movedTo ? moved.movedTo : second;
+              const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
               const after = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
@@ -778,6 +778,12 @@ for (const engine of engines) {
                 }
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
+              // are tried waits for it, up to a second and a half, rather than reading gone before them.
+              if (found?.absent && focus && ancestors.length > 0) {
+                await call(service, "appears", target);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
               // shape among the controls the last ancestor press just added.
