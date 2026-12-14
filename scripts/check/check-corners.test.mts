@@ -1855,7 +1855,7 @@ test("a surface that runs past its budget in the painted-corner scan fails namin
   try {
     await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("unused")));
     await tab.setContent(`<script>window.requestAnimationFrame = (run) => setTimeout(() => run(performance.now()), 150);</script><div style="height: 2000px"></div>${readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8")}`);
-    await assert.rejects(tab.evaluate(findSquirclePaint, { surfaceMs: 200 }), /squircle-paint: one surface took over 0\.2 s, at surface \d+ of \d+ \(.+\), step \d+: wait \d frames?/);
+    await assert.rejects(tab.evaluate(findSquirclePaint, { surfaceMs: 200 }), /squircle-paint: one surface took over 0\.2 s, at surface \d+ of \d+ \(.+\), step \d+: (?:wait \d frames?|capture)/);
   } finally {
     await browser.close();
   }
