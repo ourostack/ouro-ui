@@ -1609,6 +1609,14 @@ describe("seedShowMoreHeightFit", () => {
     expect(reads).toHaveBeenCalled();
   });
 
+  it("reads again when an unseeded fold is resized", async () => {
+    const { host } = mount(keyed("seed-none-resize"));
+    await settle();
+    reads.mockClear();
+    host.style.width = "200px";
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it("skips only the first report, so a later report of the seeded size reads again", async () => {
     seedShowMoreHeightFit("seed-first", 120, undefined, false, box);
     const { host } = mount(keyed("seed-first"));
