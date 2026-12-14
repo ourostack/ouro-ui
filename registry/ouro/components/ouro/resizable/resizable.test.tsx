@@ -2120,6 +2120,16 @@ describe("Resizable slide", () => {
     expect(fades[0]!.playState).toBe("idle");
   });
 
+  it("reads the panel's style once for the whole fade, not once for each of its tokens", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const screen = await render(tree(false));
+    await settle();
+    const target = screen.panels[1]!;
+    const read = vi.spyOn(window, "getComputedStyle");
+    await screen.rerender(tree(true));
+    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(1);
+  });
+
   it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
     vi.spyOn(window, "matchMedia").mockImplementation(
       (media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
