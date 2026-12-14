@@ -1387,7 +1387,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     defaultItemHeight,
     ...rest
   } = props;
-  const [mounted, setMounted] = useState(false);
+  const mountedRef = useRef(false);
   // Whether the list has drawn a frame: what it shows from then on may fade in, and what it opens with never does.
   const [painted, setPainted] = useState(false);
   // Whether the list opened with `find`, no `initialAnchor`, and the find's code still to come, so its first scroll is the find's
@@ -1396,7 +1396,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [findHeld, setFindHeld] = useState(() => find !== undefined && initialAnchor === undefined && findLoaded === undefined);
   useEffect(
     () => {
-      setMounted(true);
+      mountedRef.current = true;
       requestAnimationFrame(() => setPainted(true));
     },
     // Stryker disable next-line ArrayDeclaration: an effect that only sets flags runs the same whatever its list holds.
@@ -1441,7 +1441,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const contentRef = useRef<HTMLDivElement | null>(null);
   // One action bar and one menu for every message, rather than one each: the messages give the layer what to show.
   const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
-  const [layer] = useState(() => createRowLayer<MessageBarData>(() => void loadLayer().then((Loaded) => setLayer(() => Loaded))));
+  const [layer] = useState(() =>
+    createRowLayer<MessageBarData>(
+      /* istanbul ignore next @preserve -- module-level preload races first mount; whichever branch loses the race is unreachable in a single module instance */
+      // Stryker disable next-line ConditionalExpression,ArrowFunction,LogicalOperator: fast-path skipping the loadLayer().then() microtask once the module-level preload has resolved; both paths settle Layer to the same loadedLayer.
+      () => (loadedLayer ? setLayer((cur: typeof MessageBarLayer | undefined) => cur ?? loadedLayer) : void loadLayer().then((Loaded) => setLayer(() => Loaded))),
+    ),
+  );
   // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
   // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
   const [Slide, setSlide] = useState(() => LoadedSlide);
@@ -2237,7 +2243,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held.current = false;
       return reachesEnd;
     };
-    const open = () => {
+    const open = (mounting?: boolean) => {
       if (content.querySelector(items) === null) return;
       opened = true;
       // Every message already drawn as the list opens counts as known, so one later moved to the end (not just sent)
@@ -2247,10 +2253,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
       if (!target) {
-        pinned.current = atBottom();
+        pinned.current = mounting || atBottom();
         if (pinned.current) followEnd();
-        // Stryker disable next-line CallExpression: on mount keepAnchor() ran one line before open(), and on empty-to-nonempty open the same commit's follow/windowSync runs hold() -> keepAnchor() right after.
-        keepAnchor();
+        // Stryker disable next-line CallExpression: on empty-to-nonempty open the same commit's follow/windowSync runs hold() -> keepAnchor() right after.
+        pendingEndRef.current = keepAnchor(mounting);
         return;
       }
       // In the middle of the view, or its top at the view's top when it is taller. The springs are at rest as it opens.
@@ -2259,15 +2265,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       openTargetRef.current = target;
       // Held from here, so older messages loading before the browser reports this scroll leave it where it opened, and
       // following only if it opened at the end (the anchor was the newest).
-      keepAnchor();
+      pendingEndRef.current = keepAnchor(mounting);
       // An anchor whose centring leaves the list at its end (little after it) opens pinned, as the newest one does.
       pinned.current = reachesEnd;
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
     };
     followEnd();
-    keepAnchor();
-    open();
+    open(true);
+    // Stryker disable next-line ConditionalExpression: open(true) already ran keepAnchor(true) when messages were present, so running it again when opened is true only repeats the same endAt read.
+    if (!opened) pendingEndRef.current = keepAnchor(true);
     // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
     stayRef.current = () => {
       pinned.current = false;
@@ -2365,7 +2372,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // Scroll position seen at the last wheel or programmatic write, so draining a positive carry at scrollTop 0
     // subtracts whatever distance the browser already scrolled to reach 0 on that wheel step.
-    let wheelTop = readTop(scroller);
+    let wheelTop = taken;
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
     const scrollOwn = (by: number) => {
       const before = readTop(scroller);
@@ -2790,8 +2797,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // children the view and OVERSCAN reach.
   const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
   // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
-  const keepWholeRef = useRef<() => boolean>(undefined);
+  const keepWholeRef = useRef<(deferWrite?: boolean) => (() => boolean) | null>(undefined);
   const pendingEndRef = useRef<(() => void) | null>(null);
+  const pendingWholeRef = useRef<(() => unknown) | null>(null);
   const toppedRef = useRef<HTMLElement | null>(null);
   const paddedRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
@@ -2942,7 +2950,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // the fraction of their heights would move every row by it, though nothing below them changed. Inside the content, so its
     // own box stays whole for the scroll range to round. A slot wrapper uses `display: contents`, so its own marginTop does
     // nothing to layout; when the first child is a slot, round via content's paddingTop instead.
-    const keepWhole = (): boolean => {
+    const keepWhole = (deferWrite?: boolean): (() => boolean) | null => {
+      pendingWholeRef.current = null;
       const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
       const prev = toppedRef.current;
       const prevMargin = prev?.parentElement === content ? parseFloat(prev.style.marginTop) : 0;
@@ -2954,28 +2963,40 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const usePad = next > 0 && first!.hasAttribute(SLOT);
       const target = next > 0 && !usePad ? first : null;
       const nextPad = usePad ? next : 0;
-      let grown = false;
-      if (prev && prev !== target) prev.style.marginTop = "";
-      toppedRef.current = target;
-      if (target) {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: skipping when the same target already holds the same margin only avoids a redundant style write and followEnd call.
-        if (prev !== target || next !== prevMargin) {
+      const clearPrev = prev !== null && prev !== target;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: skipping when the same target already holds the same margin only avoids a redundant style write and followEnd call.
+      const setTarget = target !== null && (prev !== target || next !== prevMargin);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
+      const setPad = nextPad !== prevPad;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: early return only avoids allocating apply() when clearPrev, setTarget and setPad are all false, in which case apply() performs no DOM writes and returns false.
+      if (!clearPrev && !setTarget && !setPad) return null;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: only skips reading getComputedStyle(content).paddingTop when setPad && nextPad > 0 is false, in which case apply() never reads basePad.
+      const basePad = setPad && nextPad > 0 ? parseFloat(getComputedStyle(content).paddingTop) - prevPad : 0;
+      const apply = () => {
+        let grown = false;
+        if (clearPrev) prev.style.marginTop = "";
+        toppedRef.current = target;
+        if (setTarget) {
           target.style.marginTop = `${next}px`;
           grown = true;
         }
-      }
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
-      if (nextPad !== prevPad) {
-        content.style.paddingTop = nextPad > 0 ? `${parseFloat(getComputedStyle(content).paddingTop) - prevPad + nextPad}px` : "";
-        if (nextPad > 0) grown = true;
-        paddedRef.current = nextPad;
-      }
-      return grown;
+        // Stryker disable next-line ConditionalExpression: nextPad is only positive when target is null and prev was already cleared, so whenever apply() runs with setPad false, nextPad and prevPad are both 0 and writing "" and 0 is a no-op.
+        if (setPad) {
+          content.style.paddingTop = nextPad > 0 ? `${basePad + nextPad}px` : "";
+          if (nextPad > 0) grown = true;
+          paddedRef.current = nextPad;
+        }
+        return grown;
+      };
+      if (deferWrite) return apply;
+      apply();
+      return null;
     };
     keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
       try {
-      const rounded = keepWhole();
+      const finishWhole = keepWhole(true);
+      pendingWholeRef.current = finishWhole;
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
@@ -3123,7 +3144,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line ConditionalExpression: a list drawn whole measures no slot to place a band by, and draws every child whatever the band says.
       if (!windowed) {
-        if (rounded) followEndRef.current!();
+        if (finishWhole) {
+          pendingWholeRef.current = () => {
+            if (finishWhole()) followEndRef.current!();
+          };
+        }
         return;
       }
       // Where each child starts, with the gap before it, from a slot drawn, which is where it is: the space kept for the
@@ -3284,6 +3309,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const endWrite = pendingEndRef.current;
         pendingEndRef.current = null;
         endWrite?.();
+        const wholeWrite = pendingWholeRef.current;
+        pendingWholeRef.current = null;
+        wholeWrite?.();
       }
     };
     // The post marks go in before the early return below, since a child's variant can change on a render that reads nothing
@@ -4105,7 +4133,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       <div data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
         <div aria-live="polite">
           {loadingOlder && (
-            <span className={cn(olderClass, mounted && olderFadeClass)}>
+            // eslint-disable-next-line react-hooks/refs -- ref only tells initial mount from later loadingOlder flips without scheduling an extra post-mount commit
+            <span className={cn(olderClass, mountedRef.current && olderFadeClass)}>
               <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
