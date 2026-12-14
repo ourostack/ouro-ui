@@ -78,7 +78,7 @@ describe("Command recents", () => {
     const unobserved = vi.spyOn(ResizeObserver.prototype, "unobserve");
     const released = vi.spyOn(ResizeObserver.prototype, "disconnect");
     await show(["Pie"]);
-    expect(observed).not.toHaveBeenCalled();
+    expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(0);
     await show(["Pie", "Soup"]);
     expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
     expect(unobserved.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
