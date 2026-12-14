@@ -248,7 +248,8 @@ export function createMotionProbe(options: MotionOptions) {
     if (held) record(settle, held);
     settle.pending = frame;
   };
-  // "still": it came to rest. "pressed": a new press cut it short, so only a jump onto the release is whole.
+  // "still": it came to rest. "pressed": a new press, or the sweep's own scroll, cut it short, so only a jump onto the release
+  // is whole.
   // "stopped": the watch ended first.
   const judgeSettle = (element: Element, settle: Settle, end: "still" | "pressed" | "stopped") => {
     settles.delete(element);
@@ -559,6 +560,11 @@ export function createMotionProbe(options: MotionOptions) {
   marks?.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
+    // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
+    // new press cuts one, so what it showed so far is not judged as a whole settle.
+    cut() {
+      for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
+    },
     stop() {
       scan();
       active = false;
