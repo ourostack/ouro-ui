@@ -145,9 +145,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
   const [membersOpen, setMembersOpen] = useState(false);
   const [membersArmed, setMembersArmed] = useState(false);
   if (!group && membersOpen) setMembersOpen(false);
-  const armMembers = () => {
-    if (!membersArmed) setMembersArmed(true);
-  };
+  const armMembers = () => setMembersArmed(true);
   useAppearanceClassNameCheck(
     "ChatHeader",
     className,
@@ -233,7 +231,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
               >
                 {members.length}
               </Button>
-              {(membersArmed || membersOpen) && (
+              {membersArmed && (
                 <Popover title={membersTitle} align="end" open={membersOpen} onOpenChange={setMembersOpen} anchor={membersRef}>
                   <ul data-ouro-chat-header-members="" className="m-0 grid list-none gap-3 p-0">
                     {members.map((member, index) => (
