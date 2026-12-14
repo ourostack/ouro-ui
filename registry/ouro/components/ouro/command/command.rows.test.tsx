@@ -220,7 +220,7 @@ describe("Command rows", () => {
     };
     try {
       const short = await resized(3, false);
-      expect(short, "reads for three rows").toEqual([]);
+      expect(JSON.stringify(short), "reads for three rows").toBe("[]");
       const long = await resized(40, true);
       expect(long.length, "reads for forty rows").toBeGreaterThan(0);
     } finally {
