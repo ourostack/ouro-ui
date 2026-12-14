@@ -238,7 +238,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     const order = tree.some((token) => /order-/.test(token));
     if (!order && !name && !el.querySelector("a[href], button, input, select, textarea, [tabindex]")) continue;
     // A twin is a sibling that changes with the scheme and reads the same name, so each scheme has the same one node.
-    if (!order && [...(el.parentElement?.children ?? [])].some((twin) => twin !== el && schemeTree(twin).length && nameOf(twin) === name)) continue;
+    if (!order && [...el.parentElement!.children].some((twin) => twin !== el && schemeTree(twin).length && nameOf(twin) === name)) continue;
     issues.push({ ref: ref(el), rule: "theme-tree", element: describe(el), detail: `${tree.join(" ")} changes what a screen reader reads in that scheme; ${order ? "keep the order the same in every scheme" : "pair it with a twin of the same name for the other scheme, or aria-hidden"}` });
   }
 
