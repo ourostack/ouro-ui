@@ -71,11 +71,11 @@ test("the Feel gate does not run for a change no story renders", async () => {
 });
 
 test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
-  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton"]);
+  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.equal(stabilityWorkers, 3);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);

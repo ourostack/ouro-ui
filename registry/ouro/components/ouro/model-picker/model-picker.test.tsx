@@ -1277,6 +1277,17 @@ describe("ModelPicker fitting", () => {
   });
 });
 
+describe("ModelPicker searchable list edge", () => {
+  it("draws a line where a searchable list's rows meet the search, so a row scrolled under it is not cut off unframed", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
+    await open(trigger());
+    const list = popup()!.querySelector<HTMLElement>('[data-slot="model-picker-list"]')!;
+    const style = getComputedStyle(list);
+    expect(style.borderTopStyle).toBe("solid");
+    expect(parseFloat(style.borderTopWidth)).toBeGreaterThan(0);
+  });
+});
+
 describe("ModelPicker footer", () => {
   const note = () => popup()!.querySelector<HTMLElement>('[data-slot="model-picker-footer"]');
 

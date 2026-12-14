@@ -209,15 +209,15 @@ test("a release of a commit whose workflows main has moved past pushes nothing",
   assert.equal(branchPushed(f), false);
 });
 
-test("a superseded release leaves its output new false, and pages, publish, attest and the jobs that follow the tag skip", () => {
+test("a superseded release leaves its output new false, and pages, attest and the jobs that follow the tag skip", () => {
   const text = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
   assert.match(text, /new: \$\{\{ steps\.push\.outputs\.superseded == 'true' && 'false' \|\| steps\.check\.outputs\.new \}\}/);
   const job = (name) => text.split(new RegExp(`^ {2}${name}:$`, "m"))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? "";
   for (const name of ["pages", "attest"]) assert.match(job(name), /needs\.release\.outputs\.new != 'false'/, `${name} runs for a release that pushed no tag`);
   const followers = text.split(/^ {2}(?=[a-z-]+:$)/m).filter((block) => /needs\.release\.result == 'success'/.test(block));
-  assert.ok(followers.length >= 3);
+  assert.deepEqual(followers.map((block) => block.split(":")[0]), ["docs-pin", "attest"]);
   for (const block of followers) assert.match(block, /needs\.release\.outputs\.new != 'false'/, `${block.split("\n")[0]} runs for a release that pushed no tag`);
-  assert.match(job("publish"), /needs: \[release, pages\]/, "publish skips with pages, which it needs");
+  assert.match(job("finish"), /needs: \[release, pages\]/, "finish reports a release whose pages did not follow");
 });
 
 test("a workflow change main makes while the release commit is made ends superseded, with nothing pushed", () => {

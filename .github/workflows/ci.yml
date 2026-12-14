@@ -660,11 +660,70 @@ jobs:
       - run: pnpm site:build
       - run: node scripts/links.mjs site/dist
       - run: pnpm build-storybook
-      # The release rehearsal: release.yml runs CI on the release commit before it pushes the tag,
-      # so a check that reads the release's own tag fails only at release time. This writes the
-      # release commit's files here (scripts/release-commit.sh) for the next patch version, whose
-      # tag does not exist, and runs the checks that read them, and the site build, as CI on the
-      # release branch runs them.
+  release-rehearsal:
+    # The release rehearsal: release.yml runs CI on the release commit before it pushes the tag,
+    # so a check that reads the release's own tag fails only at release time. Runs beside checks
+    # (part of the ci check) so neither job sits near its 10-minute limit (#6183). Writes the
+    # release commit's files (scripts/release-commit.sh) for the next patch version, whose tag
+    # does not exist, and runs the checks that read them, and the site build, as CI on the
+    # release branch runs them.
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # release-commit.sh, registry --check and claims:check read git refs and the index, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled-again
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          node-version: 24
+          cache: pnpm
+      - *node-stalled
+      - *node-retry
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - *pnpm-install-retry
       - name: Release rehearsal
         run: |
           next=$(node -p 'const [major, minor, patch] = require("./package.json").ouro.latestRelease.slice(1).split(".").map(Number); `${major}.${minor}.${patch + 1}`')
@@ -2026,7 +2085,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   ci:
-    # Passes when every part of it passed (checks, attribution, every design shard, every Feel gate job, every browser shard, the coverage
+    # Passes when every part of it passed (checks, release-rehearsal, attribution, every design shard, every Feel gate job, every browser shard, the coverage
     # job, every script test job and the screen-reader lane, when the plan selected specs for the change) and the browser
     # shards' merged coverage reached 100%; or, on a
     # reduced pull request whose merged coverage fell short, when every browser-fallback shard passed
@@ -2034,7 +2093,7 @@ jobs:
     # when the plan skipped the browser shards, the design shards, the Feel gate or the screen-reader lane because nothing they read changed,
     # without them. Its
     # outputs say which part of the run decided, for ci-budget.
-    needs: [plan, checks, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
+    needs: [plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -2061,6 +2120,7 @@ jobs:
         continue-on-error: true
         env:
           CHECKS: ${{ needs.checks.result }}
+          RELEASE_REHEARSAL: ${{ needs.release-rehearsal.result }}
           ATTRIBUTION: ${{ needs.attribution.result }}
           DESIGN: ${{ needs.design.result }}
           FEEL_GATE: ${{ needs.feel-gate.result }}
@@ -2087,7 +2147,7 @@ jobs:
           if [ "$CHECK_NODE_RUN" = false ] && [ "$CHECK_NODE_MERGE" = skipped ]; then CHECK_NODE_MERGE=success; fi
           # And the screen-reader lane, which the plan skipped when no screen-reader spec can see the change, or for a fork.
           if [ "$SCREEN_READER_RUN" = false ] && [ "$SCREEN_READER" = skipped ]; then SCREEN_READER=success; fi
-          for part in "checks=$CHECKS" "attribution=$ATTRIBUTION" "design=$DESIGN" "feel-gate=$FEEL_GATE" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
+          for part in "checks=$CHECKS" "release-rehearsal=$RELEASE_REHEARSAL" "attribution=$ATTRIBUTION" "design=$DESIGN" "feel-gate=$FEEL_GATE" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
             if [ "${part#*=}" != success ]; then
               echo "::error::The ${part%%=*} jobs did not pass (${part#*=}): see them above this run's ci check."
               failed=1 ids="$ids ${part%%=*}"

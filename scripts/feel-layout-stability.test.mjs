@@ -747,6 +747,8 @@ test("text over a skeleton: words on a loading skeleton's bone, or a status line
         ["a status line on a bone", pane(`<span id="status" style="position:absolute; top:0; left:24px">Waiting for the app to start</span>`), "text-overlaps-skeleton"],
         ["a status line floating in the gap between bones", pane(`<p id="status" style="position:absolute; top:56px; left:24px; margin:0">Waiting for the app to start</p>`), "text-floats-over-skeleton-pane"],
         ["shadcn's skeleton by its slot", `${baseStyle}<div style="position:relative; width:320px"><div data-slot="skeleton" style="height:40px; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a status line on a bone that breathes without end, as Skeleton's shimmer does", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><div style="position:relative; width:320px"><div data-ouro="skeleton" style="height:40px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a heading above a bone that breathes", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><h2 style="margin:0">Recipes</h2><div data-ouro="skeleton" style="height:40px; width:320px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div>`, null],
         ["an error over the bones", pane(`<p role="alert" style="position:absolute; top:56px; left:24px; margin:0">Couldn't load. Try again.</p>`), null],
         ["text allowed to overlap", pane(`<p data-ouro-allow="skeleton-overlay" data-ouro-allow-why="a progress caption the design asks for" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
         ["text hidden from assistive technology", pane(`<p aria-hidden="true" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
@@ -1240,6 +1242,35 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
       assert.equal(shortPage.measures.unframedScrollClips, undefined, engine.name());
       assert.match(shortPage.unmeasured.unframedScrollClips, /overflowing vertical scroll viewport/, engine.name());
       await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("toggle relabels: a pressed toggle that changes width only because its own words changed is the panel answering, and a width change with the same words, an unrelated element changing width or a sibling pushed sideways is a finding, in Chromium and WebKit", async () => {
+  const page = (label, extra = "") => `<style>body { margin:0; font:14px/20px sans-serif } #panel { height:20px; overflow:hidden } #panel.open { height:80px }
+    #toggle { display:block; padding:0; border:0; background:none; font:inherit; height:20px; ${label} } #row { display:flex } #aside { width:40px; height:20px; background:#ccc } ${extra}</style>
+    <div id="panel">Panel</div><div id="row"><button id="toggle" aria-controls="panel"><span id="word">Show more</span></button></div><div id="aside">Aside</div><div id="beside" style="display:none">Beside</div>`;
+  const press = (change) => `document.getElementById("panel").classList.add("open"); ${change} await frames(4);`;
+  const phase = 'watch.phase("panel-toggle", document.getElementById("panel"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const count = (result) => result.details.filter((d) => d.measure === "panelToggleGeometryJumps").length;
+      const name = (label) => `${engine.name()} ${label}`;
+      const relabelled = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.equal(count(relabelled), 0, name(`the relabelled toggle ${JSON.stringify(relabelled.details)}`));
+      const same = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("toggle").style.width = "150px";')}`);
+      assert.ok(count(same) > 0, name("a width change with the same words"));
+      const other = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("aside").style.width = "90px"; document.getElementById("aside").textContent = "Aside, wider";')}`);
+      assert.ok(count(other) > 0, name("an unrelated element changing width, even with new words"));
+      const pushed = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less, and more"; document.getElementById("toggle").style.marginLeft = "12px";')}`);
+      assert.ok(count(pushed) > 0, name("a toggle whose start edge shifts"));
+      const beside = await watchScript(tab, page(""), `document.getElementById("row").insertAdjacentHTML("beforeend", '<span id="next">Next</span>'); await frames(2); ${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.ok(beside.details.some((d) => d.measure === "panelToggleGeometryJumps" && /span#next/.test(d.element)), name("a sibling beside the relabelled toggle shifts sideways"));
+      await tab.close();
     } finally {
       await browser.close();
     }
