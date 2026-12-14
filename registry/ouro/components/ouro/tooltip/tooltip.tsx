@@ -232,8 +232,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: equivalent; the effect also runs at mount and as the container shows again, when the tooltip is already closed.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (hidden) close();
-  }, [hidden]);
+    if (hidden || !hasContent) close();
+  }, [hidden, hasContent]);
 
   // A popup the trigger opens while the tooltip shows (not by a press, which already closed it) closes the tooltip. The
   // trigger's props come from a parent's `trigger` (Popover's or Menu's) or the child itself, the child's winning.
