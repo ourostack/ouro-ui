@@ -619,6 +619,11 @@ describe("Reorderable", () => {
         await userEvent.click(grip);
         await menuClosed();
         expect(grip.getAttribute("aria-expanded")).toBe("false");
+        // A keyboard/screen-reader activation (no pointerdown) right after a pointer close still opens the menu.
+        await act(async () => grip.click());
+        await menuOpen();
+        await press("{Escape}");
+        await menuClosed();
         await userEvent.click(grip);
         await menuOpen();
         await menuSettled();
@@ -695,8 +700,15 @@ describe("Reorderable", () => {
         document.addEventListener("focusout", beforeOut, true);
         document.addEventListener("focusout", afterOut, false);
         try {
-          await act(async () => item.click());
-          await expect.poll(() => document.activeElement).toBe(grip);
+          let afterMicrotask: Element | null = null;
+          await act(async () => {
+            item.click();
+            // Flush microtasks only (before Menu's returnFocus setTimeout macrotask): focus must already be on grip.
+            await Promise.resolve();
+            await Promise.resolve();
+            afterMicrotask = document.activeElement;
+          });
+          expect(afterMicrotask).toBe(grip);
           expect(focusOutChecks).toBe(0);
         } finally {
           document.removeEventListener("focusout", beforeOut, true);

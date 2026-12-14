@@ -329,7 +329,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   if (!current) {
     setState({ key, order: ids });
     if (grab) setGrab(null);
-    if (menu !== null) closeMenu();
+    closeMenu();
   }
   const order = current ? state.order : ids;
   const grabbed = current ? grab : null;
@@ -363,8 +363,8 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
       // Blurring a closing menu item first fires focusout with no relatedTarget, so Base UI's
       // non-modal FloatingPortal skips its synchronous tabbable/checkVisibility layout pass over
       // the leaving menu before paint.
-      const active = document.activeElement as HTMLElement | null;
-      if (active?.closest('[data-ouro="menu"]')) active.blur();
+      const active = document.activeElement as HTMLElement;
+      if (active.closest('[data-ouro="menu"]')) active.blur();
       handle.focus();
     });
   });
