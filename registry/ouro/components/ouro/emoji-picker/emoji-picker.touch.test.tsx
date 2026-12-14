@@ -43,9 +43,7 @@ describe("EmojiPicker on a phone", () => {
     const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"]');
     await expect.poll(cell).not.toBeNull();
     await rotate(568, 320);
-    const sheetOf = () => cell()?.closest<HTMLElement>('[data-ouro="sheet"]') ?? null;
-    await expect.poll(sheetOf).not.toBeNull();
-    const sheet = sheetOf()!;
+    const sheet = cell()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
     await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
     const scroller = cell()!.closest<HTMLElement>(".overflow-y-auto")!;
     const grid = cell()!.closest<HTMLElement>('[role="grid"]')!;
