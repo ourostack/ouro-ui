@@ -259,7 +259,7 @@ const menuWidthClass = "w-max min-w-60 max-w-[min(20rem,var(--available-width))]
  */
 const rowClass =
   "relative box-border flex min-h-ouro-11 cursor-default items-center gap-2 rounded-ouro-inner px-2 py-1 " +
-  "text-base leading-5 outline-none select-none pointer-fine:min-h-7 sm:pointer-fine:text-sm " +
+  "text-base leading-5 outline-none select-none pointer-fine:min-h-[max(calc(var(--spacing)*7),1.25rem)] sm:pointer-fine:text-sm " +
   "[-webkit-tap-highlight-color:transparent] data-highlighted:bg-accent data-highlighted:text-accent-foreground data-popup-open:bg-accent " +
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] forced-colors:data-popup-open:bg-[Highlight] " +
   "not-data-disabled:active:bg-accent data-disabled:opacity-50";
@@ -272,7 +272,7 @@ const rowClass =
  */
 const choiceClass =
   "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-inner px-2 py-1 " +
-  "text-base leading-5 outline-none select-none pointer-fine:min-h-7 sm:pointer-fine:text-sm scroll-my-1 " +
+  "text-base leading-5 outline-none select-none pointer-fine:min-h-[max(calc(var(--spacing)*7),1.25rem)] sm:pointer-fine:text-sm scroll-my-1 " +
   "[-webkit-tap-highlight-color:transparent] data-highlighted:bg-accent data-highlighted:text-accent-foreground data-popup-open:bg-accent " +
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
   "not-data-disabled:active:bg-accent data-disabled:opacity-50 [&_svg]:size-ouro-4";
@@ -304,7 +304,7 @@ const rowValueClass = "ms-auto min-w-0 truncate text-muted-foreground";
  *
  * @internal
  */
-const effortClass = "font-normal text-muted-foreground";
+const effortClass = "font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * A hairline between the list and its More models row.

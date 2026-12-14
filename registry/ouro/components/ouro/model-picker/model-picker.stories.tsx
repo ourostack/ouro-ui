@@ -199,7 +199,7 @@ export const Fitting: Story = {
       {[300, 240, 180].map((width) => (
         <div key={width} style={{ width, display: "grid", gap: 4 }}>
           <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>{width} px</span>
-          <ModelPicker {...args} />
+          <ModelPicker {...args} label={`Model at ${width} px`} />
         </div>
       ))}
     </div>

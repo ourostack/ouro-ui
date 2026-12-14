@@ -48,6 +48,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
+import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -308,15 +309,15 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
-/** A sheet takes focus itself once it is open, not its search, so a phone's keyboard stays down until the search is tapped. */
+/** After a touch or pen opens a sheet, the sheet takes focus, not its search, so the phone's keyboard stays down until the search is tapped. */
 function focusSheet(popup: HTMLDivElement | null): void {
   if (!popup) return;
-  requestAnimationFrame(() => {
-    if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
-  });
+  const input = lastInput();
+  if (input !== "touch" && input !== "pen") return;
+  requestAnimationFrame(() => requestAnimationFrame(() => popup.focus({ preventScroll: true })));
 }
 
+/** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
 function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: () => HTMLElement | true; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("ModelPicker", true);
   const presentation = sheet ? "sheet" : undefined;
