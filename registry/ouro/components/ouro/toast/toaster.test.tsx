@@ -2058,6 +2058,14 @@ describe("Toaster avoid", () => {
     await until(() => above(item, join), 8);
   });
 
+  it("attaches no body MutationObserver while no toasts are showing, and starts watching once one arrives", async () => {
+    const observed = vi.spyOn(MutationObserver.prototype, "observe");
+    await render(<Toaster avoid="[data-keep-clear]" />);
+    expect(observed.mock.calls.filter(([target]) => target === document.body)).toEqual([]);
+    await show("Recording saved", { duration: Infinity });
+    expect(observed.mock.calls.filter(([target]) => target === document.body).length).toBeGreaterThan(0);
+  });
+
   it("lets go of the page and the window when avoid goes", async () => {
     await page.viewport(1280, 800);
     const { root } = await render(<Toaster />);
