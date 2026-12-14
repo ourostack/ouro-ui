@@ -228,3 +228,12 @@ test('the critic rubric guards ghost-avatar-gutter and floating-plane-tangent wi
   assert.match(prompt, /ghost-avatar-gutter/);
   assert.match(prompt, /floating-plane-tangent/);
 });
+
+test('the critic rubric guards corner-shadow-cutoff and corner-border-gap with their Feel corner continuity detectors', () => {
+  const byId = new Map(RUBRIC.classes.map((entry) => [entry.id, entry]));
+  assert.equal(byId.get('corner-shadow-cutoff')?.detector, 'cornerShadowCutoff');
+  assert.equal(byId.get('corner-border-gap')?.detector, 'cornerBorderGap');
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.match(prompt, /corner-shadow-cutoff/);
+  assert.match(prompt, /corner-border-gap/);
+});
