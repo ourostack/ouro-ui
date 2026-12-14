@@ -541,6 +541,9 @@ function dropCarried(content: HTMLElement): void {
   content.style.removeProperty("will-change");
 }
 
+// React escapes "=" as "=0" and ":" as "=2" in Children.toArray keys.
+const RAW_KEY_ESCAPE: Record<string, string> = { "=0": "=", "=2": ":" };
+
 /** The messages in `content`, leaving out any message inside another one. */
 function topItems(content: Element): HTMLElement[] {
   const found = content.querySelectorAll<HTMLElement>(items);
@@ -1657,7 +1660,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (known !== undefined) return known;
         if (estimateItemHeight !== undefined) {
           const stripped = key.slice(key.indexOf("$") + 1);
-          const hinted = estimateItemHeight(stripped.replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")));
+          const hinted = estimateItemHeight(stripped.replace(/=[02]/g, (match) => RAW_KEY_ESCAPE[match]!));
           if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
         }
         return estimate ?? measured.estimate;
