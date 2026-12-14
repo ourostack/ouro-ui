@@ -66,7 +66,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
   };
   // A change inside an inert subtree, a parked part of the page, is not one to measure on.
   const page = new MutationObserver((records) => {
-    if (records.some(({ target }) => !element.contains(target) && !(target instanceof Element ? target : target.parentElement)?.closest("[inert]"))) later();
+    if (records.some(({ target }) => !element.contains(target) && !(target as Element).closest("[inert]"))) later();
   });
   // A transition changes a box without changing the page, so its end is the moment to measure.
   const ended = ({ target }: Event) => {
