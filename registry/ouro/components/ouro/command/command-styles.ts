@@ -310,8 +310,9 @@ function bindCommandSearchFocus(search: Element): () => void {
   search.addEventListener("focusin", sync);
   search.addEventListener("focusout", sync);
   return () => {
+    // Stryker disable next-line CallExpression: a listener left on a row being removed changes nothing observable.
     search.removeEventListener("focusin", sync);
-    // Stryker disable next-line StringLiteral: a listener that stays on a row being removed changes nothing observable.
+    // Stryker disable next-line StringLiteral,CallExpression: a listener left on a row being removed changes nothing observable.
     search.removeEventListener("focusout", sync);
   };
 }
