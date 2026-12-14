@@ -240,7 +240,6 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
 
 test("the motion sweep exercises a bar a hover shows, alike choices that close their popup, a menu's commands and a button each press pushes or carries down", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "GrowsAbove", "GrowsIn", "PlayNeverEnds", "CatalogueOpens"]);
-  const visited = (a) => Object.keys(a.controls ?? {}).length;
   for (const motion of ["normal", "reduced"]) {
     // A bar a hover showed, which a press sent on to the next item, is shown again by the pointer going back to its own
     // item before its next key, with no fresh render of the story.
@@ -287,7 +286,6 @@ test("the motion sweep exercises a bar a hover shows, alike choices that close t
 
 test("the motion sweep names each sheet and reused dialog under its own opener, and aims again at a catalogue that scrolls or a list that slides under the pointer", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "SlidesUnderPointer", "CoveredOnce", "SameDoorTwice"]);
-  const visited = (a) => Object.keys(a.controls ?? {}).length;
   for (const motion of ["normal", "reduced"]) {
     // A panel the second button opens anew holds the Close button already visited, and `skipped` says so.
     // Each sheet's controls are named by the button that opened it, the same whether the other sheet is still leaving or
@@ -324,7 +322,6 @@ test("the motion sweep names each sheet and reused dialog under its own opener, 
 
 test("the motion sweep waits for a tooltip a press puts under the pointer, follows a button that moves before its press, and reaches a menu a quick press left shut, and says when a button refuses focus", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TipTakesPlace", "MovesBeforePress", "ShutWhileClosing", "StealsFocus"]);
-  const visited = (a) => Object.keys(a.controls ?? {}).length;
   for (const motion of ["normal", "reduced"]) {
     // A press that puts a new button under the pointer, whose tooltip opens only once the page hears the pointer is on it
     // and after its whole delay, has that tooltip waited for and visited, whether or not the browser said so on its own.
