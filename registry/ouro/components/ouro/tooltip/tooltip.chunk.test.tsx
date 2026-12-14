@@ -10,7 +10,7 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 // The popup's chunk fails to load, as one does when a deploy replaces the chunk the page was built with: the mocked
 // module throws as it is read, so the import that loads it rejects.
 const chunk = vi.hoisted(() => ({ loads: 0 }));
-vi.mock("@/registry/ouro/components/ouro/tooltip/tooltip-lazy", () => ({
+vi.mock("./tooltip-lazy", () => ({
   get default() {
     chunk.loads += 1;
     throw new TypeError("Failed to fetch dynamically imported module");
