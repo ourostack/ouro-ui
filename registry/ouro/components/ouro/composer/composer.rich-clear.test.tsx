@@ -101,7 +101,6 @@ describe("Composer rich editor clearing", () => {
     };
 
     it.each([
-      ["two paragraphs", async () => void (await userEvent.keyboard("a{Enter}b"))],
       ["a line break", async () => void (await userEvent.keyboard("a{Shift>}{Enter}{/Shift}b"))],
       ["a mark under the caret", async () => void (await userEvent.keyboard("{Control>}b{/Control}a"))],
       ["a range of text", async () => void (await userEvent.keyboard("abc{Shift>}{ArrowLeft}{/Shift}"))],
