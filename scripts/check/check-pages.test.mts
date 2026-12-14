@@ -34,6 +34,25 @@ describe("Ouro check", () => {
     const unknown = dealUnits([1, 2, 3, 4].map(() => ({ page: "/p" })), {}, 2);
     assert.deepEqual(unknown, [0, 1, 0, 1]);
   });
+
+  test("dealUnits scales a unit by its own weight, so heavy inpAt visits spread across even shard counts instead of landing on one parity", async () => {
+    const units = ["/a", "/b", "/c", "/d"].flatMap((page) => [{ page, weight: 5 }, { page, weight: 1 }]);
+    const dealt = dealUnits(units, { "/a": 10, "/b": 10, "/c": 10, "/d": 10 }, 2);
+    const heavyPerShard = [0, 0];
+    units.forEach((unit, i) => {
+      if (unit.weight === 5) heavyPerShard[dealt[i]!]! += 1;
+    });
+    assert.deepEqual(heavyPerShard, [2, 2]);
+    // End-to-end in check(): two equal-weight pages at the inpAt size across 2 shards give each shard one light (inpAt) and one dark visit,
+    // and one page across two sizes isolates its heavy inpAt visit (1440x900 light) from the three lighter visits.
+    const folder = site("inp-balance", { "a.html": page("<h1>A</h1>"), "b.html": page("<h1>B</h1>") });
+    const options = { targets: [folder], sizes: [[1440, 900]] as [number, number][], themes: ["light", "dark"], config: { pageWeights: { "/a.html": 10, "/b.html": 10 } }, chromium, log: quiet };
+    const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir(`inp-balance-${k}`), shard: [k, 2] })));
+    assert.deepEqual(reports.map((report) => report.shots.map((shot) => shot.theme).sort()), [["dark", "light"], ["dark", "light"]]);
+    const single = { targets: [folder], pages: "/a.html", sizes: [[390, 844], [1440, 900]] as [number, number][], themes: ["light", "dark"], config: { pageWeights: { "/a.html": 10 } }, chromium, log: quiet };
+    const split = await Promise.all([1, 2].map((k) => check({ ...single, out: dir(`inp-solo-${k}`), shard: [k, 2] })));
+    assert.deepEqual(split.map((report) => report.shots.map((shot) => `${shot.width}x${shot.height} ${shot.theme}`).sort()), [["1440x900 light"], ["1440x900 dark", "390x844 dark", "390x844 light"]]);
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
