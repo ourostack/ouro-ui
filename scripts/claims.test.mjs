@@ -1229,3 +1229,18 @@ test("fetchStatus asks a 5xx or a dropped connection again, and a 4xx never", as
   assert.deepEqual(await run([503]), { status: 503, asked: 8 });
   assert.deepEqual(await run([404]), { status: 404, asked: 2 });
 });
+
+test("verify memoizes parsed test names per context, and a fresh context sees edits on disk", async () => {
+  const root = verifyFixture();
+  const context = { root, urlCache: "claims-urls.json", network: false };
+  const check = { testExists: "scripts/a.test.mjs::script works" };
+  assert.deepEqual(await verify([check], context, [{ test: check.testExists }]), []);
+  assert.equal(context.tests.size, 1);
+  // Changing the file on disk does not trigger a re-parse inside the same run's context.
+  writeFileSync(join(root, "scripts/a.test.mjs"), 'test("renamed", () => {});\n');
+  assert.deepEqual(await verify([check], context, [{ test: check.testExists }]), []);
+  // A fresh run's context reads the updated file from disk.
+  const fresh = await verify([check], { root, urlCache: "claims-urls.json", network: false }, [{ test: check.testExists }]);
+  assert.equal(fresh.length, 2);
+  assert.match(fresh[0].message, /has no test "script works"/);
+});
