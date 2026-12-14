@@ -99,6 +99,26 @@ describe("Ouro check", () => {
     }
   });
 
+  test("a page that hangs on a starved runner is unjudged, not a not-ready finding", async () => {
+    const open: import("node:http").ServerResponse[] = [];
+    const server = createServer((_request, response) => {
+      open.push(response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    const lines: string[] = [];
+    try {
+      const result = await check({ targets: [`${origin}/hang`], out: dir("hung-starved"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
+      assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
+      assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
+      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   test("records a page whose screenshot times out as a named not-ready finding with diagnosis and goes on to the next page", async () => {
     const folder = site("stalled-shot", { "stalled.html": page("<h1>Stalled</h1>"), "fine.html": page("<h1>Fine</h1>") });
     const stalledChromium = Object.create(chromium, {
