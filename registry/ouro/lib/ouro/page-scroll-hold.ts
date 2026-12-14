@@ -18,7 +18,6 @@ let loading: Promise<PageScrollHold> | undefined;
  * void preloadPageScrollHold();
  */
 function preloadPageScrollHold(): Promise<PageScrollHold> {
-  if (loaded) return Promise.resolve(loaded);
   return (loading ??= import("@/registry/ouro/lib/ouro/page-scroll-hold-impl").then((module) => (loaded = module)));
 }
 
