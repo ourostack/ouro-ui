@@ -177,7 +177,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "SlidesUnderPointer", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress", "ShutWhileClosing"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "SlidesUnderPointer", "CoveredOnce", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress", "ShutWhileClosing"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -279,6 +279,10 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const slides = attempt("SlidesUnderPointer", "exercise", motion);
       assert.ok(!(slides.skipped ?? []).some((entry) => entry.includes("not to it, so it is not counted")), JSON.stringify(slides.skipped));
       if (motion === "normal") assert.ok(Object.values(slides.controls).every((counts) => counts.click >= 1), JSON.stringify(slides.controls));
+      // A press that went to a cover that its own press removed is pressed again at the same point, so the row is not left skipped.
+      const covered = attempt("CoveredOnce", "exercise", motion);
+      assert.ok(!(covered.skipped ?? []).some((entry) => entry.includes("not to it, so it is not counted")), JSON.stringify(covered.skipped));
+      if (motion === "normal") assert.ok(Object.values(covered.controls).every((counts) => counts.click >= 1), JSON.stringify(covered.controls));
       const twice = attempt("SameDoorTwice", "exercise", motion);
       assert.deepEqual(Object.values(twice.controls).map((control) => control.hover), [2, 2, 2], JSON.stringify(twice.controls));
       assert.ok((twice.skipped ?? []).some((entry) => / showed .*button:0 again, the control already visited, so it was not visited again$/.test(entry)), run.output);

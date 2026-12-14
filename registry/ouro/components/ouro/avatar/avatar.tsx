@@ -544,10 +544,12 @@ const awayInk = "stroke-(--ouro-presence-away-foreground,var(--warning-foregroun
 const offline = "stroke-(--ouro-presence-offline,var(--muted-foreground))";
 const outOfOffice = "stroke-(--ouro-presence-out-of-office,var(--primary))";
 
-// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), so |x|^4 + |y|^4 = r^4 on this 16-unit viewBox), drawn as a path so every engine
-// shows the same shape the surface has: r is 8 for the filled dot and 7 for the ring's centerline.
-const dotFill = "M16.0 8.0L16.0 9.1L16.0 10.1L15.9 11.3L15.8 12.5L15.4 13.7L14.7 14.7L13.7 15.4L12.5 15.8L11.3 15.9L10.1 16.0L9.1 16.0L8.0 16.0L6.9 16.0L5.9 16.0L4.7 15.9L3.5 15.8L2.3 15.4L1.3 14.7L0.6 13.7L0.2 12.5L0.1 11.3L0.0 10.1L0.0 9.1L0.0 8.0L0.0 6.9L0.0 5.9L0.1 4.7L0.2 3.5L0.6 2.3L1.3 1.3L2.3 0.6L3.5 0.2L4.7 0.1L5.9 0.0L6.9 0.0L8.0 0.0L9.1 0.0L10.1 0.0L11.3 0.1L12.5 0.2L13.7 0.6L14.7 1.3L15.4 2.3L15.8 3.5L15.9 4.7L16.0 5.9L16.0 6.9Z";
-const dotRing = "M15.0 8.0L15.0 8.9L15.0 9.9L14.9 10.9L14.8 11.9L14.5 13.0L13.9 13.9L13.0 14.5L11.9 14.8L10.9 14.9L9.9 15.0L8.9 15.0L8.0 15.0L7.1 15.0L6.1 15.0L5.1 14.9L4.1 14.8L3.0 14.5L2.1 13.9L1.5 13.0L1.2 11.9L1.1 10.9L1.0 9.9L1.0 8.9L1.0 8.0L1.0 7.1L1.0 6.1L1.1 5.1L1.2 4.1L1.5 3.0L2.1 2.1L3.0 1.5L4.1 1.2L5.1 1.1L6.1 1.0L7.1 1.0L8.0 1.0L8.9 1.0L9.9 1.0L10.9 1.1L11.9 1.2L13.0 1.5L13.9 2.1L14.5 3.0L14.8 4.1L14.9 5.1L15.0 6.1L15.0 7.1Z";
+// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), |x|^4 + |y|^4 = r^4 on this 16-unit viewBox),
+// drawn as four cubic Bézier quarters (0.9185r handles, within 0.03px of the exact curve at 11px) so every engine shows the same shape
+// and Linux WebKit's non-composited and composited rasterizers agree: a 48-vertex straight-line polygon switched rasterizers across layers (#6160).
+// r is 8 for the filled dot and 7 for the ring's centerline.
+const dotFill = "M16 8C16 15.35 15.35 16 8 16C0.65 16 0 15.35 0 8C0 0.65 0.65 0 8 0C15.35 0 16 0.65 16 8Z";
+const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 8 1C14.43 1 15 1.57 15 8Z";
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {

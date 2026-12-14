@@ -513,7 +513,8 @@ test("Ouro AX items depend on the ax items they import", () => {
 });
 
 test("npm dependencies are pinned to the ranges this repository tests", () => {
-  assert.deepEqual(item("button").dependencies, ["@base-ui/react@^1.9.0"]);
+  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.9.0"]);
+  assert.equal(item("button").dependencies, undefined);
   // OuroProvider groups tooltips with Base UI's Tooltip.Provider.
   assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.9.0"]);
   for (const entry of registry.items) {
