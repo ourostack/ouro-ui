@@ -1,1 +1,1 @@
-- Changed: Toggle is a native button with its own pressed state, so it no longer loads Base UI's toggle on first load.
+- Changed: Toggle and ToggleGroup items are native buttons with their own pressed state, so neither loads Base UI's toggle.
