@@ -749,6 +749,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
+`lib-show-more-fit`,
 `lib-size-observer`,
 `lib-spring`,
 `lib-spring-easing`,

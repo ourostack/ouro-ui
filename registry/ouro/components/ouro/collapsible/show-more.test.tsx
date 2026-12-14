@@ -4,7 +4,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { seedShowMoreHeightFit, ShowMore, type ShowMoreProps } from "@/registry/ouro/components/ouro/collapsible/show-more";
+import { ShowMore, type ShowMoreProps } from "@/registry/ouro/components/ouro/collapsible/show-more";
+import { seedShowMoreHeightFit } from "@/registry/ouro/lib/ouro/show-more-fit";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
