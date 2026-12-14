@@ -1276,3 +1276,33 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
     }
   }
 });
+
+test("split panels: the panels either side of a separator trade length along its axis as intended, while another panel, a cross-axis change or a container that moves without a scroll are findings, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .group { display:flex; width:300px; height:40px } .panel { height:40px; flex:none }</style>
+    <div id="scroller" style="height:100px;overflow:auto"><div style="height:60px"></div>
+      <div class="group" data-ouro="resizable" id="group"><div class="panel" data-ouro="resizable-panel" id="a" style="width:100px"></div><div role="separator" style="width:4px"></div><div class="panel" data-ouro="resizable-panel" id="b" style="width:196px"></div></div>
+      <div style="height:300px"></div></div>
+    <div class="group" data-ouro="resizable" id="other"><div class="panel" data-ouro="resizable-panel" id="c" style="width:100px"></div></div>`;
+  const split = 'watch.phase("split", document.getElementById("a"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const found = (result, measure, id) => result.details.some((d) => d.measure === measure && d.element.includes(`#${id}`));
+      const name = (label) => `${engine.name()} ${label}`;
+      const traded = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.width = "146px"; await frames(4);`);
+      assert.equal(traded.details.filter((d) => d.measure === "splitContentMotion").length, 0, name(JSON.stringify(traded.details)));
+      const another = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("c").style.width = "150px"; await frames(4);`);
+      assert.ok(found(another, "splitContentMotion", "c"), name("a panel of another group moving"));
+      const across = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(across, "splitContentMotion", "b"), name("a panel changing across the split's axis"));
+      const moved = await watchScript(tab, page, `${split} document.getElementById("group").style.marginTop = "20px"; await frames(4);`);
+      assert.ok(found(moved, "splitContainerMotion", "group"), name("a container that moves with no scroll"));
+      const scrolled = await watchScript(tab, page, `${split} document.getElementById("scroller").scrollTop = 20; await frames(4);`);
+      assert.equal(scrolled.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(scrolled.details)));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
