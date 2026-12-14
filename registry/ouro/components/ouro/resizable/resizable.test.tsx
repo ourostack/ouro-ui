@@ -1289,6 +1289,19 @@ describe("Resizable autoSaveId", () => {
     await expect.poll(() => handles[0]!.getAttribute("aria-valuenow")).toBe("40");
   });
 
+  it("lets go of the old autoSaveId when it changes, so a group that later joins it reads storage afresh", async () => {
+    const screen = await render(<Editor key="x" autoSaveId="old" />);
+    await screen.rerender(<Editor key="x" autoSaveId="new" />);
+    localStorage.setItem("ouro-resizable:old", JSON.stringify([45, 55]));
+    await screen.rerender(
+      <>
+        <Editor key="x" autoSaveId="new" />
+        <Editor key="y" autoSaveId="old" />
+      </>,
+    );
+    await expect.poll(() => screen.handles[1]?.getAttribute("aria-valuenow")).toBe("45");
+  });
+
   it("saves under the autoSaveId of the latest render", async () => {
     const screen = await render(<Editor autoSaveId="first" />);
     await screen.rerender(<Editor autoSaveId="second" />);
