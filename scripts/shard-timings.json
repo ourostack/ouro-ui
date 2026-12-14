@@ -1019,7 +1019,9 @@
     "ouro-webkit (webkit) test/find-open-anchor.test.tsx": 3500,
     "ouro-webkit (webkit) test/find-open-find-only.test.tsx": 3500,
     "ouro-chromium (chromium) test/scroll-area-header.test.tsx": 249,
-    "ouro-webkit (webkit) test/scroll-area-header.test.tsx": 358
+    "ouro-webkit (webkit) test/scroll-area-header.test.tsx": 358,
+    "ouro-chromium (chromium) test/same-tree.test.ts": 1000,
+    "ouro-webkit (webkit) test/same-tree.test.ts": 1300
   },
   "scripts": {
     "scripts/a11y-evidence/page.test.mjs": 49,
