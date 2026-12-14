@@ -361,6 +361,17 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("cancels a queued frame when the last icon leaves", async () => {
+    render("<svg></svg>");
+    await frames();
+    const queued = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    document.body.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(queued).toHaveBeenCalledOnce();
+    cleanups.shift()!();
+    expect(cancelled).toHaveBeenCalledWith(queued.mock.results[0]!.value);
+  });
+
   it("keeps sampling the remaining fade when a different fading icon leaves", async () => {
     const [first, second] = render("<div><svg></svg></div><div><svg></svg></div><svg></svg>");
     await frames();
