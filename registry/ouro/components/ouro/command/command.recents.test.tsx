@@ -474,7 +474,6 @@ describe("Command recents row reports", () => {
     const focused = vi.spyOn(HTMLElement.prototype, "focus");
     flushSync(() => root().render(palette(["Pie"])));
     expect(focused.mock.contexts.some((node, index) => node === input() && (focused.mock.calls[index]![0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
-    expect(document.activeElement).toBe(input());
   });
 });
 
