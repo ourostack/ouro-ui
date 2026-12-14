@@ -108,4 +108,32 @@ describe("Composer rich editor clearing", () => {
       expect(await setsDuring(type)).toBeGreaterThan(0);
     });
   });
+
+  it("sets the page's selection again when a clear comes with a change of conversation", async () => {
+    function Switching() {
+      const [state, setState] = useState({ conversation: "a", value: "" });
+      return (
+        <>
+          <button type="button" data-switch onClick={() => setState({ conversation: "b", value: "" })} />
+          <Composer label="Message" format="rich" conversation={state.conversation} value={state.value} onValueChange={(value) => setState((now) => ({ ...now, value }))} onSend={() => {}} />
+        </>
+      );
+    }
+    const editor = await render(<Switching />);
+    editor.focus();
+    await userEvent.keyboard("hello");
+    await expect.poll(() => editor.value).toBe("hello");
+    let sets = 0;
+    const spies = (["setBaseAndExtent", "collapse", "addRange", "setPosition"] as const).map((name) => {
+      const set = Selection.prototype[name] as (...args: unknown[]) => void;
+      return vi.spyOn(Selection.prototype, name).mockImplementation(function (this: Selection, ...args: unknown[]) {
+        sets += 1;
+        return set.apply(this, args);
+      } as never);
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-switch]")!.click());
+    await expect.poll(() => editor.value).toBe("");
+    spies.forEach((spy) => spy.mockRestore());
+    expect(sets).toBeGreaterThan(0);
+  });
 });
