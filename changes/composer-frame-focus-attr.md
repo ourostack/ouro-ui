@@ -1,0 +1,1 @@
+Fixed: a composer's frame reads a focus attribute set on it while its text box has focus, so typing no longer makes the browser re-check a `:has()` rule on the focused element, and the field cue skips the composer frame.

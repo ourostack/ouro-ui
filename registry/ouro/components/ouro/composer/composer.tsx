@@ -858,6 +858,36 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
   return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
 }
 
+/**
+ * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, and `data-ouro-composer-invalid` while the focused box is
+ * marked invalid, so the frame's styles read an attribute instead of a `:has()` on the focused element, which the browser re-checks on every key.
+ *
+ * Internal: Composer uses it; apps don't need to.
+ */
+export function bindComposerFrameFocus(frame: Element): () => void {
+  const isBox = (target: EventTarget | null): target is Element =>
+    target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]");
+  const sync = (target: EventTarget | null) => {
+    const focused = isBox(target);
+    frame.toggleAttribute("data-ouro-composer-focused", focused);
+    if (focused) {
+      const invalid = target.getAttribute("aria-invalid") === "true";
+      if (invalid || frame.hasAttribute("data-ouro-composer-invalid")) frame.toggleAttribute("data-ouro-composer-invalid", invalid);
+    }
+  };
+  sync(frame.ownerDocument.activeElement);
+  const onFocusIn = (event: Event) => sync(event.target);
+  const onFocusOut = (event: Event) => sync((event as FocusEvent).relatedTarget);
+  frame.addEventListener("focusin", onFocusIn);
+  frame.addEventListener("focusout", onFocusOut);
+  return () => {
+    frame.removeEventListener("focusin", onFocusIn);
+    frame.removeEventListener("focusout", onFocusOut);
+    frame.removeAttribute("data-ouro-composer-focused");
+    frame.removeAttribute("data-ouro-composer-invalid");
+  };
+}
+
 // Stryker disable next-line ArrayDeclaration: any list that never changes runs an effect once, as an empty one does.
 const MOUNT_ONLY: never[] = [];
 
@@ -1592,6 +1622,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     focusText();
   };
 
+  useLayoutEffect(() => bindComposerFrameFocus(frameRef.current!), MOUNT_ONLY);
   // A released drag lands here, once the text has taken its whole lines: the frame springs from where the pointer left it.
   useLayoutEffect(() => {
     if (!landing.current) return;
@@ -1858,7 +1889,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         focusText();
       }}
     >
-      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
+      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-composer-invalid={rest["aria-invalid"] === true || rest["aria-invalid"] === "true" ? "" : undefined} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
