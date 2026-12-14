@@ -15,9 +15,9 @@ export function parseSnapshot(text: string): TreeNode[] {
     while (stack[stack.length - 1]!.indent >= indent) stack.pop();
     const parent = stack[stack.length - 1]!;
     parent.children.push(node);
-    stack.push({ indent, children: ((node as { children?: TreeNode[] }).children = []) });
+    stack.push({ indent, children: ((node as unknown as { children: TreeNode[] }).children = []) });
   }
-  const prune = (nodes: TreeNode[]) => nodes.forEach((n) => ((n.children as TreeNode[]).length ? prune(n.children as TreeNode[]) : delete (n as { children?: unknown }).children));
+  const prune = (nodes: TreeNode[]) => nodes.forEach((n) => ((n.children as unknown as TreeNode[]).length ? prune(n.children as unknown as TreeNode[]) : delete (n as unknown as { children?: unknown }).children));
   prune(root);
   return root;
 }
