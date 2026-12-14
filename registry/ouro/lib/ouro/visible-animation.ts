@@ -33,9 +33,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     // A change or event only asks for a read; the read runs once the frame's layout is done, so it forces no style or layout inside a listener.
     let postLayout: ResizeObserver | null = null;
     const runPostLayout = () => {
-      if (postLayout) return;
       const once = new ResizeObserver(() => {
-        if (postLayout !== once) return;
         postLayout = null;
         once.disconnect();
         update();
