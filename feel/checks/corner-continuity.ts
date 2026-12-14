@@ -60,7 +60,12 @@ export interface CornerContinuityTarget {
   marginPx?: number | undefined;
   /** Optional border width hint in CSS pixels; auto-probed from straight edges when omitted. */
   borderWidthPx?: number | undefined;
-  /** Optional per-target same-scene RGBA backdrop with this target's shadow suppressed (overrides `options.backdrop`). */
+  /**
+   * Optional per-target same-scene RGBA backdrop with this target's blurred/offset elevation shadows suppressed
+   * (overrides `options.backdrop`). For surfaces styled with zero-blur `box-shadow` hairline rings (such as
+   * Tailwind's `ring-1`: `0 0 0 1px`), use {@link suppressElevationShadows} instead of `box-shadow: none` so the
+   * crisp 1px ring stays intact in the backdrop and is not misread as a shadow step.
+   */
   backdrop?: Pixels | undefined;
 }
 
@@ -85,9 +90,10 @@ export interface CornerContinuityOptions {
   /** When true, every requested corner of every required target must be measured for completeness. Defaults to `false`. */
   requireAllCorners?: boolean | undefined;
   /**
-   * Optional RGBA screenshot of the exact same scene with the target's own shadow suppressed (`box-shadow: none`).
+   * Optional RGBA screenshot of the exact same scene with the target's own blurred/offset elevation shadows suppressed.
    * When supplied, shadow continuity is measured on `|image - backdrop|`, cancelling two-tone tracks, neighboring
-   * surfaces, and busy backgrounds without false positives.
+   * surfaces, and busy backgrounds without false positives. Use {@link suppressElevationShadows} when capturing the
+   * backdrop so zero-blur hairline rings (`0 0 0 1px`, e.g. `ring-1`) remain painted in both screenshots.
    */
   backdrop?: Pixels | undefined;
   /**
@@ -1615,3 +1621,58 @@ export function collectCornerContinuityTargets(
 
   return targets;
 }
+
+/**
+ * Strips blurred or offset elevation shadow layers (`x !== 0 || y !== 0 || blur !== 0`) from a computed CSS
+ * `box-shadow` string while preserving zero-blur hairline spread rings (`0px 0px 0px Npx`, such as Tailwind's
+ * `ring-1`). Returns `"none"` when no hairline ring layers remain.
+ *
+ * Use this when capturing a same-scene `backdrop` screenshot for {@link measureCornerContinuity} so crisp
+ * `box-shadow` rings stay identical between `image` and `backdrop` and only real elevation shadows appear in
+ * `|image - backdrop|`.
+ */
+export function suppressElevationShadows(boxShadow: string): string {
+  const trimmed = boxShadow.trim();
+  if (trimmed === "" || trimmed === "none") return "none";
+
+  // Split comma-separated shadow layers without splitting inside color functions like rgba(...) or oklch(...).
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      const part = trimmed.slice(start, i).trim();
+      if (part) layers.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = trimmed.slice(start).trim();
+  if (tail) layers.push(tail);
+
+  const kept: string[] = [];
+  for (const layer of layers) {
+    // Strip parenthesized color functions and named color/keyword tokens so only the 2..4 CSS length values remain.
+    let withoutParens = "";
+    let d = 0;
+    for (let i = 0; i < layer.length; i++) {
+      const ch = layer[i];
+      if (ch === "(") d++;
+      else if (ch === ")") d = Math.max(0, d - 1);
+      else if (d === 0) withoutParens += ch;
+    }
+    const tokens = withoutParens
+      .split(/\s+/)
+      .filter((token) => /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%)?$/.test(token));
+    if (tokens.length < 2) continue;
+    const x = Number.parseFloat(tokens[0]!) || 0;
+    const y = Number.parseFloat(tokens[1]!) || 0;
+    const blur = tokens.length >= 3 ? Number.parseFloat(tokens[2]!) || 0 : 0;
+    if (x === 0 && y === 0 && blur === 0) kept.push(layer);
+  }
+
+  return kept.length > 0 ? kept.join(", ") : "none";
+}
+

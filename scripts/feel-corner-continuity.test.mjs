@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { webkit } from "playwright";
-import { measureCornerContinuity } from "../feel/checks/corner-continuity.ts";
+import { measureCornerContinuity, suppressElevationShadows } from "../feel/checks/corner-continuity.ts";
 import { loadPngPixels, measureCornerContinuityPng, writeCornerContinuityProof } from "../feel/checks/corner-continuity-io.mts";
 import { scratchDir } from "./scratch.mjs";
 
@@ -119,11 +119,13 @@ async function renderFixtureWithBackdrop(name, scale, html, targetOverrides = {}
       };
     });
     const png = await page.screenshot({ animations: "disabled", caret: "hide" });
-    // Suppress only the target element's own shadow to capture the identical backdrop without target shadow.
-    await page.evaluate(() => {
+    // Suppress only blurred/offset elevation shadow layers while preserving zero-blur hairline rings (`0 0 0 1px`).
+    const keptShadow = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.querySelector("#target")).boxShadow);
+    const backdropShadow = suppressElevationShadows(keptShadow);
+    await page.evaluate((nextShadow) => {
       const el = globalThis.document.querySelector("#target");
-      el.style.setProperty("box-shadow", "none", "important");
-    });
+      el.style.setProperty("box-shadow", nextShadow, "important");
+    }, backdropShadow);
     await page.evaluate(
       () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
     );
@@ -188,6 +190,21 @@ describe("Ouro Feel corner continuity: missing-data controls", () => {
     ]);
     assert.deepEqual(badScale.measures, {});
     assert.match(badScale.unmeasured.cornerShadowCutoff, /invalid/);
+
+    // suppressElevationShadows preserves zero-blur hairline spread rings while removing blurred/offset shadow layers.
+    assert.equal(suppressElevationShadows("none"), "none");
+    assert.equal(
+      suppressElevationShadows("rgba(0, 0, 0, 0.12) 0px 0px 0px 1px, rgba(0, 0, 0, 0.18) 0px 8px 16px 0px"),
+      "rgba(0, 0, 0, 0.12) 0px 0px 0px 1px",
+    );
+    assert.equal(
+      suppressElevationShadows("0px 0px 0px 1px color(srgb 0 0 0 / 0.15), 0px 4px 12px -2px rgba(0, 0, 0, 0.2), 0px 2px 4px rgba(0, 0, 0, 0.1)"),
+      "0px 0px 0px 1px color(srgb 0 0 0 / 0.15)",
+    );
+    assert.equal(
+      suppressElevationShadows("0px 0px 2px rgba(0, 0, 0, 0.12), 0px 2px 4px rgba(0, 0, 0, 0.14)"),
+      "none",
+    );
   });
 });
 
@@ -648,6 +665,39 @@ for (const scale of SCALES) {
         { marginPx: 18, checks: { shadow: true, border: false } },
       );
       assert.ok((clippedToolbar.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 2, JSON.stringify(clippedToolbar.isolatedResult));
+
+      // 4b. Raised surface with Tailwind-style hairline ring (`0 0 0 1px`) + blurred drop shadow (`0 8px 16px`):
+      //     suppressElevationShadows preserves the 1px ring in the backdrop so intact surfaces read clean 0 while
+      //     an overlapping opaque bottom bar cutting the drop shadow is cleanly isolated as a horizontal outward-clip.
+      const ringedToolbarScene = (withBottomOccluder) => `
+        <div style="position:relative;width:280px;height:190px;background:#f4f4f6">
+          <div style="position:absolute;left:22px;top:18px;width:210px;height:52px;border-radius:14px;background:#dbe7fb"></div>
+          <div style="position:absolute;left:56px;top:78px;z-index:1">
+            <div id="target" style="width:128px;height:36px;border-radius:10px;background:#ffffff;box-shadow:0 0 0 1px rgba(15,23,42,0.18),0 8px 16px rgba(15,23,42,0.22)"></div>
+          </div>
+          ${withBottomOccluder ? '<div style="position:absolute;left:16px;top:121px;z-index:2;width:248px;height:52px;border-radius:12px;background:#ffffff"></div>' : ""}
+        </div>`;
+
+      const ringedIntact = await renderFixtureWithBackdrop(
+        "calibration-ring-toolbar-intact",
+        scale,
+        ringedToolbarScene(false),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(ringedIntact.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(ringedIntact.isolatedResult.findings));
+      assert.equal(ringedIntact.isolatedResult.completeness.cornerShadowCutoff.complete, true);
+
+      const ringedBottomCut = await renderFixtureWithBackdrop(
+        "calibration-ring-toolbar-occluded",
+        scale,
+        ringedToolbarScene(true),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.ok((ringedBottomCut.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 1, JSON.stringify(ringedBottomCut.isolatedResult));
+      assert.ok(
+        ringedBottomCut.isolatedResult.findings.some((f) => f.axis === "horizontal" && f.cutDirection === "outward-clip"),
+        JSON.stringify(ringedBottomCut.isolatedResult.findings),
+      );
 
       // 5. Busy striped background control: single-image -> unmeasured; backdrop -> clean 0 on intact smooth shadow.
       const busyBackdrop = await renderFixtureWithBackdrop(
