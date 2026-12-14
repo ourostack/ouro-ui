@@ -3238,7 +3238,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom < from && drawnTo >= keepFrom) from = Math.max(drawnFrom, keepFrom);
       // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnTo > to && drawnFrom <= keepTo) to = Math.min(drawnTo, keepTo);
-      if (!regroupedAny && wide.current && drawnFrom >= keepFrom && drawnTo <= keepTo) {
+      if (!regroupedAny && wide.current) {
         const margin = over - 60;
         // Stryker disable next-line EqualityOperator: a child that sits at the exact 60 px hysteresis pixel draws or not, and the next scroll corrects it.
         if (starts[drawnFrom]! <= viewTop - margin) from = Math.max(from, drawnFrom);
