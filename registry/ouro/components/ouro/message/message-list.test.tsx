@@ -110,14 +110,15 @@ async function wheel(scroller: HTMLElement, deltaY: number) {
   await settle(scroller);
 }
 
-/** Waits until the scroll position reads the same across two frames, no message springs, and no wheel carry is held in a translate. */
+/** Waits until the scroll position, scroll height, and mounted slots read the same across two frames, no message springs, and no wheel carry is held in a translate. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
   await expect
     .poll(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     })
     .toBe(true);
