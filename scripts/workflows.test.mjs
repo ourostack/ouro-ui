@@ -1121,7 +1121,7 @@ test("scheduled-failure.sh opens the issue once, then comments on it", () => {
   const now = Math.floor(Date.now() / 1000);
   assert.equal(quiet(now - 3600).status, 0);
   assert.equal(quiet(now - 25 * 3600).status, 0);
-  const calls = readFileSync(log, "utf8").trim().split("\n");
+  const calls = readFileSync(log, "utf8").trim().split("\n").filter((call) => !call.startsWith("api "));
   assert.match(calls[6], /^issue list /);
   assert.match(calls[7], /^issue view 7 --json createdAt,comments --jq /);
   assert.match(calls[8], /^issue list /);
@@ -1134,6 +1134,55 @@ test("scheduled-failure.sh opens the issue once, then comments on it", () => {
   assert.equal(calls[3], "issue comment 42 --body Failed again: https://github.com/o/r/actions/runs/1");
   assert.match(calls[4], /^issue list --state open --search in:title "Required checks drifted"/);
   assert.match(calls[5], /^issue create --title Required checks drifted --body The required checks drifted from main's rules: https:\/\/github\.com\/o\/r\/actions\/runs\/2/);
+});
+
+test("scheduled-failure.sh closes an issue near GitHub's comment cap, or one that refuses a comment, and opens a fresh one that names it (#3032)", () => {
+  const bin = scratchDir("ouro-gh-");
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash\nall="$*"\nprintf '%s\\n' "\${all//$'\\n'/ }" >> "${log}"\ncase "$1 $2" in\n  "issue list") printf 7 ;;\n  "issue create") echo https://github.com/o/r/issues/8 ;;\n  "issue comment") [ -z "$REFUSE" ] || { echo "Commenting is disabled on issues with more than 2500 comments" >&2; exit 1; } ;;\nesac\nif [ "$1" = api ]; then printf '%s' "$COUNT"; fi\n`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (env) => {
+    writeFileSync(log, "");
+    const result = spawnSync("bash", [join(root, "scripts/scheduled-failure.sh"), "https://github.com/o/r/actions/runs/9", "Headroom breaches on main", "Over", "Still over"], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", ...env }, [bin]) });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(log, "utf8").trim().split("\n").filter((call) => !call.startsWith("issue list") && !call.startsWith("issue view"));
+  };
+  const under = run({ COUNT: "100" });
+  assert.deepEqual(under, ["api repos/o/r/issues/7 --jq .comments", "issue comment 7 --body Still over"]);
+  const near = run({ COUNT: "2400" });
+  assert.match(near[1], /^issue create --title Headroom breaches on main --body Over: .*Continues #7/);
+  assert.equal(near[2], "issue close 7 --comment Closed so comments keep working: continued in https://github.com/o/r/issues/8");
+  assert.equal(near.length, 3);
+  const refused = run({ COUNT: "5", REFUSE: "1" });
+  assert.deepEqual(refused.map((call) => call.split(" ").slice(0, 2).join(" ")), ["api repos/o/r/issues/7", "issue comment", "issue create", "issue close"]);
+  const capped = run({ COUNT: "50", COMMENT_CAP: "40" });
+  assert.match(capped[1], /^issue create /);
+});
+
+test("scheduled-failure.sh keeps its quiet hours for a list it already reported, and reports a new line at once", () => {
+  const bin = scratchDir("ouro-gh-");
+  const log = join(bin, "calls.log");
+  const now = Math.floor(Date.now() / 1000);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash\nall="$*"\nprintf '%s\\n' "\${all//$'\\n'/ }" >> "${log}"\ncase "$*" in\n  "issue list"*) printf 7 ;;\n  *"createdAt,comments"*) printf '%s' ${now - 3600} ;;\n  *"body,comments"*) printf '%s' "- a.spec.ts\\n- b.spec.ts" ;;\nesac\n`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (list) => {
+    writeFileSync(log, "");
+    spawnSync("bash", [join(root, "scripts/scheduled-failure.sh"), "https://github.com/o/r/actions/runs/9", "Headroom breaches on main", "Over"], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", QUIET_HOURS: "24", QUIET_UNLESS_NEW: list }, [bin]) });
+    return readFileSync(log, "utf8").includes("issue comment 7");
+  };
+  assert.equal(run("- a.spec.ts\n- b.spec.ts"), false);
+  assert.equal(run("- a.spec.ts\n- c.spec.ts"), true);
+});
+
+test("the headroom report keeps quiet for 24 hours on a list the issue already has, so CI runs do not each add a comment (#3032)", () => {
+  const text = workflow("headroom-report.yml");
+  assert.match(text, /QUIET_HOURS: 24\n\s+QUIET_UNLESS_NEW: \$\{\{ steps\.breaches\.outputs\.list \}\}/);
 });
 
 // v0.7.0 was out for two hours while the site's llms.txt and main's README still gave install
