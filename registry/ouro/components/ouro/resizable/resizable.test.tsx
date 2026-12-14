@@ -2672,6 +2672,7 @@ describe("saved layout subscriptions", () => {
     notifySavedText("sub-other", "x");
     dispatchEvent(new StorageEvent("storage"));
     expect(listener).not.toHaveBeenCalled();
+    expect(cachedSavedText(undefined)).toBeNull();
     stop();
   });
 });
