@@ -1,6 +1,6 @@
 export const COMPOSED_VERSION = "1";
 
-// Vendored from ourostack/ouro-ui-core v1.15.0: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts, joined into one file by scripts/core-bundle.mts
+// Vendored from ourostack/ouro-ui-core v1.15.1: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts, joined into one file by scripts/core-bundle.mts
 // with the imports between them taken out. Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 // COMPOSED_VERSION above is the version of Ouro's composed-UI tree. (No comment goes before the first statement:
@@ -1976,33 +1976,33 @@ const LITERAL_PROPS: Readonly<Record<string, string>> = { gap: "gap", level: "le
 interface CBlock {
   kind: FluidBlockKind;
   at: string;
-  id?: string;
-  when?: Cond;
-  label?: Tpl;
+  id?: string | undefined;
+  when?: Cond | undefined;
+  label?: Tpl | undefined;
   props: Obj;
-  text?: Tpl;
-  url?: Val;
-  children?: CBlock[];
-  empty?: CBlock[];
-  source?: Val;
-  where?: Cond;
-  sort?: Val;
-  key?: Val;
-  take?: number;
-  items?: Tpl[];
-  itemTpl?: Tpl;
-  terms?: [Tpl, Tpl][];
-  detail?: Tpl;
-  hint?: Tpl;
-  alt?: Tpl;
-  bind?: string;
-  on?: string;
-  with?: Val;
-  current?: Cond;
-  action?: string;
-  input?: [string, Val][];
-  part?: string;
-  partProps?: [string, PartProp][];
+  text?: Tpl | undefined;
+  url?: Val | undefined;
+  children?: CBlock[] | undefined;
+  empty?: CBlock[] | undefined;
+  source?: Val | undefined;
+  where?: Cond | undefined;
+  sort?: Val | undefined;
+  key?: Val | undefined;
+  take?: number | undefined;
+  items?: Tpl[] | undefined;
+  itemTpl?: Tpl | undefined;
+  terms?: [Tpl, Tpl][] | undefined;
+  detail?: Tpl | undefined;
+  hint?: Tpl | undefined;
+  alt?: Tpl | undefined;
+  bind?: string | undefined;
+  on?: string | undefined;
+  with?: Val | undefined;
+  current?: Cond | undefined;
+  action?: string | undefined;
+  input?: [string, Val][] | undefined;
+  part?: string | undefined;
+  partProps?: [string, PartProp][] | undefined;
 }
 
 /** A host part's prop: text with references, a value or reference, or a condition, by the kind its spec gives. */
