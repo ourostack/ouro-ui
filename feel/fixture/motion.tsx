@@ -424,7 +424,7 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       const hit = document.elementFromPoint(x, y);
       if (!hit) continue;
       if (reaches(element, hit)) {
-        // A point on a control inside this one (a thumbnail in a scroller) presses that control; a gap in the container is taken first.
+        // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it; a gap in the container is taken first.
         if (!within(element, hit)) return { x, y };
         onInner ??= { x, y };
         continue;
@@ -435,10 +435,11 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
   return onInner ?? beside;
 }
 
-/** Whether `hit` is on another control a person can operate that `element` holds. */
+/** Whether `element`, a scroller, has `hit` on a control it holds that opens a popup (a thumbnail's viewer), which pressing there would open over it. */
 function within(element: Element, hit: Element): boolean {
+  if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) return false;
   const inner = hit.closest(selector);
-  return !!inner && inner !== element && element.contains(inner) && operable(inner);
+  return !!inner && inner !== element && element.contains(inner) && inner.hasAttribute("aria-haspopup") && operable(inner);
 }
 
 /**

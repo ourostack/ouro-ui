@@ -304,7 +304,8 @@ function ScrollerWithViewer() {
   return (
     <div>
       <div data-ouro="fixture-scroller" data-ouro-control="fixture-scroller" data-ouro-part="scroller" tabIndex={0} style={{ width: 240, height: 160, overflowY: "auto", padding: 40 }}>
-        <button type="button" data-ouro-control="fixture-scroller" data-ouro-part="thumbnail" style={{ width: 160, height: 80 }} onClick={() => setOpen(true)}>Thumbnail</button>
+        <button type="button" data-ouro-control="fixture-scroller" data-ouro-part="thumbnail" aria-haspopup="dialog" style={{ width: 160, height: 80 }} onClick={() => setOpen(true)}>Thumbnail</button>
+        <div style={{ height: 200 }} />
       </div>
       {open ? (
         <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }} onClick={() => setOpen(false)}>
