@@ -34,6 +34,7 @@ export interface ShowMoreBaseProps {
   /**
    * A stable name for what this shows (a message id), for `lines` and `maxHeight`. A row that mounts again with the
    * same key starts from its last measured fit, so it does not mount folded and then unfold. Without it, a mount measures afresh. The browser still measures and corrects it, so a changed width costs one write.
+   * With `maxHeight` and no key, content inside an element marked `data-ouro-fold-pending` is not measured: the host that marks it measures the fold itself, and a key that arrives later measures it.
    */
   measureKey?: string | number | undefined;
 
@@ -676,6 +677,8 @@ function ShowMoreHeight({
   useLayoutEffect(() => {
     if (unbounded) return;
     const content = contentRef.current!;
+    // A host that measures its folds itself marks the region until it has, and brings each key with its answer.
+    if (fitKey === undefined && content.closest("[data-ouro-fold-pending]") !== null) return;
     // A seed counts while its answer is still remembered; without the answer the first read is needed.
     // Stryker disable next-line ConditionalExpression: an unkeyed instance has no cache entry either, so `has(undefined)` answers the same
     const seededBox = fitKey !== undefined && fitCache.has(fitKey) ? seededFitBoxes.get(fitKey) : undefined;
