@@ -1638,6 +1638,12 @@ describe("seedShowMoreHeightFit", () => {
     expect(reads).toHaveBeenCalled();
   });
 
+  it("reads again when only the width differs from the seed", async () => {
+    seedShowMoreHeightFit("seed-wide", 120, undefined, false, { w: 200, h: 300 });
+    mount(keyed("seed-wide"));
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it("reads on mount for a seed without a size", async () => {
     seedShowMoreHeightFit("seed-no-size", 120, undefined, false);
     const { host } = mount(keyed("seed-no-size"));
