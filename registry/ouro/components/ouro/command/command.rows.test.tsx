@@ -195,11 +195,12 @@ describe("Command rows", () => {
   it("measures the list's overflow for rows that do not fit its room, and spares that read for rows that sit well inside it", async () => {
     await page.viewport(1280, 700);
     const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
-    let fits = 0;
+    let fits: string[] = [];
     Object.defineProperty(Element.prototype, "scrollHeight", {
       ...own,
       get(this: Element) {
-        if (this.getAttribute("role") === "listbox" && /at fit\d*[ (]/.test(new Error().stack ?? "")) fits += 1;
+        const stack = new Error().stack ?? "";
+        if (this.getAttribute("role") === "listbox" && /command\.tsx/.test(stack)) fits.push(stack.split("\n").slice(2, 5).map((line) => line.trim().replace(/\(.*[/]/, "(")).join(" < "));
         return own.get!.call(this);
       },
     });
@@ -210,7 +211,7 @@ describe("Command rows", () => {
       await show(count, grouped);
       await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
       await frames();
-      fits = 0;
+      fits = [];
       const box = listbox().parentElement!;
       box.style.width = `${box.getBoundingClientRect().width - 20}px`;
       await frames();
@@ -219,8 +220,9 @@ describe("Command rows", () => {
     };
     try {
       const short = await resized(3, false);
-      expect(short, "reads for three rows").toBe(0);
-      expect(await resized(40, true), "reads for forty rows").toBeGreaterThan(0);
+      expect(short, "reads for three rows").toEqual([]);
+      const long = await resized(40, true);
+      expect(long.length, "reads for forty rows").toBeGreaterThan(0);
     } finally {
       Object.defineProperty(Element.prototype, "scrollHeight", own);
     }
