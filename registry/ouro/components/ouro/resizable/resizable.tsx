@@ -5,6 +5,7 @@ import {
   Children,
   createContext,
   isValidElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -35,14 +36,16 @@ import {
   gripClass,
   groupClass,
   handleClass,
+  cachedSavedText,
   initialSizes,
   KEY_STEP,
   limits,
   panelClass,
+  notifySavedText,
   parseSaved,
-  readSavedText,
+  sameContent,
   storageKey,
-  subscribeStorage,
+  subscribeSavedText,
   type PanelLimits,
 } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 
@@ -136,9 +139,10 @@ const isPanel = (child: unknown): child is ReactElement<ResizablePanelProps> =>
 const isStray = (child: unknown) => !isValidElement(child) || typeof child.type === "string";
 
 function useByContent<T>(value: T): T {
-  const key = JSON.stringify(value);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => value, [key]);
+  const [held, setHeld] = useState(value);
+  if (sameContent(held, value)) return held;
+  setHeld(value);
+  return value;
 }
 
 /**
@@ -184,7 +188,8 @@ export function ResizableGroupFrame({
       hidden: props.hidden === true && kept[index] !== true,
     };
   });
-  const defaults = initialSizes(panels);
+  const stablePanels = useByContent(panels);
+  const defaults = useMemo(() => initialSizes(stablePanels), [stablePanels]);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
   const definedSum = defined.reduce((sum, panel) => sum + panel.defaultSize!, 0);
 
@@ -226,9 +231,10 @@ export function ResizableGroupFrame({
 
   // The saved layout is read as its raw text (a stable snapshot) after hydration, so the
   // server's default sizes match the first client render.
+  const subscribeSaved = useCallback((onChange: () => void) => subscribeSavedText(autoSaveId, onChange), [autoSaveId]);
   const savedText = useSyncExternalStore(
-    subscribeStorage,
-    () => readSavedText(autoSaveId),
+    subscribeSaved,
+    () => cachedSavedText(autoSaveId),
     () => null,
   );
   // `null` is the saved or default sizes; a layout for another number of panels is ignored.
@@ -313,7 +319,6 @@ export function ResizableGroupFrame({
   // Compared by content, so a re-render with the same panels hands the context the same objects
   // and a memoized child reading it is not walked again.
   const stableSizes = useByContent(sizes);
-  const stablePanels = useByContent(panels);
   const stableLabels = useByContent(labels);
   const stableIds = useByContent(ids);
   const onLayoutRef = useRef(onLayout);
@@ -326,7 +331,9 @@ export function ResizableGroupFrame({
       onLayoutRef.current?.(next);
       if (!autoSaveId) return;
       try {
-        localStorage.setItem(storageKey(autoSaveId), JSON.stringify(next));
+        const serialized = JSON.stringify(next);
+        localStorage.setItem(storageKey(autoSaveId), serialized);
+        notifySavedText(autoSaveId, serialized);
       } catch {
         // Storage is unavailable or full: the layout still applies for this visit.
       }
@@ -600,7 +607,7 @@ export interface ResizableHandleProps {
  * @claim "It has a 44px hit area on touch screens" registry/ouro/components/ouro/resizable/resizable.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.tsx, /<TouchTarget/)
  * @claim "a `collapsible` panel's smallest is 0" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > lets the keys take a collapsible panel to 0 and back, and Home to 0)
  */
-export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: ResizableHandleProps): JSX.Element | null {
+export const ResizableHandle = memo(function ResizableHandle({ "aria-label": ariaLabel, withHandle }: ResizableHandleProps): JSX.Element | null {
   const group = useContext(GroupContext);
   const index = useContext(ItemContext);
   if (!group || index === undefined) {
@@ -781,7 +788,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );
-}
+});
 
 /** Props for {@link Resizable}. */
 export interface ResizableProps extends ResizableGroupProps {

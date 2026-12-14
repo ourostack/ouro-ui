@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
+import { sameContent } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -1267,6 +1268,64 @@ describe("Resizable autoSaveId", () => {
     expect(localStorage.getItem("ouro-resizable:first")).toBeNull();
   });
 
+  it("reads a saved layout from storage once for groups sharing an id, and keeps them in step in the same window", async () => {
+    localStorage.setItem("ouro-resizable:shared", JSON.stringify([45, 55]));
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const screen = await render(
+      <>
+        <Editor autoSaveId="shared" />
+        <Editor autoSaveId="shared" />
+      </>,
+    );
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["45", "45"]);
+    expect(read.mock.calls.filter(([key]) => key === "ouro-resizable:shared")).toHaveLength(1);
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["55", "55"]);
+    expect(read.mock.calls.filter(([key]) => key === "ouro-resizable:shared")).toHaveLength(1);
+  });
+
+  it("reads storage again when another tab saves, and when a group has no id", async () => {
+    localStorage.setItem("ouro-resizable:tabs", JSON.stringify([45, 55]));
+    const screen = await render(<Editor autoSaveId="tabs" />);
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    localStorage.setItem("ouro-resizable:tabs", JSON.stringify([35, 65]));
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage")));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+    await screen.rerender(<Editor />);
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage")));
+    expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+  });
+
+  it("forgets a layout once its last group leaves, so a later mount reads what storage holds", async () => {
+    localStorage.setItem("ouro-resizable:gone", JSON.stringify([45, 55]));
+    const first = await render(<Editor autoSaveId="gone" />);
+    await expect.poll(() => first.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    await first.unmount();
+    localStorage.setItem("ouro-resizable:gone", JSON.stringify([35, 65]));
+    const second = await render(<Editor autoSaveId="gone" />);
+    await expect.poll(() => second.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+  });
+
+  it("keeps the other groups' layout when one of two sharing an id leaves", async () => {
+    localStorage.setItem("ouro-resizable:pair", JSON.stringify([45, 55]));
+    const screen = await render(
+      <>
+        <Editor key="a" autoSaveId="pair" />
+        <Editor key="b" autoSaveId="pair" />
+      </>,
+    );
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["45", "45"]);
+    await screen.rerender(
+      <>
+        <Editor key="a" autoSaveId="pair" />
+      </>,
+    );
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("55");
+  });
+
   it.each([
     ["not JSON", "{"],
     ["the wrong count", "[50, 25, 25]"],
@@ -2463,5 +2522,25 @@ describe("Resizable holdFirst", () => {
     await dragHandle(screen.handles[0]!, 40, 0);
     await expect.poll(() => document.activeElement === screen.handles[0]).toBe(false);
     await screen.unmount();
+  });
+});
+
+describe("sameContent", () => {
+  it.each([
+    ["the same value", 1, 1, true],
+    ["lists of equal numbers", [1, 2], [1, 2], true],
+    ["lists of different lengths", [1], [1, 2], false],
+    ["a list and a number", [1], 1, false],
+    ["lists with different numbers", [1, 2], [1, 3], false],
+    ["lists of objects with equal fields", [{ a: 1 }], [{ a: 1 }], true],
+    ["objects with a different field value", [{ a: 1 }], [{ a: 2 }], false],
+    ["objects with a different number of fields", [{ a: 1 }], [{ a: 1, b: 2 }], false],
+    ["objects with different field names", [{ a: 1 }], [{ b: 1 }], false],
+    ["an object and null", [{ a: 1 }], [null], false],
+    ["null and an object", [null], [{ a: 1 }], false],
+    ["an object and a number", [{ a: 1 }], [1], false],
+    ["a number and an object", [1], [{ a: 1 }], false],
+  ])("compares %s", (_name, a, b, same) => {
+    expect(sameContent(a, b)).toBe(same);
   });
 });
