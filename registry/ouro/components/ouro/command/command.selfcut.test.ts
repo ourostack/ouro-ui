@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldSkipSelfCutFit } from "@/registry/ouro/components/ouro/command/command-styles";
+import { canSkipOverflowFit, shouldSkipSelfCutFit } from "@/registry/ouro/components/ouro/command/command-styles";
 
 const cut = { cut: "120px", winH: 800, boxWidth: 400 };
 
@@ -19,5 +19,21 @@ describe("shouldSkipSelfCutFit", () => {
 
   it("fits for a window resize, which no observer reported", () => {
     expect(shouldSkipSelfCutFit(false, false, cut, "120px", 800, 400)).toBe(false);
+  });
+});
+
+describe("canSkipOverflowFit", () => {
+  it("skips the overflow reads for a list that fits strictly inside its box and its max-height", () => {
+    expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
+  });
+
+  it("measures when the list is cut, shares its box, or reaches a limit", () => {
+    expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 101, false)).toBe(false);
+    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", Number.NaN, 400, false)).toBe(false);
   });
 });

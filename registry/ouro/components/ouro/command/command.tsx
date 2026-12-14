@@ -52,6 +52,7 @@ import {
   matchesQuery,
   queryMatch,
   queryRanges,
+  canSkipOverflowFit,
   shouldSkipSelfCutFit,
   type SelfCutState,
   type TextRange,
@@ -813,7 +814,12 @@ export function Command(props: CommandProps): JSX.Element {
     // Base UI shows the palette in the commit just after this one, which a microtask comes after: still in the task of
     // the key that opened it, before any later key. A palette shut again by then has no search to focus, or a hidden one.
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
-    queueMicrotask(() => searchInputRef.current?.focus());
+    const input = searchInputRef.current;
+    if (input && !popupRef.current?.hidden) {
+      input.focus({ preventScroll: true });
+      if (document.activeElement === input) return;
+    }
+    queueMicrotask(() => searchInputRef.current?.focus({ preventScroll: true }));
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
@@ -1098,7 +1104,7 @@ export function Command(props: CommandProps): JSX.Element {
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
                 initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== popupRef.current!.querySelector("input")
+                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== (searchInputRef.current ?? popupRef.current!.querySelector("input"))
                 }
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
@@ -1390,7 +1396,14 @@ function CommandList({ children, className, holding, snap }: { children: (group:
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
         let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) if (other !== node && other.childNodes.length > 0) room -= (other as HTMLElement).offsetHeight;
+        let hasSibling = false;
+        for (const other of box.children) if (other !== node && other.childNodes.length > 0) ((hasSibling = true), (room -= (other as HTMLElement).offsetHeight));
+        const boxContentH = boxEntry?.contentBoxSize?.[0]?.blockSize ?? boxEntry?.contentRect?.height;
+        // A list well inside its box and its own max-height has no overflow to cut: the offset and scroll reads are skipped.
+        if (!hasSibling && !node.style.maxHeight && typeof boxContentH === "number") {
+          const listMax = getComputedStyle(node).maxHeight;
+          if (canSkipOverflowFit(boxContentH, node.style.maxHeight, room, listMax.endsWith("px") ? parseFloat(listMax) : Infinity, hasSibling)) return void (settled.current = Math.round(boxContentH));
+        }
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;

@@ -17,6 +17,7 @@ export {
   commandRecentsClass,
   fairShare,
   matchesQuery,
+  canSkipOverflowFit,
   oneEditApart,
   queryMatch,
   queryRanges,
@@ -326,4 +327,14 @@ function shouldSkipSelfCutFit(
   if (!fromObserver || dirty || !selfCut) return false;
   if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
   return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
+}
+
+/**
+ * Whether an auto-height list fits strictly inside both its box and its own max-height, so no cut is needed and the
+ * layout reads that look for an overflow can be skipped.
+ *
+ * @internal
+ */
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && typeof boxContentH === "number" && boxContentH > 0 && Number.isFinite(room) && boxContentH + 1 < Math.min(room, nodeMax);
 }
