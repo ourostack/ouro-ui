@@ -5,19 +5,391 @@ import { page, userEvent } from "vitest/browser";
 import { FluidSurface, type FluidSurfaceProps } from "@/registry/ouro/components/ouro/fluid-surface/fluid-surface";
 import { patchFluid, type FluidProgram, type FluidRun, type Obj } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import cook from "@/test/fixtures/a2ui/fluid/cook-peek-resume.json";
-import rearrange from "@/test/fixtures/a2ui/fluid/cook-live-rearrange.json";
-import catalog from "@/test/fixtures/a2ui/recipe.catalog.json";
 
-// Runs in Chromium and WebKit. The program and the recipe are core's conformance case cook-peek-resume.json: a cook
-// mode with a step, a timer and a peek at the ingredients, on synthetic data. The clock is the test's own, through the
-// surface's `now`, so every timer reads the same on every run.
+// Runs in Chromium and WebKit. The program, the recipe and the patch are those of core's conformance cases
+// cook-peek-resume.json and cook-live-rearrange.json (test/a2ui.test.ts replays them): a cook mode with a step, a timer
+// and a peek at the ingredients, on synthetic data. The catalog is a recipe app's, cut down to what these tests use. The
+// clock is the test's own, through the surface's `now`, so every timer reads the same on every run.
 
-const program = cook.program as unknown as FluidProgram;
-const data = cook.data as unknown as Obj;
+const field = (label: string, kind = "string", optional = false) => ({ label, kind, optional });
+const catalog = {
+  catalogId: "https://example.com/a2ui/catalog.json",
+  components: Object.fromEntries(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "TextField", "Checkbox", "Select", "ActionButton"].map((n) => [n, {}])),
+  metadata: {
+    extensions: {
+      bot_ouroboros_hx: {
+        actions: {
+          get_recipe: { consent: "read", press: "run", label: "Open recipe", description: "Open the whole recipe.", input: { recipe: field("Recipe") } },
+          add_recipe_to_shopping_list: { consent: "write", press: "run", label: "Add ingredients to list", description: "Add this recipe's ingredients to your shopping list.", input: { recipe: field("Recipe"), servings: field("Servings", "integer", true) } },
+        },
+      },
+    },
+  },
+};
+
+const program = {
+  "fluid": 1,
+  "start": "cook",
+  "state": {
+    "step": {
+      "index": "/recipe/steps"
+    },
+    "timer": {
+      "timer": null
+    },
+    "query": {
+      "text": ""
+    },
+    "picked": {
+      "text": null
+    }
+  },
+  "views": {
+    "cook": [
+      {
+        "heading": "{/recipe/title}",
+        "level": 1
+      },
+      {
+        "badge": "Step {@step.n} of {@step.count}",
+        "id": "position"
+      },
+      {
+        "text": "{/recipe/steps/@step/text}",
+        "id": "instruction"
+      },
+      {
+        "row": [
+          {
+            "button": "Start {/recipe/steps/@step/seconds|clock} timer",
+            "on": "startTimer",
+            "id": "start-timer",
+            "when": {
+              "all": [
+                "/recipe/steps/@step/seconds",
+                "!@timer.running"
+              ]
+            }
+          },
+          {
+            "badge": "{@timer.left|clock} left",
+            "tone": "info",
+            "id": "timer",
+            "when": "@timer.running"
+          },
+          {
+            "badge": "Timer done",
+            "tone": "success",
+            "id": "timer-done",
+            "when": "@timer.done"
+          }
+        ],
+        "id": "timer-row"
+      },
+      {
+        "row": [
+          {
+            "button": "Previous step",
+            "on": "prev",
+            "id": "prev",
+            "when": "!@step.first"
+          },
+          {
+            "button": "Next step",
+            "on": "next",
+            "primary": true,
+            "id": "next",
+            "when": "!@step.last"
+          },
+          {
+            "button": "Ingredients",
+            "on": "peekIngredients",
+            "id": "peek-ingredients"
+          }
+        ],
+        "id": "controls"
+      }
+    ],
+    "ingredients": [
+      {
+        "heading": "Ingredients",
+        "level": 1
+      },
+      {
+        "field": "Find an ingredient",
+        "bind": "@query",
+        "id": "find"
+      },
+      {
+        "for": "/recipe/ingredients",
+        "where": {
+          "has": [
+            "./name",
+            "@query"
+          ]
+        },
+        "key": "./name",
+        "id": "ingredient-list",
+        "each": [
+          {
+            "button": "{./name}, {./amount}",
+            "on": "pick",
+            "with": "./name",
+            "current": {
+              "eq": [
+                "./name",
+                "@picked"
+              ]
+            },
+            "id": "pick"
+          }
+        ],
+        "empty": [
+          {
+            "text": "No ingredient matches.",
+            "muted": true,
+            "id": "no-match"
+          }
+        ]
+      },
+      {
+        "button": "Back to step {@step.n}",
+        "on": "back",
+        "primary": true,
+        "id": "back-to-step"
+      }
+    ],
+    "ingredient": [
+      {
+        "for": "/recipe/ingredients",
+        "where": {
+          "eq": [
+            "./name",
+            "@picked"
+          ]
+        },
+        "key": "./name",
+        "id": "picked-ingredient",
+        "each": [
+          {
+            "heading": "{./name}",
+            "level": 1,
+            "id": "picked-name"
+          },
+          {
+            "terms": [
+              [
+                "Amount",
+                "{./amount}"
+              ]
+            ],
+            "id": "picked-amount"
+          },
+          {
+            "list": "./uses",
+            "item": "Used in step {.}",
+            "id": "picked-uses"
+          }
+        ]
+      },
+      {
+        "action": "add_recipe_to_shopping_list",
+        "input": {
+          "recipe": "/recipe/id",
+          "servings": "/recipe/servings"
+        },
+        "id": "add-to-list"
+      },
+      {
+        "button": "Back to ingredients",
+        "on": "back",
+        "id": "back-to-list"
+      }
+    ]
+  },
+  "on": {
+    "next": [
+      {
+        "next": "step"
+      },
+      {
+        "stop": "timer"
+      }
+    ],
+    "prev": [
+      {
+        "prev": "step"
+      },
+      {
+        "stop": "timer"
+      }
+    ],
+    "startTimer": [
+      {
+        "start": "timer",
+        "seconds": "/recipe/steps/@step/seconds"
+      }
+    ],
+    "peekIngredients": [
+      {
+        "peek": "ingredients"
+      }
+    ],
+    "pick": [
+      {
+        "set": "picked",
+        "to": "$value"
+      },
+      {
+        "peek": "ingredient"
+      }
+    ],
+    "back": [
+      {
+        "back": true
+      }
+    ]
+  }
+} as unknown as FluidProgram;
+
+const data: Obj = {
+  "recipe": {
+    "id": "rcp_lemon_orzo",
+    "title": "Lemon orzo",
+    "servings": 4,
+    "ingredients": [
+      {
+        "name": "Orzo",
+        "amount": "300 g",
+        "uses": [
+          3
+        ]
+      },
+      {
+        "name": "Butter",
+        "amount": "30 g",
+        "uses": [
+          2
+        ]
+      },
+      {
+        "name": "Garlic",
+        "amount": "2 cloves",
+        "uses": [
+          2
+        ]
+      },
+      {
+        "name": "Stock",
+        "amount": "750 ml",
+        "uses": [
+          3
+        ]
+      },
+      {
+        "name": "Lemon",
+        "amount": "2",
+        "uses": [
+          4
+        ]
+      },
+      {
+        "name": "Parmesan",
+        "amount": "40 g",
+        "uses": [
+          5
+        ]
+      },
+      {
+        "name": "Lemon thyme",
+        "amount": "4 sprigs",
+        "uses": [
+          5
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "text": "Bring a pan of salted water to the boil.",
+        "seconds": 0
+      },
+      {
+        "text": "Melt the butter and soften the garlic.",
+        "seconds": 120
+      },
+      {
+        "text": "Toast the orzo, then add the stock a ladle at a time.",
+        "seconds": 600
+      },
+      {
+        "text": "Stir in the lemon juice and zest.",
+        "seconds": 0
+      },
+      {
+        "text": "Fold in the parmesan and thyme, then rest.",
+        "seconds": 180
+      }
+    ]
+  }
+};
+
+const rearrange = {
+  "state": {
+    "onlyThisStep": {
+      "flag": true
+    }
+  },
+  "blocks": {
+    "instruction": {
+      "row": [
+        {
+          "card": [
+            {
+              "text": "{/recipe/steps/@step/text}",
+              "id": "instruction-text"
+            }
+          ],
+          "id": "step-card"
+        },
+        {
+          "card": [
+            {
+              "check": "Only this step",
+              "bind": "@onlyThisStep",
+              "id": "only-this-step"
+            },
+            {
+              "for": "/recipe/ingredients",
+              "where": {
+                "any": [
+                  "!@onlyThisStep",
+                  {
+                    "has": [
+                      "./uses",
+                      "@step.n"
+                    ]
+                  }
+                ]
+              },
+              "key": "./name",
+              "id": "beside",
+              "each": [
+                {
+                  "text": "{./amount} {./name}",
+                  "id": "beside-item"
+                }
+              ]
+            }
+          ],
+          "id": "ingredients-card"
+        }
+      ]
+    }
+  }
+};
+
 const rearranged = (() => {
-  const patch = (rearrange.script as { patch?: { state?: unknown } }[]).find((e) => e.patch?.state !== undefined)!.patch;
-  const p = patchFluid(program, patch);
+  const p = patchFluid(program, rearrange);
   if (!("program" in p)) throw new Error("the rearranging patch doesn't apply");
   return p.program;
 })();
