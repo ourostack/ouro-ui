@@ -50,7 +50,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
       const budget = await measure(`<div id="pane"><header id="chrome" style="height:101px">Meeting</header>${rows}</div>`);
       assert.equal(budget.measures.chromeBudgetOver, 1);
       assert.equal(budget.measures.chromeOcclusion, 0, "flow reserves space for the header");
-      for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf"]) {
+      for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]) {
         assert.equal(typeof budget.measures[name], "number", `${name} remains registered alongside reading-pane measures`);
         assert.ok(Array.isArray(budget.evidence[name]));
       }
@@ -284,6 +284,62 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         <div id="pane" style="height:100%;background:white">${rows}</div>
       </div>`);
       assert.equal(floatingOverPane.measures.opaqueScrollShelf, 0, "floating glass pills directly over a full-bleed scrollport pass");
+
+      const ghostGutter = await measure(`<div data-ouro="message-list" style="width:360px;height:300px">
+        <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+          <div data-ouro-message-list-content="" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+            <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;gap:8px;height:auto">
+              <span data-ouro-message-gutter="" style="display:flex;width:32px;flex-shrink:0"></span>
+              <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+            </article>
+            <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+              <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+            </article>
+          </div>
+        </div>
+      </div>`);
+      assert.equal(ghostGutter.measures.ghostAvatarGutter, 1, "an empty avatar gutter in an avatarless list fails");
+      assert.equal(ghostGutter.evidence.ghostAvatarGutter[0].measurements.asymmetryPx, 40);
+
+      const tangentComposer = await measure(`<div style="position:relative;width:360px;height:300px">
+        <div data-ouro="message-list" style="height:100%">
+          <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+            <div data-ouro-message-list-content="" style="padding:16px 16px 88px;display:flex;flex-direction:column;gap:12px">
+              <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+              </article>
+              <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div style="position:absolute;left:16px;right:16px;bottom:12px">
+          <div data-ouro-composer-frame="" style="height:44px;border:1px solid #ccc;border-radius:16px;background:white"></div>
+        </div>
+      </div>`);
+      assert.equal(tangentComposer.measures.floatingPlaneTangent, 1, "a floating composer flush with painted bubbles fails");
+      assert.equal(tangentComposer.evidence.floatingPlaneTangent[0].measurements.tangentOrWider, 1);
+
+      const insetComposer = await measure(`<div style="position:relative;width:360px;height:300px">
+        <div data-ouro="message-list" style="height:100%">
+          <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+            <div data-ouro-message-list-content="" style="padding:16px 16px 88px;display:flex;flex-direction:column;gap:12px">
+              <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+              </article>
+              <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div style="position:absolute;left:32px;right:32px;bottom:12px">
+          <div data-ouro-composer-frame="" style="height:44px;border:1px solid #ccc;border-radius:16px;background:white"></div>
+        </div>
+      </div>`);
+      assert.equal(insetComposer.measures.ghostAvatarGutter, 0, "an avatarless list without empty gutters passes");
+      assert.equal(insetComposer.measures.floatingPlaneTangent, 0, "a symmetrically inset floating composer passes");
     } finally {
       await browser.close();
     }

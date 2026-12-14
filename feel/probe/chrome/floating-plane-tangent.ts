@@ -1,0 +1,174 @@
+import { allowed, finding, tokenPx, visible, type ChromeFinding } from "./common.ts";
+import { visibleGutterAvatarRect } from "./ghost-avatar-gutter.ts";
+
+const ALLOW_RULES = ["floating-plane-tangent", "floatingPlaneTangent"] as const;
+const MIN_OVERHANG_FALLBACK_PX = 8;
+const MAX_ASYMMETRY_PX = 4;
+const MIN_STREAM_WIDTH_PX = 280;
+const MIN_FRAME_WIDTH_PX = 120;
+const MIN_FRAME_HEIGHT_PX = 24;
+const MIN_OVERLAP_PX = 2;
+const EDGE_EPSILON_PX = 0.5;
+const MAX_PANE_WALK = 3;
+const MAX_PANE_WIDTH_SLACK_PX = 48;
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function hasPositionedAncestorWithin(element: Element, stopAt: Element): boolean {
+  for (let node: Element | null = element; node && node !== stopAt; node = node.parentElement) {
+    if (/^(absolute|fixed|sticky)$/.test(getComputedStyle(node).position)) return true;
+  }
+  return false;
+}
+
+function nearestConversationPane(list: Element): Element {
+  const listWidth = list.getBoundingClientRect().width;
+  let pane: Element = list;
+  for (let step = 0; step < MAX_PANE_WALK; step++) {
+    const parent = pane.parentElement;
+    if (!parent || parent === document.body || parent === document.documentElement) break;
+    if (parent.getBoundingClientRect().width > listWidth + MAX_PANE_WIDTH_SLACK_PX) break;
+    pane = parent;
+  }
+  return pane;
+}
+
+function findFloatingComposerFrames(list: Element, scroller: Element, content: Element): Element[] {
+  const scrollerRect = scroller.getBoundingClientRect();
+  const pane = nearestConversationPane(list);
+  const listDialog = list.closest('[role="dialog"], [role="alertdialog"]');
+  const raw = new Set<Element>([
+    ...pane.querySelectorAll("[data-ouro-composer-frame]"),
+    ...list.querySelectorAll('[data-ouro-message-list-foot] :is([data-ouro-composer-frame], textarea, [contenteditable="true"], [role="textbox"])'),
+  ]);
+
+  const frames: Element[] = [];
+  for (const el of raw) {
+    if (content.contains(el) || !visible(el) || allowed(el, ...ALLOW_RULES)) continue;
+    // Skip an inner editor when its own composer frame is already in the candidate set.
+    const ownFrame = el.closest("[data-ouro-composer-frame]");
+    if (ownFrame && ownFrame !== el && raw.has(ownFrame)) continue;
+    const elDialog = el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [data-ouro="popover"]');
+    if (elDialog && elDialog !== listDialog) continue;
+
+    const inFoot = el.closest("[data-ouro-message-list-foot]") !== null && list.contains(el);
+    if (!inFoot && !hasPositionedAncestorWithin(el, pane)) continue;
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width < MIN_FRAME_WIDTH_PX || rect.height < MIN_FRAME_HEIGHT_PX) continue;
+    const vOverlap = Math.min(rect.bottom, scrollerRect.bottom) - Math.max(rect.top, scrollerRect.top);
+    const hOverlap = Math.min(rect.right, scrollerRect.right) - Math.max(rect.left, scrollerRect.left);
+    if (vOverlap < MIN_OVERLAP_PX || hOverlap < MIN_OVERLAP_PX) continue;
+    frames.push(el);
+  }
+  return frames;
+}
+
+/**
+ * Checks Z-plane separation between a floating composer and the scrolling message stream behind it:
+ * painted message edges (bubbles and visible avatars, never `<article>` wrapper boxes) should extend
+ * symmetrically past both sides of the floating composer by at least `--ouro-size-2` (8 px), avoiding
+ * 0 px edge tangents, composers wider than the stream, and left/right visual asymmetry.
+ * Opt out with `data-ouro-allow="floating-plane-tangent"` (or `floatingPlaneTangent`) and `data-ouro-allow-why`.
+ */
+export function floatingPlaneTangent(): ChromeFinding[] {
+  const findings: ChromeFinding[] = [];
+  const minOverhang = Math.max(MIN_OVERHANG_FALLBACK_PX, tokenPx("--ouro-size-2") || MIN_OVERHANG_FALLBACK_PX);
+
+  for (const list of document.querySelectorAll('[data-ouro="message-list"]')) {
+    if (!visible(list) || allowed(list, ...ALLOW_RULES)) continue;
+    const scroller = list.querySelector("[data-ouro-message-list-scroller]");
+    const content = list.querySelector("[data-ouro-message-list-content]") ?? list;
+    if (!scroller || !visible(scroller)) continue;
+
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (scrollerRect.width < MIN_STREAM_WIDTH_PX) continue;
+
+    const frames = findFloatingComposerFrames(list, scroller, content);
+    if (frames.length === 0) continue;
+
+    const rows = [...content.querySelectorAll('[data-ouro="message"]')].filter((row) => {
+      if (row.closest('[data-ouro="message-list"]') !== list) return false;
+      if (!visible(row)) return false;
+      return row.getAttribute("data-role") !== "system";
+    });
+    if (rows.length === 0) continue;
+
+    const inViewRows = rows.filter((row) => {
+      const bubble = row.querySelector("[data-ouro-message-content]");
+      if (!bubble || !visible(bubble)) return false;
+      const rect = bubble.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && rect.bottom > scrollerRect.top && rect.top < scrollerRect.bottom;
+    });
+    const sampledRows = inViewRows.length > 0 ? inViewRows : rows;
+
+    const rtl = getComputedStyle(content).direction === "rtl";
+    const leftEdges: number[] = [];
+    const rightEdges: number[] = [];
+
+    for (const row of sampledRows) {
+      const bubble = row.querySelector("[data-ouro-message-content]");
+      if (!bubble || !visible(bubble)) continue;
+      const bubbleRect = bubble.getBoundingClientRect();
+      if (bubbleRect.width <= 0 || bubbleRect.height <= 0) continue;
+
+      const gutter = row.querySelector("[data-ouro-message-gutter]");
+      const avatarRect = gutter && visible(gutter) ? visibleGutterAvatarRect(gutter) : null;
+      const paintedLeft = avatarRect ? Math.min(bubbleRect.left, avatarRect.left) : bubbleRect.left;
+      const paintedRight = avatarRect ? Math.max(bubbleRect.right, avatarRect.right) : bubbleRect.right;
+
+      const variant = row.getAttribute("data-variant");
+      const isUser = row.getAttribute("data-role") === "user";
+      if (variant === "post") {
+        leftEdges.push(paintedLeft);
+        rightEdges.push(paintedRight);
+      } else if (isUser) {
+        if (rtl) leftEdges.push(paintedLeft);
+        else rightEdges.push(paintedRight);
+      } else {
+        if (rtl) rightEdges.push(paintedRight);
+        else leftEdges.push(paintedLeft);
+      }
+    }
+
+    if (leftEdges.length === 0 && rightEdges.length === 0) continue;
+    const streamLeft = leftEdges.length > 0 ? Math.min(...leftEdges) : null;
+    const streamRight = rightEdges.length > 0 ? Math.max(...rightEdges) : null;
+    const streamWidth =
+      streamLeft !== null && streamRight !== null ? streamRight - streamLeft : content.getBoundingClientRect().width;
+    if (streamWidth < MIN_STREAM_WIDTH_PX) continue;
+
+    for (const frame of frames) {
+      const frameRect = frame.getBoundingClientRect();
+      const leftOverhangPx = streamLeft !== null ? frameRect.left - streamLeft : null;
+      const rightOverhangPx = streamRight !== null ? streamRight - frameRect.right : null;
+      const asymmetryPx =
+        leftOverhangPx !== null && rightOverhangPx !== null ? Math.abs(leftOverhangPx - rightOverhangPx) : null;
+
+      const leftFault = leftOverhangPx !== null && leftOverhangPx < minOverhang - EDGE_EPSILON_PX;
+      const rightFault = rightOverhangPx !== null && rightOverhangPx < minOverhang - EDGE_EPSILON_PX;
+      const asymmetryFault = asymmetryPx !== null && asymmetryPx > MAX_ASYMMETRY_PX;
+
+      if (!leftFault && !rightFault && !asymmetryFault) continue;
+
+      findings.push(
+        finding(
+          frame,
+          {
+            minOverhangPx: round1(minOverhang),
+            ...(leftOverhangPx !== null ? { leftOverhangPx: round1(leftOverhangPx) } : {}),
+            ...(rightOverhangPx !== null ? { rightOverhangPx: round1(rightOverhangPx) } : {}),
+            ...(asymmetryPx !== null ? { asymmetryPx: round1(asymmetryPx) } : {}),
+            tangentOrWider: leftFault || rightFault ? 1 : 0,
+            asymmetric: asymmetryFault ? 1 : 0,
+          },
+          list,
+        ),
+      );
+    }
+  }
+
+  return findings;
+}
