@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
+import { NativeButton, NativeToggle } from "@/registry/ouro/lib/ouro/native-button";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
@@ -136,5 +136,79 @@ describe("NativeButton", () => {
     expect(button.hasAttribute("aria-disabled")).toBe(false);
     expect(press(button, "keydown", { key: "Enter" }).defaultPrevented).toBe(false);
     expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("NativeToggle", () => {
+  it("keeps its own state, flips on a click and reports it with aria-pressed and data-pressed", async () => {
+    const onPressedChange = vi.fn();
+    const { container } = await render(<NativeToggle defaultPressed onPressedChange={onPressedChange}>Bold</NativeToggle>);
+    const button = container.querySelector("button")!;
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.hasAttribute("data-pressed")).toBe(true);
+    await act(async () => button.click());
+    expect(onPressedChange).toHaveBeenLastCalledWith(false);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.hasAttribute("data-pressed")).toBe(false);
+  });
+
+  it("follows pressed when controlled and leaves the flip to its owner", async () => {
+    const onPressedChange = vi.fn();
+    const { container } = await render(<NativeToggle pressed={false} onPressedChange={onPressedChange}>Bold</NativeToggle>);
+    const button = container.querySelector("button")!;
+    await act(async () => button.click());
+    expect(onPressedChange).toHaveBeenCalledWith(true);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps no state of its own while controlled, so letting go of control starts from its own default", async () => {
+    function Host() {
+      const [controlled, setControlled] = useState(true);
+      return (
+        <>
+          <NativeToggle {...(controlled ? { pressed: false } : {})}>Bold</NativeToggle>
+          <button type="button" onClick={() => setControlled(false)}>release</button>
+        </>
+      );
+    }
+    const { container } = await render(<Host />);
+    const [toggle, release] = Array.from(container.querySelectorAll("button"));
+    await act(async () => toggle!.click());
+    await act(async () => release!.click());
+    expect(toggle!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("does nothing on a click while disabled, and when the click handler prevents the default", async () => {
+    const onPressedChange = vi.fn();
+    const { container } = await render(
+      <>
+        <NativeToggle disabled focusableWhenDisabled onPressedChange={onPressedChange}>A</NativeToggle>
+        <NativeToggle onClick={(event) => event.preventDefault()} onPressedChange={onPressedChange}>B</NativeToggle>
+      </>,
+    );
+    for (const button of container.querySelectorAll("button")) await act(async () => button.click());
+    expect(onPressedChange).not.toHaveBeenCalled();
+    expect(container.querySelector("button")!.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("starts off by default, turns on with a click, and a controlled on shows data-pressed", async () => {
+    const onClick = vi.fn();
+    const onPressedChange = vi.fn();
+    const { container } = await render(
+      <>
+        <NativeToggle onClick={onClick} onPressedChange={onPressedChange}>A</NativeToggle>
+        <NativeToggle pressed>B</NativeToggle>
+      </>,
+    );
+    const [a, b] = Array.from(container.querySelectorAll("button"));
+    expect(a!.getAttribute("aria-pressed")).toBe("false");
+    expect(a!.hasAttribute("data-pressed")).toBe(false);
+    expect(b!.getAttribute("aria-pressed")).toBe("true");
+    expect(b!.getAttribute("data-pressed")).toBe("");
+    await act(async () => a!.click());
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onPressedChange).toHaveBeenLastCalledWith(true);
+    expect(a!.getAttribute("aria-pressed")).toBe("true");
+    expect(a!.getAttribute("data-pressed")).toBe("");
   });
 });
