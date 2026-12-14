@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit, type Page, type Request } from "playwright";
+import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
@@ -362,7 +363,7 @@ const settle = async (page: Page, service: ProbeService, story: string) => {
   await paint(page);
 };
 for (const engine of engines) {
-  const browser = await (engine === "chromium" ? chromium : webkit).launch();
+  const browser = await launchBrowser(engine === "chromium" ? chromium : webkit);
   versions.push(`${engine} ${browser.version()}`);
   const services: ProbeService[] = [];
   try {
