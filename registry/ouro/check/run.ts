@@ -529,16 +529,16 @@ export const turnsOf = (slots: number) => {
 /**
  * Deals units of work to `n` shards by weight, heavier units going first to the shard with the lighter load. Ties go to
  * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
- * A unit without a weight weighs the median of the known ones.
+ * A unit without a weight weighs the median of the known ones; a unit's own `weight` scales its page's weight.
  */
-export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
+export const dealUnits = (units: Array<{ page: string; weight?: number }>, weights: Record<string, number>, n: number): number[] => {
   const known = Object.values(weights).sort((a, b) => a - b);
   const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
-  const weigh = (page: string) => weights[page] ?? median;
+  const weigh = (unit: { page: string; weight?: number }) => (weights[unit.page] ?? median) * (unit.weight ?? 1);
   const load = Array.from({ length: n }, () => 0);
   const dealt = Array.from({ length: units.length }, () => 0);
   units
-    .map((unit, i) => ({ i, w: weigh(unit.page) }))
+    .map((unit, i) => ({ i, w: weigh(unit) }))
     .sort((a, b) => b.w - a.w || a.i - b.i)
     .forEach(({ i, w }) => {
       const to = load.indexOf(Math.min(...load));
@@ -1124,8 +1124,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   while (gcd(stride, n) !== 1) stride++;
   // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
   const diagonal = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
+  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // With measured page times, the triples are dealt by weight instead (every shard computes the same deal).
-  const triples = list.flatMap((t, p) => sizes.flatMap((_, s) => themes.map((_, h) => ({ page: t.page, p, s, h }))));
+  // The inpAt visit also runs press, transit, walk, off-theme and fragment-focus (~5x the other visits), so
+  // weighing it higher keeps an even shard count from putting every light visit on odd shards and every dark one on even.
+  const triples = list.flatMap((t, p) =>
+    sizes.flatMap(([w, h], s) =>
+      themes.map((theme, hIdx) => ({ page: t.page, p, s, h: hIdx, weight: inpAt === `${w}x${h} ${theme}` ? 5 : 1 })),
+    ),
+  );
   const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
   const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
@@ -1157,9 +1165,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const pictured = new Set<string>();
   const allowed = new Set<string>();
   const closeUps = new Map(list.map((t) => [t, 0]));
-  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
-  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
   const panelsAt = `${narrowest![0]}x${narrowest![1]} ${themes[0]}`;
