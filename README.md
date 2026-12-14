@@ -750,6 +750,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
+`lib-show-more-fit`,
 `lib-size-observer`,
 `lib-spring`,
 `lib-spring-easing`,
@@ -967,6 +968,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Item** — One row of a list: leading media, a title with a description, and trailing actions. [Docs](docs/Item.md)
 - **ItemGroup** — A list of `Item` rows, with an optional label that names it, lines between the rows, and what to show when it is empty. [Docs](docs/ItemGroup.md)
 - **Reorderable** — A list the user puts in order: recipe steps, a queue, favorites. [Docs](docs/Reorderable.md)
+- **seedShowMoreHeightFit** — Records an answer a caller already measured for a height-folded ShowMore with this `measureKey`, `maxHeight` and `minHidden`, so a ShowMore that mounts with that key, or receives it, renders the answer in its first commit and leaves out its own first read. [Docs](docs/seedShowMoreHeightFit.md)
 - **ShowMore** — "Show more" for a long list or a long text. [Docs](docs/ShowMore.md)
 - **SwipeActions** — A list row with actions beside it that a horizontal swipe reveals: swipe toward the start for the `trailing` actions (Delete, Archive), toward the end for the `leading` ones (Pin). [Docs](docs/SwipeActions.md)
 

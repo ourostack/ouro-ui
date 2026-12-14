@@ -4636,16 +4636,22 @@ describe("MessageList windowing", () => {
     scroller.dispatchEvent(new Event("scroll"));
     expect(itemQueries()).toBe(0);
     // Changing data-ouro-message-list-item invalidates scrollItems via moves(), so the next scroll re-queries.
+    // Drain the async native scroll event queued by scrollTop -= 1 above, then flush only microtasks after the
+    // attribute mutation so no delayed native scroll event can repopulate scrollItems before spy.mockClear().
+    await settle(scroller);
     const probe = scroller.querySelector<HTMLElement>("#attr-probe")!;
     probe.setAttribute("data-ouro-message-list-item", "");
-    await act(async () => {});
+    await Promise.resolve();
+    await Promise.resolve();
     spy.mockClear();
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));
     expect(itemQueries()).toBeGreaterThanOrEqual(1);
     // Changing data-ouro also invalidates scrollItems via moves().
+    await settle(scroller);
     probe.setAttribute("data-ouro", "badge");
-    await act(async () => {});
+    await Promise.resolve();
+    await Promise.resolve();
     spy.mockClear();
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));
