@@ -950,6 +950,7 @@ export function Command(props: CommandProps): JSX.Element {
           onKeyDownCapture={(event) => {
             enterChips(event);
             // The input measures its overflow on every key but End; the flag lasts until the key's handlers have run.
+            // Stryker disable next-line ConditionalExpression: a key from another element sets the flag, and the row's own key handler clears it before the input could measure.
             suppressInputMetrics.current = event.target === searchInputRef.current && event.key !== "End";
           }}
           onKeyDown={() => {
@@ -1373,6 +1374,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
+  // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
   useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
