@@ -361,13 +361,11 @@ describe("Tooltip", () => {
   });
 
   it("reads as shown outside any container that hides its controls", async () => {
-    let seen: boolean | undefined;
     function Probe() {
-      seen = useContext(TooltipsHidden);
-      return null;
+      return <span data-probe="" data-hidden={String(useContext(TooltipsHidden))} />;
     }
-    await render(<Probe />);
-    expect(seen).toBe(false);
+    const host = await render(<Probe />);
+    expect(host.querySelector("[data-probe]")!.getAttribute("data-hidden")).toBe("false");
   });
 
   it("closes as the container it is in hides, and opens again as usual after", async () => {
