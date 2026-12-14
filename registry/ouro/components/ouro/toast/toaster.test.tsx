@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Toaster, type ToasterProps } from "@/registry/ouro/components/ouro/toast/toaster";
-import { announceUpdated, toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
+import { announceUpdated, toast, TOAST_PENDING_EVENT, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { rubberband, springAt } from "@/registry/ouro/lib/ouro/spring";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -1394,6 +1394,27 @@ describe("toast()", () => {
     await render(<Toaster />);
     await act(async () => {});
     expect(toastNamed("Dropped")).toBeUndefined();
+  });
+
+  it("tells the window when a toast waits for a Toaster, so an app can load one, and stops saying so once none waits", async () => {
+    const heard = vi.fn();
+    window.addEventListener(TOAST_PENDING_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(TOAST_PENDING_EVENT, heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    expect(flag()).toBeUndefined();
+    toast("Waiting", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(flag()).toBe(true);
+    toast.dismiss();
+    expect(flag()).toBeUndefined();
+    toast("Waiting again", { duration: 0 });
+    expect(flag()).toBe(true);
+    await render(<Toaster />);
+    expect(flag()).toBeUndefined();
+    toast.dismiss();
+    await act(async () => {});
+    toast("Shown", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("warns when no Toaster mounts", async () => {
