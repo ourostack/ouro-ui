@@ -633,12 +633,13 @@ for (const engine of engines) {
                 return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
               }
               // Each press follows a control the one before moved from under the pointer.
-              const second = first.movedTo ?? at;
+              // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
+              const second = first.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? first.movedTo) : at;
               await page.mouse.click(second.x, second.y);
               if (first.movedTo) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
-              const third = moved.present && moved.movedTo ? moved.movedTo : second;
+              const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
               const after = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
