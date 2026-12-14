@@ -838,6 +838,9 @@ function FindChat() {
 export const Find: Story = {
   args: { label: "Lunch plans", children: null },
   render: () => <FindChat />,
+  play: async ({ canvasElement }) => {
+    await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+  },
 };
 
 /**
