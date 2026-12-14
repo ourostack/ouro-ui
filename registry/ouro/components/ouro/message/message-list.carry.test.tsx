@@ -932,4 +932,55 @@ describe("MessageList carry and reach", () => {
       vi.useRealTimers();
     }
   });
+
+  it("keeps a slow wheel burst's longest gap through coalesced events, and resets it once the wheel rests", async () => {
+    const clock = { now: 10_000 };
+    let timeline = 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const { scroller, rerender } = await render(<Chat items={conversation(200, 100)} windowing={false} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 800);
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // Slow-frame burst: wheel 1 -> 70 ms -> wheel 2 -> 2 ms (coalesced) -> wheel 3.
+      // Keeping the longest gap (70 ms) holds the burst open for 140 ms rather than shrinking to 80 ms.
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      clock.now += 70;
+      timeline += 70;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      clock.now += 2;
+      timeline += 2;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      await rerender(<Chat items={conversation(205, 95)} windowing={false} springy={false} />);
+      await expect.poll(() => content.style.translate).not.toBe("");
+      // 100 ms past wheel 3: past the 80 ms base rest, still inside 2 * 70 = 140 ms.
+      clock.now += 100;
+      timeline += 100;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).not.toBe("");
+      // Past 140 ms: wheel rests, pays the carry, and resets wheelGap to 0.
+      clock.now += 60;
+      timeline += 60;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).toBe("");
+      // A fresh turn later starts with wheelGap 0, so a single wheel event rests in 80 ms rather than 2 * WHEEL_GAP (240 ms).
+      clock.now += 200;
+      timeline += 200;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      await rerender(<Chat items={conversation(210, 90)} windowing={false} springy={false} />);
+      await expect.poll(() => content.style.translate).not.toBe("");
+      clock.now += 100;
+      timeline += 100;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

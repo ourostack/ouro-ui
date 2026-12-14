@@ -4,9 +4,10 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import { judge, markdown, html } from "../feel/report.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchBrowser(chromium); });
 after(async () => { await browser?.close(); });
 
 async function pageWithProbe() {
