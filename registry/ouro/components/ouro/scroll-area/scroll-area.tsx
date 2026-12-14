@@ -86,7 +86,12 @@ const focusable =
  * while that side hides more, with `--scroll-area-overflow-y-start` and `--scroll-area-overflow-y-end`
  * in pixels. Reads sizes when the browser reports a resize or a scroll, after layout, not while React commits.
  */
-function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void {
+function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, vertical: boolean): void {
+  // Whether the viewport scrolls up and down, from its orientation, which sets its overflow: an update reads no style to know.
+  const scrollsY = useRef(vertical);
+  useLayoutEffect(() => {
+    scrollsY.current = vertical;
+  });
   // Watching starts in the commit, not after paint: the resize observer's first report comes before the first frame is drawn,
   // so the overflow is already marked there. It reads no size itself, so the commit still forces no layout.
   useLayoutEffect(() => {
@@ -136,8 +141,8 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       const scrollsAtAll = hidden > 0 || viewport.scrollWidth > viewport.clientWidth;
       const start = Math.max(0, viewport.scrollTop);
       const end = Math.max(0, hidden - start);
-      // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel taller
-      const scrolls = hidden > 1 && getComputedStyle(viewport).overflowY !== "hidden";
+      // A one pixel threshold only absorbs rounding.
+      const scrolls = hidden > 1 && scrollsY.current;
       // Stryker disable next-line ConditionalExpression: initial ResizeObserver calls update(true) so hasFocusable is populated before scroll can call update(false)
       if (scrollsAtAll && (checkFocusable || hasFocusable === null)) hasFocusable = viewport.querySelector(focusable) !== null;
       // Content inside can already take focus and scroll the viewport to it, so the viewport itself
@@ -324,8 +329,8 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
   const scrolledUnder = useHeaderSync(viewportRef, headerRef, held);
   useOpaqueStripCheck(viewportRef, held);
   useUnnamedRegionCheck(viewportRef, label);
-  useScrollTabStop(viewportRef);
   const orientation = (orientations as readonly string[]).includes(orientationProp) ? (orientationProp as ScrollAreaOrientation) : "vertical";
+  useScrollTabStop(viewportRef, orientation !== "horizontal");
   useAppearanceClassNameCheck(
     "ScrollArea",
     className,
