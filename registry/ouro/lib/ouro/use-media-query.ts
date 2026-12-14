@@ -17,12 +17,18 @@ import { useCallback, useSyncExternalStore } from "react";
 let lists: Map<string, MediaQueryList> | null = null;
 // The `matchMedia` that made the lists: one swapped in (a test's stub) makes its own.
 let listsFrom: typeof matchMedia | null = null;
+let resizeBound = false;
 
 function listFor(query: string): MediaQueryList {
   if (lists === null || listsFrom !== matchMedia) {
     lists = new Map();
     listsFrom = matchMedia;
-    queueMicrotask(() => (lists = null));
+    // The lists go once the task's work is done: a microtask would drop them between renders of one long task.
+    setTimeout(() => (lists = null), 0);
+    if (!resizeBound) {
+      resizeBound = true;
+      window.addEventListener("resize", () => (lists = null), { passive: true });
+    }
   }
   const kept = lists.get(query);
   if (kept !== undefined) return kept;
