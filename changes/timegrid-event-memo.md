@@ -1,0 +1,1 @@
+- Improved: TimeGrid keeps each event's drawn pieces between renders and formats each time once, so moving the selection redraws only the two events it touches.

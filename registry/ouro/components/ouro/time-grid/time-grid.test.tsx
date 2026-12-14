@@ -1727,6 +1727,33 @@ describe("TimeGrid", () => {
     expect(events()).toEqual([]);
   });
 
+  it("moves the selection without formatting any event's time again, and keeps the other events' own nodes", async () => {
+    const list = [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }, { ...forum, start: at(12, "14:00"), end: at(12, "15:00") }];
+    const { rerender } = await render({ view: "day", events: list, selectedId: "standup" });
+    const before = events();
+    const original = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, "format")!;
+    const formattedAt: number[] = [];
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get(this: Intl.DateTimeFormat) {
+        const bound: (date?: Date | number) => string = original.get!.call(this);
+        return (date?: Date | number) => {
+          formattedAt.push(new Date(date ?? 0).getTime());
+          return bound(date);
+        };
+      },
+    });
+    try {
+      await rerender({ view: "day", events: list, selectedId: "focus" });
+    } finally {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, "format", original);
+    }
+    const starts = list.flatMap((event) => [new Date(event.start).getTime(), new Date(event.end).getTime()]);
+    expect(formattedAt.filter((time) => starts.includes(time))).toEqual([]);
+    events().forEach((element, index) => expect(element).toBe(before[index]));
+    expect(events().map((element) => element.getAttribute("aria-current"))).toEqual(before.map((element) => (element === titled("Focus time") ? "true" : null)));
+  });
+
   it("draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill", async () => {
     await render({ view: "day", events: [forum, focus], selectedId: "forum" });
     const colour = (value: string) => {
