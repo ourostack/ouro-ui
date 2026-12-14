@@ -1,11 +1,11 @@
 import { allowed, finding, visible, type ChromeFinding } from "./common.ts";
 
-const ALLOW_RULES = ["ghost-avatar-gutter", "ghostAvatarGutter"] as const;
-const MIN_GUTTER_WIDTH_PX = 12;
-const MIN_ASYMMETRY_PX = 12;
-const MIN_AVATAR_PX = 12;
+const GHOST_GUTTER_ALLOW_RULES = ["ghost-avatar-gutter", "ghostAvatarGutter"] as const;
+const GHOST_GUTTER_MIN_WIDTH_PX = 12;
+const GHOST_GUTTER_MIN_ASYMMETRY_PX = 12;
+const GHOST_GUTTER_MIN_AVATAR_PX = 12;
 
-function round1(value: number): number {
+function roundGhostPx(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
@@ -15,13 +15,13 @@ export function visibleGutterAvatarRect(gutter: Element): DOMRect | null {
     if (node.closest("[data-ouro-message-pending-gutter], .sr-only, [data-ouro-touch-target]")) continue;
     if (!visible(node)) continue;
     const rect = node.getBoundingClientRect();
-    if (rect.width >= MIN_AVATAR_PX && rect.height >= MIN_AVATAR_PX) return rect;
+    if (rect.width >= GHOST_GUTTER_MIN_AVATAR_PX && rect.height >= GHOST_GUTTER_MIN_AVATAR_PX) return rect;
   }
   for (const child of gutter.children) {
     if (child.matches("[data-ouro-message-pending-gutter], .sr-only, [data-ouro-touch-target]")) continue;
     if (!visible(child)) continue;
     const rect = child.getBoundingClientRect();
-    if (rect.width < MIN_AVATAR_PX || rect.height < MIN_AVATAR_PX) continue;
+    if (rect.width < GHOST_GUTTER_MIN_AVATAR_PX || rect.height < GHOST_GUTTER_MIN_AVATAR_PX) continue;
     const style = getComputedStyle(child);
     const painted =
       Boolean(child.textContent?.trim()) ||
@@ -41,7 +41,7 @@ export function ghostAvatarGutter(): ChromeFinding[] {
   const findings: ChromeFinding[] = [];
 
   for (const list of document.querySelectorAll('[data-ouro="message-list"]')) {
-    if (!visible(list) || allowed(list, ...ALLOW_RULES)) continue;
+    if (!visible(list) || allowed(list, ...GHOST_GUTTER_ALLOW_RULES)) continue;
     const content = list.querySelector("[data-ouro-message-list-content]") ?? list;
     const scroller = list.querySelector("[data-ouro-message-list-scroller]");
 
@@ -73,7 +73,7 @@ export function ghostAvatarGutter(): ChromeFinding[] {
     const emptyGutters: { row: Element; gutter: Element; gutterRect: DOMRect; bubbleRect: DOMRect | null }[] = [];
     const outgoingBubbles: DOMRect[] = [];
     for (const row of messages) {
-      if (allowed(row, ...ALLOW_RULES)) continue;
+      if (allowed(row, ...GHOST_GUTTER_ALLOW_RULES)) continue;
       const bubble = row.querySelector("[data-ouro-message-content]");
       const bubbleRect = bubble && visible(bubble) ? bubble.getBoundingClientRect() : null;
       if (row.getAttribute("data-role") === "user") {
@@ -83,7 +83,7 @@ export function ghostAvatarGutter(): ChromeFinding[] {
       const gutter = row.querySelector("[data-ouro-message-gutter]");
       if (!gutter || !visible(gutter)) continue;
       const gutterRect = gutter.getBoundingClientRect();
-      if (gutterRect.width < MIN_GUTTER_WIDTH_PX) continue;
+      if (gutterRect.width < GHOST_GUTTER_MIN_WIDTH_PX) continue;
       if (visibleGutterAvatarRect(gutter) !== null) continue;
       emptyGutters.push({ row, gutter, gutterRect, bubbleRect });
     }
@@ -111,7 +111,7 @@ export function ghostAvatarGutter(): ChromeFinding[] {
     const incomingInsetPx = hasInsets ? Math.min(...incomingInsets) : 0;
     const outgoingInsetPx = hasInsets ? Math.min(...outgoingInsets) : 0;
     const asymmetryPx = hasInsets ? incomingInsetPx - outgoingInsetPx : 0;
-    const hasPaintedAsymmetry = hasInsets && asymmetryPx >= MIN_ASYMMETRY_PX;
+    const hasPaintedAsymmetry = hasInsets && asymmetryPx >= GHOST_GUTTER_MIN_ASYMMETRY_PX;
 
     if (!hasPaintedAsymmetry && !hasTurnBoundaryEmpty && !hasTopEmpty) continue;
 
@@ -120,14 +120,14 @@ export function ghostAvatarGutter(): ChromeFinding[] {
       finding(
         first.gutter,
         {
-          gutterWidthPx: round1(first.gutterRect.width),
+          gutterWidthPx: roundGhostPx(first.gutterRect.width),
           emptyGutterRows: emptyGutters.length,
           visibleAvatars: 0,
           ...(hasInsets
             ? {
-                incomingInsetPx: round1(incomingInsetPx),
-                outgoingInsetPx: round1(outgoingInsetPx),
-                asymmetryPx: round1(asymmetryPx),
+                incomingInsetPx: roundGhostPx(incomingInsetPx),
+                outgoingInsetPx: roundGhostPx(outgoingInsetPx),
+                asymmetryPx: roundGhostPx(asymmetryPx),
               }
             : {}),
           turnBoundary: hasTurnBoundaryEmpty ? 1 : 0,

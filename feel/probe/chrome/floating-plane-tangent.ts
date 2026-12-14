@@ -1,18 +1,18 @@
 import { allowed, finding, tokenPx, visible, type ChromeFinding } from "./common.ts";
 import { visibleGutterAvatarRect } from "./ghost-avatar-gutter.ts";
 
-const ALLOW_RULES = ["floating-plane-tangent", "floatingPlaneTangent"] as const;
-const MIN_OVERHANG_FALLBACK_PX = 8;
-const MAX_ASYMMETRY_PX = 4;
-const MIN_STREAM_WIDTH_PX = 280;
-const MIN_FRAME_WIDTH_PX = 120;
-const MIN_FRAME_HEIGHT_PX = 24;
-const MIN_OVERLAP_PX = 2;
-const EDGE_EPSILON_PX = 0.5;
-const MAX_PANE_WALK = 3;
-const MAX_PANE_WIDTH_SLACK_PX = 48;
+const FLOATING_TANGENT_ALLOW_RULES = ["floating-plane-tangent", "floatingPlaneTangent"] as const;
+const FLOATING_TANGENT_MIN_OVERHANG_PX = 8;
+const FLOATING_TANGENT_MAX_ASYMMETRY_PX = 4;
+const FLOATING_TANGENT_MIN_STREAM_WIDTH_PX = 280;
+const FLOATING_TANGENT_MIN_FRAME_WIDTH_PX = 120;
+const FLOATING_TANGENT_MIN_FRAME_HEIGHT_PX = 24;
+const FLOATING_TANGENT_MIN_OVERLAP_PX = 2;
+const FLOATING_TANGENT_EDGE_EPSILON_PX = 0.5;
+const FLOATING_TANGENT_MAX_PANE_WALK = 3;
+const FLOATING_TANGENT_MAX_PANE_SLACK_PX = 48;
 
-function round1(value: number): number {
+function roundTangentPx(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
@@ -26,10 +26,10 @@ function hasPositionedAncestorWithin(element: Element, stopAt: Element): boolean
 function nearestConversationPane(list: Element): Element {
   const listWidth = list.getBoundingClientRect().width;
   let pane: Element = list;
-  for (let step = 0; step < MAX_PANE_WALK; step++) {
+  for (let step = 0; step < FLOATING_TANGENT_MAX_PANE_WALK; step++) {
     const parent = pane.parentElement;
     if (!parent || parent === document.body || parent === document.documentElement) break;
-    if (parent.getBoundingClientRect().width > listWidth + MAX_PANE_WIDTH_SLACK_PX) break;
+    if (parent.getBoundingClientRect().width > listWidth + FLOATING_TANGENT_MAX_PANE_SLACK_PX) break;
     pane = parent;
   }
   return pane;
@@ -46,7 +46,7 @@ function findFloatingComposerFrames(list: Element, scroller: Element, content: E
 
   const frames: Element[] = [];
   for (const el of raw) {
-    if (content.contains(el) || !visible(el) || allowed(el, ...ALLOW_RULES)) continue;
+    if (content.contains(el) || !visible(el) || allowed(el, ...FLOATING_TANGENT_ALLOW_RULES)) continue;
     // Skip an inner editor when its own composer frame is already in the candidate set.
     const ownFrame = el.closest("[data-ouro-composer-frame]");
     if (ownFrame && ownFrame !== el && raw.has(ownFrame)) continue;
@@ -57,10 +57,10 @@ function findFloatingComposerFrames(list: Element, scroller: Element, content: E
     if (!inFoot && !hasPositionedAncestorWithin(el, pane)) continue;
 
     const rect = el.getBoundingClientRect();
-    if (rect.width < MIN_FRAME_WIDTH_PX || rect.height < MIN_FRAME_HEIGHT_PX) continue;
+    if (rect.width < FLOATING_TANGENT_MIN_FRAME_WIDTH_PX || rect.height < FLOATING_TANGENT_MIN_FRAME_HEIGHT_PX) continue;
     const vOverlap = Math.min(rect.bottom, scrollerRect.bottom) - Math.max(rect.top, scrollerRect.top);
     const hOverlap = Math.min(rect.right, scrollerRect.right) - Math.max(rect.left, scrollerRect.left);
-    if (vOverlap < MIN_OVERLAP_PX || hOverlap < MIN_OVERLAP_PX) continue;
+    if (vOverlap < FLOATING_TANGENT_MIN_OVERLAP_PX || hOverlap < FLOATING_TANGENT_MIN_OVERLAP_PX) continue;
     frames.push(el);
   }
   return frames;
@@ -75,16 +75,16 @@ function findFloatingComposerFrames(list: Element, scroller: Element, content: E
  */
 export function floatingPlaneTangent(): ChromeFinding[] {
   const findings: ChromeFinding[] = [];
-  const minOverhang = Math.max(MIN_OVERHANG_FALLBACK_PX, tokenPx("--ouro-size-2") || MIN_OVERHANG_FALLBACK_PX);
+  const minOverhang = Math.max(FLOATING_TANGENT_MIN_OVERHANG_PX, tokenPx("--ouro-size-2") || FLOATING_TANGENT_MIN_OVERHANG_PX);
 
   for (const list of document.querySelectorAll('[data-ouro="message-list"]')) {
-    if (!visible(list) || allowed(list, ...ALLOW_RULES)) continue;
+    if (!visible(list) || allowed(list, ...FLOATING_TANGENT_ALLOW_RULES)) continue;
     const scroller = list.querySelector("[data-ouro-message-list-scroller]");
     const content = list.querySelector("[data-ouro-message-list-content]") ?? list;
     if (!scroller || !visible(scroller)) continue;
 
     const scrollerRect = scroller.getBoundingClientRect();
-    if (scrollerRect.width < MIN_STREAM_WIDTH_PX) continue;
+    if (scrollerRect.width < FLOATING_TANGENT_MIN_STREAM_WIDTH_PX) continue;
 
     const frames = findFloatingComposerFrames(list, scroller, content);
     if (frames.length === 0) continue;
@@ -138,7 +138,7 @@ export function floatingPlaneTangent(): ChromeFinding[] {
     const streamRight = rightEdges.length > 0 ? Math.max(...rightEdges) : null;
     const streamWidth =
       streamLeft !== null && streamRight !== null ? streamRight - streamLeft : content.getBoundingClientRect().width;
-    if (streamWidth < MIN_STREAM_WIDTH_PX) continue;
+    if (streamWidth < FLOATING_TANGENT_MIN_STREAM_WIDTH_PX) continue;
 
     for (const frame of frames) {
       const frameRect = frame.getBoundingClientRect();
@@ -147,9 +147,9 @@ export function floatingPlaneTangent(): ChromeFinding[] {
       const asymmetryPx =
         leftOverhangPx !== null && rightOverhangPx !== null ? Math.abs(leftOverhangPx - rightOverhangPx) : null;
 
-      const leftFault = leftOverhangPx !== null && leftOverhangPx < minOverhang - EDGE_EPSILON_PX;
-      const rightFault = rightOverhangPx !== null && rightOverhangPx < minOverhang - EDGE_EPSILON_PX;
-      const asymmetryFault = asymmetryPx !== null && asymmetryPx > MAX_ASYMMETRY_PX;
+      const leftFault = leftOverhangPx !== null && leftOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
+      const rightFault = rightOverhangPx !== null && rightOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
+      const asymmetryFault = asymmetryPx !== null && asymmetryPx > FLOATING_TANGENT_MAX_ASYMMETRY_PX;
 
       if (!leftFault && !rightFault && !asymmetryFault) continue;
 
@@ -157,10 +157,10 @@ export function floatingPlaneTangent(): ChromeFinding[] {
         finding(
           frame,
           {
-            minOverhangPx: round1(minOverhang),
-            ...(leftOverhangPx !== null ? { leftOverhangPx: round1(leftOverhangPx) } : {}),
-            ...(rightOverhangPx !== null ? { rightOverhangPx: round1(rightOverhangPx) } : {}),
-            ...(asymmetryPx !== null ? { asymmetryPx: round1(asymmetryPx) } : {}),
+            minOverhangPx: roundTangentPx(minOverhang),
+            ...(leftOverhangPx !== null ? { leftOverhangPx: roundTangentPx(leftOverhangPx) } : {}),
+            ...(rightOverhangPx !== null ? { rightOverhangPx: roundTangentPx(rightOverhangPx) } : {}),
+            ...(asymmetryPx !== null ? { asymmetryPx: roundTangentPx(asymmetryPx) } : {}),
             tangentOrWider: leftFault || rightFault ? 1 : 0,
             asymmetric: asymmetryFault ? 1 : 0,
           },
