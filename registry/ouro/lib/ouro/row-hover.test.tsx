@@ -123,6 +123,31 @@ describe("useRowHover", () => {
     expect(await listened(1000)).toBe(await listened(1));
   });
 
+  it("holds the element the pointer moved onto weakly, so a row removed while hovered can be collected", async () => {
+    await render(<List count={2} />);
+    const made: Element[] = [];
+    const Real = globalThis.WeakRef;
+    vi.stubGlobal(
+      "WeakRef",
+      class<T extends WeakKey> extends Real<T> {
+        constructor(target: T) {
+          super(target);
+          if (target instanceof Element) made.push(target);
+        }
+      },
+    );
+    try {
+      const target = row("r1").querySelector("[data-text]")!;
+      await act(async () => void pointer(target, "pointermove", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(target, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("follows the pointer from row to row, on one row at a time, and hides when it leaves a row or the list", async () => {
     await render(<List count={4} />);
     await userEvent.hover(row("r1").querySelector("[data-text]")!);
