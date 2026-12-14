@@ -1131,13 +1131,17 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // The order is always of these same sections, so each id names one.
     return sections.map((section) => (section.reorderable === true ? byId.get(ids[at++]!)! : section));
   }, [sections, ids]);
+  // The keys of the last render, kept so an update that leaves the order alone (a new preview) hands the same array on.
+  const prevKeys = useRef<string[]>([]);
   const { loose, groupsShown, keys } = useMemo(() => {
     const loose = items.filter((item) => !known.has(item.section));
     const groupsShown = shownSections.map((section) => ({ section, rows: items.filter((item) => item.section === section.id) })).filter((group) => group.rows.length > 0);
-    const keys = [
+    const fresh = [
       ...loose.map((item) => `row:${item.id}`),
       ...groupsShown.flatMap(({ section, rows }) => [`section:${section.id}`, ...(openOf(section, opened) ? rows : []).map((item) => `row:${item.id}`)]),
     ];
+    const last = prevKeys.current;
+    const keys = last.length === fresh.length && fresh.every((key, index) => key === last[index]) ? last : (prevKeys.current = fresh);
     return { loose, groupsShown, keys };
   }, [items, shownSections, known, opened]);
   const movable = groupsShown.filter(({ section }) => section.reorderable === true).map(({ section }) => section.id);

@@ -1378,6 +1378,31 @@ describe("ConversationList windowing with sections", () => {
   });
 });
 
+describe("ConversationList keys", () => {
+  it("builds its index of rows once for updates that keep the order, as a new preview does", async () => {
+    const NativeMap = Map;
+    let indexBuilds = 0;
+    class CountingMap<K, V> extends NativeMap<K, V> {
+      constructor(entries?: Iterable<readonly [K, V]> | null) {
+        super(entries);
+        const first = Array.isArray(entries) ? entries[0] : undefined;
+        if (typeof first?.[0] === "string" && first[0].startsWith("row:")) indexBuilds += 1;
+      }
+    }
+    vi.stubGlobal("Map", CountingMap);
+    try {
+      const { rerender } = await render(<ConversationList label="Chats" onSelect={() => {}} items={many(40)} />);
+      const before = indexBuilds;
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(40, () => ({ preview: "A newer message." }))} />);
+      expect(indexBuilds).toBe(before);
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(41)} />);
+      expect(indexBuilds).toBeGreaterThan(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("planConversationWindow", () => {
   // Fifty rows of 50px, a 500px view and 300px of overscan.
   const offsets = Array.from({ length: 50 }, (_, index) => index * 50);
