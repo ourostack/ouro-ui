@@ -523,10 +523,6 @@ async function busyEnded(): Promise<boolean> {
 /** How long a story's play function may take before the sweep reports it unfinished: 15 s. */
 const PLAY_DEADLINE_MS = 15_000;
 
-/**
- * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
- * is busy by then is the story's own state, not work the sweep started.
- */
 /** How long the first look waits at most for the page to stop drawing controls of its own accord. */
 const DRAWN_MS = 2000;
 
@@ -554,6 +550,10 @@ async function drawn(): Promise<void> {
   }
 }
 
+/**
+ * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
+ * is busy by then is the story's own state, not work the sweep started.
+ */
 async function mount(name: string): Promise<string | undefined> {
   const playError = await render(name);
   await frame();
