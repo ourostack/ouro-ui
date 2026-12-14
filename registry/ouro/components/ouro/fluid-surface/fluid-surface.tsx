@@ -30,7 +30,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 /** A problem with a program, a press or a write: a JSON pointer into it, and one sentence (core's `FluidProblem`). */
 export type FluidSurfaceProblem = FluidProblem;
 
-/** Where a person is in a surface, plain JSON for your app to keep: each state's value by name, and the views they went through. */
+/** Where a person is in a surface, plain JSON for your app to keep: the states' values by name, and the views they went through. */
 export type FluidSurfaceRun = FluidRun;
 
 /** A read the surface needs: one of your app's actions whose consent is read, its input, and the data pointer its result goes to. */
@@ -56,15 +56,15 @@ export interface FluidSurfaceProps {
   data?: Obj | undefined;
   /** Runs a pressed read or write action button, and a consequential one once the person confirms (ComposedSurface's `onPress`). */
   onPress: ComposedSurfaceProps["onPress"];
-  /** A person-only action button never runs from composed UI: take the person to your app's own screen for it. */
+  /** A person-only action button hands the person to your app's own screen: take them there to do it. */
   onHandoff: ComposedSurfaceProps["onHandoff"];
   /** Where the person was, to resume when the surface starts: a run your app kept from `onRunChange`, on this device or another. @default the program's start */
   run?: FluidRun | undefined;
-  /** Hears the run each time it changes, to keep it (or not), so the person can resume where they were. */
+  /** Hears the run as it changes, to keep it (or not), so the person can resume where they were. */
   onRunChange?: ((run: FluidRun) => void) | undefined;
-  /** Hears the reads the surface needs whenever they change: run each with your app's own read action and put its result in `data`. */
+  /** Hears the reads the surface needs as they change: run them with your app's own read actions and put what they give in `data`. */
   onReads?: ((reads: readonly FluidSurfaceRead[]) => void) | undefined;
-  /** Hears why a program can't run, or a part has no renderer; the person sees a short alert while nothing runs. */
+  /** Hears why a program can't run, or why a part can't be drawn; the person sees a short alert instead of the view. */
   onProblems?: ((problems: readonly FluidProblem[]) => void) | undefined;
   /** Your app's own components, the program's `part` blocks, by the name your catalog declares them under. @default {} */
   components?: ComposedSurfaceProps["components"];
@@ -88,7 +88,7 @@ function lower(catalog: unknown, program: unknown): Lowered {
   }
 }
 
-/** The clock as the surface reads it: 0 on every server and while hydrating, so the HTML matches, then the reader's. */
+/** The clock as the surface reads it: a fixed time on a server and while hydrating, so the HTML matches, then the reader's. */
 function useClock(now: () => number): [number, () => number] {
   const store = useRef<{ value: number; tell: Set<() => void> }>({ value: 0, tell: new Set() });
   const read = useCallback(() => {
@@ -118,7 +118,7 @@ function missingParts(node: ComposedNode, renderers: Readonly<Record<string, Com
   return [...found];
 }
 
-/** A surface's own control: it changes what the surface shows and never reaches the app. */
+/** A surface's own control: it changes what the surface shows, and its press stays in the surface. */
 function ViewButton({ node, onPress }: { node: ComposedNode; onPress: (node: ComposedNode) => void }): JSX.Element {
   const p = node.props as { label: string; emphasis?: string; current?: boolean; "@label"?: string };
   // A primary control is Button's default, solid in the primary tone; the one the surface shows now is soft in it.
@@ -134,9 +134,9 @@ function ViewButton({ node, onPress }: { node: ComposedNode; onPress: (node: Com
  * Runs an Ouro Fluid program, a surface's behaviour as data, and draws it with Ouro HX: its views, the state it keeps,
  * and its own controls (the next step, a peek at another view and back, filtering, picking and drilling in) come from
  * the program, which core checks against your catalog and lowers to the composed tree, so a new program or a patch
- * to one takes effect at once, with no release. Its own controls only change what the surface shows; its action buttons
+ * to one takes effect at once, without a release. Its own controls only change what the surface shows; its action buttons
  * are your app's declared actions, with their consent, as in ComposedSurface. Back puts the person where they were: the
- * control that opened the peek in view and focused, with every value they had. Escape leaves a peek as the platform's
+ * control that opened the peek in view and focused, with the values they had. Escape leaves a peek as the platform's
  * own back. A program that can't run shows a short alert, and `onProblems` gets the details.
  *
  * Use ComposedSurface instead for a tree an agent composed with no behaviour of its own, A2UISurface for A2UI messages,
@@ -175,7 +175,8 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
   // The person's answers in the app's data, kept over what the app gives.
   const [answers, setAnswers] = useState<readonly (readonly [string, Json])[]>([]);
   const current = useMemo(() => answers.reduce<Json>((d, [pointer, value]) => setPointer(d, pointer, value), data ?? {}), [answers, data]);
-  const [restore, setRestore] = useState<string | null>(null);
+  // The id to focus once the press's render has committed; a ref, so focusing it renders nothing again.
+  const restore = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [at, read] = useClock(now);
   const shown = fluid && run ? renderFluid(fluid, current, run, at) : null;
@@ -204,7 +205,7 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     /* istanbul ignore next @preserve -- core lowered every event a control can send */
     if ("problems" in r) return onProblems?.(r.problems);
     update(r.run);
-    if (r.focus !== undefined) setRestore(r.focus);
+    if (r.focus !== undefined) restore.current = r.focus;
   }
   function pressNode(node: ComposedNode) {
     press(String(node.props.event), node.id, node.props.value === undefined ? undefined : String(node.props.value));
@@ -228,11 +229,11 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
   // Back where the person was: the control that opened the peek, focused and so scrolled into view, or the surface itself
   // at a new view's start, so a screen reader reads on from there.
   useLayoutEffect(() => {
-    if (restore === null) return;
+    if (restore.current === null) return;
     const el = root.current!;
-    (el.querySelector<HTMLElement>(`[data-fluid-id="${CSS.escape(restore)}"]`) ?? el).focus();
-    setRestore(null);
-  }, [restore]);
+    (el.querySelector<HTMLElement>(`[data-fluid-id="${CSS.escape(restore.current)}"]`) ?? el).focus();
+    restore.current = null;
+  });
   const reads = JSON.stringify("reads" in asked ? asked.reads : []);
   useEffect(() => {
     if (reads !== "[]") onReads?.(JSON.parse(reads) as FluidSurfaceRead[]);
@@ -259,7 +260,7 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     );
   return (
     // The surface takes focus when a press shows a view of its own, so a screen reader reads on from its start.
-    <div ref={root} tabIndex={-1} data-ouro="fluid-surface" onKeyDown={onKeyDown} className={cn("min-w-0", className)}>
+    <div ref={root} tabIndex={-1} data-ouro="fluid-surface" data-slot="fluid-surface" onKeyDown={onKeyDown} className={cn("min-w-0", className)}>
       {body}
     </div>
   );

@@ -528,7 +528,7 @@ describe("FluidSurface", () => {
   it("resumes where a kept run left the person, and keeps their answers in the app's data", async () => {
     const answers: FluidProgram = { fluid: 1, start: "v", views: { v: [{ field: "Servings", bind: "/recipe/servings", number: true }, { text: "For {/recipe/servings}", id: "for" }] } };
     const { host } = await render(<FluidSurface {...props({ program: answers })} />);
-    await page.getByRole("spinbutton", { name: "Servings" }).fill("6");
+    await userEvent.fill(page.getByRole("textbox", { name: "Servings" }), "6");
     await expect.poll(() => host.textContent).toContain("For 6");
     const kept: FluidRun = { values: { step: 2, timer: { endsAt: 604000 }, query: "", picked: null }, stack: [{ view: "cook" }] };
     clock = 64000;

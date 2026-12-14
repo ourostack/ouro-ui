@@ -147,7 +147,7 @@ export interface ComposedTreeProps extends Pick<ComposedSurfaceProps, "tree" | "
   data: Json | undefined;
   /** Which surface the tree is, such as an A2UI surface's id: another one starts the fields over from `data`. */
   origin?: unknown;
-  /** Hears each answer the person writes, at its pointer, after the tree holds it: FluidSurface's state follows its fields. */
+  /** Hears the person's answers as they write them, with their pointers, after the tree holds them: FluidSurface's state follows its fields. */
   onWrite?: ((pointer: string, value: Json) => void) | undefined;
 }
 
