@@ -1,15 +1,11 @@
 "use client";
 
-import { mergeProps } from "@base-ui/react/merge-props";
-import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
-import { cloneElement, useContext, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactElement, type ReactNode, type Ref } from "react";
-import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { cloneElement, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactElement, type ReactNode, type Ref } from "react";
+import { mergeTriggerProps } from "@/registry/ouro/lib/ouro/merge-trigger-props";
+import { essential } from "@/registry/ouro/components/ouro/tooltip/tooltip-styles";
 import {
   floatingAlign,
-  floatingMotionClass,
   floatingPlacementWarnings,
-  floatingPortalClass,
-  floatingPositionMethod,
   floatingSide,
   type FloatingAlign,
   type FloatingSide,
@@ -17,7 +13,7 @@ import {
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { PortalScope, TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 
 export type { FloatingAlign as TooltipAlign, FloatingSide as TooltipSide } from "@/registry/ouro/lib/ouro/floating";
@@ -59,12 +55,12 @@ export interface TooltipProps {
   placement?: { 'Use side="bottom" align="start"': never };
 }
 
+// Base UI's tooltip comes with the popup, in its own chunk that loads as the trigger arms, so a page of triggers draws
+// without it.
+const TooltipPopup = lazy(() => import("@/registry/ouro/components/ouro/tooltip/tooltip-lazy"));
+
 /** Content longer than this is more than a label. */
 const LABEL_LENGTH = 80;
-
-const popupClass =
-  floatingMotionClass +
-  " box-border max-w-xs rounded-ouro-md bg-foreground px-2 py-1 has-[kbd]:p-2.5 text-xs leading-4 text-balance text-background [--ouro-floating-duration:var(--ouro-duration-fast)]";
 
 // Base UI's delay before a tooltip opens under a resting pointer, and how long after one closes a neighbour inside
 // OuroProvider still opens at once.
@@ -76,21 +72,6 @@ const CLOSE_DELAY = 100;
 // The page's tooltips: how many show, and when the last one went, so a neighbour opens at once inside OuroProvider.
 // Stryker disable next-line ObjectLiteral: equivalent; read once at import, before mutants switch, and each test's tooltips leave the count where they found it.
 const shown = { count: 0, closedAt: Number.NEGATIVE_INFINITY };
-
-/**
- * A link or control inside the content, which no one can reach: the tooltip closes when the pointer leaves the trigger for it.
- *
- * @claim "A link or control inside the" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip dev messages > warns when the content holds a link or a control, once it shows)
- */
-const INTERACTIVE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
-
-/** The dev message for content that holds essential information. Development only. */
-function essential(detail: string): readonly [string, string] {
-  return [
-    `${detail}; a tooltip never opens on touch, so phone users never see it`,
-    'move essential information out of the tooltip, into the page or a <Popover title="…">',
-  ];
-}
 
 // Base UI's Menu and Popover triggers set aria-haspopup and aria-expanded while their popup is open. A disclosure (an
 // accordion's toggle) sets aria-expanded alone, and an expanded one holds nothing a tooltip would cover.
@@ -270,7 +251,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     // The child takes the merged ref and handlers, none of which run during render. A parent trigger's
     // props come first, so the child's own (a toolbar control's tabIndex) win, as Base UI's render does.
     // eslint-disable-next-line react-hooks/refs
-    mergeProps(forwarded as object, child.props as object, {
+    mergeTriggerProps(forwarded as object as Record<string, unknown>, child.props as Record<string, unknown>, {
       ref: mergedRef,
       // Only while open: a closed tooltip leaves a parent's data-popup-open (its menu's, say) as it is.
       // Stryker disable next-line StringLiteral: read by the attribute alone, as Base UI's open trigger is.
@@ -311,62 +292,21 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   return (
     <>
       {trigger}
-      <BaseTooltip.Root
-        open={Boolean(open)}
-        // Base UI asks only to close a tooltip it holds no trigger for: on Escape or a press outside it.
-        onOpenChange={close}
-      >
-        <BaseTooltip.Portal data-slot="tooltip-portal" {...portal} data-ouro="tooltip-portal" className={floatingPortalClass}>
-          <PortalScope>
-            <BaseTooltip.Positioner
-              anchor={triggerRef}
-              positionMethod={floatingPositionMethod}
-              side={side}
-              align={align}
-              sideOffset={({ side: placed }) => {
-                const trigger = triggerRef.current;
-                const marked = trigger && trigger.closest("[data-ouro-tooltip-boundary]");
-                if (!marked) return 6;
-                const boundary = (marked.getAttribute("data-ouro-tooltip-boundary") === "overlay" &&
-                  marked.closest("[data-ouro=popover],[data-ouro=sheet]")) || marked;
-                const box = trigger.getBoundingClientRect();
-                const outer = boundary.getBoundingClientRect();
-                // Ouro passes physical sides to the positioner; its collision flips stay physical too.
-                const inset = box[placed as FloatingSide] - outer[placed as FloatingSide];
-                return 6 + Math.max(0, ["top", "left"].includes(placed) ? inset : -inset);
-              }}
-              collisionPadding={8}
-              data-ouro="tooltip-positioner"
-            >
-              <BaseTooltip.Popup
-                data-slot="tooltip-content"
-                // Links and controls in the content show up only once it renders.
-                {...(process.env.NODE_ENV !== "production"
-                  ? {
-                      ref: (element: HTMLElement | null) => {
-                        if (element?.querySelector(INTERACTIVE)) {
-                          const [problem, fix] = essential("content holds a link or control, which no one can reach");
-                          devWarn("Tooltip", problem, fix, triggerRef);
-                        }
-                      },
-                    }
-                  : /* istanbul ignore next @preserve -- production only */ {})}
-                data-ouro="tooltip"
-                // An instant one has no entrance, as Base UI does, and no exit, so the next one never draws over it as it fades.
-                // Inline, so the docs stylesheet carries no rule for it; the shorthand, as Base UI sets while it mounts.
-                data-instant={instant}
-                {...(instant ? { style: { transition: "none" } } : {})}
-                // The pointer may cross from the trigger onto the tooltip and stay.
-                onPointerEnter={() => clearTimeout(timer.current)}
-                onPointerLeave={() => after(CLOSE_DELAY, () => setOpen(false))}
-                className={popupClass}
-              >
-                {content}
-              </BaseTooltip.Popup>
-            </BaseTooltip.Positioner>
-          </PortalScope>
-        </BaseTooltip.Portal>
-      </BaseTooltip.Root>
+      <Suspense fallback={null}>
+        <TooltipPopup
+          open={Boolean(open)}
+          onClose={close}
+          anchor={triggerRef}
+          portal={portal}
+          side={side}
+          align={align}
+          instant={instant}
+          onEnter={() => clearTimeout(timer.current)}
+          onLeave={() => after(CLOSE_DELAY, () => setOpen(false))}
+        >
+          {content}
+        </TooltipPopup>
+      </Suspense>
     </>
   );
 }

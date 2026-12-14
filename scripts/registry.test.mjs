@@ -11,6 +11,7 @@ import { animationDependencies, buildRegistry, censusAxeVersion, cssToItem, feel
 import { uncommitted } from "./generated-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "scripts/registry.mts");
@@ -350,7 +351,7 @@ test("installed code utilities keep the radius and reveal the copy control on ho
   const hover = "[[data-ouro-message-content]_&]:pointer-fine:group-hover/code:opacity-100";
   const text = "[[data-ouro-message-content]_&]:ouro-code-text";
   const output = (await compile(css.text)).build([copy, hover, text]);
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     for (const touch of [false, true]) {
       const context = await browser.newContext(touch ? { isMobile: true, hasTouch: true } : {});
@@ -982,7 +983,7 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
   assert.deepEqual(item("ouro-feel-probe").files.map((file) => [file.type, file.target]), [["registry:file", "~/scripts/ouro/feel/ouro-feel-probe.js"]]);
   assert.doesNotMatch(shipped, /^\s*(import|export)\b/m, "a plain script, not a module");
   assert.match(shipped, /function createWatch\(hooks\)/, "the shipped script includes the layout sampler");
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div><div role="menu" style="position:fixed;left:-50px;top:0;width:40px;height:40px"></div>`);
@@ -1008,10 +1009,10 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.ok(result.chrome.measures.frames >= 1);
     assert.equal(result.chrome.measures.offscreenOverlays, 1);
     assert.ok(result.chrome.details.some((detail) => detail.measure === "offscreenOverlays"));
-    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf"]) {
+    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]) {
       assert.equal(result.chrome.measures[name], 0);
     }
-    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf"]);
+    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]);
     assert.ok(result.layout.measures.bootGeometryJumps >= 0);
     assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(result.motion.case, "shipped-motion");

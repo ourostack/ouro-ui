@@ -307,6 +307,147 @@ const fixtures: Record<string, ReactNode> = {
       </div>
     </div>
   ),
+  "ghost-gutter-avatarless": (
+    <div data-ouro="message-list" style={{ width: 480, height: 240, position: "relative" }}>
+      <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+        <div data-ouro-message-list-content="" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex", gap: 8 }}>
+            <span data-ouro-message-gutter="" style={{ display: "flex", width: 32, flexShrink: 0 }} />
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Hello there</div>
+          </article>
+          <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse", gap: 8 }}>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Hi back</div>
+          </article>
+        </div>
+      </div>
+    </div>
+  ),
+  "ghost-gutter-clean-pair": (
+    <div data-ouro="message-list" style={{ width: 480, height: 240, position: "relative" }}>
+      <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+        <div data-ouro-message-list-content="" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex", gap: 8 }}>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Hello there</div>
+          </article>
+          <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse", gap: 8 }}>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Hi back</div>
+          </article>
+        </div>
+      </div>
+    </div>
+  ),
+  "ghost-gutter-with-avatars": (
+    <div data-ouro="message-list" style={{ width: 480, height: 240, position: "relative" }}>
+      <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+        <div data-ouro-message-list-content="" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex", gap: 8 }}>
+            <span data-ouro-message-gutter="" style={{ display: "flex", width: 32, flexShrink: 0 }}>
+              <span data-ouro="avatar" style={{ display: "inline-flex", width: 32, height: 32, borderRadius: 8, background: "var(--muted)" }}>AL</span>
+            </span>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>First message</div>
+          </article>
+          <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex", gap: 8 }}>
+            <span data-ouro-message-gutter="" style={{ display: "flex", width: 32, flexShrink: 0 }} />
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Continued run</div>
+          </article>
+          <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse", gap: 8 }}>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Sounds good</div>
+          </article>
+        </div>
+      </div>
+    </div>
+  ),
+  "ghost-gutter-allowed": (
+    <div data-ouro="message-list" data-ouro-allow="ghost-avatar-gutter" data-ouro-allow-why="intentional gutter alignment" style={{ width: 480, height: 240, position: "relative" }}>
+      <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+        <div data-ouro-message-list-content="" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex", gap: 8 }}>
+            <span data-ouro-message-gutter="" style={{ display: "flex", width: 32, flexShrink: 0 }} />
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Hello there</div>
+          </article>
+          <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse", gap: 8 }}>
+            <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Hi back</div>
+          </article>
+        </div>
+      </div>
+    </div>
+  ),
+  "floating-composer-tangent": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Flush edge demo</div>
+            </article>
+            <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Zero-px tangent</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 16, right: 16, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
+  "floating-composer-asymmetric": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Left sits far out</div>
+            </article>
+            <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Right sits closer</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 48, right: 28, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
+  "floating-composer-clean": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Symmetrically wider stream</div>
+            </article>
+            <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Clear Z-plane separation</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 32, right: 32, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
+  "floating-composer-allowed": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Opted out flush</div>
+            </article>
+            <article data-ouro="message" data-role="user" data-variant="chat" style={{ display: "flex", flexDirection: "row-reverse" }}>
+              <div data-ouro-message-content="" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--primary)", color: "var(--primary-foreground)" }}>Opted out right</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div data-ouro-allow="floating-plane-tangent" data-ouro-allow-why="custom docked card layout" style={{ position: "absolute", left: 16, right: 16, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
 };
 
 export function ChromeFixture({ name }: { name: string }) {
