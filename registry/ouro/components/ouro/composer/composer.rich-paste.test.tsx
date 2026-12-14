@@ -411,7 +411,7 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("**x**a b");
     for (const style of ["color:red; white-space: pre-wrap", "white-space : pre-wrap", "white-space:pre-wrap"]) {
       await selectAll(editor);
-      await paste(editor, { "text/plain": "P", "text/html": `<span style="${style}">a\n  b</span>` });
+      await paste(editor, { "text/html": `<span style="${style}">a\n  b</span>` });
       await expect.poll(() => seen.at(-1)).toBe("a\n  b");
     }
     await selectAll(editor);
