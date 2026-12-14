@@ -142,3 +142,8 @@ function caretRect(control: HTMLTextAreaElement | HTMLInputElement, index: numbe
   mirror.remove();
   return new DOMRect(left, top, 0, height);
 }
+
+/** Whether two matches are the same place in the text: both absent, or the same trigger, start and query. */
+export function sameAutocompleteMatch(a: AutocompleteMatch | null, b: AutocompleteMatch | null) {
+  return a === b || (a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query);
+}
