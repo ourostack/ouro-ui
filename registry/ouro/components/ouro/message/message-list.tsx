@@ -533,9 +533,32 @@ function dropCarried(content: HTMLElement): void {
   content.style.removeProperty("will-change");
 }
 
-/** The messages in `content`, leaving out any message inside another one. */
-function topItems(content: Element): HTMLElement[] {
+const isItem = (element: Element): element is HTMLElement => element.matches(items);
+
+function topItemsByQuery(content: Element): HTMLElement[] {
   return [...content.querySelectorAll<HTMLElement>(items)].filter((item) => !content.contains(item.parentElement!.closest(items)));
+}
+
+/**
+ * The messages in `content`, leaving out any message inside another one. An empty one, a lone message and the windowed
+ * list's own content and slots are read from their direct children, without searching inside the messages.
+ * @internal
+ */
+export function topItems(content: Element): HTMLElement[] {
+  if (content.childElementCount === 0) return [];
+  if (!content.hasAttribute("data-ouro-message-list-content") && !content.hasAttribute(SLOT)) return topItemsByQuery(content);
+  const found: HTMLElement[] = [];
+  const visit = (parent: Element) => {
+    for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
+      if (isItem(child)) found.push(child);
+      else if (child.childElementCount === 0) continue;
+      // A slot, or a small wrapper such as a row holding a day heading beside its message, is read through; anything else is searched.
+      else if (child.hasAttribute(SLOT) || child.childElementCount <= 4) visit(child);
+      else found.push(...topItemsByQuery(child));
+    }
+  };
+  visit(content);
+  return found;
 }
 
 /** Space kept between a message brought into view by the keyboard and the list's edge, so its focus ring shows. */
@@ -2216,7 +2239,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       };
       // A scroll changes which anchors sit in view, not the order of the mounted messages. A hold can run in the
       // commit before the mutation observer, so only scroll events can reuse the previous query.
-      if (!canReuse || !scrollCache.items) scrollCache.items = [...content.querySelectorAll(items)];
+      if (!canReuse || !scrollCache.items) scrollCache.items = topItems(content);
       const messages = scrollCache.items;
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
@@ -3896,10 +3919,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // After React's commit, so it reads no layout unless the Tab stop went: reading where messages
     // are here would lay the page out before the browser does, at every new message.
-    const sync = (changed: boolean) => {
-      // Out of the Tab order, for the list's Tab and the browser's alike (`guards`).
+    // Out of the Tab order, for the list's Tab and the browser's alike (`guards`).
+    const hideGuardsIn = (node: Element) => {
+      if (node.matches(guards)) return mark(node, "tabindex", "-1");
+      if (node.childElementCount === 0) return;
       // Stryker disable next-line StringLiteral: an empty or any other negative tabindex takes a span out of the Tab order too.
-      for (const guard of content.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
+      for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
+    };
+    const sync = (changed: boolean, records?: readonly MutationRecord[]) => {
+      // Only what was added can bring a guard in; the first sync, with no records, looks through all of the content.
+      if (records) {
+        for (const record of records) for (const node of record.addedNodes) if (node instanceof Element) hideGuardsIn(node);
+      } else hideGuardsIn(content);
       // A message removed with nothing in its place waited for the next messages, another conversation's: other messages
       // coming instead let it go, so they never take focus from wherever the reader went since.
       // Stryker disable next-line ArrayDeclaration: undefined and null are alike to every read of `focused`.
@@ -4129,7 +4160,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         markRunNext(slot?.previousElementSibling);
       }
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
-      if (!records.every(barOnly)) sync(records.some(touchesItems));
+      if (!records.every(barOnly)) sync(records.some(touchesItems), records);
     });
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
     scroller.addEventListener("focusin", focusIn);
