@@ -249,8 +249,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const showing = open || empty;
-  const warmedRef = useRef(false);
-  if (state.focused || showing) warmedRef.current = true;
+  const [warmed, setWarmed] = useState(false);
+  if ((state.focused || showing) && !warmed) setWarmed(true);
   const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
   // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
   useLayoutEffect(() => {
@@ -283,7 +283,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onKeyDown,
         ...watchedHandlers(control.props, state),
       } as ControlProps & Record<string, unknown>)}
-      {warmedRef.current && (
+      {warmed && (
       <SuggestionList
         open={showing}
         emptyLabel={empty ? emptyLabel! : undefined}
