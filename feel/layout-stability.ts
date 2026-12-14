@@ -1126,6 +1126,7 @@ function snapshot(): Snapshot {
     return found;
   };
   const continuous = new Set<Element>();
+  const continuousGeometry = new Set<Element>();
   const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
   const resizableEditors = new Set<Element>();
@@ -1160,6 +1161,7 @@ function snapshot(): Snapshot {
     const isGeometry = properties.some((property) => GEOMETRY_PROPERTIES.has(property));
     if (infinite) {
       if (isGeometry || properties.includes("opacity")) continuous.add(target);
+      if (isGeometry) continuousGeometry.add(target);
       continue;
     }
     finiteAnimated.add(target);
@@ -1193,7 +1195,18 @@ function snapshot(): Snapshot {
   for (const element of document.body.querySelectorAll("*")) {
     if (element.scrollLeft !== 0 || element.scrollTop !== 0) scroll.set(element, [element.scrollLeft, element.scrollTop]);
     if (element.tagName === "SCRIPT" || element.tagName === "STYLE" || element.tagName === "NOSCRIPT" || element.tagName === "TEMPLATE") continue;
-    if ([...continuous].some((target) => target === element || target.contains(element))) continue;
+    if ([...continuous].some((target) => target === element || target.contains(element))) {
+      // A loading skeleton breathes without end, but only its opacity moves: its box holds still, so text over it is judged.
+      if (element.matches(SKELETON) && ![...continuousGeometry].some((target) => target === element || target.contains(element))) {
+        const ownContext = context(element);
+        const visibleBox = ownContext.displayHidden || styleOf(element).visibility !== "visible" ? null : shown(rectOf(element), clipsCached(element));
+        const inView = visibleBox ? intersect(visibleBox, viewport) : null;
+        if (inView && inView.width > TEXT_CONTROL_OVERLAP_PX && inView.height > TEXT_CONTROL_OVERLAP_PX) {
+          skeletons.push({ element, box: inView, raw: rectOf(element), overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+        }
+      }
+      continue;
+    }
     const style = styleOf(element);
     const ownContext = context(element, style);
     if (ownContext.displayHidden || style.visibility === "hidden" || style.visibility === "collapse") {
@@ -1515,11 +1528,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A panel that leaves the layout (unmounted or display: none) shrinks to nothing, and one that enters grows from nothing.
     const panelDh = panelBefore || panelAfter ? (panelAfter?.height ?? 0) - (panelBefore?.height ?? 0) : 0;
     // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
+    // A toggle that says something else once it is pressed ("Show more", then "Show less") may change width with its words: it is
+    // the control answering the press, and only its own text and the words inside it count. Its start edge and height still hold.
+    const relabelled = (element: Element) => {
+      const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
+      return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
+    };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
       const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (follows && Math.abs(dx) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1 && relabelled(element)) return true;
       return follows && Math.abs(dx) < 1 && Math.abs(dw) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1;
     };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
@@ -1527,7 +1547,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
+      if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -2224,7 +2244,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);

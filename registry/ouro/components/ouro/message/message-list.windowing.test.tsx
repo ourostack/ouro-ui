@@ -2792,7 +2792,7 @@ describe("MessageList windowing", () => {
     expect(ids(scroller).filter((id) => !atEnd.includes(id))).toEqual([]);
   });
 
-  it("draws the rows past the view's edges of another conversation it opens all at once after its first frame, not a chunk a frame", async () => {
+  it("draws the rows past the view's edges of another conversation it opens in bounded per-frame slices after its first frame", async () => {
     const { root, scroller } = await render(<ShortRows ids={span(0, 300)} conversation="ana" keyOf={(id) => `ana-${id}`} />);
     // The messages added in each frame after the commit that opens the other conversation. The watch starts before
     // that commit, which lands in one task, so a frame that follows it on a slow runner is never missed (#2203).
@@ -2816,10 +2816,14 @@ describe("MessageList windowing", () => {
         requestAnimationFrame(tick);
       },
     );
+    await expect.poll(() => messages(scroller).length).toBeGreaterThan(35);
     await settle(scroller);
     watching = false;
     observer.disconnect();
-    expect(Math.max(...perFrame)).toBeGreaterThan(OLDER_CHUNK);
+    // Each widen frame stays bounded by OLDER_CHUNK and the 320 px slice cap, while the full overscan band lands once settled.
+    expect(Math.max(...perFrame)).toBeGreaterThan(0);
+    expect(Math.max(...perFrame)).toBeLessThanOrEqual(OLDER_CHUNK);
+    expect(messages(scroller).length).toBeGreaterThan(OLDER_CHUNK);
   });
 
   it("moves no row the reader looks at by a pixel in any frame, scrolling up through 100 rows never drawn whose heights differ from the estimate by up to 40px", async () => {
@@ -3286,8 +3290,8 @@ describe("MessageList windowing", () => {
       await rerender(profiled("a", cacheA));
       commits = 0;
       await rerender(profiled("b", cacheB));
-      // The app's own commit, the switch, the view's rows and the widening past it; none to learn a row the cache had (7 before).
-      expect(commits).toBeLessThanOrEqual(5);
+      // The app's own commit, the switch, the view's rows and the bounded 320 px widen slices; none to re-measure cached rows.
+      expect(commits).toBeLessThanOrEqual(7);
       expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
     }, 60_000);
 
@@ -4441,6 +4445,7 @@ describe("MessageList windowing", () => {
     expect(recoverable).toEqual([]);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
+
   it.each([300, 600])("lets go of only a few drawn rows in a frame when scrolls of %s px, ten of them, take the view past twice the overscan from them", async (by) => {
     const { scroller } = await render(<Chat items={conversation(500)} />);
     const counts: number[] = [messages(scroller).length];
@@ -4517,6 +4522,89 @@ describe("MessageList windowing", () => {
     await expect.poll(() => live.textContent ?? "").toContain("Fresh spoken reply");
     expect(commits).toBe(beforeSpeech);
     await rerender(list([...base, { id: 21, text: "Fresh spoken reply" }]));
+  });
+
+  it("preserves already-mounted pre-widen rows within overscan on frame 1 and widens overscan in bounded 320px per-frame slices", async () => {
+    // 1) Pre-widen preservation: prime lastView at 600 px, then mount a 300 px list whose initial guess draws 8 rows
+    // (~768 px, well within the 800 px overscan). None of those pre-mounted rows should be evicted on frame 1 only to
+    // remount on widen().
+    await render(<Chat items={conversation(100)} style={{ height: 600, width: 360 }} />);
+    const removedBeforeWiden: string[] = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const evictObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (node instanceof Element) {
+            for (const msg of node.matches('[data-ouro="message"]') ? [node] : [...node.querySelectorAll('[data-ouro="message"]')]) removedBeforeWiden.push(msg.id);
+          }
+        }
+      }
+    });
+    evictObserver.observe(host, { childList: true, subtree: true });
+    try {
+      flushSync(() =>
+        root.render(
+          <MessageList label="Pre-widen" springy={false} style={{ height: 300, width: 360 }}>
+            {Array.from({ length: 200 }, (_, id) => (
+              <Message key={id} id={`pw-${id}`} role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+                {`Row ${id}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      await Promise.resolve();
+      expect(removedBeforeWiden).toEqual([]);
+    } finally {
+      evictObserver.disconnect();
+    }
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+
+    // 2) Bounded 320 px per-frame widening: each post-open widen frame adds at most floor(320 / 96) = 3 rows (<= 320 px)
+    // instead of dumping the full 800 px overscan (~9 rows) in one frame.
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    mounted.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    // Prime lastView at 400 px so initial render draws only the ~5 rows that fit in 400 px.
+    await render(<Chat items={conversation(100)} style={{ height: 400, width: 360 }} />);
+    const frames = holdFrames();
+    try {
+      flushSync(() =>
+        root2.render(
+          <MessageList label="Bounded widen" springy={false} style={{ height: 400, width: 360 }}>
+            {Array.from({ length: 200 }, (_, id) => (
+              <Message key={id} id={`bw-${id}`} role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+                {`Row ${id}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      const scroller2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const initialCount = messages(scroller2).length;
+      // Step one animation frame + task inside act() so widen()'s setBand commits its first bounded slice.
+      await act(async () => {
+        frames.step(16);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const afterFirstSlice = messages(scroller2).length;
+      expect(afterFirstSlice - initialCount).toBeGreaterThanOrEqual(1);
+      expect(afterFirstSlice - initialCount).toBeLessThanOrEqual(3);
+      // Full overscan still lands once subsequent slices complete.
+      frames.release();
+      await settle(scroller2);
+      expect(messages(scroller2).length).toBeGreaterThanOrEqual(Math.floor((400 + 800) / 96));
+    } finally {
+      frames.release();
+    }
   });
 
   it("reuses mounted message queries across scroll frames and invalidates them on DOM and attribute changes", async () => {

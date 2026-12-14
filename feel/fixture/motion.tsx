@@ -414,6 +414,7 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
   const own = element.getBoundingClientRect();
   const boxes = !label ? [element] : hidden || own.width < 4 || own.height < 4 ? [label, element] : [element, label];
   let beside: { x: number; y: number } | undefined;
+  let onInner: { x: number; y: number } | undefined;
   for (const box of boxes) {
     const rect = box.getBoundingClientRect();
     for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
@@ -422,11 +423,23 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       const hit = document.elementFromPoint(x, y);
       if (!hit) continue;
-      if (reaches(element, hit)) return { x, y };
+      if (reaches(element, hit)) {
+        // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it; a gap in the container is taken first.
+        if (!within(element, hit)) return { x, y };
+        onInner ??= { x, y };
+        continue;
+      }
       if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
     }
   }
-  return beside;
+  return onInner ?? beside;
+}
+
+/** Whether `element`, a scroller, has `hit` on a control it holds that opens a popup (a thumbnail's viewer), which pressing there would open over it. */
+function within(element: Element, hit: Element): boolean {
+  if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) return false;
+  const inner = hit.closest(selector);
+  return !!inner && inner !== element && element.contains(inner) && inner.hasAttribute("aria-haspopup") && operable(inner);
 }
 
 /**

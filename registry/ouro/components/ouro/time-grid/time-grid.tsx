@@ -2,6 +2,7 @@
 
 import { boundedCache } from "@/registry/ouro/lib/ouro/bounded-cache";
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -451,6 +452,7 @@ const utcDate = (day: string) => new Date(`${day}T00:00:00Z`);
 // Node's ICU spaces a range with thin (U+2009) and narrow (U+202F) spaces where browsers put plain ones.
 const plainSpaces = (text: string) => text.replace(/[\u2009\u202f]/g, " ");
 const timeRange = boundedCache<string>(5000);
+const timeInstant = boundedCache<string>(5000);
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 /** Hour and half-hour hairlines, drawn as borders. */
 const hourLines = Array.from({ length: 48 }, (_, index) => ({ at: index * 30, half: index % 2 === 1 }));
@@ -579,16 +581,17 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const nowAt = nowTime > 0 ? formats.clock.at(nowTime) : null;
   const todayIndex = nowAt ? days.indexOf(nowAt.day) : -1;
 
-  const words = { ...defaultStatusLabels, ...statusLabels };
+  const words = useMemo(() => ({ ...defaultStatusLabels, ...statusLabels }), [statusLabels]);
   // Two times of day. Across midnight Intl would add both dates, so the times are joined instead. Node's ICU spaces a
   // range with thin and narrow spaces where browsers put plain ones, so a server's range would not hydrate: it is
   // written with plain spaces everywhere (plainSpaces).
   const rangeFormat = useMemo(() => JSON.stringify(formats.time.resolvedOptions()), [formats.time]);
+  const formatTime = (at: Date) => timeInstant(`${rangeFormat}|${at.getTime()}`, () => formats.time.format(at));
   const rangeText = (start: Date, end: Date) => {
     return timeRange(`${rangeFormat}|${start.getTime()}|${end.getTime()}`, () =>
       formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
         ? plainSpaces(formats.time.formatRange(start, end))
-        : `${formats.time.format(start)} – ${formats.time.format(end)}`,
+        : `${formatTime(start)} – ${formatTime(end)}`,
     );
   };
   // The events cut into what each shown day draws, in the order the arrow keys take them. Laid out once per change
@@ -1100,7 +1103,18 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     [renderDaySummary, days, markOf, formats.fullDay],
   );
 
-  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
+  const eventPress = useRef<{ onEventSelect: typeof onEventSelect; tabStop: typeof tabStop }>(null!);
+  useLayoutEffect(() => {
+    eventPress.current = { onEventSelect, tabStop };
+  });
+  const pressEvent = useCallback((piece: Piece, element: HTMLElement) => {
+    if (piece.key !== eventPress.current.tabStop) setActive(piece.key);
+    eventPress.current.onEventSelect?.(piece.event, { element, background: piece.background });
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only a ref and a state setter, so a changing identity has no effect
+  []);
+
+  const buildEventSpec = (piece: Piece, placed?: { top: number; bottom: number; end: number }): EventRenderSpec => {
     const { event, status, background } = piece;
     const bar = background && !labelBackground;
     const tone = oneOf(tones, event.tone, "primary");
@@ -1108,7 +1122,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const start = placed ? toInstant(event.start)! : null;
     const end = placed ? toInstant(event.end!)! : null;
     // The time as the event shows it, for its name: one line shows only the start, so the end follows it there.
-    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
+    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(start, end!) : `${formatTime(start)} – ${formatTime(end!)}`;
     // Drawn shorter than a line, a piece sets its one line smaller to fit, as a calendar does, so the title shows whole.
     const small = !!placed && placed.end < placed.bottom;
     const content =
@@ -1122,7 +1136,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {start ? (
             <>
               {" "}
-              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} ms-1 whitespace-nowrap [unicode-bidi:isolate]`}>{formats.time.format(start)}</span>
+              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} ms-1 whitespace-nowrap [unicode-bidi:isolate]`}>{formatTime(start)}</span>
             </>
           ) : null}
         </span>
@@ -1148,17 +1162,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           ) : null}
         </>
       );
-    const shared = {
-      "data-ouro-event-key": piece.key,
-      "data-status": status,
-      "data-tone": tone,
-      "data-background": background ? "" : undefined,
-      tabIndex: piece.key === tabStop ? 0 : -1,
-      "aria-label": spoken(piece, shownTime, !bar && lines >= 3, background ? backgroundLabel : null, words[status]),
-      "aria-current": event.id === selectedId ? ("true" as const) : undefined,
-      "aria-expanded": event.id === expandedId ? true : undefined,
-      "aria-haspopup": event.id === expandedId ? ("dialog" as const) : undefined,
-      className: cn(
+    const ariaLabel = spoken(piece, shownTime, !bar && lines >= 3, background ? backgroundLabel : null, words[status]);
+    const className = cn(
         eventClass,
         eventHitClass,
         bar ? backgroundBarClass : [status === "away" ? awayBarClass : toneBarClass[tone], background ? backgroundFillClass : status === "away" ? awayFillClass : status === "busy" ? toneFillClass[tone] : plainFillClass, statusClass[status]],
@@ -1166,12 +1171,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         placed && !bar && (status === "free" || status === "unanswered") && timedBorderClass,
         // Under the person's own events, so a background event's touch target never covers them.
         background && "z-[9]",
-      ),
-      onClick: (click: MouseEvent<HTMLElement>) => {
-        if (piece.key !== tabStop) setActive(piece.key);
-        onEventSelect?.(event, { element: click.currentTarget, background });
-      },
-    };
+      );
     const body = (
       <>
         <TouchTarget />
@@ -1187,20 +1187,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         )}
       </>
     );
-    const control =
-      event.href === undefined ? (
-        <button type="button" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
-          {body}
-        </button>
-      ) : (
-        <RouterLink href={event.href} data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
-          {body}
-        </RouterLink>
-      );
-    // A bar names itself to a mouse and to keyboard focus; screen readers hear its name.
-    return bar ? (
-      <Tooltip
-        content={
+    const tooltipContent = bar ? (
           <>
             <span className="block tabular-nums">
               <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(start!, end!)}</span>
@@ -1209,17 +1196,12 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               {event.title}
             </span>
           </>
-        }
-      >
-        {control}
-      </Tooltip>
-    ) : (
-      control
-    );
+    ) : null;
+    return { piece, tone, bar, ariaLabel, className, body, tooltipContent };
   };
 
   // One day's events, each in its place among those it overlaps.
-  const placedItems = (placements: ReadonlyArray<DayPlacement<string>>, clearOfLane?: ReadonlySet<string>, stepped = true) =>
+  const buildPlacedSpecs = (placements: ReadonlyArray<DayPlacement<string>>, clearOfLane?: ReadonlySet<string>, stepped = true): PlacedEventSpec[] =>
     placements.map((placed) => {
       const share = 100 / placed.columns;
       // Beside a chip that folds the events it has no room for, the day is that much narrower.
@@ -1241,26 +1223,37 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
       const height = eventHeight(placed.top, placed.end);
-      return (
-        <li
-          key={placed.key}
-          className="pointer-events-auto absolute"
-          // In a day too narrow to split, an event in a group of overlapping events steps over the one before it on purpose.
-          data-ouro-allow={placed.columns > 1 ? "near-miss lone-word overlap" : "near-miss lone-word"}
-          data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch${placed.columns > 1 ? ", and in a day too narrow to split, events that overlap in time step over one another" : ""}. ${ownLines}`}
-          style={{
+      const allow = placed.columns > 1 ? "near-miss lone-word overlap" : "near-miss lone-word";
+      const why = `An event sits where its time puts it, so events that start and end together touch${placed.columns > 1 ? ", and in a day too narrow to split, events that overlap in time step over one another" : ""}. ${ownLines}`;
+      return {
+        placed,
+        spec: buildEventSpec(pieceByKey.get(placed.key)!, placed),
+        liStyle: {
             top: minutesTall(placed.top),
             height,
             ...{ "--ouro-time-grid-piece-height": height },
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
-          }}
-        >
-          {renderEvent(pieceByKey.get(placed.key)!, placed)}
-        </li>
-      );
+        } as CSSProperties,
+        allow,
+        why,
+      };
     });
+
+  // A selection or Tab stop change redraws only the chips it touches: each event's layout and body are made once per change to the events, not per press.
+  const { allDaySpecs, timedSpecs, behindSpecs } = useMemo(
+    () => ({
+      allDaySpecs: new Map(allDay.map((span) => [span.key, buildEventSpec(pieceByKey.get(span.key)!)] as const)),
+      timedSpecs: shown.map((placements, index) => buildPlacedSpecs(placements, clearOfLane[index])),
+      behindSpecs: behind.map((placements) => buildPlacedSpecs(placements.filter((placed) => !stackOf.has(placed.key)), undefined, false)),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allDay, shown, behind, stackOf, clearOfLane, reserved, pieceByKey, hourPx, labelBackground, rangeFormat, formats, backgroundLabel, words],
+  );
+  const eventControl = (spec: EventRenderSpec, liStyle?: PlacedEventSpec) => (
+    <TimeGridEventControl key={spec.piece.key} spec={spec} placed={liStyle} selected={spec.piece.event.id === selectedId} isTabStop={spec.piece.key === tabStop} expanded={spec.piece.event.id === expandedId} onPress={pressEvent} />
+  );
 
   // The time from the earliest start to the latest end of some events.
   const membersRange = (members: ReadonlyArray<{ event: TimeGridEvent }>) =>
@@ -1421,7 +1414,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             >
               {allDay.map((span) => (
                 <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
-                  {renderEvent(pieceByKey.get(span.key)!)}
+                  {eventControl(allDaySpecs.get(span.key)!)}
                 </li>
               ))}
             </ul>
@@ -1608,7 +1601,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     aria-current={index === todayIndex ? "date" : undefined}
                     className="pointer-events-none absolute inset-0 m-0 list-none p-0"
                   >
-                    {placedItems(shown[index]!, clearOfLane[index])}
+                    {timedSpecs[index]!.map((item) => eventControl(item.spec, item))}
                     {folds[index]!.map((fold) => (fold.shown.length > 0 ? chipItem(fold.folded) : stackItem(fold.folded, false, clearOfLane[index]!.has(fold.folded[0]!.key))))}
                   </ul>
                 ) : null}
@@ -1619,7 +1612,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     data-ouro-time-grid-background=""
                     className="pointer-events-none absolute inset-y-0 start-0 m-0 box-border w-(--ouro-time-grid-lane) list-none p-0"
                   >
-                    {placedItems(behind[index]!.filter((placed) => !stackOf.has(placed.key)), undefined, false)}
+                    {behindSpecs[index]!.map((item) => eventControl(item.spec, item))}
                     {stacks[index]!.map((stack) => stackItem(stack))}
                   </ul>
                 ) : null}
@@ -1638,6 +1631,47 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
  * events are, its status and a description it has no room to show.
  * @claim "What a screen reader hears for an event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > shows the title first, then the time and the description as the event's height allows)
  */
+interface EventRenderSpec { piece: Piece; tone: TimeGridTone; bar: boolean; ariaLabel: string; className: string; body: ReactNode; tooltipContent: ReactNode }
+interface PlacedEventSpec { spec: EventRenderSpec; liStyle: CSSProperties; allow: string; why: string }
+
+const TimeGridEventControl = memo(function TimeGridEventControl({
+  spec, placed, selected, isTabStop, expanded, onPress,
+}: { spec: EventRenderSpec; placed: PlacedEventSpec | undefined; selected: boolean; isTabStop: boolean; expanded: boolean; onPress: (piece: Piece, element: HTMLElement) => void }): JSX.Element {
+  const { piece, tone, bar, ariaLabel, className, body, tooltipContent } = spec;
+  const { event, status, background } = piece;
+  const shared = {
+    "data-ouro-event-key": piece.key,
+    "data-status": status,
+    "data-tone": tone,
+    "data-background": background ? "" : undefined,
+    tabIndex: isTabStop ? 0 : -1,
+    "aria-label": ariaLabel,
+    "aria-current": selected ? ("true" as const) : undefined,
+    "aria-expanded": expanded ? true : undefined,
+    "aria-haspopup": expanded ? ("dialog" as const) : undefined,
+    className,
+    onClick: (click: MouseEvent<HTMLElement>) => onPress(piece, click.currentTarget),
+  };
+  const control =
+    event.href === undefined ? (
+      <button type="button" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
+        {body}
+      </button>
+    ) : (
+      <RouterLink href={event.href} data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
+        {body}
+      </RouterLink>
+    );
+  // A bar names itself to a mouse and to keyboard focus; screen readers hear its name.
+  const node = bar ? <Tooltip content={tooltipContent}>{control}</Tooltip> : control;
+  if (!placed) return node;
+  return (
+    <li className="pointer-events-auto absolute" data-ouro-allow={placed.allow} data-ouro-allow-why={placed.why} style={placed.liStyle}>
+      {node}
+    </li>
+  );
+});
+
 function spoken(piece: Piece, time: string | null, roomy: boolean, background: string | null, status: string): string {
   const { description } = piece.event;
   return [piece.event.title, time, roomy ? description : null, ...piece.when, background, status, roomy ? null : description].filter(Boolean).join(", ");
