@@ -1515,11 +1515,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A panel that leaves the layout (unmounted or display: none) shrinks to nothing, and one that enters grows from nothing.
     const panelDh = panelBefore || panelAfter ? (panelAfter?.height ?? 0) - (panelBefore?.height ?? 0) : 0;
     // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
+    // A toggle that says something else once it is pressed ("Show more", then "Show less") may change width with its words: it is
+    // the control answering the press, and only its own text and the words inside it count. Its start edge and height still hold.
+    const relabelled = (element: Element) => {
+      const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
+      return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
+    };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
       const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (follows && Math.abs(dx) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1 && relabelled(element)) return true;
       return follows && Math.abs(dx) < 1 && Math.abs(dw) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1;
     };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
@@ -1527,7 +1534,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
+      if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -2224,7 +2231,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);

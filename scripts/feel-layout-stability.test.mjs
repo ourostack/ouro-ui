@@ -1245,3 +1245,32 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
     }
   }
 });
+
+test("toggle relabels: a pressed toggle that changes width only because its own words changed is the panel answering, and a width change with the same words, an unrelated element changing width or a sibling pushed sideways is a finding, in Chromium and WebKit", async () => {
+  const page = (label, extra = "") => `<style>body { margin:0; font:14px/20px sans-serif } #panel { height:20px; overflow:hidden } #panel.open { height:80px }
+    #toggle { display:block; padding:0; border:0; background:none; font:inherit; height:20px; ${label} } #row { display:flex } #aside { width:40px; height:20px; background:#ccc } ${extra}</style>
+    <div id="panel">Panel</div><div id="row"><button id="toggle" aria-controls="panel"><span id="word">Show more</span></button></div><div id="aside">Aside</div><div id="beside" style="display:none">Beside</div>`;
+  const press = (change) => `document.getElementById("panel").classList.add("open"); ${change} await frames(4);`;
+  const phase = 'watch.phase("panel-toggle", document.getElementById("panel"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const count = (result) => result.details.filter((d) => d.measure === "panelToggleGeometryJumps").length;
+      const name = (label) => `${engine.name()} ${label}`;
+      const relabelled = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.equal(count(relabelled), 0, name(`the relabelled toggle ${JSON.stringify(relabelled.details)}`));
+      const same = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("toggle").style.width = "150px";')}`);
+      assert.ok(count(same) > 0, name("a width change with the same words"));
+      const other = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("aside").style.width = "90px"; document.getElementById("aside").textContent = "Aside, wider";')}`);
+      assert.ok(count(other) > 0, name("an unrelated element changing width, even with new words"));
+      const pushed = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less, and more"; document.getElementById("toggle").style.marginLeft = "12px";')}`);
+      assert.ok(count(pushed) > 0, name("a toggle whose start edge shifts"));
+      const beside = await watchScript(tab, page(""), `document.getElementById("row").insertAdjacentHTML("beforeend", '<span id="next">Next</span>'); await frames(2); ${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.ok(beside.details.some((d) => d.measure === "panelToggleGeometryJumps" && /span#next/.test(d.element)), name("a sibling beside the relabelled toggle shifts sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
