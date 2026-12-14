@@ -4511,7 +4511,7 @@ describe("MessageList windowing", () => {
       if (actions) commits++;
     };
     const list = (items: Item[]) => <Chat items={items} windowing={false} actionsRef={trackCommits} />;
-    const { host, scroller, rerender } = await render(list(base));
+    const { scroller, rerender } = await render(list(base));
     await settle(scroller);
     const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     expect(live.children.length).toBe(0);
