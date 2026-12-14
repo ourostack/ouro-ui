@@ -382,7 +382,7 @@ function stepTo(pieces: ReadonlyArray<{ key: string; day: number; start: number 
  */
 const eventClass =
   "m-0 box-border flex min-w-0 flex-col rounded-ouro-md border-solid px-1.5 py-0.5 " +
-  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline [overflow-wrap:normal] [word-break:normal] " +
+  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
   "outline-ring outline-offset-2 focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-solid " +

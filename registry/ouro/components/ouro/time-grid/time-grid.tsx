@@ -1144,7 +1144,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // A space between the lines, which a column doesn't draw, keeps them separate words in the
         // event's visible text, as its name says them (WCAG 2.5.3, Label in Name). The title is balanced, so one over two
         // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
-        // holds: a line past them isn't drawn, and none ends in "…".
+        // holds: a line past them isn't drawn, and none ends in "…" unless one word is wider than a narrow card.
         <>
           <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
             {event.title}
