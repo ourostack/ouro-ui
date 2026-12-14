@@ -2106,6 +2106,13 @@ describe("Message rows", () => {
     expect(edges(passedTrue!)).toBe(true);
     expect(edges(omitted!)).toBe(true);
     expect(passedFalse!.querySelector("[data-ouro-message-content]")!.className).not.toMatch(/(^| )has-\[/);
+ 
+    const post = await render(
+      <Message variant="post" role="assistant" name="Mara Quill" fillsMeasure>
+        Short
+      </Message>,
+    );
+    expect(post.message.querySelector("[data-ouro-message-content]")!.className).not.toMatch(/(^| )w-full( |$)/);
   });
 });
 
