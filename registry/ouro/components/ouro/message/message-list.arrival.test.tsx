@@ -300,12 +300,12 @@ describe("MessageList arrival", () => {
   it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
     let commits = 0;
     const labelSpy = vi.fn((author: string, text: string) => `${author}: ${text}`);
-    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[]) => (
+    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[]) => (
       <Profiler id="arrival-perf" onRender={() => void commits++}>
         <MessageList label="Channel" newMessageLabel={labelSpy} springy={false} style={{ height: 400, width: 360 }}>
           {items.map((item) => (
             <Message key={item.id} id={item.id} role={item.role ?? "assistant"} name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
-              {item.text}
+              {item.pre ? <span style={{ whiteSpace: "pre" }}>{item.text}</span> : item.text}
             </Message>
           ))}
         </MessageList>
@@ -316,7 +316,7 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    let items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
     await act(async () => root.render(view(items)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
@@ -365,7 +365,7 @@ describe("MessageList arrival", () => {
           // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
           held.step(16);
           rafCalls = 0;
-          items = [...items, { id: "s-42", author: "Ana\nBot", text: "Third\ndeferred" }];
+          items = [...items, { id: "s-42", author: "Ana\nBot", text: "  Third\ndeferred  ", pre: true }];
           flushSync(() => root.render(view(items)));
           await Promise.resolve();
           expect(rafCalls).toBe(0);
@@ -376,7 +376,7 @@ describe("MessageList arrival", () => {
         held.release();
       }
       await expect.poll(() => spoken.length).toBe(3);
-      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ana Bot: Third deferred"]);
+      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ana Bot: Third\ndeferred"]);
       // Only the formatted multi-line author and reply read innerText; plain replies and plain author names avoid it.
       expect(innerTextSpy).toHaveBeenCalledTimes(2);
       // 2b) Multi-message burst on a windowed scrolled-up list drops the intermediate row via setHeard and trims fallback author text.

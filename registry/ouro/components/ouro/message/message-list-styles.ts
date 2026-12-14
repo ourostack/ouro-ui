@@ -98,7 +98,8 @@ function plainTextWithoutLayout(el: Pick<HTMLElement, "textContent" | "children"
       const tag = elem.tagName.toUpperCase();
       if (COMPLEX_SPEECH_TAG.test(tag)) return null;
       if (elem.hasAttribute("hidden") || elem.getAttribute("aria-hidden") === "true" || elem.hasAttribute("style")) return null;
-      if (HIDDEN_OR_TRANSFORM_CLASS.test(elem.getAttribute("class") ?? "")) return null;
+      const cls = elem.getAttribute("class");
+      if (cls && HIDDEN_OR_TRANSFORM_CLASS.test(cls)) return null;
       if (BLOCK_SPEECH_TAG.test(tag)) blocks++;
       else if (elem.textContent!.trim().length > 0) inlineText = true;
       stack.push(elem);

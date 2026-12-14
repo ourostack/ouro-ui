@@ -1516,7 +1516,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
   const jumpRoomControl = useRef<((next: boolean) => void) | null>(null);
-  const reserveJumpRoom = useCallback((next: boolean) => jumpRoomControl.current!(next), []);
   const jumpRoomRef = useRef<HTMLDivElement | null>(null);
   const jumpRef = useRef<HTMLButtonElement | null>(null);
   // The floating foot's measured height, which the content keeps as bottom padding and the scroller as
@@ -4302,7 +4301,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onFindMatches={onFindMatches}
           onMarks={setFindMarks}
           request={requestRef}
-          reserveJumpRoom={reserveJumpRoom}
+          reserveJumpRoom={(next) => jumpRoomControl.current!(next)}
           scroll={findTaken !== findKey}
           onSettled={() => {
             setFindSettled(true);

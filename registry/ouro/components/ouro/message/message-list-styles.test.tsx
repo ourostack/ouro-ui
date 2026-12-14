@@ -11,7 +11,7 @@ describe("plainTextWithoutLayout", () => {
   it("returns trimmed text for simple single-block plain subtrees without reading innerText", () => {
     expect(plainTextWithoutLayout(box("  Hello world  "))).toBe("Hello world");
     expect(plainTextWithoutLayout(box("<span>Hello <strong>world</strong></span><!-- note -->"))).toBe("Hello world");
-    expect(plainTextWithoutLayout(box("   <span></span><p>Single paragraph</p>"))).toBe("Single paragraph");
+    expect(plainTextWithoutLayout(box("   <span>   </span><p>Single paragraph</p>"))).toBe("Single paragraph");
     expect(plainTextWithoutLayout(box("<p><span>Nested inline</span></p>"))).toBe("Nested inline");
     expect(plainTextWithoutLayout(box('<span class="my-hidden-box uppercase-ish">Safe</span>'))).toBe("Safe");
     expect(plainTextWithoutLayout(box('<span aria-hidden="false">Visible</span>'))).toBe("Visible");

@@ -139,4 +139,17 @@ describe("MessageList find", () => {
     expect(css).toMatch(/Highlight/);
     expect(css).toMatch(/MarkText/);
   });
+
+  it("reserves jump-pill room when find scrolls to an older match away from the bottom", async () => {
+    const { host } = await render(
+      <MessageList label="Long find" windowing={false} style={{ height: 200 }} find={{ query: "needle", current: 0 }}>
+        {Array.from({ length: 15 }, (_, index) => (
+          <Message key={index} id={`lf-${index}`} variant="chat" role="assistant" name="Ana" style={{ height: 50, boxSizing: "border-box" }}>
+            {index === 0 ? "Found needle here" : `Older message ${index}`}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+  });
 });
