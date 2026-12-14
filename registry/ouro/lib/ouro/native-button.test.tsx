@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -159,6 +159,23 @@ describe("NativeToggle", () => {
     await act(async () => button.click());
     expect(onPressedChange).toHaveBeenCalledWith(true);
     expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps no state of its own while controlled, so letting go of control starts from its own default", async () => {
+    function Host() {
+      const [controlled, setControlled] = useState(true);
+      return (
+        <>
+          <NativeToggle {...(controlled ? { pressed: false } : {})}>Bold</NativeToggle>
+          <button type="button" onClick={() => setControlled(false)}>release</button>
+        </>
+      );
+    }
+    const { container } = await render(<Host />);
+    const [toggle, release] = Array.from(container.querySelectorAll("button"));
+    await act(async () => toggle!.click());
+    await act(async () => release!.click());
+    expect(toggle!.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("does nothing on a click while disabled, and when the click handler prevents the default", async () => {
