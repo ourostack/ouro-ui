@@ -353,6 +353,13 @@ test("an incomplete entry protects only the actions it covers in baselineFrom an
   assert.equal(baselineFrom(generic, ["menu"], committed)[key][id], "2.1.0.1");
 });
 
+test("a control the sweep never visited because it appeared after its last step excuses its drop only when another attempt counted it fully", () => {
+  const stories = baselineFrom([report([attempt("chromium", { row: counts({ click: 1 }) }), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])], ["menu"]);
+  const late = { incomplete: ["row: appeared after the sweep's last step and was never visited"] };
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", {}, { ...late, motion: "reduced" })])).map(({ motion, action }) => `${motion} ${action}`), ["normal click", "reduced click"]);
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])), []);
+});
+
 test("a skipped or incomplete entry in dropsAgainst excuses only the actions it covers, while one naming no action excuses them all", () => {
   const full = counts({ hover: 2, click: 3, reversal: 1, Tab: 1, Enter: 1, Space: 1 });
   const stories = baselineFrom([report([attempt("chromium", { bar: full }), attempt("chromium", { bar: full }, { motion: "reduced" })])], ["menu"]);
