@@ -731,6 +731,48 @@ const overlapPages = (allow = "") => ({
    </div>`,
 });
 
+test("text over a skeleton: words on a loading skeleton's bone, or a status line floating over a pane of bones, are findings, and an error, allow-overlap, hidden text and text beside a skeleton are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif }</style>`;
+  const pane = (overlay) => `${baseStyle}<div style="position:relative; width:320px; height:160px">
+     <div data-ouro="skeleton" style="height:16px; width:240px; background:#e4e4e7; border-radius:6px"></div>
+     <div data-ouro="skeleton" style="height:16px; width:200px; margin-top:96px; background:#e4e4e7; border-radius:6px"></div>
+     ${overlay}
+   </div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, measurement] of [
+        ["a status line on a bone", pane(`<span id="status" style="position:absolute; top:0; left:24px">Waiting for the app to start</span>`), "text-overlaps-skeleton"],
+        ["a status line floating in the gap between bones", pane(`<p id="status" style="position:absolute; top:56px; left:24px; margin:0">Waiting for the app to start</p>`), "text-floats-over-skeleton-pane"],
+        ["shadcn's skeleton by its slot", `${baseStyle}<div style="position:relative; width:320px"><div data-slot="skeleton" style="height:40px; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["an error over the bones", pane(`<p role="alert" style="position:absolute; top:56px; left:24px; margin:0">Couldn't load. Try again.</p>`), null],
+        ["text allowed to overlap", pane(`<p data-ouro-allow="skeleton-overlay" data-ouro-allow-why="a progress caption the design asks for" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
+        ["text hidden from assistive technology", pane(`<p aria-hidden="true" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
+        ["text beside a skeleton", `${baseStyle}<div style="display:flex; gap:8px; align-items:center"><div data-ouro="skeleton" style="width:40px; height:40px; background:#e4e4e7; border-radius:6px"></div><span>Ada Lovelace</span></div>`, null],
+        ["a floating label beside the pane, not over it", `${baseStyle}<div style="position:relative; width:320px; height:160px"><div style="width:200px"><div data-ouro="skeleton" style="height:16px; background:#e4e4e7; border-radius:6px"></div><div data-ouro="skeleton" style="height:16px; margin-top:96px; background:#e4e4e7; border-radius:6px"></div></div><span style="position:absolute; top:56px; left:220px">Side note</span></div>`, null],
+      ]) {
+        const result = await watchScript(page, html, `await frames(2);`);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "textOverSkeleton");
+        assert.equal(result.unmeasured?.textOverSkeleton, undefined, name);
+        if (measurement) {
+          assert.equal(result.measures.textOverSkeleton, 1, `${name} ${JSON.stringify(result)}`);
+          assert.ok(found.some((d) => /#status/.test(d.element) && d.measurement === measurement && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          assert.equal(result.measures.textOverSkeleton, 0, `${name} ${JSON.stringify(found)}`);
+        }
+      }
+      const bonesOnly = await watchScript(page, `${baseStyle}<div data-ouro="skeleton" style="width:240px; height:16px; background:#e4e4e7; border-radius:6px"></div>`, `await frames(1);`);
+      assert.equal(bonesOnly.measures.textOverSkeleton, undefined, engine.name());
+      assert.match(bonesOnly.unmeasured.textOverSkeleton, /loading skeleton/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("control overlaps: two visible sibling controls drawn over each other is a finding, in both directions and over a wrapped row, and spacing, touching edges, allow-overlap, a panel or dialog drawn over, a control inside another, hidden and clipped controls are not, in Chromium and WebKit", async () => {
   const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff; white-space:nowrap } .pill { width:90px; overflow:hidden }</style>`;
   const pages = overlapPages();

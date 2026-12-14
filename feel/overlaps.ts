@@ -90,6 +90,55 @@ export function textCollides(line: Placed, control: Placed): OverlapBox | null {
   return overlap;
 }
 
+/** A loading skeleton's bone: Ouro's Skeleton, or shadcn's by its slot. */
+export const SKELETON = '[data-ouro="skeleton"], [data-slot="skeleton"]';
+const SKELETON_TEXT_EXEMPT = '[role="alert"], [aria-hidden="true"], [data-ouro-allow~="overlap"], [data-ouro-allow~="skeleton-overlay"]';
+
+/** Text over a loading skeleton: where it overlaps, the bone or pane it sits on, and whether it floats over the pane. */
+export interface SkeletonOverlap {
+  overlap: OverlapBox;
+  skeleton: Placed;
+  floating: boolean;
+}
+
+/** The smallest box around every box given. */
+function hull(boxes: readonly OverlapBox[]): OverlapBox {
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
+}
+
+/**
+ * Where a visible text line sits on a loading skeleton, or null. The skeleton already says the screen is loading, so
+ * words over it are clutter: a line that overlaps a bone, or a line in an absolutely positioned or fixed layer floating
+ * over the pane of bones (inside the box around them, even in a gap between them). Not for an error (`role="alert"`),
+ * text hidden from assistive technology, text inside a bone or holding it, another overlay layer, or text or a bone
+ * marked `data-ouro-allow="overlap"` or `"skeleton-overlay"`.
+ */
+export function textOverSkeleton(line: Placed, skeletons: readonly Placed[]): SkeletonOverlap | null {
+  const text = line.element;
+  if (text.closest(SKELETON_TEXT_EXEMPT) || text.closest(SKELETON)) return null;
+  const bones = skeletons.filter((bone) =>
+    bone.overlay === line.overlay && !bone.element.contains(text) && !text.contains(bone.element) && !bone.element.closest('[data-ouro-allow~="overlap"], [data-ouro-allow~="skeleton-overlay"]'));
+  for (const bone of bones) {
+    const overlap = overlapOf(line.box, bone.box);
+    if (overlap) return { overlap, skeleton: bone, floating: false };
+  }
+  let layer: Element | null = null;
+  for (let node: Element | null = text; node && node !== document.body; node = node.parentElement) {
+    if (bones.some((bone) => node!.contains(bone.element))) break;
+    if (/^(absolute|fixed)$/.test(getComputedStyle(node).position)) layer = node;
+  }
+  if (!layer) return null;
+  for (let pane = layer.parentElement; pane; pane = pane.parentElement) {
+    const inPane = bones.filter((bone) => pane.contains(bone.element));
+    if (inPane.length === 0) continue;
+    const overlap = overlapOf(line.box, hull(inPane.map((bone) => bone.box)));
+    return overlap ? { overlap, skeleton: inPane[0]!, floating: true } : null;
+  }
+  return null;
+}
+
 /** Whether an element draws an edge someone sees: a border, a painted background, a shadow or a backdrop blur. */
 function drawsEdge(style: CSSStyleDeclaration): boolean {
   const border = (["Top", "Right", "Bottom", "Left"] as const).some((side) =>
