@@ -256,7 +256,7 @@ describe("ScrollArea", () => {
     expect(fits.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
   });
 
-  it("reads its viewport's overflow once for its classes: not on a scroll, nor when an Activity hides it and shows it again", async () => {
+  it("reads no style to know its viewport scrolls up and down: not on a scroll, nor when an Activity hides it and shows it again", async () => {
     const area = (mode: "visible" | "hidden", orientation: "vertical" | "horizontal" = "vertical") => (
       <Activity mode={mode}><ScrollArea className="h-40" orientation={orientation}>{tall}</ScrollArea></Activity>
     );
@@ -276,19 +276,27 @@ describe("ScrollArea", () => {
       if (!new Error().stack!.includes("scroll-thumb")) own.push(element);
       return read(element, pseudo);
     });
-    const ofViewport = () => own.filter((element) => element === viewport).length;
     viewport.scrollTop = 40;
     await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
     await act(async () => root.render(area("hidden")));
     await act(async () => root.render(area("visible")));
     viewport.scrollTop = 80;
     await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("80px");
-    expect(ofViewport()).toBe(0);
-    // New classes are read again: a horizontal area's viewport does not scroll up and down, so it marks no vertical overflow.
+    // A horizontal area's viewport does not scroll up and down, so it marks no vertical overflow, from its orientation.
     await act(async () => root.render(area("visible", "horizontal")));
     viewport.dispatchEvent(new Event("scroll"));
     await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(false);
-    expect(ofViewport()).toBe(1);
+    expect(own.filter((element) => element === viewport)).toEqual([]);
+  });
+
+  it("marks no vertical overflow for content one pixel taller than its viewport, which only rounding makes", async () => {
+    const { viewport } = await render(<ScrollArea className="h-40"><div style={{ height: 161 }} /></ScrollArea>);
+    await expect.poll(() => viewport.scrollHeight - viewport.clientHeight).toBe(1);
+    await act(async () => new Promise(requestAnimationFrame));
+    viewport.dispatchEvent(new Event("scroll"));
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(false);
   });
 
   it("pauses overflow and focusable updates while inert or resizing and flushes once when released", async () => {
