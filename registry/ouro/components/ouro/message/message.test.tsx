@@ -1030,6 +1030,13 @@ describe("Message context", () => {
     );
     const context = message.querySelector<HTMLElement>("[data-ouro-message-context]")!;
     expect(getComputedStyle(context).color).not.toBe(getComputedStyle(bubbleOf(message)).color);
+    const mine = await render(
+      <Message variant="chat" role="user" name="Bo">
+        Mine
+      </Message>,
+    );
+    expect(mine.host.querySelector("[data-ouro-message-content]")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
+    expect(mine.host.querySelector("article")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
     const raised = await render(
       <Message variant="chat" role="user" bubble="raised" name="Priya Okafor" context="Replied in thread">
         Count me in.
