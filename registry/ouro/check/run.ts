@@ -1,4 +1,4 @@
-export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, settle, SIZES, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
 import { spawn } from "node:child_process";
@@ -502,7 +502,7 @@ const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
-const PAINT_SLICE = 250;
+const PAINT_SLICE = 1000;
 // How many paint scans run at once in a shard, across its pages and their slices: each is screenshot-bound CPU work in a browser, so more than the machine has cores only makes every one of them slower.
 export const turnsOf = (slots: number) => {
   let free = Math.max(1, slots);
@@ -1074,11 +1074,12 @@ function listenForRuntime(page: Page, url: string): () => PageIssue[] {
   return () => [...found.values()];
 }
 
-// Lets the page's finite animations run to their end, for up to 2 s, so no rule judges it part way through one: a toast
-// fading in would read as low contrast, and a panel sliding in as out of place.
+// Lets the page's running finite time animations run to their end, for up to 2 s, so no rule judges it part way
+// through one: a toast fading in would read as low contrast, and a panel sliding in as out of place. Scroll-driven
+// and paused animations do not advance with time, so waiting on them would always burn the full cap.
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
-    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
+    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.playState === "running" && a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
   );
 }
 
@@ -1730,63 +1731,81 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       }
     }
-    for (const [s, [width, height]] of sizes.entries()) {
-      for (const [t, theme] of themes.entries()) {
-        const active = list.filter((_, p) => unit(s, t, p));
-        if (!active.length) continue;
-        const queue = [...active];
-        // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
-        // banner) reaches no other and no state starts from another's.
-        await Promise.all(
-          Array.from({ length: Math.min(TABS, active.length) }, async () => {
-            for (let target = queue.shift(); target; target = queue.shift()) {
-              log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
-              const context = await contextFor(width, height, theme);
-              let timer: NodeJS.Timeout | undefined;
-              const hung = Symbol("hung");
-              const clock = pageClock();
-              const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
-              try {
-                const tab = await context.newPage();
-                // What the page was last asked to do, so a page that hangs or throws is named with its step.
-                let doing = "opening the page";
-                stepOf.set(tab, (step) => {
-                  doing = step;
-                });
-                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
-                  return evaluate(fn, arg);
-                };
-                const work = checkPage(tab, target, width, height, theme, clock);
-                void Promise.allSettled([work]);
-                // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
-                // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
-                let stopped: string | undefined;
-                const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
-                  if (problem instanceof ConfigError) throw problem;
-                  stopped = (problem as Error).message.split("\n")[0];
-                  return hung;
-                });
-                if (outcome === hung) {
-                  const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
-                  const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
-                  const detail = stopped
-                    ? `stopped in ${doing}: ${stopped}`
-                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
-                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
-                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
-                }
-              } finally {
-                clearTimeout(timer);
-                // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
-                await Promise.allSettled([context.close()]);
-              }
-            }
-          }),
-        );
+    // One shared pool across every (size, theme, page) unit this shard owns, so workers never sit idle at per-size
+    // barriers. First-theme units enqueue ahead of second-theme ones, and each (page, size)'s second theme waits for its
+    // first theme when both land in the same shard (for dark-art).
+    const tasks: { width: number; height: number; themeIndex: number; theme: string; target: Target }[] = [];
+    const firstThemeDone = new Map<string, { promise: Promise<void>; resolve: () => void }>();
+    for (const [t, theme] of themes.entries()) {
+      for (const [s, [width, height]] of sizes.entries()) {
+        for (const [p, target] of list.entries()) {
+          if (!unit(s, t, p)) continue;
+          tasks.push({ width, height, themeIndex: t, theme, target });
+          if (t === 0 && themes.length > 1) {
+            let resolve!: () => void;
+            const promise = new Promise<void>((done) => {
+              resolve = done;
+            });
+            firstThemeDone.set(`${target.site}\u0000${target.page}\u0000${width}x${height}`, { promise, resolve });
+          }
+        }
       }
     }
+    const queue = [...tasks];
+    // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
+    // banner) reaches no other and no state starts from another's.
+    await Promise.all(
+      Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          const { width, height, themeIndex, theme, target } = next;
+          const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
+          if (themeIndex > 0) await firstThemeDone.get(artKey)?.promise;
+          log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
+          const context = await contextFor(width, height, theme);
+          let timer: NodeJS.Timeout | undefined;
+          const hung = Symbol("hung");
+          const clock = pageClock();
+          const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
+          try {
+            const tab = await context.newPage();
+            // What the page was last asked to do, so a page that hangs or throws is named with its step.
+            let doing = "opening the page";
+            stepOf.set(tab, (step) => {
+              doing = step;
+            });
+            const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+            (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+              if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
+              return evaluate(fn, arg);
+            };
+            const work = checkPage(tab, target, width, height, theme, clock);
+            void Promise.allSettled([work]);
+            // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
+            // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
+            let stopped: string | undefined;
+            const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+              if (problem instanceof ConfigError) throw problem;
+              stopped = (problem as Error).message.split("\n")[0];
+              return hung;
+            });
+            if (outcome === hung) {
+              const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
+              const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
+              const detail = stopped
+                ? `stopped in ${doing}: ${stopped}`
+                : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+              log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
+              findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+            }
+          } finally {
+            clearTimeout(timer);
+            if (themeIndex === 0) firstThemeDone.get(artKey)?.resolve();
+            // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
+            await Promise.allSettled([context.close()]);
+          }
+        }
+      }),
+    );
 
     inSweepOrder(findings, sizes, themes, list);
     inSweepOrder(report.shots, sizes, themes, list);
