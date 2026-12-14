@@ -753,7 +753,7 @@ describe("MessageList springs", () => {
 
   it("rests once the reader's scroll has ended, though the list then scrolls itself, after which WebKit sends no scrollend", async () => {
     const { scroller, messages } = await render(<Chat count={60} />);
-    await scrollInCode(scroller, scroller.scrollHeight - scroller.clientHeight - 60);
+    await scrollInCode(scroller, scroller.scrollHeight - scroller.clientHeight - 180);
     // Only the scrollend this test sends reaches the list: as in WebKit, none comes after the list's own scroll.
     const browsers = (event: Event) => void (event.isTrusted && event.stopImmediatePropagation());
     window.addEventListener("scrollend", browsers, { capture: true });
