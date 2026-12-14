@@ -1,5 +1,4 @@
 {
   "order": 2861,
-  "components": ["fluid-surface"],
-  "titles": { "fluid-surface": "FluidSurface" }
+  "components": ["fluid-surface"]
 }
