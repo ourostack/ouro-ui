@@ -1446,7 +1446,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             const line = root.getFirstChild();
             const selection = $getSelection();
             // Removing the only text leaf leaves the native caret where it was; replacing the paragraph makes Lexical set the selection again, laying out the new message mid-commit.
-            if (focused && !switched && !editor.isComposing() && root.getChildrenSize() === 1 && $isParagraphNode(line) &&
+            if (!switched && !editor.isComposing() && root.getChildrenSize() === 1 && $isParagraphNode(line) &&
                 line.getChildrenSize() === 1 && !line.getFormat() && !line.getIndent() && !line.getTextFormat() && !line.getTextStyle() &&
                 $isRangeSelection(selection) && selection.isCollapsed() && !selection.format && !selection.style &&
                 selection.anchor.type === "text" && selection.anchor.getNode() === line.getFirstChild()) {

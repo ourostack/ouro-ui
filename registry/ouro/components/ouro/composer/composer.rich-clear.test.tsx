@@ -80,4 +80,33 @@ describe("Composer rich editor clearing", () => {
     spies.forEach((spy) => spy.mockRestore());
     expect(sets).toBe(0);
   });
+
+  describe("sets the page's selection again for a line the quick path leaves alone", () => {
+    const setsDuring = async (type: () => Promise<void>) => {
+      const editor = await render(<Held start="" clear />);
+      editor.focus();
+      await type();
+      let sets = 0;
+      const spies = (["setBaseAndExtent", "collapse", "addRange", "setPosition"] as const).map((name) => {
+        const set = Selection.prototype[name] as (...args: unknown[]) => void;
+        return vi.spyOn(Selection.prototype, name).mockImplementation(function (this: Selection, ...args: unknown[]) {
+          sets += 1;
+          return set.apply(this, args);
+        } as never);
+      });
+      await act(async () => document.querySelector<HTMLButtonElement>("[data-clear]")!.click());
+      await expect.poll(() => editor.value).toBe("");
+      spies.forEach((spy) => spy.mockRestore());
+      return sets;
+    };
+
+    it.each([
+      ["two paragraphs", async () => void (await userEvent.keyboard("a{Enter}b"))],
+      ["a line break", async () => void (await userEvent.keyboard("a{Shift>}{Enter}{/Shift}b"))],
+      ["a mark under the caret", async () => void (await userEvent.keyboard("{Control>}b{/Control}a"))],
+      ["a range of text", async () => void (await userEvent.keyboard("abc{Shift>}{ArrowLeft}{/Shift}"))],
+    ])("with %s", async (_name, type) => {
+      expect(await setsDuring(type)).toBeGreaterThan(0);
+    });
+  });
 });
