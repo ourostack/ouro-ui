@@ -4458,4 +4458,63 @@ describe("MessageList windowing", () => {
     expect(drawn[0]).toBe(0);
     expect(drawn.filter((id) => id > 60 && id < 490)).toEqual([]);
   });
+
+  it("reuses off-screen height fallbacks across in-place measurements and still spaces evicted rows by their measured heights", async () => {
+    const items = conversation(200);
+    const cache = new Map<string, number>();
+    const list = (extra?: { id: number; height: number }) => (
+      <MessageList label="Conversation" style={{ height: 400, width: 360 }} heightCache={cache}>
+        {items.map((item) => (
+          <Message key={item.id} id={`m${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+            {extra && item.id === extra.id ? <div style={{ height: extra.height }}>{item.text}</div> : item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    // Seed heightCache with the opening estimate and opening row heights so remounting runs with estimated = true.
+    const seed = await render(list());
+    await settle(seed.scroller);
+    await act(async () => roots.pop()!.unmount());
+    // Clear one older key's cache entry so scrolling up to m150 measures it in place (without calling setMeasured).
+    for (const key of [...cache.keys()]) if (key.startsWith(".$150\0")) cache.delete(key);
+    const second = await render(list({ id: 150, height: 600 }));
+    await settle(second.scroller);
+    const getSpy = vi.spyOn(cache, "get");
+    // Scroll up into m150 so it mounts and is measured in place, then scroll far away so m150 leaves the window into a spacer.
+    await scrollTo(second.scroller, second.scroller.scrollTop - 4000);
+    await settle(second.scroller);
+    const m150 = document.getElementById("m150");
+    expect(m150).not.toBeNull();
+    const measured150 = m150!.getBoundingClientRect().height;
+    expect(measured150).toBeGreaterThanOrEqual(600);
+    // Count how many times off-screen key .$0 was looked up in heightCache while band renders occurred after in-place measurements.
+    const offscreenLookups = getSpy.mock.calls.filter(([k]) => typeof k === "string" && k.startsWith(".$0\0")).length;
+    expect(offscreenLookups).toBe(0);
+    // Scroll to the top so m150 is evicted into the bottom spacer; its in-place measured height must still be included in scrollHeight.
+    const heightWith150 = second.scroller.scrollHeight;
+    await scrollTo(second.scroller, 0);
+    await settle(second.scroller);
+    expect(document.getElementById("m150")).toBeNull();
+    expect(Math.abs(second.scroller.scrollHeight - heightWith150)).toBeLessThanOrEqual(200);
+  });
+
+  it("announces arriving messages in the live region without committing MessageList again", async () => {
+    let commits = 0;
+    const base = conversation(20);
+    const trackCommits = (actions: MessageListActions | null) => {
+      if (actions) commits++;
+    };
+    const list = (items: Item[]) => <Chat items={items} windowing={false} actionsRef={trackCommits} />;
+    const { host, scroller, rerender } = await render(list(base));
+    await settle(scroller);
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    expect(live.children.length).toBe(0);
+    // Append a new assistant message (odd id) synchronously, then record commits before the post-paint speech flush runs.
+    flushSync(() => roots.at(-1)!.render(list([...base, { id: 21, text: "Fresh spoken reply" }])));
+    await act(async () => {});
+    const beforeSpeech = commits;
+    await expect.poll(() => live.textContent ?? "").toContain("Fresh spoken reply");
+    expect(commits).toBe(beforeSpeech);
+    await rerender(list([...base, { id: 21, text: "Fresh spoken reply" }]));
+  });
 });
