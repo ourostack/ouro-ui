@@ -532,14 +532,14 @@ function hasRichHtml(root: Element): boolean {
     const tag = child.tagName.toUpperCase();
     if (htmlSkipped.has(tag)) continue;
     if (tag in htmlFormats || htmlRichBlocks.has(tag)) return true;
-    if (tag === "A" && safeHref(child.getAttribute("href") ?? "")) return true;
+    if (child.matches("a[href]") && safeHref(child.getAttribute("href")!)) return true;
     if (hasRichHtml(child)) return true;
   }
   return false;
 }
 
 // The allowlist for a formatted paste: bold, italic, underline, strikethrough, code, links to http, https and mailto addresses, line breaks and paragraphs. A list item, quote or heading comes in as a line, a list item and a quote with the Markdown that starts them; every other tag, style and attribute is dropped, keeping its text.
-function $nodesFromHtml(html: string, fallbackPlain = ""): LexicalNode[][] {
+function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
   const lines: LexicalNode[][] = [];
   let line: LexicalNode[] = [];
   let pending = "";
@@ -559,7 +559,7 @@ function $nodesFromHtml(html: string, fallbackPlain = ""): LexicalNode[][] {
   const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
     if (node.nodeType === Node.TEXT_NODE) {
       const raw = node.textContent!;
-      const text = ws === "normal" ? raw.replace(/\s+/g, " ") : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : normalizeLineBreaks(raw);
+      const text = ws === "pre" ? normalizeLineBreaks(raw) : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : raw.replace(/\s+/g, " ");
       return text.split("\n").flatMap((part, index) => {
         const out = $createTextNode(part);
         formats.forEach((format) => out.toggleFormat(format));

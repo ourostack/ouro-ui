@@ -423,4 +423,26 @@ describe("Composer rich paste", () => {
     await paste(withPasteText, { "text/plain": "plain 1\nplain 2", "text/html": "<b>plain</b>" });
     await expect.poll(() => seen.at(-1)).toBe("plain 1\nplain 2");
   });
+
+  it("keeps what a list, quote or preformatted block holds as rich, and what only a skipped tag holds as plain text", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value) }));
+    editor.focus();
+    const cases: [string, string][] = [
+      ["<ul><span>t</span></ul>", "t"],
+      ["<ol><span>t</span></ol>", "t"],
+      ["<li><span>t</span></li>", "- t"],
+      ["<blockquote><span>t</span></blockquote>", "> t"],
+      ["<pre><span>t</span></pre>", "t"],
+      ["<pre>a\nb</pre>", "a\nb"],
+    ];
+    for (const [html, expected] of cases) {
+      await selectAll(editor);
+      await paste(editor, { "text/plain": "PLAIN\nTEXT", "text/html": html });
+      await expect.poll(() => seen.at(-1)).toBe(expected);
+    }
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "r1\nr2", "text/html": "<object><b>x</b></object><span>r2</span>" });
+    await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
+  });
 });
