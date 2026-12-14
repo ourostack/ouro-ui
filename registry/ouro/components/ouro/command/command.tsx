@@ -1322,8 +1322,15 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
   const [said, setSaid] = useState("");
   const latest = useRef({ count, label });
   latest.current = { count, label };
-  // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again for what is left.
-  const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number }>({ timer: null, dueAt: 0 });
+  // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
+  // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
+  const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
+    timer: null,
+    dueAt: 0,
+    armedAt: 0,
+    bumped: false,
+    bumpedPerf: 0,
+  });
   useEffect(() => {
     const state = debounce.current;
     if (loading || query === "") {
@@ -1332,18 +1339,29 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
       return;
     }
     state.dueAt = Date.now() + 400;
+    state.bumped = true;
+    state.bumpedPerf = performance.now();
     if (state.timer !== null) return;
+    const arm = (delay: number) => {
+      state.armedAt = Date.now();
+      state.timer = setTimeout(fire, delay);
+    };
     const fire = () => {
-      const left = state.dueAt - Date.now();
-      if (left > 0) {
-        state.timer = setTimeout(fire, left);
-        return;
+      if (state.bumped) {
+        const now = Date.now();
+        const left = now > state.armedAt ? state.dueAt - now : Math.max(0, 400 - (performance.now() - state.bumpedPerf));
+        if (left > 0) {
+          state.bumped = false;
+          arm(left);
+          return;
+        }
       }
       state.timer = null;
+      state.bumped = false;
       const { count: latestCount, label: latestLabel } = latest.current;
       setSaid(latestCount > 0 ? latestLabel(latestCount) : "");
     };
-    state.timer = setTimeout(fire, 400);
+    arm(400);
   }, [loading, query, count, label]);
   useEffect(() => () => {
     if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);

@@ -931,6 +931,18 @@ describe("Command results that stream in", () => {
     await expect.poll(() => region().textContent).toBe("1 result");
   });
 
+  it("still says the count when the clock reads the same time throughout, as a page whose clock is fixed does", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const frozen = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(frozen);
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    await expect.poll(() => region().textContent, { timeout: 3000 }).toBe("1 result");
+  });
+
   it("says nothing of an empty search's results, which are the palette's own list", async () => {
     const said = watchAnnouncements();
     try {
