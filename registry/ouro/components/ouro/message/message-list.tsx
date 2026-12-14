@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, rawKey, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -539,12 +539,6 @@ function drawCarried(content: HTMLElement, px: number): void {
 function dropCarried(content: HTMLElement): void {
   content.style.removeProperty("translate");
   content.style.removeProperty("will-change");
-}
-
-/** Strips React's `Children.toArray` prefix (`.$` / `.0:$`) and unescapes `=` and `:` from a child key. */
-function rawKey(childKey: string): string {
-  const at = childKey.indexOf("$");
-  return at !== -1 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;
 }
 
 /** The messages in `content`, leaving out any message inside another one. */
