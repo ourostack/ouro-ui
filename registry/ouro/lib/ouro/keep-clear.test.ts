@@ -286,9 +286,9 @@ describe("keepClear", () => {
 
   it("measures again when a matched control's transition ends, which changes no part of the page", async () => {
     const join = control("display: none");
+    const sheet = add(document.createElement("style"));
     start();
     expect(bottom()).toBe(24);
-    const sheet = add(document.createElement("style"));
     sheet.sheet!.insertRule("[data-keep-clear] { display: block !important; }");
     await new Promise((done) => setTimeout(done, 100));
     expect(bottom()).toBe(24);
@@ -301,8 +301,8 @@ describe("keepClear", () => {
     const inside = add(document.createElement("button"), element);
     inside.setAttribute("data-keep-clear", "");
     const other = add(document.createElement("p"));
-    start();
     const sheet = add(document.createElement("style"));
+    start();
     sheet.sheet!.insertRule("[data-keep-clear] { display: block !important; }");
     other.dispatchEvent(new Event("transitionend", { bubbles: true }));
     inside.dispatchEvent(new Event("transitionend", { bubbles: true }));
@@ -315,9 +315,9 @@ describe("keepClear", () => {
 
   it("stops listening for a transition's end when released", async () => {
     const join = control("display: none");
+    const sheet = add(document.createElement("style"));
     const release = start();
     release();
-    const sheet = add(document.createElement("style"));
     sheet.sheet!.insertRule("[data-keep-clear] { display: block !important; }");
     join.dispatchEvent(new Event("transitionend", { bubbles: true }));
     await new Promise((done) => setTimeout(done, 100));
