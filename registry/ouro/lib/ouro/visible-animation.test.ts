@@ -150,6 +150,28 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it("reads no visibility inside a listener, and reads once after the layout for a burst of events", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    for (const type of ["pointerover", "pointerout", "input", "focusin"]) document.body.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(read).not.toHaveBeenCalled();
+    await frames();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads no visibility on an event while every icon is inert or has no size", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    icon!.parentElement!.inert = true;
+    await frames();
+    read.mockClear();
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("does not check visibility for a change to text outside a stylesheet", async () => {
     const [icon] = render("<p>one</p><svg></svg>");
     await frames();
@@ -213,9 +235,11 @@ describe("visibleAnimation", () => {
     const target = type === "resize" ? window : input;
     input.checked = true;
     target.dispatchEvent(new Event(type, { bubbles: true }));
+    await frames();
     expect(running(icon!)).toBe(false);
     input.checked = false;
     target.dispatchEvent(new Event(type, { bubbles: true }));
+    await frames();
     expect(running(icon!)).toBe(true);
   });
 
@@ -268,6 +292,8 @@ describe("visibleAnimation", () => {
     await frames();
     expect(running(second!)).toBe(false);
     expect(first!.hasAttribute("data-ouro-animation-paused")).toBe(false);
+    // The one-shot observers a frame's read uses disconnect themselves; only the shared one is left.
+    resize.mockClear();
     cleanups.shift()!();
     expect(mutations).toHaveBeenCalledOnce();
     expect(resize).toHaveBeenCalledOnce();
