@@ -3054,8 +3054,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const prevPad = paddedRef.current;
       const height = parseFloat(getComputedStyle(content).height) - prevPad - prevMargin;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
+      // A content already a whole number of pixels (short is 0) has no fraction to round, so the scroll height is not read for it.
       // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
-      const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
+      const next = first && short > 0 && short < 1 && scroller.scrollHeight > scroller.clientHeight ? short : 0;
       const usePad = next > 0 && first!.hasAttribute(SLOT);
       const target = next > 0 && !usePad ? first : null;
       const nextPad = usePad ? next : 0;
