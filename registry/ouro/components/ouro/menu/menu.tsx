@@ -502,7 +502,7 @@ function MenuSurface({
       if (popup && open) popup.focus({ preventScroll: true });
     },
     // Stryker disable next-line ArrayDeclaration: re-running when open or anchor changes focuses a popup reopened while closing.
-    [open, anchor],
+    [open],
   );
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
@@ -744,40 +744,32 @@ export function Menu(props: MenuProps): JSX.Element {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const contextRef = useRef<HTMLDivElement | null>(null);
   const returnTo = useRef(returnFocus);
-  const wasShown = useRef(isShown);
   useLayoutEffect(() => {
     returnTo.current = returnFocus;
   });
   useEffect(() => {
-    const prev = wasShown.current;
-    wasShown.current = isShown;
-    if (isShown) {
-      // An anchored menu has no trigger: its page is the one it runs in.
-      const doc = anchor !== undefined ? document : triggerRef.current?.ownerDocument;
-      // Stryker disable next-line ConditionalExpression: a menu without a trigger or anchor has no page to listen on.
-      if (doc === undefined) return;
-      movedTo.current = null;
-      const away = (event: FocusEvent) => {
-        const target = event.target as Element;
-        if ((triggerRef.current ?? returnTo.current)?.contains(target) || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
-        movedTo.current = target as HTMLElement;
-        actions.current!.close();
-      };
-      doc.addEventListener("focusin", away);
-      // Stryker disable next-line ArrowFunction: a listener left on a closed menu's page only calls close(), which does nothing.
-      return () => doc.removeEventListener("focusin", away);
-    }
-    // An anchored menu puts focus back on returnFocus when it closes (whether via Base UI or a controlled `open` flip),
-    // unless the chosen item or another press moved focus elsewhere, or the menu reopened or unmounted before the timer fired.
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: a dropdown or context menu has no returnFocus, so past this line finds nothing of theirs to focus.
-    if (anchor === undefined || !prev) return;
-    const timer = setTimeout(() => {
-      // The body when nothing has focus: null only in a document with no body, which a menu's page always has.
-      const active = document.activeElement as Element;
-      if (active !== document.body && active.closest('[data-ouro="menu-positioner"]') === null) return;
-      (movedTo.current?.isConnected ? movedTo.current : returnTo.current)?.focus({ preventScroll: true });
-    });
-    return () => clearTimeout(timer);
+    // An anchored menu has no trigger: its page is the one it runs in.
+    const doc = anchor !== undefined ? document : triggerRef.current?.ownerDocument;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a closed menu's close() does nothing; this only spares a listener.
+    if (!isShown || doc === undefined) return;
+    movedTo.current = null;
+    const away = (event: FocusEvent) => {
+      const target = event.target as Element;
+      if ((triggerRef.current ?? returnTo.current)?.contains(target) || target.closest('[data-ouro="menu-positioner"], [data-base-ui-focus-guard]')) return;
+      movedTo.current = target as HTMLElement;
+      actions.current!.close();
+    };
+    doc.addEventListener("focusin", away);
+    return () => {
+      doc.removeEventListener("focusin", away);
+      // An anchored menu puts focus back on returnFocus when it closes (whether via Base UI or a controlled `open` flip),
+      // unless another menu opened (or this one reopened) or the chosen item moved focus elsewhere.
+      // Stryker disable next-line ConditionalExpression: a dropdown or context menu has no returnFocus, so past this line finds nothing of theirs to focus.
+      if (anchor === undefined) return;
+      setTimeout(() => {
+        if (backToTrigger()) (movedTo.current?.isConnected ? movedTo.current : returnTo.current)?.focus({ preventScroll: true });
+      });
+    };
   }, [isShown, anchor]);
   const changed = (next: boolean) => {
     setShown(next);
