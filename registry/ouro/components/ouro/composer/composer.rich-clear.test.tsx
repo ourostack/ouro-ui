@@ -103,6 +103,7 @@ describe("Composer rich editor clearing", () => {
     it.each([
       ["a line break", async () => void (await userEvent.keyboard("a{Shift>}{Enter}{/Shift}b"))],
       ["a mark under the caret", async () => void (await userEvent.keyboard("{Control>}b{/Control}a"))],
+      ["text in several marks", async () => void (await userEvent.keyboard("{Control>}b{/Control}a{Control>}b{/Control}c"))],
       ["a range of text", async () => void (await userEvent.keyboard("abc{Shift>}{ArrowLeft}{/Shift}"))],
     ])("with %s", async (_name, type) => {
       expect(await setsDuring(type)).toBeGreaterThan(0);
