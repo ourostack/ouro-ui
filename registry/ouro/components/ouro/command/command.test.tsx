@@ -606,6 +606,61 @@ describe("Command search focus", () => {
   });
 });
 
+describe("Command typing layout reads", () => {
+  const realRead = (prop: string, node: Element) => Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!.call(node) as number;
+  const spyReads = (prop: string, target: () => Element | null) => {
+    const reads: number[] = [];
+    const get = Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!;
+    vi.spyOn(Element.prototype, prop as "scrollWidth", "get").mockImplementation(function (this: Element) {
+      if (this === target()) reads.push(1);
+      return get.call(this);
+    });
+    return reads;
+  };
+
+  it("does not measure the search input's overflow for a key other than End, and measures it again afterwards", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    const reads = spyReads("scrollWidth", () => field);
+    await userEvent.keyboard("a");
+    expect(reads).toHaveLength(0);
+    expect(field.scrollWidth).toBe(realRead("scrollWidth", field));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+  });
+
+  it("does not measure the unscrolled results list on a keystroke, and measures it once the list has scrolled", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    const reads = spyReads("scrollHeight", () => list);
+    await userEvent.keyboard("a");
+    await expect.poll(() => options().length).toBeGreaterThan(0);
+    expect(reads).toHaveLength(0);
+    expect(list.scrollHeight).toBe(realRead("scrollHeight", list));
+    expect(reads.length).toBeGreaterThan(0);
+  });
+
+  it("sets the search row's focus mark with keyboard focus in its input and clears it when focus leaves", async () => {
+    const element = await openPalette();
+    const row = element.querySelector("[data-ouro-command-search]")!;
+    await expect.poll(() => row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    await pressTab();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+  });
+
+  it("shares the room with the results, and takes all of it while nothing matches", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const room = () => document.querySelector("[data-ouro-command-empty]")!.parentElement!;
+    await userEvent.keyboard("zzzzqqqq");
+    await expect.poll(() => room().classList.contains("flex-1")).toBe(true);
+    await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    await expect.poll(() => document.querySelector("[data-ouro-command-empty]")?.parentElement?.classList.contains("flex-1") ?? false).toBe(false);
+  });
+});
+
 describe("Command results that stream in", () => {
   const run = () => {};
   /** A palette whose results come from a slow source: the test sets them as they arrive. */

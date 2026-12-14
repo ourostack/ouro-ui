@@ -1,4 +1,5 @@
 export {
+  bindCommandSearchFocus,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -16,6 +17,8 @@ export {
   commandRecentClass,
   commandRecentsClass,
   fairShare,
+  guardInputScrollMetrics,
+  guardUnscrolledListMetrics,
   matchesQuery,
   oneEditApart,
   queryMatch,
@@ -35,7 +38,7 @@ export {
  * @claim "over a hairline that takes the" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command search focus > draws the search row's line in the ring colour while the search input has keyboard focus)
  */
 const commandSearchClass =
-  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border has-[input:focus-visible]:border-ring px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search row in the phone sheet: pinned to the top of the sheet's scrolling body, its field
@@ -44,7 +47,7 @@ const commandSearchClass =
  * @internal
  */
 const commandSheetSearchClass =
-  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border has-[input:focus-visible]:border-ring bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search input: borderless, 48px tall, 16px text on a coarse pointer (so iOS does not
@@ -149,7 +152,7 @@ const commandNoMatchClass = "box-border px-2 py-3 text-center text-sm leading-5 
  * @claim "With results it takes none" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > centres the empty state in the room the results had, and gives the results all of it again)
  * @claim "The phone sheet's results have no fixed room" registry/ouro/components/ouro/command/command.touch.test.tsx verify:fileLine(registry/ouro/components/ouro/command/command.touch.test.tsx, /The empty state sits right under the search/)
  */
-const commandEmptyRoomClass = "flex flex-col justify-center has-[>[data-ouro-command-empty]]:flex-1";
+const commandEmptyRoomClass = "flex flex-col justify-center";
 
 /** Lower case, without accents, so "Thème" matches "theme". */
 function fold(text: string): string {
@@ -298,4 +301,47 @@ function fairShare(natural: readonly number[], room: number): number {
     left -= width;
   }
   return Infinity;
+}
+
+/** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
+function bindCommandSearchFocus(search: Element): () => void {
+  const sync = (target: EventTarget | null) => {
+    search.toggleAttribute("data-ouro-search-focused", target instanceof HTMLInputElement && search.contains(target) && target.matches(":focus-visible"));
+  };
+  const onFocusIn = (event: Event) => sync(event.target);
+  const onFocusOut = () => sync(null);
+  sync(search.ownerDocument.activeElement);
+  search.addEventListener("focusin", onFocusIn);
+  search.addEventListener("focusout", onFocusOut);
+  return () => {
+    search.removeEventListener("focusin", onFocusIn);
+    search.removeEventListener("focusout", onFocusOut);
+  };
+}
+
+/** Answers 0 for a pair of layout reads on an element while `skip` says so, and the real sizes otherwise. */
+function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: "clientWidth" | "clientHeight", skip: () => boolean): () => void {
+  for (const prop of [a, b]) {
+    Object.defineProperty(el, prop, {
+      configurable: true,
+      get() {
+        return skip() ? 0 : Reflect.get(Element.prototype, prop, el);
+      },
+    });
+  }
+  return () => {
+    // The prototype's getters answer again.
+    delete el[a];
+    delete el[b];
+  };
+}
+
+/** Keeps a keystroke that is not the End key from making the search input measure its overflow, a read that forces layout. */
+function guardInputScrollMetrics(input: HTMLElement, suppress: { readonly current: boolean }): () => void {
+  return guardMetricPair(input, "scrollWidth", "clientWidth", () => suppress.current);
+}
+
+/** Keeps typing from making an unscrolled results list measure whether it scrolls, a read that forces layout. */
+function guardUnscrolledListMetrics(node: HTMLElement, suppress: { readonly current: boolean }, scrolled: { readonly current: boolean }): () => void {
+  return guardMetricPair(node, "scrollHeight", "clientHeight", () => suppress.current && !scrolled.current);
 }

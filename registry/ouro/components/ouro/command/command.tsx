@@ -32,6 +32,7 @@ import {
   DialogViewport,
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
+  bindCommandSearchFocus,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -49,6 +50,8 @@ import {
   commandSheetListClass,
   commandSheetSearchClass,
   fairShare,
+  guardInputScrollMetrics,
+  guardUnscrolledListMetrics,
   matchesQuery,
   queryMatch,
   queryRanges,
@@ -671,6 +674,14 @@ export function Command(props: CommandProps): JSX.Element {
   const triggerRef = useRef<HTMLElement>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Layout reads that Base UI makes on a keystroke are answered with 0 while these are set, so typing forces no layout.
+  const suppressInputMetrics = useRef(false);
+  const suppressListMetrics = useRef(false);
+  const setSearchRef = useCallback((el: HTMLDivElement | null) => (el ? bindCommandSearchFocus(el) : undefined), []);
+  const setSearchInputRef = useCallback((el: HTMLInputElement | null) => {
+    searchInputRef.current = el;
+    return el ? guardInputScrollMetrics(el, suppressInputMetrics) : undefined;
+  }, []);
   // The dialog fits the commands it opens with, from 32rem to 40rem, and then keeps that width while it is open: taken as
   // it mounts with its rows, so filtering or a server's answer never moves the input or the rows sideways.
   const holdOnOpen = useCallback(
@@ -913,6 +924,10 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
+        suppressListMetrics.current = true;
+        queueMicrotask(() => {
+          suppressListMetrics.current = false;
+        });
         setQuery(next);
         if (onQueryChange) search(next);
       }}
@@ -924,9 +939,24 @@ export function Command(props: CommandProps): JSX.Element {
         data-chips-active={chipActive ? "" : undefined}
         className="group/command flex min-h-0 flex-1 flex-col"
       >
-        <div data-ouro-command-search="" onKeyDownCapture={enterChips} className={inSheet ? commandSheetSearchClass : commandSearchClass}>
+        <div
+          ref={setSearchRef}
+          data-ouro-command-search=""
+          onKeyDownCapture={(event) => {
+            enterChips(event);
+            // The input measures its overflow on every key but End; the flag lasts until the key's handlers have run.
+            suppressInputMetrics.current = event.target === searchInputRef.current && event.key !== "End";
+          }}
+          onKeyDown={() => {
+            suppressInputMetrics.current = false;
+          }}
+          onKeyUp={() => {
+            suppressInputMetrics.current = false;
+          }}
+          className={inSheet ? commandSheetSearchClass : commandSearchClass}
+        >
           <SearchIcon />
-          <Autocomplete.Input ref={searchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
+          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
@@ -998,18 +1028,19 @@ export function Command(props: CommandProps): JSX.Element {
           {/* Nothing here yet is said at once; while more is on its way, the loading line says so under it. */}
           {/* With nothing typed and the recents showing, the list is empty and silent: no label, no announcement. */}
           {!showRecents && (
-            <Autocomplete.Empty className={commandEmptyRoomClass}>
+            <CommandEmpty>
               <div data-ouro-command-empty="" className={commandEmptyClass}>
                 {empty ?? emptyLabel}
                 {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
               </div>
-            </Autocomplete.Empty>
+            </CommandEmpty>
           )}
           <NoMatchNote query={query}>{empty ?? emptyLabel}</NoMatchNote>
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
             holding={searching}
+            suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1321,16 +1352,35 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
   );
 }
 
+/** The empty state: it takes the room the results had while nothing matches, and shares it with them otherwise. */
+function CommandEmpty({ children }: { children: ReactNode }): JSX.Element {
+  const none = Autocomplete.useFilteredItems().length === 0;
+  return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{children}</Autocomplete.Empty>;
+}
+
 /**
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
+function CommandList({ children, className, holding, snap, suppressMetricsRef }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean; suppressMetricsRef: { readonly current: boolean } }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
+  const scrolled = useRef(false);
+  useLayoutEffect(() => {
+    const node = list.current!;
+    const onScroll = () => {
+      scrolled.current = node.scrollTop > 0;
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    const stopGuard = guardUnscrolledListMetrics(node, suppressMetricsRef, scrolled);
+    return () => {
+      node.removeEventListener("scroll", onScroll);
+      stopGuard();
+    };
+  }, [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
