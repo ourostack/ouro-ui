@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { bindRichControl, drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -1160,11 +1160,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       if (!inMarkdown.current) lastPlain = { state: key[0] as EditorState, value: last.read.value };
       return last.read;
     };
-    Object.defineProperties(root, {
-      value: { configurable: true, get: readValue },
-      selectionStart: { configurable: true, get: () => read().start },
-      selectionEnd: { configurable: true, get: () => read().end },
-    });
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
     placeRef.current = place;
@@ -1177,12 +1172,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: the caret is placed in the same task either way, so only when it is drawn differs
       editor.update(() => $selectText(at, at), { discrete: true });
     };
-    Object.assign(root, {
-      setSelectionRange: (start: number, end: number) => {
+    const unbindControl = bindRichControl(root, {
+      readValue,
+      readSelection: read,
+      setSelectionRange: (_root, start: number, end: number) => {
         const [from, to] = [place(start), place(end)];
         editor.update(() => $selectText(from, to), { discrete: true });
       },
-      setRangeText: (text: string, start: number, end: number) => {
+      setRangeText: (_root, text: string, start: number, end: number) => {
         if (inMarkdown.current) {
           if (root.getAttribute("contenteditable") !== "true") return;
           putMarkdown(text, start, end);
@@ -1433,6 +1430,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       made.forEach((src) => URL.revokeObjectURL(src));
       // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
       editor.setRootElement(null);
+      unbindControl();
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
