@@ -183,6 +183,7 @@ test("a checkout that stalls three times is followed by the commit's tarball, in
     "mutation-plan",
     "mutation-shard",
     "plan",
+    "release-rehearsal",
     "scripts",
     "site-build",
     "sweep-shard",
@@ -545,7 +546,7 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
-  assert.match(jobs.ci, /needs: \[plan, checks, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
+  assert.match(jobs.ci, /needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
   assert.match(jobs.ci, /"design=\$DESIGN"/);
   assert.match(jobs.ci, /"scripts-browser=\$SCRIPTS_BROWSER"/);
   assert.match(jobs.ci, /"check-node=\$CHECK_NODE" "check-node-merge=\$CHECK_NODE_MERGE"/);
@@ -1083,7 +1084,7 @@ test("Pages clears a deployment still in progress before it deploys, and deploys
 });
 
 test("Release's pages job timeout leaves headroom over a queued Pages deploy and the 15-minute live namespace wait (#6064)", () => {
-  const pagesJob = workflow("release.yml").split(/^ {2}pages:\n/m)[1].split(/^ {2}publish:\n/m)[0];
+  const pagesJob = workflow("release.yml").split(/^ {2}pages:\n/m)[1].split(/^ {2}finish:\n/m)[0];
   const timeout = Number(pagesJob.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
   assert.ok(timeout >= 45 && timeout <= 60, `release.yml pages timeout-minutes is ${timeout}`);
 });
@@ -1417,14 +1418,26 @@ test("Release deploys Pages itself and fails when the published llms.txt or READ
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
   assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
-  assert.match(release, /^ {4}needs: \[release, pages\]$/m, "and the published page is checked once Pages has deployed");
-  assert.ok(check > deploy);
+  assert.ok(check > deploy, "and the published page is checked once Pages has deployed");
 });
 
-test("the publish job caches no pnpm store: it runs no install, so a cache-save hiccup there cannot red a release", () => {
-  const release = workflow("release.yml");
-  const publish = release.split(/^ {2}publish:\n/m)[1].split(/^ {2}finish:\n/m)[0];
-  assert.doesNotMatch(publish, /cache: pnpm/, "the publish job's check reads only node built-ins and never runs pnpm install, so there is nothing for a pnpm cache to save");
+test("the pages job checks what is published and then starts the next release, as its own steps, with no scope beyond its own", () => {
+  const pages = releaseJobs().pages;
+  const live = pages.indexOf('node scripts/public-registry.mjs verify-live "$TAG" --wait 900');
+  const published = pages.indexOf('node scripts/published-release.mjs "$TAG" --wait 900');
+  const next = pages.indexOf('gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"');
+  assert.ok(live > 0 && published > live && next > published, "the namespace, then the published page, then the next release, each only once the step before it passed");
+  // The published-page check reads no token; only the step that starts the next release is given one.
+  const step = (name) => pages.split(new RegExp(`^ {6}- name: ${name}\\n`, "m"))[1]?.split(/^ {6}- /m)[0] ?? "";
+  assert.doesNotMatch(step("Check what is published"), /GH_TOKEN|github\.token/);
+  assert.match(step("Start the next release"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.deepEqual(permissionsOf(pages), { actions: "write", contents: "read" });
+});
+
+test("a release job that caches the pnpm store installs into it, so a cache save never fails on a store that does not exist", () => {
+  for (const [id, block] of Object.entries(releaseJobs())) {
+    if (/cache: pnpm/.test(block)) assert.match(block, /run: pnpm i --frozen-lockfile/, `${id} caches the pnpm store but installs nothing into it`);
+  }
 });
 
 /** The rehearsal "Check the version, the tag and main's CI" records for the notes (scripts/rehearsal-evidence.mjs). */
@@ -1585,7 +1598,7 @@ test("public proof dependencies are installed without the publishing token, and 
   assert.ok(publish.indexOf("name: Install dependencies for the public proofs") > manager);
   assert.doesNotMatch(publish.split("\n    steps:\n")[0], /^\s+GH_TOKEN:/m);
   for (const step of publish.split(/\n(?= {6}- )/).filter((step) => step.includes("GH_TOKEN:"))) {
-    assert.match(step, /name: (Delete the branch that prepared main|Deploy Pages and check the namespace it serves)\n/);
+    assert.match(step, /name: (Delete the branch that prepared main|Deploy Pages and check the namespace it serves|Start the next release)\n/);
   }
   const install = releaseStep("Install dependencies for the public proofs");
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c",
@@ -2224,7 +2237,7 @@ test("the Feel gate sweeps the stories in Chromium and WebKit, fails only on its
   assert.match(jobs.ci, /^ {6}FEEL_GATE_RUN: \$\{\{ needs\.plan\.outputs\.feel_gate != 'false' \}\}$/m);
   assert.match(jobs.ci, /"feel-gate=\$FEEL_GATE"/);
   const parts = stepScript(jobs.ci, "Every part passed");
-  const ok = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
+  const ok = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
   assert.equal(runStep(parts, { ...ok, FEEL_GATE_RUN: "false", FEEL_GATE: "skipped" }).status, 0);
   for (const [run, result] of [["true", "skipped"], ["false", "failure"], ["true", "failure"], ["true", "cancelled"]]) assert.equal(runStep(parts, { ...ok, FEEL_GATE_RUN: run, FEEL_GATE: result }).status, 1, `${run} ${result}`);
   const runs = (gate) => runInNewContext(feelGateRuns.slice(4, -3).replace("!cancelled()", "true").replace("needs.plan.outputs.tested", "''").replace("needs.plan.outputs.feel_gate", "value"), { value: gate });
@@ -2257,7 +2270,7 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   // The ci check counts their skip as a pass only when the plan asked for it.
   assert.match(jobs.ci, /^ {6}DESIGN_RUN: \$\{\{ needs\.plan\.outputs\.design != 'false' \}\}$/m);
   const parts = stepScript(jobs.ci, "Every part passed");
-  const ok = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "skipped", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
+  const ok = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "skipped", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
   assert.equal(runStep(parts, { ...ok, DESIGN_RUN: "false" }).status, 0);
   for (const [run, result] of [["true", "skipped"], ["false", "failure"], ["false", "cancelled"]]) assert.equal(runStep(parts, { ...ok, DESIGN_RUN: run, DESIGN: result }).status, 1, `${run} ${result}`);
   // Each waiver gives its reason.
@@ -2269,12 +2282,12 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
 test("the ci check passes only when its parts passed and the browser shards' merged coverage reaches 100%, or the full suite decides", () => {
   const jobs = ciJobs();
   const block = jobs.ci;
-  assert.match(block, /^ {4}needs: \[plan, checks, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]$/m);
+  assert.match(block, /^ {4}needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]$/m);
   const parts = stepScript(block, "Every part passed");
-  const passed = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "false" };
+  const passed = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "false" };
   assert.equal(runStep(parts, passed).status, 0);
   assert.equal(runStep(parts, { ...passed, FALLBACK: "true", BROWSER_FALLBACK: "success" }).status, 0);
-  for (const failed of [{ BROWSER: "failure" }, { SUBSETS: "failure" }, { SUBSETS: "skipped" }, { CHECKS: "cancelled" }, { ATTRIBUTION: "failure" }, { ATTRIBUTION: "skipped" }, { DESIGN: "failure" }, { DESIGN: "skipped" }, { FEEL_GATE: "failure" }, { FEEL_GATE: "skipped" }, { FEEL_GATE: "cancelled" }, { SCRIPTS: "skipped" }, { SCRIPTS_BROWSER: "failure" }, { CHECK_NODE: "failure" }, { CHECK_NODE_MERGE: "failure" }, { CHECK_NODE_MERGE: "skipped" }, { COVERAGE: "failure" }, { SCREEN_READER: "failure" }, { SCREEN_READER_RUN: "true", SCREEN_READER: "skipped" }, { FALLBACK: "true", BROWSER_FALLBACK: "failure" }, { FALLBACK: "true", BROWSER_FALLBACK: "skipped" }, { FALLBACK: "true", BROWSER_FALLBACK: "cancelled" }]) {    const result = runStep(parts, { ...passed, ...failed });
+  for (const failed of [{ BROWSER: "failure" }, { SUBSETS: "failure" }, { SUBSETS: "skipped" }, { CHECKS: "cancelled" }, { RELEASE_REHEARSAL: "failure" }, { RELEASE_REHEARSAL: "skipped" }, { ATTRIBUTION: "failure" }, { ATTRIBUTION: "skipped" }, { DESIGN: "failure" }, { DESIGN: "skipped" }, { FEEL_GATE: "failure" }, { FEEL_GATE: "skipped" }, { FEEL_GATE: "cancelled" }, { SCRIPTS: "skipped" }, { SCRIPTS_BROWSER: "failure" }, { CHECK_NODE: "failure" }, { CHECK_NODE_MERGE: "failure" }, { CHECK_NODE_MERGE: "skipped" }, { COVERAGE: "failure" }, { SCREEN_READER: "failure" }, { SCREEN_READER_RUN: "true", SCREEN_READER: "skipped" }, { FALLBACK: "true", BROWSER_FALLBACK: "failure" }, { FALLBACK: "true", BROWSER_FALLBACK: "skipped" }, { FALLBACK: "true", BROWSER_FALLBACK: "cancelled" }]) {    const result = runStep(parts, { ...passed, ...failed });
     assert.equal(result.status, 1, JSON.stringify(failed));
     assert.match(result.stdout, /^::error::The [\w-]+ jobs did not pass/m);
   }
@@ -3072,7 +3085,7 @@ test("ci.yml calls the lane for a pull request from this repository only, with i
   assert.deepEqual(failed.output, { screen_reader: "all", screen_reader_specs: "all" });
   // The ci check passes the lane's skip only when the plan selected no spec, and counts every other result.
   const parts = stepScript(ci.ci, "Every part passed");
-  const passing = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", FALLBACK: "", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false" };
+  const passing = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", FALLBACK: "", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false" };
   assert.match(ci.ci, /^ {6}SCREEN_READER_RUN: \$\{\{ needs\.plan\.outputs\.screen_reader != 'none' \}\}$/m);
   assert.equal(runStep(parts, passing).status, 0);
   assert.equal(runStep(parts, { ...passing, SCREEN_READER_RUN: "true" }).status, 1, "a selected lane that was skipped fails ci");
@@ -3326,7 +3339,7 @@ test("a release gives each job its own permissions, and none may write commit st
   const release = workflow("release.yml");
   assert.match(release, /^permissions: \{\}$/m);
   const jobs = releaseJobs();
-  assert.deepEqual(Object.keys(jobs), ["release", "pages", "publish", "finish", "next", "docs-pin", "attest"]);
+  assert.deepEqual(Object.keys(jobs), ["release", "pages", "finish", "docs-pin", "attest"]);
   const permissions = permissionsOf;
   // It reads main's CI runs and the pull request merged as the commit, whose run may prove its tree (scripts/ci-proof.mjs).
   assert.deepEqual(permissions(jobs.release), {
@@ -3336,9 +3349,7 @@ test("a release gives each job its own permissions, and none may write commit st
     "pull-requests": "read",
   });
   assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
-  assert.deepEqual(permissions(jobs.publish), {});
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
-  assert.deepEqual(permissions(jobs.next), { actions: "write" });
   assert.deepEqual(permissions(jobs["docs-pin"]), { actions: "write" });
   // It attaches the tag's registry.json to the release and signs an attestation for it.
   assert.deepEqual(permissions(jobs.attest), { contents: "write", "id-token": "write", attestations: "write" });
@@ -3485,7 +3496,7 @@ test("a pull request that changes nothing the browser tests read skips the brows
   assert.match(jobs.ci, /^ {6}browser: \$\{\{ needs\.plan\.outputs\.browser != 'false' \}\}$/m);
   assert.match(jobs.ci, /^ {6}BROWSER_RUN: \$\{\{ needs\.plan\.outputs\.browser != 'false' \}\}$/m);
   const parts = stepScript(jobs.ci, "Every part passed");
-  const ok = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "skipped", SUBSETS: "skipped", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
+  const ok = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "skipped", SUBSETS: "skipped", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "" };
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "false" }).status, 0);
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "true" }).status, 1);
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "false", BROWSER: "failure" }).status, 1);
@@ -3506,16 +3517,24 @@ test("the plan names the design shards' pages and count: every page in a full ru
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
   const { text } = workflows.find(({ file }) => file === "screens.yml");
   const jobs = Object.fromEntries(text.split(/^jobs:\n/m)[1].split(/\n(?= {2}[\w-]+:\n)/).map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]));
-  assert.deepEqual(Object.keys(jobs), ["yield", "screens-shard", "screens"]);
-  // The queue goes first: the shards start only after the yield job, which waits while main's CI has a job without a runner.
-  assert.match(jobs["screens-shard"], /^ {4}needs: \[yield\]$/m);
+  assert.deepEqual(Object.keys(jobs), ["yield", "site-build", "screens-shard", "screens"]);
+  // The queue goes first: site-build and the shards wait on yield, and site/dist is built once and shared with all 80 shards.
+  assert.match(jobs["site-build"], /^ {4}needs: \[yield\]$/m);
+  assert.match(jobs["site-build"], /run: pnpm site:build/);
+  assert.match(jobs["site-build"], /site-dist-\$\(git rev-parse 'HEAD\^\{tree\}'\)/);
+  assert.match(jobs["screens-shard"], /^ {4}needs: \[yield, site-build\]$/m);
+  assert.doesNotMatch(jobs["screens-shard"], /pnpm site:build/);
+  assert.match(jobs["screens-shard"], /name: \$\{\{ needs\.site-build\.outputs\.artifact \}\}/);
+  assert.match(jobs["screens-shard"], /shard: \$\{\{ matrix\.shard \}\}\/80/);
   assert.match(jobs.yield, /yield-to-default-branch\/yield\.mjs/);
   // A pull request starts none of its runners: no pull_request or push trigger, only the daily run and a dispatch.
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}workflow_dispatch:\npermissions:/m);
   assert.doesNotMatch(text.split(/^permissions:/m)[0], /^ {2}(pull_request|pull_request_target|push|merge_group):/m);
   assert.match(jobs.screens, /^ {4}needs: \[screens-shard\]\n {4}if: \$\{\{ !cancelled\(\) \}\}$/m);
-  // It reports and never fails: the gate is CI's design shards, which run on a pull request the site can reach.
-  for (const job of Object.values(jobs)) assert.match(job, /^ {8}continue-on-error: true$/m);
+  // It reports and never fails on check findings: the gate is CI's design shards, which run on a pull request the site can reach.
+  // site-build fails loudly if pnpm site:build breaks, rather than skipping every shard and turning the sweep green.
+  for (const name of ["yield", "screens-shard", "screens"]) assert.match(jobs[name], /^ {8}continue-on-error: true$/m);
+  assert.doesNotMatch(jobs["site-build"], /continue-on-error: true/);
   assert.match(ciJobs().design, /^ {4}if: .*needs\.plan\.outputs\.design != 'false'/m);
   // This workflow and the check it runs are among what the design shards' relevance reads.
   assert.equal(relevance("screens", [".github/workflows/screens.yml"]).run, true);
@@ -3573,10 +3592,17 @@ test("CI rehearses the release commit on every run: release.yml's own edits, for
   assert.doesNotMatch(pushStep, /^ +node scripts\/(registry\.mts --release|latest-release\.mjs set)/m);
   const script = readFileSync(join(root, "scripts/release-commit.sh"), "utf8");
   for (const line of ['node scripts/latest-release.mjs set "v$version"', "pnpm run docs", 'node scripts/registry.mts --release "$version"', '  node scripts/changes.mjs assemble changes --since "$last" > CHANGES.md']) assert.ok(script.includes(`\n${line}\n`), line);
-  // The rehearsal, in the checks job (part of the required ci check), after everything else there.
-  const block = ciJobs().checks;
+  // The rehearsal runs in its own parallel release-rehearsal job beside checks (part of the required ci check).
+  const jobs = ciJobs();
+  const block = jobs["release-rehearsal"];
+  assert.ok(block, "ci.yml defines a release-rehearsal job");
+  assert.match(block, /^ {4}needs: \[plan\]$/m);
+  assert.equal(block.match(/^ {4}if: (.+)$/m)?.[1], untested);
+  assert.match(block, /^ {4}timeout-minutes: 10$/m);
+  assert.doesNotMatch(jobs.checks, /name: Release rehearsal/);
+  assert.ok(jobs.ci.match(/^ {4}needs: \[([^\]]*)\]$/m)[1].split(", ").includes("release-rehearsal"));
+  assert.match(stepScript(jobs.ci, "Every part passed"), /"release-rehearsal=\$RELEASE_REHEARSAL"/);
   const step = stepScript(block, "Release rehearsal");
-  assert.ok(block.indexOf("name: Release rehearsal") > block.indexOf("pnpm build-storybook"));
   const run = (tagExists) => {
     const stubs = `pnpm() { printf 'CALL pnpm %s (%s, base %s)\\n' "$*" "$GITHUB_REF" "$GITHUB_BASE_REF"; }\nscripts/release-commit.sh() { printf 'CALL release-commit %s\\n' "$*"; }\ngit() { return ${tagExists ? 0 : 1}; }`;
     // As on a pull request into main, where registry --check fails a pinned registry.json.
@@ -4629,7 +4655,7 @@ test("Release starts Docs pin once it has tagged, and no job waits for it", () =
   assert.match(released, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/m, "only Release starts it");
   assert.match(released, /^permissions:\n {2}contents: read$/m);
   assert.doesNotMatch(released, /actions\/checkout|secrets\./, "it runs no code and holds no secret");
-  for (const id of ["pages", "publish", "finish", "next"]) assert.doesNotMatch(jobs[id], /docs-pin/, id);
+  for (const id of ["pages", "finish"]) assert.doesNotMatch(jobs[id], /docs-pin/, id);
 });
 
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {
@@ -4923,7 +4949,7 @@ test("each judge step fetches every script quarantine.mjs imports, directly or t
 test("the ci check's judge is asked only about the parts that failed, since judgeOwnRun counts a listed part with nothing to explain as a problem", () => {
   const jobs = ciJobs();
   const parts = stepScript(jobs.ci, "Every part passed");
-  const passed = { CHECKS: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "false" };
+  const passed = { CHECKS: "success", RELEASE_REHEARSAL: "success", ATTRIBUTION: "success", DESIGN: "success", FEEL_GATE: "success", BROWSER: "success", SUBSETS: "success", SCRIPTS: "success", SCRIPTS_BROWSER: "success", CHECK_NODE: "success", CHECK_NODE_MERGE: "success", COVERAGE: "success", BROWSER_FALLBACK: "skipped", SCREEN_READER: "skipped", SCREEN_READER_RUN: "false", FALLBACK: "false" };
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure" }).output, { ids: "subsets" });
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure", COVERAGE: "failure", FALLBACK: "true", BROWSER_FALLBACK: "failure" }).output, { ids: "subsets coverage browser-fallback" });
   assert.match(jobs.ci, /^ {8}run: node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" \$\{\{ steps\.parts\.outputs\.ids \}\}$/m);
