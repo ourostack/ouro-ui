@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
 if (process.env.OURO_FEEL_TEST_ENGINE && process.env.OURO_FEEL_TEST_ENGINE !== name) continue;
-const launch = () => engine.launch(name === "chromium" && process.env.OURO_FEEL_CHROMIUM ? { executablePath: process.env.OURO_FEEL_CHROMIUM } : {});
+const launch = () => launchBrowser(engine, name === "chromium" && process.env.OURO_FEEL_CHROMIUM ? { executablePath: process.env.OURO_FEEL_CHROMIUM } : {});
 test(`Ouro Feel inspects the final scene without exposing its contents and keeps stop's list measures in ${name}`, async () => {
   const browser = await launch();
   try {
@@ -105,6 +106,10 @@ for (const fixture of [
   { title: "the same chip in a sidecar that clips it", html: '<aside style="width:200px;border:1px solid #ccc;overflow:hidden"><div style="display:flex;flex-wrap:wrap;gap:4px"><span>secret</span><span style="white-space:nowrap">secret-secret-secret-secret-secret-secret</span></div></aside>', measure: "containerEdgeEscapes", expected: 0, details: 0 },
   { title: "a badge hung over a card's corner", html: '<div style="position:relative;width:120px;height:40px;background:#eee">secret<span style="position:absolute;top:-8px;right:-8px">secret</span></div>', measure: "containerEdgeEscapes", expected: 0, details: 0 },
   { title: "a floating pill's words over a button in a positioned row that paints nothing", html: '<div style="position:relative;width:300px;height:120px"><button style="width:300px;height:100px;display:flex;align-items:flex-start">secret</button><div style="position:absolute;inset-inline:0;bottom:30px;display:flex;justify-content:center"><button style="background:#222;color:#fff;border:0">secret</button></div></div>', measure: "textControlCollisions", expected: 0, details: 0 },
+  { title: "a status line on a loading skeleton's bone", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><span style="position:absolute;top:0;left:20px">secret</span></div>', measure: "textOverSkeleton" },
+  { title: "a status line floating between a pane's bones", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><p style="position:absolute;top:48px;left:20px;margin:0">secret</p></div>', measure: "textOverSkeleton" },
+  { title: "an error over a pane of bones", html: '<div style="position:relative;width:300px;height:140px"><div data-ouro="skeleton" style="height:16px;background:#e4e4e7"></div><div data-ouro="skeleton" style="height:16px;margin-top:80px;background:#e4e4e7"></div><p role="alert" style="position:absolute;top:48px;left:20px;margin:0">secret</p></div>', measure: "textOverSkeleton", expected: 0, details: 0 },
+  { title: "text beside a skeleton", html: '<div style="display:flex;gap:8px"><div data-ouro="skeleton" style="width:40px;height:40px;background:#e4e4e7"></div><span>secret</span></div>', measure: "textOverSkeleton", expected: 0, details: 0 },
   { title: "text on an opaque panel drawn over a sibling button", html: '<div style="position:relative;width:240px;height:60px"><button style="height:40px;width:200px">secret</button><div style="position:absolute;z-index:10;top:10px;left:0;background:#fff;padding:4px">secret</div></div>', measure: "textControlCollisions", expected: 0, details: 0 },
 ]) {
   test(`Ouro Feel finds ${fixture.title} in ${name}`, async () => {

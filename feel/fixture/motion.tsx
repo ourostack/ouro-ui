@@ -593,6 +593,17 @@ async function rests(element: Element): Promise<boolean> {
 const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textShadow|filter|backdropFilter|visibility|clipPath|scale|rotate|--.*|.*Color)$/;
 
 /**
+ * Scrolls a control into view for the sweep's next step. A scroll that moved it cuts every settle under way short, as a new
+ * press does: the sweep moved the page, and what a settle showed until then is not a whole settle.
+ */
+function bringIntoView(element: Element): void {
+  const before = element.getBoundingClientRect();
+  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const after = element.getBoundingClientRect();
+  if (after.left !== before.left || after.top !== before.top) window.ouroFeel?.cutMotion();
+}
+
+/**
  * Whether a running animation outside a control can carry it somewhere else: one that changes a box's size or place (a
  * row growing in above it), or that moves what holds it (a sheet sliding up). The control's own press feedback, a colour
  * and what fades or turns beside it carry nothing.
@@ -650,12 +661,18 @@ function axisOf(element: Element): "x" | "y" {
 /** The elements that take focus on their own, without a tabindex. */
 const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), a[href], area[href], summary, iframe, [contenteditable=true]";
 
+// Each instance of a component that holds a catalogue, numbered as the sweep first meets it, so it is the same instance
+// after something drawn before it (a status line above a list) moves it to another place.
+const instances = new WeakMap<Element, number>();
+let instanceCount = 0;
+
 /**
  * The catalogue a control belongs to: controls that are one Ouro part, in one shape, inside one instance of the
- * component that holds them (a picker's emoji, a month's days). A control that is a component's own root (a Button)
- * is an instance of its own, and belongs to none.
+ * component that holds them (a picker's emoji, a month's days), named by the instance's place; and its kind, the same
+ * part and shape in the same instance wherever it moved. A control that is a component's own root (a Button) is an
+ * instance of its own, and belongs to none.
  */
-function catalogue(element: Control): string | undefined {
+function catalogue(element: Control): { catalogue: string; kind: string } | undefined {
   const control = element.getAttribute("data-ouro-control");
   const part = element.getAttribute("data-ouro-part");
   // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
@@ -668,7 +685,8 @@ function catalogue(element: Control): string | undefined {
     const own = node.getAttribute("data-ouro-part");
     shape.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${own ? `:${own}` : ""}]` : ""}`);
   }
-  return `${place(root)}|${shape.join(">")}`;
+  if (!instances.has(root)) instances.set(root, ++instanceCount);
+  return { catalogue: `${place(root)}|${shape.join(">")}`, kind: `${instances.get(root)}|${shape.join(">")}` };
 }
 
 // Each popup in the body, numbered as the sweep first meets it, so a popup that opens anew is told from the one before.
@@ -702,7 +720,8 @@ function targetInfo(element: Control) {
   const now = place(element);
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  const alike = catalogue(element);
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -765,7 +784,7 @@ const calls = {
     if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
-    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    bringIntoView(element);
     await frame();
     await rests(element);
     element = find(target);
@@ -942,14 +961,14 @@ const calls = {
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
-    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
     await frame();
     let point = reachablePoint(element);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
-      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      bringIntoView(element);
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -957,7 +976,7 @@ const calls = {
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
-      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      bringIntoView(element);
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -984,7 +1003,7 @@ const calls = {
       await settledBox(element);
       concealed = visuallyHidden(element);
       if (!concealed && element.isConnected) {
-        element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        bringIntoView(element);
         await frame();
         point = reachablePoint(element);
       }
