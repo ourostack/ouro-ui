@@ -1,4 +1,4 @@
-export { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass };
+export { codeBarClass, codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass };
 
 // Class strings for Markdown, apart from the component so its file exports only components (React Fast Refresh). Class
 // strings are literal so the app's Tailwind finds them when it compiles.
@@ -44,3 +44,6 @@ const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono 
 
 /** @internal */
 const ruleClass = "m-0 h-0 w-full border-0 border-t border-solid border-border";
+
+/** A streaming code block that has no copy button yet still holds the bar's height, so the caption stays put when the button arrives. */
+const codeBarClass = "grid-rows-[minmax(calc(var(--spacing)*12),auto)_minmax(0,1fr)] [[data-ouro-message-content]_&]:grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]";

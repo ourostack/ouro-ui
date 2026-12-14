@@ -1,0 +1,1 @@
+- Fixed: a streaming code block no longer nudges its caption when the copy button arrives.

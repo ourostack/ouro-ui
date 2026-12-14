@@ -193,6 +193,16 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
+  it("keeps a streaming code block's caption where it is when the copy button arrives", async () => {
+    const view = await render(<Markdown streaming>{"```sh\nrecipes"}</Markdown>);
+    const caption = () => view.parts("code")[0]!.querySelector("figcaption")!;
+    const open = caption().getBoundingClientRect().top;
+    expect(view.parts("code")[0]!.querySelector("button")).toBeNull();
+    await view.rerender(<Markdown streaming>{"```sh\nrecipes\n```\n"}</Markdown>);
+    expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
+    expect(caption().getBoundingClientRect().top).toBe(open);
+  });
+
   it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
     const reply = "Three dinners:\n\n| Dinner | Time | Oven |\n|:--|--:|:-:|\n| Roast squash with feta and thyme | 35 min | 200°C |\n| Dal | 30 min | no |\n\nDone.";
     const from = reply.indexOf("| Roast");
