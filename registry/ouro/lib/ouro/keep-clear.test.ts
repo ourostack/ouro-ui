@@ -244,6 +244,27 @@ describe("keepClear", () => {
     await expect.poll(() => reads).toBeGreaterThan(0);
   });
 
+  it("measures once for a change that comes after the frame of an earlier one and before its task", async () => {
+    const join = control();
+    start();
+    await expect.poll(() => above(join)).toBe(8);
+    let reads = 0;
+    const read = element.getBoundingClientRect.bind(element);
+    element.getBoundingClientRect = () => (reads++, read());
+    join.setAttribute("data-a", "");
+    await new Promise((done) => setTimeout(done, 100));
+    const once = reads;
+    expect(once).toBeGreaterThan(0);
+    reads = 0;
+    join.setAttribute("data-b", "");
+    await Promise.resolve();
+    await new Promise((done) => requestAnimationFrame(done));
+    join.setAttribute("data-c", "");
+    await Promise.resolve();
+    await new Promise((done) => setTimeout(done, 100));
+    expect(reads).toBe(once);
+  });
+
   it("does not measure after it is released, even for a change whose frame has come", async () => {
     const join = control();
     const release = start();
