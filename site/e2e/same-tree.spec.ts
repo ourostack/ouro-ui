@@ -28,12 +28,21 @@ async function setting(page: Page, name: string): Promise<void> {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
+/** True when two reads of the page's tree, a moment apart, agree: lazy islands have mounted. */
+async function settled(page: Page): Promise<boolean> {
+  const first = await page.locator("body").ariaSnapshot();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return first === (await page.locator("body").ariaSnapshot());
+}
+
 test.describe("theme.same-tree", () => {
   for (const path of PAGES) {
     test(`${path} reads the same accessibility tree under all ${SAME_TREE_SETTINGS.length} settings`, async ({ page, context }) => {
       await context.addInitScript(() => localStorage.setItem("ouro-site-theme", JSON.stringify({ preset: "pearl", mode: "light" })));
       await page.goto(path);
       await expect(page.locator("main, body").first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expect.poll(async () => settled(page), { message: "the page's tree stops changing once it has hydrated" }).toBe(true);
       const readings: Record<string, readonly TreeNode[]> = {};
       for (const name of SAME_TREE_SETTINGS) {
         await setting(page, name);
