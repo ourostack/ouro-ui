@@ -18,7 +18,7 @@ async function render(invalid?: boolean) {
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(<Composer label="Message" aria-invalid={invalid} />));
+  await act(async () => root.render(<Composer label="Message" aria-invalid={invalid} onSend={() => {}} />));
   return {
     frame: host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!,
     box: host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!,
