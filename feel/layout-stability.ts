@@ -1693,9 +1693,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const parent = element.parentElement;
       const parentWas = parent ? before.boxes.get(parent) : undefined;
       const parentNow = parent ? after.boxes.get(parent) : undefined;
+      const carried = (own: number, by: number) => (Math.abs(own - by) < FADE_MASKED_JUMP_PX ? own - by : own);
       const dx = parentWas && parentNow ? parentNow.x - parentWas.x : 0;
       const dy = parentWas && parentNow ? parentNow.y - parentWas.y : 0;
-      const valuePx = Math.max(Math.abs(now.x - was.x - dx), Math.abs(now.y - was.y - dy), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
+      const valuePx = Math.max(Math.abs(carried(now.x - was.x, dx)), Math.abs(carried(now.y - was.y, dy)), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
       if (valuePx < FADE_MASKED_JUMP_PX) continue;
       record({ measure: "fadeMaskedJumps", phase, element: describe(element), measurement: "box-jump-during-fade", frame, atMs: Math.round(atMs), valuePx, before: was, after: now }, element);
     }
