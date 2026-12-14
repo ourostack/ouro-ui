@@ -232,7 +232,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
                 {members.length}
               </Button>
               {membersArmed && (
-                <Popover title={membersTitle} align="end" open={membersOpen} onOpenChange={setMembersOpen} anchor={membersRef}>
+                <Popover title={membersTitle} align="end" modal={false} open={membersOpen} onOpenChange={setMembersOpen} anchor={membersRef}>
                   <ul data-ouro-chat-header-members="" className="m-0 grid list-none gap-3 p-0">
                     {members.map((member, index) => (
                       <li key={`${member.name}-${index}`} className="flex min-w-0 items-center gap-3">

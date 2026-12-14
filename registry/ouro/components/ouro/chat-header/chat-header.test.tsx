@@ -179,6 +179,19 @@ describe("ChatHeader", () => {
     }
   });
 
+  it("closes the member list when the count is pressed again, and opens it on the press after", async () => {
+    const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
+    const button = header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+    const dialog = page.getByRole("dialog", { name: "Members" });
+    await userEvent.click(button);
+    await expect.element(dialog).toBeVisible();
+    await userEvent.click(button);
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(button);
+    await expect.element(dialog).toBeVisible();
+  });
+
   it("shows a group chat as its members, says who is in it, and opens the member list from the count", async () => {
     const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
     const avatar = header.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
