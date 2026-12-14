@@ -168,6 +168,8 @@ export interface ComposerOwnProps {
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
   sendingLabel?: string | undefined;
+  /** While `sending`, Return still calls `onSend`, for an app that queues the next message behind the one on its way; the button keeps its spinner. @default false */
+  sendWhileSending?: boolean | undefined;
   /**
    * Sending is off, and why: "Sending is off while you review the draft". The person can still
    * write; the send button is disabled, the reason shows under the box and is read with it,
@@ -1266,6 +1268,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     stopLabel = "Stop",
     stopKeys,
     sending = false,
+    sendWhileSending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
     hideSendDisabledReason = false,
@@ -1567,7 +1570,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   const send = (event: ComposerSendEvent) => {
     if (sendDisabledReason !== undefined && !disabled) announce(sendDisabledReason);
-    if (!ready) return;
+    const queued = sendWhileSending && sending && !disabled && sendDisabledReason === undefined && (text.trim() !== "" || hasAttachments);
+    if (!ready && !queued) return;
     onSend(text, event);
     setOwn("");
     // After a press of Send, the person goes on writing; after Enter, focus is there already. No
