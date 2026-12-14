@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode, type RefObject } from "react";
+import { createContext, memo, use, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode, type RefObject } from "react";
 import { AppWindow } from "@/registry/ouro/components/ouro/app-window/app-window";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -266,7 +266,7 @@ export const ROLES: Record<CrewLine["name"], string> = {
  * A crew member's line, with their face, read out when it changes; at a cheer the whole crew turns out,
  * with `you` beside them (your initials) once you have signed on.
  */
-export function Crew({ line, cheer = false, you }: { line: CrewLine; cheer?: boolean; you?: string | undefined }): JSX.Element {
+export const Crew = memo(function Crew({ line, cheer = false, you }: { line: CrewLine; cheer?: boolean; you?: string | undefined }): JSX.Element {
   return (
     <p className="m-0 flex min-h-[2.75lh] items-center gap-2.5 text-sm" aria-live="polite" aria-atomic="true" data-chapter-crew="">
       {cheer ? (
@@ -285,4 +285,4 @@ export function Crew({ line, cheer = false, you }: { line: CrewLine; cheer?: boo
       </span>
     </p>
   );
-}
+});

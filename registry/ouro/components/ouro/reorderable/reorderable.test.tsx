@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -609,6 +609,86 @@ describe("Reorderable", () => {
       await act(async () => grip.click());
       await menuClosed();
       expect(grip.getAttribute("aria-expanded")).toBe("false");
+      await page.viewport(1024, 768);
+      try {
+        // A real pointer click on the same handle while its desktop non-modal menu is open closes without reopening,
+        // and clicking blank space then clicking the handle again opens it cleanly.
+        await userEvent.click(grip);
+        await menuOpen();
+        await menuSettled();
+        await userEvent.click(grip);
+        await menuClosed();
+        expect(grip.getAttribute("aria-expanded")).toBe("false");
+        await userEvent.click(grip);
+        await menuOpen();
+        await menuSettled();
+        await userEvent.click(document.body);
+        await menuClosed();
+        await userEvent.click(grip);
+        await menuOpen();
+        await press("{Escape}");
+        await menuClosed();
+      } finally {
+        await page.viewport(414, 896);
+      }
+    });
+
+    it("avoids checkVisibility layout scans when handing focus back after a menu move and keeps controlled resets in sync", async () => {
+      await page.viewport(1024, 768);
+      try {
+        let resetOrder!: () => void;
+        function Controlled() {
+          const [items, setItems] = useState(steps());
+          resetOrder = () => setItems(steps());
+          return (
+            <Reorderable
+              label="Steps"
+              items={items}
+              onReorder={(ids) => setItems(ids.map((id) => items.find((item) => item.id === id)!))}
+            />
+          );
+        }
+        const element = await render(<Controlled />);
+        const grip = handle("Braise");
+        await userEvent.click(grip);
+        await menuOpen();
+        await menuSettled();
+        const item = move("Move to top").element() as HTMLElement;
+        item.focus();
+        // Count checkVisibility scans during focusout from the closing menu: blurring the
+        // menuitem first makes relatedTarget null so Base UI's FloatingPortal skips tabbable().
+        let inFocusOut = false;
+        let focusOutChecks = 0;
+        const beforeOut = () => {
+          inFocusOut = true;
+        };
+        const afterOut = () => {
+          inFocusOut = false;
+        };
+        const origCheckVis = Element.prototype.checkVisibility;
+        const checkVis = vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element, ...args) {
+          if (inFocusOut) focusOutChecks += 1;
+          return origCheckVis.apply(this, args);
+        });
+        document.addEventListener("focusout", beforeOut, true);
+        document.addEventListener("focusout", afterOut, false);
+        try {
+          await act(async () => item.click());
+          await expect.poll(() => document.activeElement).toBe(grip);
+          expect(focusOutChecks).toBe(0);
+        } finally {
+          document.removeEventListener("focusout", beforeOut, true);
+          document.removeEventListener("focusout", afterOut, false);
+          checkVis.mockRestore();
+        }
+        expect(order(element)).toEqual(["Braise", "Sear", "Soften", "Deglaze"]);
+        await menuClosed();
+        // A later external reset back to the original order still takes effect.
+        await act(async () => resetOrder());
+        expect(order(element)).toEqual(names);
+      } finally {
+        await page.viewport(414, 896);
+      }
     });
 
     it("keeps Space for picking up: it opens no menu, held down it does nothing more, and any activation drops the row", async () => {

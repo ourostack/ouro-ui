@@ -309,18 +309,27 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const ids = [...byId.keys()];
   // The list keeps its own order until `items` arrive in another one (or with other rows).
   const key = JSON.stringify(ids);
-  const [state, setState] = useState({ key, order: ids });
+  const [state, setState] = useState<{ key: string; order: string[] }>({ key, order: ids });
   /** The row picked up from the keyboard, and the order to go back to on Escape. */
   const [grab, setGrab] = useState<{ id: string; origin: string[] } | null>(null);
   /** The row a pointer is dragging. */
   const [dragging, setDragging] = useState<string | null>(null);
-  /** The row whose menu of moves is open. */
-  const [menu, setMenu] = useState<string | null>(null);
+  /** The row whose shared menu of moves is open (or just closed, keeping its opening snapshot while its exit transition finishes). */
+  const [menuState, setMenuState] = useState<{
+    id: string;
+    index: number;
+    label: string;
+    open: boolean;
+    anchor: HTMLButtonElement;
+    box: { getBoundingClientRect: () => DOMRect };
+  } | null>(null);
+  const menu = menuState?.open ? menuState.id : null;
+  const closeMenu = () => setMenuState((prev) => (prev?.open ? { ...prev, open: false } : prev));
   const current = state.key === key;
   if (!current) {
     setState({ key, order: ids });
     if (grab) setGrab(null);
-    if (menu !== null) setMenu(null);
+    if (menu !== null) closeMenu();
   }
   const order = current ? state.order : ids;
   const grabbed = current ? grab : null;
@@ -334,6 +343,8 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const drag = useRef<Drag | undefined>(undefined);
   /** Whether the last press on a handle became a drag, whose click is not an activation. */
   const dragged = useRef(false);
+  /** Whether pointerdown started on the handle whose menu was already open, so its click closes rather than reopens. */
+  const pressedMenu = useRef(false);
   /** The rows a press stopped on their way to rest: they go on if the press is only a tap. */
   const caught = useRef<Array<{ row: HTMLElement; value: number; dropped: boolean }>>([]);
   /**
@@ -348,7 +359,14 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
     if (id === null) return;
     refocus.current = null;
     const handle = listRef.current!.children[order.indexOf(id)]!.querySelector("button")!;
-    queueMicrotask(() => handle.focus());
+    queueMicrotask(() => {
+      // Blurring a closing menu item first fires focusout with no relatedTarget, so Base UI's
+      // non-modal FloatingPortal skips its synchronous tabbable/checkVisibility layout pass over
+      // the leaving menu before paint.
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest('[data-ouro="menu"]')) active.blur();
+      handle.focus();
+    });
   });
 
   /**
@@ -458,15 +476,27 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
     say(canceledLabel, held.id, held.origin.indexOf(held.id));
   };
 
+  const openMenu = (id: string, anchor: HTMLButtonElement) => {
+    const index = order.indexOf(id);
+    // Measure the handle once on open so reordering its row does not make Floating UI reposition the closing menu.
+    const rect = anchor.getBoundingClientRect();
+    setMenuState({ id, index, label: byId.get(id)!.label, open: true, anchor, box: { getBoundingClientRect: () => rect } });
+  };
+
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>, id: string) => {
     if (disabled) return;
     // The pointer's click that ends a drag is not an activation. A click from the keyboard
     // or a screen reader (`detail` 0) always is, except while a pointer is dragging.
     if (dragging !== null || (dragged.current && event.detail !== 0)) return;
+    if (pressedMenu.current) {
+      pressedMenu.current = false;
+      return;
+    }
     // A row picked up from the keyboard is dropped by any other activation of its handle.
     if (grabbed?.id === id) return drop(grabbed);
     // A tap, a click, Enter or a screen reader's activation: the menu of moves, which needs no drag.
-    setMenu(menu === id ? null : id);
+    if (menu === id) closeMenu();
+    else openMenu(id, event.currentTarget);
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, id: string) => {
@@ -483,7 +513,10 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
     }
     if (grabbed?.id !== id) {
       // As on any menu button, an arrow key opens the menu of moves.
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") setMenu(id);
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        openMenu(id, event.currentTarget);
+      }
       return;
     }
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -555,7 +588,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
       // one is caught there, and from here the drag places the others.
       const stopped = new Map(caught.current.splice(0).map(({ row, value }) => [row, value]));
       dragged.current = true;
-      setMenu(null);
+      closeMenu();
       const list = listRef.current!;
       const rows = [...list.children] as HTMLElement[];
       const from = order.indexOf(id);
@@ -663,7 +696,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
     stop.current = () => {
       if (drag.current) finish(false, 0, false);
       if (grabbed) putBack(grabbed);
-      setMenu(null);
+      closeMenu();
     };
   });
   useLayoutEffect(() => {
@@ -689,9 +722,8 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   return (
     <div ref={scrollThumbsRef} data-ouro="reorderable" className={cn(rootClass, className)}>
       <ol ref={listRef} role="list" aria-label={label} data-ouro-reorderable-list="" data-dragging={dragging !== null ? "" : undefined} className={listClass}>
-        {order.map((id) => {
+        {order.map((id, index) => {
           const item = byId.get(id)!;
-          const index = order.indexOf(id);
           return (
             <li
               key={id}
@@ -700,48 +732,37 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
               data-grabbed={grabbed?.id === id ? "" : undefined}
               className={itemClass}
             >
-              <Menu
-                // The handle opens its menu itself, on a press that was not a drag; the menu only asks to close.
-                open={menu === id}
-                onOpenChange={(next) => {
-                  if (!next) setMenu(null);
-                }}
-                closeLabel={closeLabel}
-                // A menu on every row: holding the page would lay out and repaint all of it on each open and close.
-                modal={false}
-                trigger={withTooltip(
-                  <button
-                    ref={dragProps.ref}
-                    type="button"
-                    data-ouro-reorderable-handle=""
-                    data-ouro-control="reorderable"
-                    data-ouro-part="handle"
-                    aria-label={fillLabel(handleLabel, item.label, index + 1, total)}
-                    // A menu button, so no `aria-pressed`: a picked-up row is said by the announcer and by the handle's description.
-                    aria-describedby={disabled ? reason && reasonId : grabbed?.id === id ? heldId : instructionsId}
-                    aria-disabled={disabled || undefined}
-                    data-grabbed={grabbed?.id === id ? "" : undefined}
-                    className={handleClass}
-                    onClick={(event) => onClick(event, id)}
-                    onKeyDown={(event) => onKeyDown(event, id)}
-                    onKeyUp={onKeyUp}
-                    onBlur={(event) => onBlur(event, id)}
-                    onPointerDown={(event) => onPointerDown(event, id)}
-                    onPointerMove={dragProps.onPointerMove}
-                    onPointerUp={dragProps.onPointerUp}
-                    onPointerCancel={dragProps.onPointerCancel}
-                  >
-                    <TouchTarget />
-                    <GripIcon />
-                  </button>,
-                )}
-                items={[
-                  { label: moveUpLabel, disabled: index === 0, onClick: () => moveTo(id, index - 1) },
-                  { label: moveDownLabel, disabled: index === total - 1, onClick: () => moveTo(id, index + 1) },
-                  { label: moveToTopLabel, disabled: index === 0, onClick: () => moveTo(id, 0) },
-                  { label: moveToBottomLabel, disabled: index === total - 1, onClick: () => moveTo(id, total - 1) },
-                ]}
-              />
+              {withTooltip(
+                <button
+                  ref={dragProps.ref}
+                  type="button"
+                  data-ouro-reorderable-handle=""
+                  data-ouro-control="reorderable"
+                  data-ouro-part="handle"
+                  aria-label={fillLabel(handleLabel, item.label, index + 1, total)}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === id}
+                  // A menu button, so no `aria-pressed`: a picked-up row is said by the announcer and by the handle's description.
+                  aria-describedby={disabled ? reason && reasonId : grabbed?.id === id ? heldId : instructionsId}
+                  aria-disabled={disabled || undefined}
+                  data-grabbed={grabbed?.id === id ? "" : undefined}
+                  className={handleClass}
+                  onClick={(event) => onClick(event, id)}
+                  onKeyDown={(event) => onKeyDown(event, id)}
+                  onKeyUp={onKeyUp}
+                  onBlur={(event) => onBlur(event, id)}
+                  onPointerDownCapture={() => {
+                    pressedMenu.current = menu === id;
+                  }}
+                  onPointerDown={(event) => onPointerDown(event, id)}
+                  onPointerMove={dragProps.onPointerMove}
+                  onPointerUp={dragProps.onPointerUp}
+                  onPointerCancel={dragProps.onPointerCancel}
+                >
+                  <TouchTarget />
+                  <GripIcon />
+                </button>,
+              )}
               <div data-ouro-reorderable-content="" className={contentClass}>
                 {item.content ?? item.label}
               </div>
@@ -749,6 +770,24 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
           );
         })}
       </ol>
+      {menuState && (
+        <Menu
+          anchor={menuState.box}
+          returnFocus={menuState.anchor}
+          open={menuState.open}
+          onOpenChange={closeMenu}
+          aria-label={fillLabel(handleLabel, menuState.label, menuState.index + 1, total)}
+          closeLabel={closeLabel}
+          // One shared menu for every row: holding the page would lay out and repaint all of it on each open and close.
+          modal={false}
+          items={[
+            { label: moveUpLabel, disabled: menuState.index === 0, onClick: () => moveTo(menuState.id, menuState.index - 1) },
+            { label: moveDownLabel, disabled: menuState.index === total - 1, onClick: () => moveTo(menuState.id, menuState.index + 1) },
+            { label: moveToTopLabel, disabled: menuState.index === 0, onClick: () => moveTo(menuState.id, 0) },
+            { label: moveToBottomLabel, disabled: menuState.index === total - 1, onClick: () => moveTo(menuState.id, total - 1) },
+          ]}
+        />
+      )}
       <span id={instructionsId} hidden>
         {instructionsLabel}
       </span>

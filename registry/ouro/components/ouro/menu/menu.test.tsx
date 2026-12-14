@@ -1618,6 +1618,50 @@ describe("Menu anchor", () => {
     expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Elsewhere" }).element());
   });
 
+  it("focuses the popup when reopened while closing and returns focus on a programmatic close", async () => {
+    function Reopen() {
+      const [open, setOpen] = useState(false);
+      const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+      return (
+        <>
+          <button type="button" data-test-harness="" onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
+            First
+          </button>
+          <button type="button" data-test-harness="" onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
+            Second
+          </button>
+          <button type="button" data-test-harness="" onClick={() => setOpen(false)}>
+            Close programmatically
+          </button>
+          {anchor && (
+            <Menu anchor={anchor} returnFocus={anchor} open={open} onOpenChange={setOpen} aria-label="Shared menu" modal={false}>
+              <MenuItem onClick={() => {}}>Action</MenuItem>
+            </Menu>
+          )}
+        </>
+      );
+    }
+    await render(<Reopen />);
+    const first = page.getByRole("button", { name: "First" }).element() as HTMLButtonElement;
+    const second = page.getByRole("button", { name: "Second" }).element() as HTMLButtonElement;
+    await userEvent.click(first);
+    await settled();
+    // Choose an item, then immediately reopen on Second while the popup is still closing.
+    await act(async () => {
+      (item("Action").element() as HTMLElement).click();
+    });
+    await act(async () => {
+      second.click();
+    });
+    await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+    // Closing programmatically via open={false} still returns focus to the anchor.
+    await act(async () => {
+      (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
+    });
+    await expect.poll(menu).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(second);
+  });
+
   it("takes focus in the task that opens it, so keys pressed before the page's next frame reach its items", async () => {
     const onCopy = vi.fn();
     await render(<Shared at={(target) => target} onCopy={onCopy} />);

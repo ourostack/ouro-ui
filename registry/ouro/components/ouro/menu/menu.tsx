@@ -460,6 +460,7 @@ function MenuSurface({
   anchor,
   point,
   label,
+  open,
   finalFocus,
   collisionBoundary,
   collisionPadding = 8,
@@ -478,6 +479,8 @@ function MenuSurface({
   point?: boolean | undefined;
   /** An anchored menu's name. */
   label?: string | undefined;
+  /** Whether an anchored menu is currently open, so a reopen while closing still takes focus. */
+  open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
   /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
@@ -489,14 +492,20 @@ function MenuSurface({
   // A menu the app opens at an anchor takes focus in the task its popup attaches. Base UI focuses it a frame later, and
   // a frame can take 300 ms on a slow machine: keys pressed meanwhile went to the trigger, and Enter reopened the menu.
   const anchored = anchor !== undefined;
+  const focusPopup = (popup: HTMLDivElement) => popup.focus({ preventScroll: true });
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const takeFocus = useCallback(
     (popup: HTMLDivElement | null) => {
-      if (!popup) return;
-      if (anchored) popup.focus({ preventScroll: true });
+      popupRef.current = popup;
+      if (popup && anchored) focusPopup(popup);
     },
     // Stryker disable next-line ArrayDeclaration: a menu does not gain or lose its anchor while it is open, so the callback is only ever made once.
     [anchored],
   );
+  useLayoutEffect(() => {
+    const popup = popupRef.current;
+    if (open && popup) focusPopup(popup);
+  }, [open, anchor]);
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
@@ -750,21 +759,28 @@ export function Menu(props: MenuProps): JSX.Element {
     return () => doc.removeEventListener("focusin", away);
   }, [isShown, anchor]);
   const returnTo = useRef(returnFocus);
+  const wasShown = useRef(isShown);
   useLayoutEffect(() => {
     returnTo.current = returnFocus;
   });
-  const changed = (next: boolean) => {
-    setShown(next);
-    onOpenChange?.(next);
-    // An anchored menu puts focus back on returnFocus, unless the chosen item (or the press that closed it) put it somewhere else.
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: Base UI opens through here only at a trigger, which an anchored menu has none of, and a dropdown has no returnFocus, so past this line either finds nothing of theirs to focus.
-    if (anchor === undefined || next) return;
-    setTimeout(() => {
+  // An anchored menu puts focus back on returnFocus when it closes (whether via Base UI or a controlled `open` flip),
+  // unless the chosen item or another press moved focus elsewhere, or the menu reopened or unmounted before the timer fired.
+  useEffect(() => {
+    const prev = wasShown.current;
+    wasShown.current = isShown;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a dropdown or context menu has no returnFocus, so past this line finds nothing of theirs to focus.
+    if (anchor === undefined || !prev || isShown) return;
+    const timer = setTimeout(() => {
       // The body when nothing has focus: null only in a document with no body, which a menu's page always has.
       const active = document.activeElement as Element;
       if (active !== document.body && active.closest('[data-ouro="menu-positioner"]') === null) return;
       (movedTo.current?.isConnected ? movedTo.current : returnTo.current)?.focus({ preventScroll: true });
     });
+    return () => clearTimeout(timer);
+  }, [isShown, anchor]);
+  const changed = (next: boolean) => {
+    setShown(next);
+    onOpenChange?.(next);
   };
   // Stryker disable next-line ConditionalExpression: Base UI reads an `open` of undefined as uncontrolled, as it reads none.
   const control = open !== undefined ? { open, onOpenChange: changed } : { onOpenChange: changed };
@@ -792,6 +808,7 @@ export function Menu(props: MenuProps): JSX.Element {
           anchor={place}
           point={point !== undefined}
           label={ariaLabel}
+          open={isShown}
           finalFocus={finalFocus}
           collisionBoundary={collisionBoundary}
           collisionPadding={collisionPadding}
