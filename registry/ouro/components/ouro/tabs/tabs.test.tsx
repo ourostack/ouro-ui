@@ -569,6 +569,36 @@ describe("Tabs", () => {
     await userEvent.click(host.querySelectorAll<HTMLElement>('[role="tab"]')[2]!);
     await expect.poll(() => [...host.querySelectorAll('[role="tabpanel"]')].map((panel) => panel.textContent)).toEqual(["Rest overnight"]);
   });
+
+  it("draws no panel for an item with no content, so Tab never stops on an empty panel and no tab controls a missing one", async () => {
+    const { host, rerender } = await render(
+      <>
+        <Tabs
+          label="Settings"
+          orientation="vertical"
+          items={[
+            { value: "profile", label: "Profile", content: undefined },
+            { value: "billing", label: "Billing", content: null, disabled: true },
+          ]}
+        />
+        <button type="button">After</button>
+      </>,
+    );
+    const profile = host.querySelector<HTMLElement>('[role="tab"]')!;
+    expect(host.querySelector('[role="tabpanel"]')).toBeNull();
+    expect(profile.hasAttribute("aria-controls")).toBe(false);
+    await pressTab();
+    expect(document.activeElement).toBe(profile);
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("After");
+
+    // Content that is there gets its panel and the tab that controls it, and content that is false or empty does not.
+    for (const [content, panels] of [[<p key="p">Your name</p>, 1], [false, 0], ["", 0]] as const) {
+      await rerender(<Tabs label="Settings" items={[{ value: "profile", label: "Profile", content }]} />);
+      expect(host.querySelectorAll('[role="tabpanel"]')).toHaveLength(panels);
+      expect(host.querySelector('[role="tab"]')!.getAttribute("aria-controls")).toBe(panels ? host.querySelector('[role="tabpanel"]')!.id : null);
+    }
+  });
 });
 
 /** A router link that never leaves the test page. */
