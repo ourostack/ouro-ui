@@ -409,6 +409,11 @@ describe("Composer rich paste", () => {
     await selectAll(editor);
     await paste(editor, { "text/plain": "P\nQ", "text/html": "<b>x</b>a\n   b" });
     await expect.poll(() => seen.at(-1)).toBe("**x**a b");
+    for (const style of ["color:red; white-space: pre-wrap", "white-space : pre-wrap", "white-space:pre-wrap"]) {
+      await selectAll(editor);
+      await paste(editor, { "text/plain": "P", "text/html": `<span style="${style}">a\n  b</span>` });
+      await expect.poll(() => seen.at(-1)).toBe("a\n  b");
+    }
     await selectAll(editor);
     await paste(editor, { "text/plain": "r1\nr2", "text/html": '<script>x</script><a>bare</a><a href="javascript:alert(1)">r1</a><span>r2</span>' });
     await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
