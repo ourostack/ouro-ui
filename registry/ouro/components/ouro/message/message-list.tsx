@@ -871,6 +871,7 @@ export interface ScrollAnchorCache {
   anchoring: boolean | undefined;
   inlineAnchor: string | undefined;
   clear(): void;
+  clearGeometry(): void;
   measure(node: Element, origin: number, readBox: (node: Element) => { top: number; bottom: number } | null): CachedAnchorBox | null;
   readAnchoring(inlineValue: string, readComputed: () => boolean): boolean;
 }
@@ -887,6 +888,10 @@ export function createScrollAnchorCache(): ScrollAnchorCache {
       cache.boxes = undefined;
       cache.anchoring = undefined;
       cache.inlineAnchor = undefined;
+    },
+    clearGeometry() {
+      cache.items = undefined;
+      cache.boxes = undefined;
     },
     measure(node, origin, readBox) {
       const hit = cache.boxes?.get(node);
@@ -2137,19 +2142,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let takenViewHeight = -1;
     let takenViewWidth = -1;
     let takenPadded = -1;
-    const keepAnchor = (deferEnd?: boolean, scrolling = false): (() => void) | null => {
+    const keepAnchor = (deferEnd?: boolean, scrolling = false, premeasured?: Map<Element, CachedAnchorBox | null>): (() => void) | null => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
       // again. Left alone, what was taken before it was hidden is still good once it is shown and the resize observer runs.
       if (!laidOut(scroller)) return null;
+      const curHeight = content.offsetHeight;
       const canReuse =
         scrolling &&
-        content.offsetHeight === takenHeight &&
+        curHeight === takenHeight &&
         scroller.clientHeight === takenViewHeight &&
         scroller.clientWidth === takenViewWidth &&
         paddedRef.current === takenPadded;
-      if (!canReuse) scrollCache.clear();
-      scrollCache.boxes ??= new Map();
       // Where an app turned the browser's own anchoring on, the mark is not moved, which would stop WebKit's: it goes only once
       // the content has come up past it, where letting it go is a change the browser's own clamp would make anyway.
       const anchoring = scrollCache.readAnchoring(scroller.style.overflowAnchor, browserAnchors);
@@ -2158,6 +2162,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // endMark.style.top never forces a synchronous layout before view and anchor reads.
       // Stryker disable next-line EqualityOperator: when endAt === endHeld, holdEnd is a no-op either way.
       const deferWrite = !anchoring && endAt >= endHeld;
+      if (!canReuse) {
+        scrollCache.clearGeometry();
+        scrollCache.boxes = premeasured !== undefined && (deferWrite || anchoring) ? premeasured : new Map();
+      } else scrollCache.boxes ??= new Map();
       // Stryker disable next-line ConditionalExpression: Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
       if (!anchoring && !deferWrite) holdEnd(endAt);
       // Stryker disable next-line EqualityOperator,LogicalOperator,ConditionalExpression: a mark exactly at the content's end holds nothing past it, gone or not, and where the browser does not anchor the line above has just put it there; and Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
@@ -2217,7 +2225,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator,MethodExpression: a message whose edge meets the view's to the pixel shows none of itself either way; and where some anchors show, looking again with the children that hold no message finds those same messages showing, which hold the place alike.
       if (!anchors.some(({ at }) => at < view.bottom - contentOrigin())) anchors = find(withBareChildren(content, messages));
       end = farthest();
-      takenHeight = content.offsetHeight;
+      takenHeight = deferWrite || anchoring ? curHeight : content.offsetHeight;
       takenViewHeight = scroller.clientHeight;
       takenViewWidth = scroller.clientWidth;
       takenPadded = paddedRef.current;
@@ -2436,7 +2444,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,EqualityOperator: moving the mark to where it already is writes nothing, and a list whose space changed and whose mark stayed has it moved by the keepAnchor that follows every change of the space.
       const moved = px !== slack;
       slack = px;
-      scrollCache.clear();
+      scrollCache.clearGeometry();
       content.style.marginBlockStart = `${px}px`;
       placeFloor();
       // The mark held the content's end where the space put it: it follows the end.
@@ -2629,8 +2637,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     let heldCommit = false;
-    const finishAnchor = (defer?: boolean) => {
-      pendingEndRef.current = keepAnchor(defer);
+    const finishAnchor = (defer?: boolean, premeasured?: Map<Element, CachedAnchorBox | null>) => {
+      pendingEndRef.current = keepAnchor(defer, false, premeasured);
       // Stryker disable next-line ConditionalExpression: hold() has already synced anchors and end, so suppressing a same-microtask moves hold after any hold() only spares duplicate work.
       if (defer) {
         heldCommit = true;
@@ -2682,7 +2690,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
         const origin = contentOrigin();
-        const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
+        const held: { at: number; moved: number }[] = [];
+        const premeasured = shifted === 0 ? new Map<Element, CachedAnchorBox | null>() : undefined;
+        for (const { node, at } of anchors) {
+          if (!node.isConnected) continue;
+          const box = boxOf(node);
+          premeasured?.set(node, laidOut(node) ? { at: box.top - origin, bottom: box.bottom - origin } : null);
+          held.push({ at, moved: box.top - origin - at });
+        }
         const ranked = held.map((message) => ({
           moved: message.moved,
           // Stryker disable next-line EqualityOperator: two messages never sit at one place, and a message compared with itself is alike either way.
@@ -2696,7 +2711,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (Math.abs(moved) >= 0.5 && wheeling) {
           owed = 0;
           carry(moved);
-          finishAnchor(deferEnd);
+          finishAnchor(deferEnd, premeasured);
           return;
         }
         // The wheel's scroll has ended with something still carried: the move joins it, and both are written in one move, not
@@ -2707,7 +2722,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           carriedRef.current += moved;
           // pay() takes the translate away itself, holding the range as it does.
           pay();
-          finishAnchor(deferEnd);
+          finishAnchor(deferEnd, premeasured);
           return;
         }
         owed = moved;
@@ -2730,7 +2745,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = holdWith;
     const follow = new ResizeObserver(() => {
-      scrollCache.clear();
+      scrollCache.clearGeometry();
       hold();
     });
     follow.observe(content, { box: "border-box" });
@@ -2742,7 +2757,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // end without resizing anything, so the resize observer would not see it. The list's one action bar moving between
     // messages is left out: it shows on hover, and following it would move the list under the pointer.
     const moves = new MutationObserver((all) => {
-      scrollCache.clear();
+      scrollCache.clearGeometry();
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.

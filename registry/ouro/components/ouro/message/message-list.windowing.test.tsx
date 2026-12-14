@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList, extentOf, resizeEntryMatchesBox, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, createScrollAnchorCache, extentOf, resizeEntryMatchesBox, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { OLDER_CHUNK } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
@@ -4533,6 +4533,22 @@ describe("MessageList windowing", () => {
     reads = 0;
     scrollOnce();
     expect(reads).toBeGreaterThan(0);
+  });
+
+  it("drops the cached boxes and messages but keeps the cached overflow anchor when only geometry changed", () => {
+    const cache = createScrollAnchorCache();
+    let computed = 0;
+    expect(cache.readAnchoring("auto", () => (computed++, true))).toBe(true);
+    cache.items = [document.createElement("div")];
+    cache.boxes = new Map();
+    cache.clearGeometry();
+    expect(cache.items).toBeUndefined();
+    expect(cache.boxes).toBeUndefined();
+    expect(cache.readAnchoring("auto", () => (computed++, false))).toBe(true);
+    expect(computed).toBe(1);
+    cache.clear();
+    expect(cache.readAnchoring("auto", () => (computed++, false))).toBe(false);
+    expect(computed).toBe(2);
   });
 
   it("reads a slot's margins once for a single child, and matches a resize entry to the box already measured", () => {
