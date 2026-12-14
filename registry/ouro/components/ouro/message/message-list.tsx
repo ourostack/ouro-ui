@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, Component, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
@@ -1135,6 +1135,29 @@ interface Spoken {
   text: string;
 }
 
+// Speech lands after paint. Keep its state here so it does not commit the scrolling window a second time.
+const Announcements = memo(function Announcements({ announce }: { announce: Ref<(batch: string[]) => void> }) {
+  const [spoken, setSpoken] = useState<Spoken[]>([]);
+  const nextId = useRef(0);
+  useImperativeHandle(
+    announce,
+    () => (batch) => {
+      // Stryker disable next-line UpdateOperator: React keys only need uniqueness, so incrementing and decrementing are equivalent.
+      const fresh = batch.map((text) => ({ id: nextId.current++, text }));
+      setSpoken((previous) => [...previous, ...fresh].slice(-KEEP_SPOKEN));
+    },
+    // Stryker disable next-line ArrayDeclaration: the handler only reads refs and setSpoken, so reinstalling it on each render gives the same behaviour.
+    [],
+  );
+  return (
+    <div data-ouro-message-list-live="" aria-live="polite" className="sr-only">
+      {spoken.map((item) => (
+        <p key={item.id}>{item.text}</p>
+      ))}
+    </div>
+  );
+});
+
 /**
  * A conversation: `Message`s in a scrolling, labeled region that opens at the newest one.
  * A short conversation sits at the region's bottom, by the composer under it, as in a chat
@@ -1465,8 +1488,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // once, rather than wait for one, so the pill never opens over a message either placed there. Shared by bring()
   // (the reveal path) and useFindHighlights's scrollToCurrent (the find path), which scrolls on its own. A landing
   // at the end reserves it too, and the list's resize and scroll handlers read pinned back and clear it at once.
-  const [spoken, setSpoken] = useState<Spoken[]>([]);
-  const nextId = useRef(0);
+  const announce = useRef<((batch: string[]) => void) | null>(null);
   // The newest label function, for the observer set up once below.
   const labelFor = useRef(newMessageLabel);
   const keyFor = useRef(onMessageKeyDown);
@@ -1568,8 +1590,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [ownCache] = useState(() => new Map<string, number>());
   const cache = heightCache ?? ownCache;
   const [measured, setMeasured] = useState<Measured>(() => ({ heights: new Map(), gap: 16, estimate: cache.get(CACHED_ESTIMATE) ?? ESTIMATE, bucket: cache.get(CACHED_WIDTH) ?? null }));
-  // Counts the heights kept in place (see the window's measure), so the sizes read them again.
-  const heightsKept = useRef(0);
   const cacheRef = useRef(cache);
   useLayoutEffect(() => {
     cacheRef.current = cache;
@@ -1601,15 +1621,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [waitingKeys, setWaitingKeys] = useState("");
   // The key of the child focus was last in, kept drawn so focus stays as the reader scrolls away.
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  // Each child's height, read again only when the children or the heights measured change: the window reads every child's on
-  // every scroll, and a cached height's key is text built from the child's key and the width. The heights a window keeps in
-  // place (see its measure) count in `heightsKept`, so they are read again too.
-  const sizes = useMemo(
+  // A row entering the window gains a measured height in place. Read it before the fallback so that measuring
+  // one row does not rebuild the width keys and estimates for the entire off-screen history.
+  const fallbacks = useMemo(
     () => keys.map((key) => measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`) ?? estimate ?? measured.estimate),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsKept is the count of heights written in place: a change of it is a change of the heights
-    [keys, measured, cache, estimate, heightsKept.current],
+    [keys, measured, cache, estimate],
   );
-  const sizeOf = (index: number) => sizes[index]!;
+  const sizeOf = (index: number) => measured.heights.get(keys[index]!) ?? fallbacks[index]!;
   // Each child's index by its key, built when the keys change, not on every render (the keys are text, so they compare by what they say).
   const indexes = useIndexByKey(keys);
   // How much the first draw takes before the view is measured: in server HTML and as it hydrates, FIRST_VIEW, so the two
@@ -1679,7 +1697,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   let run: number | null = null;
   const space = (end: number) => {
     let height = 0;
-    for (let index = run!; index < end; index++) height += sizeOf(index) + (index > 0 && sizeOf(index) > 0 ? measured.gap : 0);
+    for (let index = run!; index < end; index++) {
+      const size = sizeOf(index);
+      height += size + (index > 0 && size > 0 ? measured.gap : 0);
+    }
     // Children that draw nothing take no space, and no gap either.
     // Stryker disable next-line ConditionalExpression,EqualityOperator: a run of only such children lies between two kept children far from the view, which the window then draws together.
     if (height > 0) slots.push(<div key={`space:${keys[run!]}`} aria-hidden="true" data-ouro-message-list-space="" className="shrink-0" style={{ height: Math.max(0, height - (run! > 0 ? measured.gap : 0)) }} />);
@@ -3051,13 +3072,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // keep their own heights and the estimate. Those are kept in place, which the next render reads, so no render
           // follows, and the window places the rows it draws as it would after one.
           if (!everSwitched.current && !bucketMoved && estimated.current && Object.is(gap, measured.gap)) {
-            // Written in place, as the renders read them through `heightsKept`, which makes them read the heights again.
+            // sizeOf reads these measurements directly when a row leaves the window.
             const kept = measured.heights as Map<string, number>;
             for (const [key, size] of moved) kept.set(key, size);
             // Stryker disable next-line ConditionalExpression,CallExpression: keeping a gone child's height only holds memory: a key that comes back is measured again as it draws.
             for (const key of kept.keys()) if (!present.has(key)) kept.delete(key);
-            // Stryker disable next-line UpdateOperator: the counter only has to change, which an increment and a decrement both do.
-            heightsKept.current++;
           } else {
             const heights = new Map(measured.heights);
             for (const [key, size] of moved) heights.set(key, size);
@@ -3469,8 +3488,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const fresh = batch.map(([message, authorEl, fallbackAuthor, fallbackText]) =>
         labelFor.current(authorEl.isConnected ? authorEl.innerText : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
       );
-      // Stryker disable next-line UpdateOperator: React keys only need uniqueness, so incrementing and decrementing are equivalent.
-      setSpoken((previous) => [...previous, ...fresh.map((text) => ({ id: nextId.current++, text }))].slice(-KEEP_SPOKEN));
+      announce.current!(fresh);
     };
     const scheduleSpeech = () => {
       if (speakFrame !== 0 || speakTimer !== undefined) return;
@@ -4092,11 +4110,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         />
       </div>
       {/* Read politely, outside the scrolling content, so new messages are heard once. */}
-      <div data-ouro-message-list-live="" aria-live="polite" className="sr-only">
-        {spoken.map((item) => (
-          <p key={item.id}>{item.text}</p>
-        ))}
-      </div>
+      <Announcements announce={announce} />
       {/* Over the list, never in it, so it moves no message. Always in the page, so screen readers hear it as it shows; a live region without the status role, so an app's own status stays the page's only one. Marked, so an app can set it lower, below a header of its own over the list. */}
       <div data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
         <div aria-live="polite">
