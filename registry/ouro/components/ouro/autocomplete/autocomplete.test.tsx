@@ -240,6 +240,47 @@ describe("Autocomplete", () => {
     await expect.poll(listbox).toBeNull();
   });
 
+  it("opens and closes the list again after the first open, and mounts no list before the field is focused", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    expect(listbox()).toBeNull();
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
+    await userEvent.keyboard(" @av");
+    await expect.poll(labels).toEqual(["Avery Kim"]);
+  });
+
+  it("reads its portal container only after the field is focused, and not again while the list stays closed", async () => {
+    let reads = 0;
+    const container = {
+      get current() {
+        reads += 1;
+        return null;
+      },
+    };
+    const field = (label: string) => (
+      <OuroProvider portalContainer={container}>
+        <Autocomplete triggers={[peopleTrigger]}>
+          <TextArea label={label} />
+        </Autocomplete>
+      </OuroProvider>
+    );
+    const view = await render(field("Message"));
+    await view.rerender(field("Message again"));
+    expect(reads).toBe(0);
+    await act(async () => view.control.focus());
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    const warm = reads;
+    await view.rerender(field("Message once more"));
+    await view.rerender(field("Message at last"));
+    expect(reads).toBe(warm);
+  });
+
   it("keeps the list open on focus when the trigger follows other words", async () => {
     const view = await render(
       <Autocomplete triggers={[peopleTrigger]}>
