@@ -463,6 +463,11 @@ export function ShowMore(props: ShowMoreProps): JSX.Element {
  */
 const fitCache = new Map<string, boolean>();
 const FIT_CACHE_SIZE = 1000;
+const SEEDED_BOX_SIZE = 64;
+const seededFitBoxes = new Map<string, { w: number; h: number }>();
+
+const heightFitKey = (measureKey: string | number | undefined, maxHeight: number, minHidden: number | undefined): string | undefined =>
+  measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
 
 const remember = (key: string | undefined, value: boolean): void => {
   // Stryker disable next-line ConditionalExpression: an unkeyed instance never reads the cache, so a stray entry is not observable
@@ -473,6 +478,30 @@ const remember = (key: string | undefined, value: boolean): void => {
   // Stryker disable next-line EqualityOperator: one entry more or fewer is not observable
   if (fitCache.size > FIT_CACHE_SIZE) fitCache.delete(fitCache.keys().next().value!);
 };
+
+/**
+ * Records an answer a caller already measured for a height-folded ShowMore with this `measureKey`, `maxHeight` and
+ * `minHidden`, so a ShowMore that mounts with that key, or receives it, renders the answer in its first commit and
+ * leaves out its own first read. `box` is the content's measured width and height; the observer's first report of the
+ * same size is not read again, and a report of another size is.
+ */
+export function seedShowMoreHeightFit(
+  measureKey: string | number | undefined,
+  maxHeight: number,
+  minHidden: number | undefined,
+  fit: boolean,
+  box?: { w: number; h: number },
+): void {
+  const key = heightFitKey(measureKey, maxHeight, minHidden);
+  // Stryker disable next-line ConditionalExpression: an unkeyed instance never reads either map, so a stray entry is not observable
+  if (key === undefined) return;
+  remember(key, fit);
+  if (box && box.w > 0 && box.h > 0) {
+    seededFitBoxes.delete(key);
+    seededFitBoxes.set(key, { w: box.w, h: box.h });
+    if (seededFitBoxes.size > SEEDED_BOX_SIZE) seededFitBoxes.delete(seededFitBoxes.keys().next().value!);
+  }
+}
 
 /**
  * One ResizeObserver for every ShowMore, and one animation-frame callback that measures them all. The observer only says
@@ -489,6 +518,7 @@ const remember = (key: string | undefined, value: boolean): void => {
 type Fit = () => () => void;
 // Weak, so an element that is gone needs no clean-up: the observer delivers only the elements it watches.
 const fitReaders = new WeakMap<Element, Fit>();
+const fitSeededBoxes = new WeakMap<Element, { w: number; h: number }>();
 const pendingFits = new Set<Element>();
 let fitFrame = 0;
 let fitObserver: ResizeObserver | undefined;
@@ -502,18 +532,32 @@ function scheduleFit(): void {
     flushSync(() => answers.forEach((answer) => answer()));
   });
 }
-function observeFit(element: Element, fit: Fit): () => void {
+function observeFit(element: Element, fit: Fit, seededBox?: { w: number; h: number }): () => void {
   fitObserver ??= new ResizeObserver((entries) => {
-    for (const entry of entries) pendingFits.add(entry.target);
+    for (const { target, contentRect } of entries) {
+      const seeded = fitSeededBoxes.get(target);
+      fitSeededBoxes.delete(target);
+      // The first report of a size the caller already measured needs no second read.
+      if (seeded && Math.round(contentRect.width) === seeded.w && Math.round(contentRect.height) === seeded.h) continue;
+      pendingFits.add(target);
+    }
     scheduleFit();
   });
   fitReaders.set(element, fit);
-  // Measured in the next frame's callback, ahead of the observer's own first delivery, so the first painted frame has it.
-  pendingFits.add(element);
-  scheduleFit();
+  if (seededBox) fitSeededBoxes.set(element, seededBox);
+  else {
+    // Measured in the next frame's callback, ahead of the observer's own first delivery, so the first painted frame has it.
+    pendingFits.add(element);
+    scheduleFit();
+  }
   fitObserver.observe(element);
   return () => {
     pendingFits.delete(element);
+    fitSeededBoxes.delete(element);
+    if (pendingFits.size === 0) {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = 0;
+    }
     fitObserver!.unobserve(element);
   };
 }
@@ -659,17 +703,28 @@ function ShowMoreHeight({
   // Unknown until the browser has laid the content out, so the first commit and server HTML are folded by CSS with no
   // button and no guess: the ResizeObserver reads after layout and says whether it fits. It starts in a layout effect and
   // commits with every other ShowMore's answer before paint (observeFit).
-  const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
+  const fitKey = heightFitKey(measureKey, maxHeight, minHidden);
   const unbounded = maxHeight >= UNBOUNDED_HEIGHT;
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
   const [fits, setFits] = useState<boolean | null>(() => unbounded || ((fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null));
+  // A key that arrives later (a fold measured by its caller) brings its remembered answer with it.
+  const [prevFitKey, setPrevFitKey] = useState(fitKey);
+  if (fitKey !== prevFitKey) {
+    setPrevFitKey(fitKey);
+    // An unkeyed instance has nothing cached.
+    const cached = fitCache.get(fitKey as string);
+    if (cached !== undefined) setFits(cached);
+  }
   const contentRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const foldId = useId();
   useLayoutEffect(() => {
     if (unbounded) return;
     const content = contentRef.current!;
-    // Measured once as it starts, and again on every change of size.
+    // A seed counts while its answer is still remembered; without the answer the first read is needed.
+    // Stryker disable next-line ConditionalExpression: an unkeyed instance has no cache entry either, so `has(undefined)` answers the same
+    const seededBox = fitKey !== undefined && fitCache.has(fitKey) ? seededFitBoxes.get(fitKey) : undefined;
+    // Measured once as it starts unless a caller seeded it, and again on every change of size.
     return observeFit(content, () => {
       // A clamped paragraph hides lines of its own. They count, or the clamp that folding turns on could make the
       // content fit, and unfolding it would make it overflow again.
@@ -678,7 +733,7 @@ function ShowMoreHeight({
       const fit = height <= (minHidden === undefined ? maxHeight * 1.2 : maxHeight + minHidden);
       remember(fitKey, fit);
       return () => setFits(fit);
-    });
+    }, seededBox);
   }, [maxHeight, minHidden, fitKey, unbounded]);
   const folded = !expanded && fits !== true;
   const toggle = () => {
