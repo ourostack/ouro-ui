@@ -865,6 +865,7 @@ export function Command(props: CommandProps): JSX.Element {
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
+  // Stryker disable next-line StringLiteral: with no chips shown the key is only compared with itself, so any text that is not a label list reads the same.
   const recentsKey = showRecents ? recents.map((recent) => recent.label).join("\0") : "";
   const recentsKeyRef = useRef(recentsKey);
   const shareRecentsRef = useRef<(() => void) | null>(null);
@@ -905,8 +906,9 @@ export function Command(props: CommandProps): JSX.Element {
       shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so it is the same function either way.
+    // Stryker disable ArrayDeclaration: the callback reads only refs, so it is the same function either way.
   }, []);
+  // Stryker restore ArrayDeclaration
   useLayoutEffect(() => {
     recentsKeyRef.current = recentsKey;
     if (isOpenNow) shareRecentsRef.current?.();
