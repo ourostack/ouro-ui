@@ -222,15 +222,23 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
- * A field whose Enter draws a list of 14 alike buttons after the press that focused it, as a long conversation draws the
- * rows a key scrolls to: they show up while the sweep presses the field's keys, after its presses' look at what they revealed.
+ * A find field over a list of 14 alike buttons, whose Enter shows a status line above the list and draws 14 more, as a
+ * long conversation's find draws the rows it jumps to: they show up while the sweep presses the field's keys, after its
+ * presses' look, under the list's new place.
  */
 function KeyDraws() {
-  const [drawn, setDrawn] = useState(false);
+  const [found, setFound] = useState(false);
   return (
     <div>
-      <input aria-label="Ask" onKeyDown={(event) => event.key === "Enter" && setDrawn(true)} />
-      {drawn && <AlikeList count={14} />}
+      <input aria-label="Find" onKeyDown={(event) => event.key === "Enter" && setFound(true)} />
+      {found && <span role="status">Found</span>}
+      <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+        {Array.from({ length: found ? 28 : 14 }, (_, n) => (
+          <div key={n}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Item {n + 1}</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -473,6 +473,7 @@ for (const engine of engines) {
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
+          const kinds = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -810,6 +811,7 @@ for (const engine of engines) {
               for (const item of targets) {
                 queued.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
+                if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
               const exercised = sample(targets);
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
@@ -1036,14 +1038,15 @@ for (const engine of engines) {
                       count("typing", target.target);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
-                  // What showed up during the control's turn after its presses' look (a list a field's Enter drew) is revealed
-                  // by it too: visited now, as one step, so the catalogue cap counts it together. More of a kind already
-                  // queued (a list's rows a key scrolled to) is left to the catalogue's sample, or every row of a long list
-                  // would be visited in turn.
+                  // Rows the control's keys drew after its presses' look into a list they also moved (a find field's Enter
+                  // showing a status line above a long conversation, then drawing the rows it jumps to) are a catalogue of
+                  // their own, under the list's new place: visited now, as one step, so its cap counts them together. More
+                  // of a catalogue already queued (the rows a key scrolls to) is left to its sample.
                   const met = new Set(catalogues.values());
-                  const unvisited = (await call<Target[]>(service, "targets"))
-                    .filter((item) => !seen.has(item.target) && !queued.has(item.target) && (item.catalogue === undefined || !met.has(item.catalogue)));
-                  if (unvisited.length > 0) await visit(unvisited, [...ancestors, { target: target.target }]);
+                  const metKinds = new Set(kinds.values());
+                  const moved = (await call<Target[]>(service, "targets"))
+                    .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
+                  if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
