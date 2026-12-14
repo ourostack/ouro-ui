@@ -206,7 +206,9 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,OptionalChaining,StringLiteral: core lowered every event a control can send, so it refuses none here
     if ("problems" in r) return onProblems?.(r.problems);
     update(live.fluid, r.run);
-    if (r.focus !== undefined) restore.current = r.focus;
+    // After a peek, where the person was; after any other press, its control, or what took its id, as a press can take
+    // its own control away.
+    restore.current = r.focus ?? from ?? null;
   }
   function pressNode(node: ComposedNode) {
     press(String(node.props.event), node.id, node.props.value === undefined ? undefined : String(node.props.value));
@@ -230,8 +232,8 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
     // Stryker disable next-line ArrowFunction: a timeout that fires after a change or an unmount only reads the clock, which redraws nothing new
     return () => clearTimeout(timer);
   }, [wakeAt, read, now]);
-  // Back where the person was: the control that opened the peek, focused and so scrolled into view, or the surface itself
-  // at a new view's start, so a screen reader reads on from there.
+  // Back where the person was: the control that opened the peek or was pressed, focused and so scrolled into view, or
+  // the surface itself at a new view's start or where a press took its control away, so a screen reader reads on from there.
   useLayoutEffect(() => {
     if (restore.current === null) return;
     const el = root.current!;
@@ -263,7 +265,7 @@ export function FluidSurface(props: FluidSurfaceProps): JSX.Element {
       <Alert tone="destructive" title="This view can't be shown" description="It didn't pass the checks for composed UI." />
     );
   return (
-    // The surface takes focus when a press shows a view of its own, so a screen reader reads on from its start.
+    // The surface takes focus when a press shows a view of its own or takes its control away, so a screen reader reads on from its start.
     <div ref={root} tabIndex={-1} data-ouro="fluid-surface" data-slot="fluid-surface" onKeyDown={onKeyDown} className={cn("min-w-0", className)}>
       {body}
     </div>

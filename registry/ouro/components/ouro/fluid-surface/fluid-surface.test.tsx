@@ -455,6 +455,8 @@ describe("FluidSurface", () => {
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 1 of 5"]);
     await toStep3(host);
     expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "10:00 left"]);
+    // Starting the timer took its control away, so focus is on the surface, never lost to the page.
+    expect(document.activeElement).toBe(surface(host));
     // A press that keeps the view leaves focus where the person pressed (by keyboard, as WebKit focuses no clicked button).
     control(host, "next")!.focus();
     await userEvent.keyboard("{Enter}");
@@ -504,9 +506,10 @@ describe("FluidSurface", () => {
     await userEvent.keyboard("{Escape}");
     expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
     expect(document.activeElement).toBe(control(host, "peek-ingredients"));
-    // At the view the surface started on, Escape changes nothing.
+    // At the view the surface started on, Escape changes nothing, focus included.
     await userEvent.keyboard("{Escape}");
     expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
+    expect(document.activeElement).toBe(control(host, "peek-ingredients"));
   });
 
   it("counts a running timer down each second, and stops it on the next step", async () => {
