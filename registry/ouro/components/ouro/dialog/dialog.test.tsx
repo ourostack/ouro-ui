@@ -2281,8 +2281,8 @@ describe("guardDialogFocusListeners", () => {
     guardDialogFocusListeners(fresh());
     guarded.addEventListener("focusout", spy);
     guarded.addEventListener("focusout", spy);
-    guarded.addEventListener("focusout", null);
-    guarded.removeEventListener("focusout", null);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
     guarded.dispatchEvent(new FocusEvent("focusout"));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.contexts[0]).toBe(guarded);
