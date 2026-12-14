@@ -295,14 +295,14 @@ export async function baseReport({ check, sha, repo, api, token, fetch = globalT
 }
 
 /** Each check's breaches in a commit's tree, from its reports: `{ breaches, missing }`. */
-export async function treeBreaches({ checks, sha, repo, api, token, fetch = globalThis.fetch }) {
+export async function treeBreaches({ checks, sha, repo, api, token, fetch = globalThis.fetch, raises = readRaises() }) {
   const gh = { fetch, api, repo, token };
   const tree = await treeOf(gh, sha);
   const breaches = [];
   const missing = [];
   for (const check of checks) {
     const found = await newestReport(gh, reportName(check, tree));
-    if (found) breaches.push(...mainBreaches(found.report));
+    if (found) breaches.push(...mainBreaches(found.report, raises));
     else missing.push(reportName(check, tree));
   }
   return { breaches, missing };

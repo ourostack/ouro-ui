@@ -7,8 +7,12 @@ import { join } from "node:path";
 import { badRaise, fold } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes as judgeWith, mainBreaches as breachesWith, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
 import * as sizeGate from "./size-gate.mjs";
+
+// These tests judge made-up sizes, so they never read the raise files of the pull request they run in.
+const judgeSizes = (sizes, options) => judgeWith(sizes, { raises: {}, own: {}, exact: false, ...options });
+const mainBreaches = (sizes, raises = {}) => breachesWith(sizes, raises);
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -137,7 +141,7 @@ test("on main, the sizes a commit's tree measured are read from its artifacts, a
     if (url.endsWith("/actions/artifacts/7/zip")) return new globalThis.Response(zip("closure.json", JSON.stringify(docs(192_051))));
     return new globalThis.Response("not found", { status: 404 });
   };
-  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch });
+  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch, raises: {} });
   assert.deepEqual(found, { breaches: ["docs initial JavaScript, gzip bytes: 192051 bytes, over its ceiling of 192003"], missing: ["size-patterns-maintree"] });
 });
 
