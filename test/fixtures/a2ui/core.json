@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "14fad0015abcd866bfb82fa3449e064fd80e7d41",
+  "coreTag": "v1.15.0",
   "note": "Copied from ouro-ui-core at coreTag, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "registry/ouro/lib/ouro/a2ui-core.ts": {
@@ -9,17 +9,17 @@
         "src/composed.mts": "dcd2e39439919ba7c400f6de1f2d8ab56b100c1b4f42dc55545ac67c6a7918d1",
         "src/mcp-app.mts": "2f8a0ceff830c2edae46eb7d8a7a7f1f61898f1ed9cf283033a8859baaa8a10c",
         "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
-        "src/fluid.mts": "0df990daaa3785edfd815663a963cb690cf04f451c7c6308ea1e2b2bde7f4cd0"
+        "src/fluid.mts": "68b291d8737c5a0fc95e059ec2232db46914332cc65242bbdcf81264e097a51d"
       },
-      "sha256": "8ab72e2590b5537faabe29d0c1573724094170d7f8cf69b7d17a47d9d68cf6a6"
+      "sha256": "a3cddb5653dcd0a99f26488d676dc0488f7992967aa246129928d79df2b13bf4"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
-      "sha256": "b2e8851c8815e3ed8e9b32f89247e6be6f6059a819f8ad69f7a2cc33f52f6c04"
+      "sha256": "186f2c5481fc2ad2b1c125e888d7e9db7a8e35d0f2bcf9eebe43f0904258761b"
     },
     "test/fixtures/a2ui/recipe.catalog.json": {
       "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-      "sha256": "3aa5ea1de5f06543641e0c8653a2215f921d9e1a8d58a61d9b08267f92bfbdc0"
+      "sha256": "6f67d04ad38cfbfc1e947ba9a45eff4c984abe99b1be916c76f8c23a5d7a5289"
     },
     "test/fixtures/a2ui/cases/action-buttons.json": {
       "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",

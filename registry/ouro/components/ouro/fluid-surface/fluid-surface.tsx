@@ -132,8 +132,8 @@ function ViewButton({ node, onPress }: { node: ComposedNode; onPress: (node: Com
 
 /**
  * Runs an Ouro Fluid program, a surface's behaviour as data, and draws it with Ouro HX: its views, the state it keeps,
- * and its own controls (the next step, a peek at another view and back, filtering, picking and drilling in) all come
- * from the program, which core checks against your catalog and lowers to the composed tree, so a new program or a patch
+ * and its own controls (the next step, a peek at another view and back, filtering, picking and drilling in) come from
+ * the program, which core checks against your catalog and lowers to the composed tree, so a new program or a patch
  * to one takes effect at once, with no release. Its own controls only change what the surface shows; its action buttons
  * are your app's declared actions, with their consent, as in ComposedSurface. Back puts the person where they were: the
  * control that opened the peek in view and focused, with every value they had. Escape leaves a peek as the platform's
