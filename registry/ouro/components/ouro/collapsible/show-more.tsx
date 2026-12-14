@@ -484,6 +484,7 @@ const remember = (key: string | undefined, value: boolean): void => {
  * `minHidden`, so a ShowMore that mounts with that key, or receives it, renders the answer in its first commit and
  * leaves out its own first read. `box` is the content's measured width and height; the observer's first report of the
  * same size is not read again, and a report of another size is.
+ * @group Lists
  */
 export function seedShowMoreHeightFit(
   measureKey: string | number | undefined,
