@@ -257,6 +257,26 @@ function CoveredOnce() {
 }
 
 /**
+ * A focusable scroller whose middle is a thumbnail that opens a viewer over the page, as a message list's attachment does:
+ * a press at the scroller's middle opens the viewer, so the sweep presses the scroller in the gap beside the thumbnail.
+ */
+function ScrollerWithViewer() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <div data-ouro="fixture-scroller" data-ouro-control="fixture-scroller" data-ouro-part="scroller" tabIndex={0} style={{ width: 240, height: 160, overflowY: "auto", padding: 40 }}>
+        <button type="button" data-ouro-control="fixture-scroller" data-ouro-part="thumbnail" style={{ width: 160, height: 80 }} onClick={() => setOpen(true)}>Thumbnail</button>
+      </div>
+      {open ? (
+        <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }} onClick={() => setOpen(false)}>
+          <button type="button" data-test-harness autoFocus onKeyDown={(event) => event.stopPropagation()}>Viewer</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
  */
@@ -1479,6 +1499,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
   "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
   "feel-reach-fixture/CoveredOnce": CoveredOnce,
+  "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

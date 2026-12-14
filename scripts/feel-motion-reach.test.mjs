@@ -662,3 +662,31 @@ test("the motion sweep goes back to a menu in a bar a hover shows by hovering wh
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep presses a scroller in the gap around the control it holds, so the viewer that control opens stays shut", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-scroller-");
+  const work = scratchDir("feel-motion-scroller-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ScrollerWithViewer", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const attempt = report.attempts.find((a) => a.story === "feel-reach-fixture/ScrollerWithViewer" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(attempt.incomplete, [], run.output);
+      const scroller = Object.entries(attempt.controls).find(([name]) => name.endsWith("[fixture-scroller:scroller]:0"));
+      assert.ok(scroller, JSON.stringify(attempt.controls));
+      // Pressed at its middle, the scroller would press the thumbnail, whose viewer the thumbnail's own turn then shows a second time.
+      assert.ok(!(attempt.skipped ?? []).some((reason) => reason.includes("again, the control already visited")), JSON.stringify(attempt.skipped));
+      assert.ok(scroller[1].Tab >= 1 && scroller[1].Enter >= 1 && scroller[1].Space >= 1, JSON.stringify(attempt.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
