@@ -10,7 +10,7 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { TooltipsHidden } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsHidden } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
