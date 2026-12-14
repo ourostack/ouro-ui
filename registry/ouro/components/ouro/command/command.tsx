@@ -678,11 +678,11 @@ export function Command(props: CommandProps): JSX.Element {
   const suppressInputMetrics = useRef(false);
   const suppressListMetrics = useRef(false);
   // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
-  const setSearchRef = useCallback((el: HTMLDivElement | null) => (el ? bindCommandSearchFocus(el) : undefined), []);
+  const setSearchRef = useCallback((el: HTMLDivElement | null) => bindCommandSearchFocus(el!), []);
   const setSearchInputRef = useCallback(
     (el: HTMLInputElement | null) => {
       searchInputRef.current = el;
-      return el ? guardInputScrollMetrics(el, suppressInputMetrics) : undefined;
+      return guardInputScrollMetrics(el!, suppressInputMetrics);
     },
     // Stryker disable next-line ArrayDeclaration: the callback reads only refs and module functions, so re-creating it each render binds the same way.
     [],
