@@ -2666,15 +2666,12 @@ describe("saved layout subscriptions", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("calls back on storage changes without an id, and never for another id's save", () => {
+  it("watches nothing without an id, and never hears another id's save", () => {
     const listener = vi.fn();
     const stop = subscribeSavedText(undefined, listener);
     notifySavedText("sub-other", "x");
+    dispatchEvent(new StorageEvent("storage"));
     expect(listener).not.toHaveBeenCalled();
-    dispatchEvent(new StorageEvent("storage"));
-    expect(listener).toHaveBeenCalledTimes(1);
     stop();
-    dispatchEvent(new StorageEvent("storage"));
-    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

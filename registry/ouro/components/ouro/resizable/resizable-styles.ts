@@ -299,17 +299,19 @@ function notifySavedText(autoSaveId: string, text: string | null): void {
 
 /** Calls back when a layout under this id is saved here or in another tab. @internal */
 function subscribeSavedText(autoSaveId: string | undefined, onChange: () => void): () => void {
+  // Without an id nothing is read from storage, so there is nothing to watch.
+  if (!autoSaveId) return () => {};
   const stop = subscribeStorage(() => {
-    if (autoSaveId) savedCache.delete(autoSaveId);
+    savedCache.delete(autoSaveId);
     onChange();
   });
-  if (!autoSaveId) return stop;
   const listeners = savedListeners.get(autoSaveId) ?? new Set<() => void>();
   savedListeners.set(autoSaveId, listeners);
   listeners.add(onChange);
   return () => {
     listeners.delete(onChange);
     if (listeners.size === 0) {
+      // Stryker disable next-line CallExpression: frees the empty listener set so unmounted ids do not accumulate.
       savedListeners.delete(autoSaveId);
       savedCache.delete(autoSaveId);
     }
