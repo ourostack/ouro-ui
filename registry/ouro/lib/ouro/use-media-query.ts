@@ -17,7 +17,6 @@ import { useCallback, useSyncExternalStore } from "react";
 let lists: Map<string, MediaQueryList> | null = null;
 // The `matchMedia` that made the lists: one swapped in (a test's stub) makes its own.
 let listsFrom: typeof matchMedia | null = null;
-let resizeBound = false;
 let taskEnd: MessageChannel | null = null;
 
 function listFor(query: string): MediaQueryList {
@@ -29,12 +28,9 @@ function listFor(query: string): MediaQueryList {
     if (taskEnd === null) {
       taskEnd = new MessageChannel();
       taskEnd.port1.onmessage = () => (lists = null);
-    }
-    taskEnd.port2.postMessage(null);
-    if (!resizeBound) {
-      resizeBound = true;
       window.addEventListener("resize", () => (lists = null), { passive: true });
     }
+    taskEnd.port2.postMessage(null);
   }
   const kept = lists.get(query);
   if (kept !== undefined) return kept;
