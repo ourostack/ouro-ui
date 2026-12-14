@@ -192,42 +192,6 @@ describe("Command rows", () => {
     await expect.poll(() => box.style.maxHeight).toBe("");
   });
 
-  it("measures the list's overflow for rows that do not fit its room, and spares that read for rows that sit well inside it", async () => {
-    await page.viewport(1280, 700);
-    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
-    let fits: string[] = [];
-    Object.defineProperty(Element.prototype, "scrollHeight", {
-      ...own,
-      get(this: Element) {
-        const stack = new Error().stack ?? "";
-        if (this.getAttribute("role") === "listbox" && /command\.tsx/.test(stack)) fits.push(stack.split("\n").slice(2, 5).map((line) => line.trim().replace(/\(.*[/]/, "(")).join(" < "));
-        return own.get!.call(this);
-      },
-    });
-    const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    // A report from the observer carries the box's size, so a short list needs no overflow read for it.
-    const resized = async (count: number, grouped: boolean) => {
-      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-      await show(count, grouped);
-      await expect.poll(() => listbox().getBoundingClientRect().height).toBeGreaterThan(0);
-      await frames();
-      fits = [];
-      const box = listbox().parentElement!;
-      box.style.width = `${box.getBoundingClientRect().width - 20}px`;
-      await frames();
-      await frames();
-      return fits;
-    };
-    try {
-      const short = await resized(3, false);
-      expect(JSON.stringify(short), "reads for three rows").toBe("[]");
-      const long = await resized(40, true);
-      expect(long.length, "reads for forty rows").toBeGreaterThan(0);
-    } finally {
-      Object.defineProperty(Element.prototype, "scrollHeight", own);
-    }
-  });
-
   it("ends the list on a whole row or heading at rest, never through one, at any height and with or without groups", async () => {
     for (const height of [520, 600, 700, 800]) {
       for (const grouped of [false, true]) {

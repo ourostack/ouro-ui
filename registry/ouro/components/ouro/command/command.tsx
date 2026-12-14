@@ -33,7 +33,6 @@ import {
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
   bindCommandSearchFocus,
-  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -1418,53 +1417,26 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
       if (!snap || !node) return;
       const box = node.parentElement!;
-      let boxMetrics: { winH: number; styleMax: string; padding: number; tallest: number; nodeMax: number } | null = null;
-      const fit = (entries?: readonly ResizeObserverEntry[] | Event) => {
-        // Stryker disable next-line ConditionalExpression,BlockStatement: a hidden list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (node.hidden) {
+      const fit = () => {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
+        if (node.hidden || box.clientHeight === 0) {
           settled.current = 0;
           return;
         }
-        // The box's content height as the observer just reported it, which reads no layout.
-        const boxEntry = Array.isArray(entries) ? (entries as readonly ResizeObserverEntry[]).find((entry) => entry.target === box) : undefined;
-        const boxContentH = boxEntry?.contentBoxSize?.[0]?.blockSize;
         // A box whose height follows its content is as tall as the list's last cut, so its room comes from its CSS max-height:
         // otherwise each narrower result list would shrink the room the next one gets. That max-height holds the padding and
         // border under border-box and neither under content-box; clientHeight holds the padding only.
-        // What the box's styles give is read once, and again only when the window or the box's own max-height changes.
-        if (!(boxMetrics?.winH === innerHeight && boxMetrics.styleMax === box.style.maxHeight)) {
-          const boxStyle = getComputedStyle(box);
-          // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
-          const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
-          // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-          const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
-          // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
-          const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
-          // Its own max-height is only the room's bound while no cut is set; with one set, the cut is what it reads.
-          const nodeMaxHeight = node.style.maxHeight ? "" : getComputedStyle(node).maxHeight;
-          boxMetrics = { winH: innerHeight, styleMax: box.style.maxHeight, padding, tallest, nodeMax: nodeMaxHeight ? (nodeMaxHeight.endsWith("px") ? parseFloat(nodeMaxHeight) : Infinity) : 0 };
-        }
-        const { padding, tallest, nodeMax } = boxMetrics!;
-        const boxClientH = typeof boxContentH === "number" ? boxContentH + padding : box.clientHeight;
-        // Stryker disable next-line all: a collapsed box only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (boxClientH <= 0) {
-          boxMetrics = null;
-          settled.current = 0;
-          return;
-        }
+        const boxStyle = getComputedStyle(box);
+        // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
+        const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(tallest) ? Math.max(boxClientH, tallest) : boxClientH) - padding;
-        let hasSibling = false;
+        const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
+        const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
+        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) {
-          if (other === node) continue;
-          hasSibling = true;
-          room -= (other as HTMLElement).offsetHeight;
-        }
-        if (canSkipOverflowFit(boxContentH, node.style.maxHeight, room, nodeMax, hasSibling)) {
-          settled.current = Math.round(boxContentH!);
-          return;
-        }
+        for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;
@@ -1496,24 +1468,20 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
-      const onResize = () => {
-        boxMetrics = null;
-        fit();
-      };
       const watch = new ResizeObserver(fit);
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
       // The palette's own size is held by this list's cut, so a taller window has to be heard on its own.
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-      window.addEventListener("resize", onResize);
+      window.addEventListener("resize", fit);
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       return () => {
         observer.current = null;
         // Stryker disable next-line CallExpression: the box leaves the page with the palette and never resizes again, so an observer left connected calls nothing; disconnecting lets it go sooner.
         watch.disconnect();
         // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-        window.removeEventListener("resize", onResize);
+        window.removeEventListener("resize", fit);
       };
     },
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.

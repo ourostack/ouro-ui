@@ -8,7 +8,7 @@ import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
-import { bindCommandSearchFocus, canSkipOverflowFit, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
+import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
@@ -724,21 +724,6 @@ describe("Command typing layout reads", () => {
     again();
     outside.remove();
     row.remove();
-  });
-
-  it("skips the overflow reads only for a list with no cut or sibling that sits well inside its room and its own max-height", () => {
-    expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
-    expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
-    expect(canSkipOverflowFit(100, "80px", 300, 400, false)).toBe(false);
-    expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
-    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
-    expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
-    expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
-    expect(canSkipOverflowFit(100, "", 300, 0, false)).toBe(false);
-    expect(canSkipOverflowFit(299, "", 300, 400, false)).toBe(false);
-    expect(canSkipOverflowFit(298.9, "", 300, 400, false)).toBe(true);
-    expect(canSkipOverflowFit(100, "", 400, 300, false)).toBe(true);
-    expect(canSkipOverflowFit(299, "", 400, 300, false)).toBe(false);
   });
 
   it("answers an empty size for both reads of a guarded element while its flag is set, and the real sizes once released", () => {
