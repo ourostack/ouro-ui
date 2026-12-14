@@ -1,11 +1,12 @@
 // Measures a story's first painted layout and each available panel control with the Feel probe.
-// node feel/stability.mts --all --shard 1/4 --out .tmp/feel/stability-1
+// node feel/stability.mts --all --shard 1/4 --workers 2 --out .tmp/feel/stability-1
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
 // With --gate-for <measure>=<story file>,... (repeatable), it also fails on that measure's findings in those story files only:
 // a measure the gate holds for the components that read 0, as they come to.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, engineNames, open, work, type EngineName } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import type { StabilityRun } from "./fixture/stability.tsx";
@@ -16,6 +17,7 @@ const { values } = parseArgs({
     story: { type: "string", multiple: true },
     all: { type: "boolean", default: false },
     shard: { type: "string", default: "1/1" },
+    workers: { type: "string", default: "1" },
     fixtures: { type: "boolean", default: false },
     gate: { type: "string", multiple: true },
     "gate-for": { type: "string", multiple: true },
@@ -30,6 +32,8 @@ for (const name of engines) if (!engineNames.includes(name)) throw new Error(`--
 const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(values.shard);
 if (!match || Number(match[1]) > Number(match[2])) throw new Error(`--shard takes <index>/<count>, such as 2/3, not "${values.shard}".`);
 const [, index, count] = match.map(Number);
+const workers = Number(values.workers);
+if (!Number.isInteger(workers) || workers < 1 || workers > 8) throw new Error("--workers must be an integer from 1 to 8.");
 const width = Number(values.width);
 const height = Number(values.height);
 if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("--width and --height must be positive integers.");
@@ -53,14 +57,17 @@ async function call<T>(service: ProbeService, name: string, ...args: unknown[]):
 
 const probe = values["reuse-build"] ? join(work, "probe/ouro-feel-probe.js") : await buildAll();
 if (!existsSync(probe) || !existsSync(join(work, "page/stability.html"))) throw new Error("No Feel build to reuse. Run the sweep once without --reuse-build first.");
-const service = await serveWithProbe(join(work, "page"), probe);
-const runs: ({ engine: string } & StabilityRun)[] = [];
-const errors: { engine: string; story: string; phase: string; error: string }[] = [];
+type RunEntry = { engine: string } & StabilityRun;
+type ErrorEntry = { engine: string; story: string; phase: string; error: string };
+type StorySlot = { runs: RunEntry[]; errors: ErrorEntry[] };
+const slots: StorySlot[] = [];
 const versions: string[] = [];
 let selected = 0;
 let completed = false;
 
 function report(): { pass: boolean; md: string } {
+  const runs = slots.flatMap((slot) => slot.runs);
+  const errors = slots.flatMap((slot) => slot.errors);
   const findings = runs.flatMap((run) => run.result.details.map((detail) => ({ engine: run.engine, story: run.story, target: run.target, ...detail })));
   const unmeasured = runs.flatMap((run) => Object.entries(run.result.unmeasured ?? {}).map(([measure, reason]) => ({ engine: run.engine, story: run.story, phase: run.phase, target: run.target, measure, reason })));
   const required: Record<StabilityRun["phase"], string[]> = {
@@ -104,55 +111,104 @@ function report(): { pass: boolean; md: string } {
   return { pass, md };
 }
 
+async function measureStory(engine: EngineName, service: ProbeService, story: string, slot: StorySlot): Promise<void> {
+  if (process.env.FEEL_VERBOSE) console.log(`${engine} ${story}`);
+  try {
+    slot.runs.push({ engine, ...await call<StabilityRun>(service, "boot", story) });
+  } catch (error) {
+    slot.errors.push({ engine, story, phase: "boot", error: String(error) });
+  }
+  let targets: string[];
+  try {
+    const discovery = await call<{ targets: string[]; settled: boolean }>(service, "targets", story);
+    targets = discovery.targets;
+    if (!discovery.settled) slot.errors.push({ engine, story, phase: "targets", error: "The story did not settle before control discovery." });
+  } catch (error) {
+    slot.errors.push({ engine, story, phase: "targets", error: String(error) });
+    return;
+  }
+  for (const [i, target] of targets.entries()) {
+    try {
+      const run = await call<StabilityRun | null>(service, "panel", story, i);
+      if (!run || run.target !== target) throw new Error(`Target ${target} was not available at index ${i} after rendering again.`);
+      slot.runs.push({ engine, ...run });
+    } catch (error) {
+      slot.errors.push({ engine, story, phase: `panel ${target}`, error: String(error) });
+    }
+  }
+}
+
+const selectStories = (stories: string[]) =>
+  stories.filter((story) =>
+    (values.fixtures ? story.startsWith("feel-fixture/") : !story.startsWith("feel-fixture/")) &&
+    (!values.story?.length || values.story.some((part) => story === part || story.split("/")[0] === part)),
+  ).filter((_, i) => i % count! === index! - 1);
+
 try {
   for (const engine of engines) {
-    const hello = service.hello();
-    const opened = await open({ engine, url: `${service.url}stability.html`, service, size: { width, height } });
-    versions.push(`${engine} ${opened.engineVersion}`);
-    try {
-      await hello;
-      const { stories } = await call<{ stories: string[] }>(service, "info");
-      const named = stories.filter((story) =>
-        (values.fixtures ? story.startsWith("feel-fixture/") : !story.startsWith("feel-fixture/")) &&
-        (!values.story?.length || values.story.some((part) => story === part || story.split("/")[0] === part)),
-      ).filter((_, i) => i % count! === index! - 1);
-      selected += named.length;
-      for (const story of named) {
-        if (process.env.FEEL_VERBOSE) console.log(`${engine} ${story}`);
-        try {
-          runs.push({ engine, ...await call<StabilityRun>(service, "boot", story) });
-        } catch (error) {
-          errors.push({ engine, story, phase: "boot", error: String(error) });
+    if (engine === "wkwebview") {
+      const service = await serveWithProbe(join(work, "page"), probe);
+      const hello = service.hello();
+      const opened = await open({ engine, url: `${service.url}stability.html`, service, size: { width, height } });
+      versions.push(`${engine} ${opened.engineVersion}`);
+      try {
+        await hello;
+        const { stories } = await call<{ stories: string[] }>(service, "info");
+        const named = selectStories(stories);
+        selected += named.length;
+        const offset = slots.length;
+        for (let i = 0; i < named.length; i++) slots.push({ runs: [], errors: [] });
+        for (const [i, story] of named.entries()) {
+          await measureStory(engine, service, story, slots[offset + i]!);
+          if ((i + 1) % 10 === 0) report();
         }
-        let targets: string[];
-        try {
-          const discovery = await call<{ targets: string[]; settled: boolean }>(service, "targets", story);
-          targets = discovery.targets;
-          if (!discovery.settled) errors.push({ engine, story, phase: "targets", error: "The story did not settle before control discovery." });
-        } catch (error) {
-          errors.push({ engine, story, phase: "targets", error: String(error) });
-          report();
-          continue;
-        }
-        for (const [i, target] of targets.entries()) {
-          try {
-            const run = await call<StabilityRun | null>(service, "panel", story, i);
-            if (!run || run.target !== target) throw new Error(`Target ${target} was not available at index ${i} after rendering again.`);
-            runs.push({ engine, ...run });
-          } catch (error) {
-            errors.push({ engine, story, phase: `panel ${target}`, error: String(error) });
-          }
-        }
-        report();
+        console.log(`${engine}: ${named.length} stories selected`);
+      } finally {
+        await opened.close();
+        service.close();
       }
+      continue;
+    }
+
+    const playwright = await import("playwright");
+    const browser = await launchBrowser(playwright[engine]);
+    versions.push(`${engine} ${browser.version()}`);
+    const services: ProbeService[] = [];
+    const openWorker = async () => {
+      const service = await serveWithProbe(join(work, "page"), probe);
+      services.push(service);
+      const context = await browser.newContext({ viewport: { width, height } });
+      const page = await context.newPage();
+      await Promise.all([service.hello(), page.goto(`${service.url}stability.html`)]);
+      return { service, context };
+    };
+    try {
+      const first = await openWorker();
+      const { stories } = await call<{ stories: string[] }>(first.service, "info");
+      const named = selectStories(stories);
+      selected += named.length;
+      const offset = slots.length;
+      for (let i = 0; i < named.length; i++) slots.push({ runs: [], errors: [] });
+      const poolCount = Math.min(workers, Math.max(1, named.length));
+      const pool = [first, ...await Promise.all(Array.from({ length: poolCount - 1 }, openWorker))];
+      let next = 0;
+      let done = 0;
+      await Promise.all(pool.map(async (worker) => {
+        while (next < named.length) {
+          const i = next++;
+          await measureStory(engine, worker.service, named[i]!, slots[offset + i]!);
+          done += 1;
+          if (done % 10 === 0) report();
+        }
+      }));
       console.log(`${engine}: ${named.length} stories selected`);
     } finally {
-      await opened.close();
+      for (const service of services) service.close();
+      await browser.close();
     }
   }
   completed = true;
 } finally {
-  service.close();
   report();
 }
 
