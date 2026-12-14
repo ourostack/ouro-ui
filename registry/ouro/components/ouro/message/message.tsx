@@ -1136,7 +1136,7 @@ export function Message(props: MessageProps): JSX.Element {
         shape !== "chat" && "max-w-[min(100%,var(--ouro-post-measure,100%))]",
         richBlockGap,
         surface,
-        surface !== undefined && layer === null && standaloneRunNext[mine ? "user" : "assistant"],
+        filled && layer === null && standaloneRunNext[mine ? "user" : "assistant"],
         marked && "pb-6",
       )}
     >

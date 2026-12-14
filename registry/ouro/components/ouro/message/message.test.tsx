@@ -1813,6 +1813,13 @@ describe("Message chat", () => {
     const [alone, listed] = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")];
     expect(alone!.className).toContain("group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr)");
     expect(listed!.className).not.toContain("group-has-[+[data-continued]]");
+    const raised = await render(
+      <Message variant="chat" bubble="raised" role="assistant" name="Ana">
+        Raised
+      </Message>,
+    );
+    expect(raised.host.querySelector("[data-ouro-message-content]")!.className).not.toContain("group-has-[+[data-continued]]");
+    expect(raised.host.querySelector("article")!.className).not.toContain("group-has-[+[data-continued]]");
   });
 
   it("adds time, continued runs, a footer and a thread to the default layout too", async () => {
