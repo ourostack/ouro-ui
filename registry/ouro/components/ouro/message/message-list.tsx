@@ -2076,7 +2076,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const browserAnchors = () => getComputedStyle(scroller).overflowAnchor === "auto";
     // The content's top without keepWhole's rounding padding, so releasing that padding on unpin never reads as content moving above the view.
     const contentOrigin = () => content.getBoundingClientRect().top + paddedRef.current;
-    const keepAnchor = (deferEnd?: boolean): (() => void) | null => {
+    let scrollItems: Element[] | undefined;
+    const keepAnchor = (deferEnd?: boolean, scrolling = false): (() => void) | null => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
       // again. Left alone, what was taken before it was hidden is still good once it is shown and the resize observer runs.
@@ -2130,7 +2131,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
         return held;
       };
-      const messages = [...content.querySelectorAll(items)];
+      // A scroll changes which anchors sit in view, not the order of the mounted messages. A hold can run in the
+      // commit before the mutation observer, so only scroll events can reuse the previous query.
+      if (!scrolling || !scrollItems) scrollItems = [...content.querySelectorAll(items)];
+      const messages = scrollItems;
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
       // shows, as when it is revealed in a windowed list, with the messages around it not drawn yet.
@@ -2208,6 +2212,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Every message node drawn so far, so a message moved to the end (a reply bumping a post) is told from one that is
     // new there (the reader's own, just sent): only a node never drawn before counts as new.
     const seenMessages = new WeakSet<Element>();
+    // Slot keys already in the list, so an existing user message revealed by removing newer rows never reads as a send.
+    let seenKeys = new Set<string>();
     // The message `initialAnchor` names, if the list draws it: by id, else the first message of the child with that key.
     const anchored = (): HTMLElement | undefined => {
       const id = anchorFor.current;
@@ -2239,6 +2245,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Every message already drawn as the list opens counts as known, so one later moved to the end (not just sent)
       // is told apart from a genuinely new one.
       for (const node of content.querySelectorAll<HTMLElement>(items)) seenMessages.add(node);
+      seenKeys = new Set(viewRef.current.keys);
       const target = anchored();
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
@@ -2295,8 +2302,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // by drawing the content that far up or down instead, a `translate` the wheel's own scroll never meets, and the scroll
     // position takes it in one move once the wheel rests, or as the reader nears an end, so what went in above is always in reach.
     let wheelAt = Number.NEGATIVE_INFINITY;
-    // The gap before the wheel's last event, capped at WHEEL_GAP once a burst of short gaps has begun. A page drawing slowly hands
-    // the wheel's events over a frame or more apart, so the wheel counts as still turning for twice that gap, not only the rest.
+    // A slow frame can deliver two wheels back to back. Keep the longest gap in this burst so the second
+    // event does not pay a carry or release top slack before the next frame's wheel arrives.
     let wheelGap = 0;
     // The frame the wheel last turned in. Where a frame takes longer than the rest (a slow machine drawing much), the wheel's next
     // events wait behind it, so the wheel turns until the time has passed and a later frame has begun.
@@ -2409,6 +2416,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Still turning, this pay cleared the rest that lets the space above the first message and the held range go: arm it
         // again, as the turn that reached an end may be the wheel's last, and no other turn of the wheel will come to arm it.
         if (turning()) rest();
+        else wheelGap = 0;
       };
       // Stryker disable next-line ConditionalExpression,BlockStatement: paying nothing removes no translate and scrolls by 0, which moves nothing, and lets go as the rest of a pay does.
       if (by === 0) {
@@ -2480,7 +2488,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A gap at the bound or past it either starts a new turn (nothing short came before it, so there is no burst to extend) or is
       // itself the frame a loaded page drew slowly in an already-turning burst: capped at the bound, not dropped to 0, so the wheel
       // still counts as turning long enough for its next event, which a slow frame delays rather than stops, to arrive.
-      wheelGap = gap < WHEEL_GAP ? gap : wheelGap > 0 ? WHEEL_GAP : 0;
+      wheelGap = gap < WHEEL_GAP ? Math.max(wheelGap, gap) : wheelGap > 0 ? WHEEL_GAP : 0;
       wheelAt = now;
       wheelFrame = document.timeline.currentTime;
       wheelStarts = true;
@@ -2652,6 +2660,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // end without resizing anything, so the resize observer would not see it. The list's one action bar moving between
     // messages is left out: it shows on hover, and following it would move the list under the pointer.
     const moves = new MutationObserver((all) => {
+      scrollItems = undefined;
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
@@ -2680,10 +2689,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (newest !== undefined) {
         const known = seenMessages.has(newest);
         seenMessages.add(newest);
+        const slot = newest.closest(`[${SLOT}]`)!;
+        const oldSlot = seenKeys.has(slot.getAttribute(SLOT)!);
         // `node === newest` would never add a case `node instanceof Element && node.contains(newest)` does not: newest
         // is always an Element (it answers getAttribute above), and a node contains itself, so an exact match is
         // already a self-contained one.
-        if (!pinned.current && !known && newest.getAttribute("data-role") === "user" && records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.contains(newest)))) {
+        if (
+          !pinned.current &&
+          !known &&
+          newest.getAttribute("data-role") === "user" &&
+          records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.contains(newest) && (!oldSlot || !node.contains(slot))))
+        ) {
           // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; followEnd's toBottom already puts the scroller at the live bottom, so the next atBottom() or hold() reads its own geometry (farthest() - scrollTop) and recomputes the same pinned value regardless of this assignment.
           pinned.current = true;
           owed = 0;
@@ -2694,8 +2710,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           setShowJump(false);
         }
       }
+      seenKeys = new Set(viewRef.current.keys);
     });
-    moves.observe(content, { childList: true, subtree: true });
+    moves.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-ouro", "data-ouro-message-list-item"] });
     const onScroll = (event: Event) => {
       // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
       // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
@@ -2729,7 +2746,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (nearEnd()) pay();
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
-      if (farthest() === end) keepAnchor();
+      if (farthest() === end) keepAnchor(undefined, true);
       setShowJump(jumpOwed());
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
@@ -2803,6 +2820,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const estimated = useRef(false);
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
+  // Whether widen() is starting a bounded per-frame overscan expansion, and whether active drip slices belong to it.
+  // Stryker disable next-line BooleanLiteral: initial value only matters before wide.current becomes true; widen() always sets chunked.current = true when setting wide.current = true.
+  const chunked = useRef(false);
+  // Stryker disable next-line BooleanLiteral: widen() always sets widenSlice.current = true before adding widen keys to exposed, and reader scrolls always reset it to false before adding scroll-exposed keys.
+  const widenSlice = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const widen = (after = -Infinity) => {
     // Stryker disable next-line ConditionalExpression: a second request in the same frame draws the same rows a frame later.
@@ -2820,8 +2842,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         widening.current = null;
         // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
         wide.current = true;
+        chunked.current = true;
+        budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring as it widens finds the heights the last sync measured, and changes nothing.
         windowSync.current!(true);
+        budget.current = 0;
       });
     };
     pending.frame = requestAnimationFrame(frame);
@@ -2910,9 +2935,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // brand new child can already carry its settled size by the time this reads it.
   const watchedChildren = useRef(new Map<string, Element[]>());
   // What each slot's box is found by: a slot itself draws none of its own (`display: contents`), so this watches its
-  // children, the boxes `extentOf` reads. Created once; the listener effect below disconnects it. Every sync re-observes
-  // the children currently drawn, which is how a brand new one starts being watched; observing one already watched asks
-  // the browser for nothing new.
+  // children, the boxes `extentOf` reads. Only children entering or leaving a slot change its subscriptions.
   const slotWatch = useRef<ResizeObserver | null>(null);
   // What the window last read, so a render that changed none of it (the app drawing again as someone types) reads no layout.
   const synced = useRef<{ keys: readonly string[]; band: Band | null; measured: Measured; reach: Reach | null; windowed: boolean } | null>(null);
@@ -2984,6 +3007,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       return null;
     };
     keepWholeRef.current = keepWhole;
+    // This effect installs a new sync on each commit. Between commits only a measurement changes row offsets.
+    let geometry: { starts: number[]; extents: number[] } | undefined;
     windowSync.current = (scrolled, moved) => {
       try {
       const finishWhole = keepWhole(true);
@@ -2992,6 +3017,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
+        geometry = undefined;
         // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
         // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the top only offsets the heights and places kept for rows not drawn, which are measured again as they draw, so a fraction of a pixel in an estimate never settles into the layout.
         const contentTop = content.getBoundingClientRect().top + paddedRef.current + (toppedRef.current === null ? 0 : parseFloat(toppedRef.current.style.marginTop));
@@ -3007,15 +3033,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
         for (const slot of content.querySelectorAll(`:scope > [${SLOT}]`)) {
           const key = slot.getAttribute(SLOT)!;
           const children = [...slot.children];
-          for (const child of children) slotWatch.current?.observe(child);
           const before = watchedChildren.current.get(key);
           const regrouped =
             before === undefined ||
-            // Stryker disable next-line ConditionalExpression: each slot wraps exactly one child, the message drawn for its key, so once a slot has a before to compare, its length always matches the one found now.
             before.length !== children.length ||
-            // Stryker disable next-line ConditionalExpression,MethodExpression,ArrowFunction: a slot wraps exactly one child, so .some and .every agree over the single element either reads. And a swapped child is observed for the first time this very pass (`slotWatch.current?.observe(child)` above reobserves every current child, every pass), so its own first ResizeObserver notification delivers in a later windowSync call regardless of what regrouping decided here, marking the key dirty and re-measuring it then: a slot that silently regroups converges to the real size one pass later than a slot this directly caught would, and nothing between those two passes ever reads the gap.
             before.some((child, index) => child !== children[index]);
-          watchedChildren.current.set(key, children);
+          // Stryker disable next-line ConditionalExpression: when regrouped is false, before and children hold the exact same elements so both loops are no-ops and the map already holds them; this guard only skips scanning unchanged slots.
+          if (regrouped) {
+            for (const child of before ?? []) if (!children.includes(child)) slotWatch.current!.unobserve(child);
+            for (const child of children) if (!before?.includes(child)) slotWatch.current?.observe(child);
+            watchedChildren.current.set(key, children);
+          }
           const cached = measured.heights.get(key);
           // Only a child that draws a box has a place to find the others by, and only its top is ever read: until one is
           // found, each slot is read fresh, so that one's top is real, never the placeholder a cached entry carries.
@@ -3154,24 +3182,28 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: the newest message always draws, so there is always a slot to place by.
       if (placed === undefined) return;
       const near = indexes.get(placed[0])!;
-      const nearTop = placed[1].top;
-      // Each child's height with the gap before it, read once for the walks below: on every scroll, for every child.
-      const extents = keys.map((key, index) => {
-        const size = tops.current.get(key)?.size ?? sizeOf(index);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
-        return size + (index > 0 && size > 0 ? measured.gap : 0);
-      });
+      // Stryker disable next-line ConditionalExpression: recomputing starts and extents on every scroll yields the exact same offsets while no measurement or commit has changed them; this guard only spares O(n) work per scroll frame.
+      if (!geometry) {
+        // Each child's height with the gap before it, read once for the walks below.
+        const extents = keys.map((key, index) => {
+          const size = tops.current.get(key)?.size ?? sizeOf(index);
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
+          return size + (index > 0 && size > 0 ? measured.gap : 0);
+        });
+        let sum = 0;
+        const sums = extents.map((each) => {
+          const at = sum;
+          sum += each;
+          return at;
+        });
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
+        const shift = placed[1].top - (near > 0 ? measured.gap : 0) - sums[near]!;
+        // Stryker disable next-line ArithmeticOperator: the shift is the content's 16px padding, which moves the band's edges by twice that against an 800px overscan.
+        const starts = sums.map((at) => at + shift);
+        geometry = { starts, extents };
+      }
+      const { starts, extents } = geometry;
       const extent = (index: number) => extents[index]!;
-      let sum = 0;
-      const sums = extents.map((each) => {
-        const at = sum;
-        sum += each;
-        return at;
-      });
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
-      const shift = nearTop - (near > 0 ? measured.gap : 0) - sums[near]!;
-      // Stryker disable next-line ArithmeticOperator: the shift is the content's 16px padding, which moves the band's edges by twice that against an 800px overscan.
-      const starts = sums.map((at) => at + shift);
       // The band drawn now, by index: NaN, which no keep range holds and no band meets, where there is none or its edge went.
       const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
       const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
@@ -3197,7 +3229,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }
         }
       }
-      const over = wide.current ? Math.max(OVERSCAN, scroller.clientHeight) : 0;
+      const overscan = Math.max(OVERSCAN, scroller.clientHeight);
+      const over = wide.current ? overscan : 0;
       // The band: from the first child that ends below the overscan's top to the last that starts above its bottom. The child
       // the band is placed by is in view, so both stop by it.
       let from = 0;
@@ -3211,7 +3244,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // still in the page. After a scroll made by code, eight times, while the band they are in meets the new one: code that
       // brings one message after another into view (a contrast check measuring each) finds them all still there, and a jump
       // past them lets them go.
-      const keep = (code ? 8 : 2) * over;
+      const keep = pinned.current && !wide.current ? overscan : (code ? 8 : 2) * over;
       let keepFrom = 0;
       // Stryker disable next-line EqualityOperator: a child that ends exactly at the keep distance stays or goes, and the next scroll settles it.
       while (starts[keepFrom]! + extent(keepFrom) <= viewTop - keep) keepFrom++;
@@ -3224,9 +3257,25 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom < from && drawnTo >= keepFrom) from = Math.max(drawnFrom, keepFrom);
       // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnTo > to && drawnFrom <= keepTo) to = Math.min(drawnTo, keepTo);
+      // Never evict already-mounted pre-widen rows within overscan on frame 1 only to remount them one frame later on widen().
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: band === null implies !wide.current on frame 1 (widen() runs only after a band commits), and when near === from, Math.max(from, keepFrom) equals from since keepFrom <= from.
+      if (band === null && pinned.current && !wide.current && near < from) from = Math.max(near, keepFrom);
       let inBand = keys.slice(from, to + 1);
+      // Post-open widen expands overscan in bounded per-frame slices (<= 320 px, at least 1 row) so heavy rows never spike one frame.
+      if (chunked.current && wide.current && !farJump.current) {
+        chunked.current = false;
+        widenSlice.current = true;
+        for (const key of inBand) {
+          // Stryker disable next-line ConditionalExpression: candidates below already filters !drawn.has(key), so adding an already-drawn key here changes nothing.
+          if (!tops.current.has(key)) {
+            arriving.current.add(key);
+            exposed.current.add(key);
+          }
+        }
+      }
       // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
       if (moved && !code && drewView && wide.current && !farJump.current) {
+        widenSlice.current = false;
         for (const key of inBand) {
           // Only rows whose height is known: drawing one measured later moves the place the reader holds.
           if (!tops.current.has(key) && cacheRef.current.has(`${key}\0${measured.bucket}`)) {
@@ -3249,18 +3298,21 @@ export function MessageList(props: MessageListProps): JSX.Element {
           .map((key, at) => ({ key, off: off(from + at) }))
           .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
           .sort((a, b) => a.off - b.off);
-        // A chunk draws OLDER_CHUNK rows, and of those a scroll exposed no more than a view's height, with at least one.
+        // A chunk draws at most OLDER_CHUNK rows; post-open widen caps each frame at min(clientHeight, 320) px, while scroll-exposed rows draw up to the view's height.
+        const dripMaxPx = widenSlice.current ? Math.min(scroller.clientHeight, 320) : scroller.clientHeight;
         let reach = 0;
         let chunk = 0;
         for (const { key } of candidates) {
           if (chunk >= budget.current) break;
           if (exposed.current.has(key)) {
             reach += extent(indexes.get(key)!);
-            if (chunk > 0 && reach > scroller.clientHeight) break;
+            if (chunk > 0 && reach > dripMaxPx) break;
           }
           chunk++;
         }
         const later = candidates.slice(chunk).map(({ key }) => key);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: reader scrolls reset widenSlice.current = false before adding scroll-exposed keys, so clearing it when widening finishes only avoids stale state between widenings.
+        if (later.length === 0) widenSlice.current = false;
         exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
@@ -3385,26 +3437,29 @@ export function MessageList(props: MessageListProps): JSX.Element {
     doc.addEventListener("pointerup", release, true);
     // Stryker disable next-line BooleanLiteral: captured, so a release an app stops on its way still lets go; bubbling, it lets go alike where none does.
     doc.addEventListener("pointercancel", release, true);
-    const resized = new ResizeObserver(() => windowSync.current!(false));
-    resized.observe(scroller);
-    resized.observe(content);
+    const watched = watchedChildren.current;
+    const dirty = dirtySlots.current;
+    // A row growing often changes the content height in the same layout. Mark all changed rows before one window sync.
     const slots = new ResizeObserver((entries) => {
       // A target is usually still its slot's own child; one swapped out for a different element under the same key is
       // removed before a notification already queued for it arrives, so it finds no slot left to mark dirty.
       for (const entry of entries) {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: scroller and content sit outside every slot so closest([SLOT]) is already null for them; this skips walking up the tree.
+        if (entry.target === scroller || entry.target === content) continue;
         const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: key is never null (getAttribute only
-        // returns null when the attribute is missing, and closest only ever matches an ancestor that carries it), and
-        // nothing after this ever reads dirtySlots.current as a whole or asks it for undefined, only has/delete of a
-        // real key, so forcing this guard true, or swapping && for ||, changes nothing anything after it reads.
-        if (key !== null && key !== undefined) dirtySlots.current.add(key);
+        // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
+        if (key) dirty.add(key);
       }
       windowSync.current!(false);
     });
     slotWatch.current = slots;
+    slots.observe(scroller);
+    slots.observe(content);
+    // The first layout effect can measure the opening rows before this observer exists.
+    for (const children of watched.values()) for (const child of children) slots.observe(child);
     return () => {
       // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      void (slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), watched.clear(), dirty.clear(), tops.current.clear(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
       const pending = dripping.current;
       if (pending !== null) {
         cancelAnimationFrame(pending.frame);

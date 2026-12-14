@@ -1,6 +1,6 @@
 "use client";
 
-import { Toggle as BaseToggle } from "@base-ui/react/toggle";
+import { NativeToggle } from "@/registry/ouro/lib/ouro/native-button";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -73,7 +73,7 @@ function GroupItem(props: {
   const dataAttributes = useMemo(() => Object.fromEntries(Object.entries(item).filter(([name]) => name.startsWith("data-"))), [item]);
   const iconOnly = Boolean(iconOnlyItem && Icon);
   const toggle = (
-    <BaseToggle
+    <NativeToggle
       {...dataAttributes}
       pressed={pressed}
       onPressedChange={(next) => {
@@ -97,7 +97,7 @@ function GroupItem(props: {
       {Icon && <Icon aria-hidden="true" className={cn(iconClass, "relative", !iconOnlyItem && "-ms-0.5")} />}
       {!iconOnly && <span className={cn("relative", iconOnlyItem && "sr-only")}>{label}</span>}
       {reason.note}
-    </BaseToggle>
+    </NativeToggle>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{toggle}</Tooltip> : toggle;
 }

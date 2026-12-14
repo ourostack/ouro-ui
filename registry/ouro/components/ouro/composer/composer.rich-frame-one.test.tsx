@@ -385,6 +385,16 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(custom.value).toBe("aZb");
   });
 
+  it("puts a plain paste's carriage returns and Unicode line separators in as line breaks before the editor binds", () => {
+    const box = boxOf(draw({ defaultValue: "ab" }));
+    box.focus();
+    box.setSelectionRange(1, 1);
+    const data = new DataTransfer();
+    data.setData("text/plain", "X\u2028Y\rZ\u2029W");
+    flushSync(() => box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    expect(box.value).toBe("aX\nY\nZ\nWb");
+  });
+
   it("defers binding the rich editor past paint when empty, and binds on pointer enter, pointer down, typing or the idle fallback", async () => {
     await preloadRichEditor();
     const raf = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

@@ -492,6 +492,9 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const report = {
     schema: "ouro-feel-critic/0",
     classes: CLASSES.schema,
+    // Which input each source id stands for, by its file or folder name, so a report reads without the command line that
+    // made it. The model never sees these: its prompts name frames by id only.
+    sources: Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
     frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
     batches: batches.length,
     findings: findings.length,
