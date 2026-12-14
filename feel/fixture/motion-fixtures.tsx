@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
@@ -239,6 +239,57 @@ function KeyDraws() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A button, held moving for 800 ms after it mounts, over a list that draws its 14 alike rows a frame at a time from two frames
+ * after it mounts, as a long conversation draws the rows past its view after its first paint.
+ */
+function DrawsLate() {
+  const [count, setCount] = useState(0);
+  const [moving, setMoving] = useState(true);
+  useEffect(() => {
+    let drawn = 0;
+    let next = 0;
+    const step = () => {
+      drawn += 1;
+      setCount(drawn);
+      if (drawn < 14) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(() => (next = requestAnimationFrame(step)));
+    const still = setTimeout(() => setMoving(false), 800);
+    return () => {
+      cancelAnimationFrame(next);
+      clearTimeout(still);
+    };
+  }, []);
+  return (
+    <div>
+      <div data-ouro-moving={moving ? "" : undefined}>
+        <button type="button">Open</button>
+      </div>
+      <AlikeList count={count} />
+    </div>
+  );
+}
+
+/**
+ * A button over a list that draws 14 alike rows at the pointer's first move, after the sweep's first look, and takes them
+ * away at the button's first press: rows no step revealed, gone before the sweep's last look.
+ */
+function DrawnBetweenLooks() {
+  const [phase, setPhase] = useState<"none" | "drawn" | "gone">("none");
+  useEffect(() => {
+    const draw = () => flushSync(() => setPhase((now) => (now === "none" ? "drawn" : now)));
+    window.addEventListener("pointermove", draw);
+    return () => window.removeEventListener("pointermove", draw);
+  }, []);
+  return (
+    <div>
+      <button type="button" onClick={() => setPhase("gone")}>Open</button>
+      {phase === "drawn" && <AlikeList count={14} />}
     </div>
   );
 }
@@ -1529,6 +1580,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/DrawsLate": DrawsLate,
+  "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,

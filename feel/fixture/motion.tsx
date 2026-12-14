@@ -527,6 +527,33 @@ const PLAY_DEADLINE_MS = 15_000;
  * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
  * is busy by then is the story's own state, not work the sweep started.
  */
+/** How long the first look waits at most for the page to stop drawing controls of its own accord. */
+const DRAWN_MS = 2000;
+
+/**
+ * Waits, up to `DRAWN_MS`, until the controls a person could operate have been the same elements for 3 frames and 100 ms:
+ * what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
+ * its first paint) is in the sweep's first look, not drawn later outside any step's look.
+ */
+async function drawn(): Promise<void> {
+  const start = performance.now();
+  let last: Element[] = [];
+  let since = start;
+  let still = 0;
+  while (performance.now() - start < DRAWN_MS) {
+    const now = [...document.querySelectorAll(selector)].filter(operable);
+    if (now.length === last.length && now.every((element, index) => element === last[index])) {
+      still += 1;
+      if (still >= 3 && performance.now() - since >= 100) return;
+    } else {
+      last = now;
+      since = performance.now();
+      still = 0;
+    }
+    await frame();
+  }
+}
+
 async function mount(name: string): Promise<string | undefined> {
   const playError = await render(name);
   await frame();
@@ -744,6 +771,7 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name });
+    await drawn();
     return { playError };
   },
   /** Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it. */
