@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { caretRect, filterItems, findMatch, matchAt } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -1241,5 +1241,22 @@ describe("Autocomplete first frame", () => {
     await type(control, "@");
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("sameAutocompleteMatch", () => {
+  const match = { trigger: 0, start: 3, query: "av" };
+
+  it("counts two absent matches as unchanged, so plain typing sets no state", () => {
+    expect(sameAutocompleteMatch(null, null)).toBe(true);
+    expect(sameAutocompleteMatch(match, null)).toBe(false);
+    expect(sameAutocompleteMatch(null, match)).toBe(false);
+  });
+
+  it("tells matches apart by trigger, start and query", () => {
+    expect(sameAutocompleteMatch(match, { ...match })).toBe(true);
+    expect(sameAutocompleteMatch(match, { ...match, query: "avi" })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, start: 4 })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, trigger: 1 })).toBe(false);
   });
 });
