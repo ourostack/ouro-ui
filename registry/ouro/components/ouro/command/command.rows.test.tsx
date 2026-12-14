@@ -199,7 +199,7 @@ describe("Command rows", () => {
     Object.defineProperty(Element.prototype, "scrollHeight", {
       ...own,
       get(this: Element) {
-        if (this.getAttribute("role") === "listbox" && /(^|at )fit[ @(]/m.test(new Error().stack ?? "")) fits += 1;
+        if (this.getAttribute("role") === "listbox" && /command\.tsx/.test(new Error().stack ?? "")) fits += 1;
         return own.get!.call(this);
       },
     });
