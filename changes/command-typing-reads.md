@@ -1,1 +1,1 @@
-Fixed: typing in a Command search skips the style and visibility reads of the list navigation, and the list reads no scroll ancestors.
+Fixed: typing in a Command search leaves the style and visibility checks of the list navigation out, and the list skips its walk of scroll ancestors.
