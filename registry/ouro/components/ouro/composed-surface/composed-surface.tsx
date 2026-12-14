@@ -147,6 +147,8 @@ export interface ComposedTreeProps extends Pick<ComposedSurfaceProps, "tree" | "
   data: Json | undefined;
   /** Which surface the tree is, such as an A2UI surface's id: another one starts the fields over from `data`. */
   origin?: unknown;
+  /** Hears each answer the person writes, at its pointer, after the tree holds it: FluidSurface's state follows its fields. */
+  onWrite?: ((pointer: string, value: Json) => void) | undefined;
 }
 
 /** The data model as the person fills it in: what the agent last sent, what the fields hold now, and where the person wrote. */
@@ -195,7 +197,7 @@ function carry(held: Held, origin: unknown, data: Json | undefined): Held {
  *
  * @internal
  */
-export function ComposedTree({ tree, data, origin, onPress, onHandoff, components }: ComposedTreeProps): ReactNode {
+export function ComposedTree({ tree, data, origin, onPress, onHandoff, components, onWrite }: ComposedTreeProps): ReactNode {
   const renderers = components ?? NO_COMPONENTS;
   useDevWarnings(
     "ComposedSurface",
@@ -211,7 +213,10 @@ export function ComposedTree({ tree, data, origin, onPress, onHandoff, component
     current = next.current;
     setHeld(next);
   }
-  const write = (pointer: string, value: Json) => setHeld((h) => ({ ...h, current: setPointer(h.current, pointer, value), edited: new Set(h.edited).add(pointer) }));
+  const write = (pointer: string, value: Json) => {
+    setHeld((h) => ({ ...h, current: setPointer(h.current, pointer, value), edited: new Set(h.edited).add(pointer) }));
+    onWrite?.(pointer, value);
+  };
   // Stryker disable next-line StringLiteral: the root's key only prefixes its descendants' keys, which are unique under any prefix.
   return renderNode(tree, { onPress, onHandoff, components: renderers, data: current, write }, "root");
 }

@@ -546,6 +546,7 @@ Components:
 `field`,
 `fieldset`,
 `file-field`,
+`fluid-surface`,
 `form`,
 `freshness`,
 `heading`,
@@ -948,6 +949,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Cover** — A thing's cover: its picture, or, without one, the first letter of its title in the theme's heading font on a solid tint of the muted color toward the primary. [Docs](docs/Cover.md)
 - **DescriptionList** — One thing's details as pairs of a term and its value: a recipe's prep time and servings, an order's date and total, an account's email. [Docs](docs/DescriptionList.md)
 - **Empty** — What a list, search or page shows when it has nothing in it: an icon, a title that says what is empty, a sentence on what to do, and the action that does it. [Docs](docs/Empty.md)
+- **FluidSurface** — Runs an Ouro Fluid program, a surface's behaviour as data, and draws it with Ouro HX: its views, the state it keeps, and its own controls (the next step, a peek at another view and back, filtering, picking and drilling in) all come from the program, which core checks against your catalog and lowers to the composed tree, so a new program or a patch to one takes effect at once, with no release. [Docs](docs/FluidSurface.md)
 - **Lightbox** — Thumbnails that open a full-screen image viewer. [Docs](docs/Lightbox.md)
 - **LiveCaptions** — A caption band for a live call or video: what people are saying, as they say it. [Docs](docs/LiveCaptions.md)
 - **markPicturesReady** — Marks pictures the app has already loaded and decoded as ready, so an `Avatar` with the same `src` draws the picture on its first frame instead of its initials. [Docs](docs/markPicturesReady.md)

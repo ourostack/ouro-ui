@@ -1,0 +1,224 @@
+import { type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { FluidSurface, type FluidSurfaceProps } from "@/registry/ouro/components/ouro/fluid-surface/fluid-surface";
+import { patchFluid, type FluidProgram, type FluidRun, type Obj } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import cook from "@/test/fixtures/a2ui/fluid/cook-peek-resume.json";
+import rearrange from "@/test/fixtures/a2ui/fluid/cook-live-rearrange.json";
+import catalog from "@/test/fixtures/a2ui/recipe.catalog.json";
+
+// Runs in Chromium and WebKit. The program and the recipe are core's conformance case cook-peek-resume.json: a cook
+// mode with a step, a timer and a peek at the ingredients, on synthetic data. The clock is the test's own, through the
+// surface's `now`, so every timer reads the same on every run.
+
+const program = cook.program as unknown as FluidProgram;
+const data = cook.data as unknown as Obj;
+const rearranged = (() => {
+  const patch = (rearrange.script as { patch?: { state?: unknown } }[]).find((e) => e.patch?.state !== undefined)!.patch;
+  const p = patchFluid(program, patch);
+  if (!("program" in p)) throw new Error("the rearranging patch doesn't apply");
+  return p.program;
+})();
+
+let clock = 1000;
+const now = () => clock;
+
+const roots: Root[] = [];
+let mounted: Element[] = [];
+
+async function render(node: ReactNode): Promise<{ host: HTMLElement; root: Root }> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return { host, root };
+}
+
+function props(overrides: Partial<FluidSurfaceProps> = {}): FluidSurfaceProps {
+  return { catalog, program, data, onPress: vi.fn(), onHandoff: vi.fn(), now, ...overrides };
+}
+
+const surface = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-ouro="fluid-surface"]')!;
+const control = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`[data-fluid-id="${id}"]`);
+const press = async (host: HTMLElement, id: string) => userEvent.click(control(host, id)!);
+const texts = (host: HTMLElement, selector: string) => [...host.querySelectorAll(selector)].map((n) => n.textContent);
+
+/** Cook mode on step 3 with its timer started at 4000. */
+async function toStep3(host: HTMLElement) {
+  clock = 2000;
+  await press(host, "next");
+  await press(host, "next");
+  clock = 4000;
+  await press(host, "start-timer");
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(async () => {
+  clock = 1000;
+  await page.viewport(1280, 800);
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => roots.splice(0).forEach((r) => r.unmount()));
+  mounted.forEach((m) => m.remove());
+  mounted = [];
+  warn.mockRestore();
+});
+
+describe("FluidSurface", () => {
+  it("peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek", async () => {
+    const onRunChange = vi.fn<(run: FluidRun) => void>();
+    const { host } = await render(<FluidSurface {...props({ onRunChange, className: "max-w-md" })} />);
+    expect(surface(host).className).toContain("max-w-md");
+    expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 1 of 5"]);
+    await toStep3(host);
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "10:00 left"]);
+    // The main control is solid; the rest are soft.
+    expect(control(host, "next")!.getAttribute("aria-current")).toBeNull();
+    clock = 5500;
+    await press(host, "peek-ingredients");
+    expect(page.getByRole("heading", { level: 1, name: "Ingredients" }).element()).toBeTruthy();
+    // A view of its own: focus moves to the surface, so a screen reader reads on from the view's start.
+    expect(document.activeElement).toBe(surface(host));
+    await page.getByRole("textbox", { name: "Find an ingredient" }).fill("lem");
+    await expect.poll(() => texts(host, "[data-fluid-id^='pick.']")).toEqual(["Lemon, 2", "Lemon thyme, 4 sprigs"]);
+    await press(host, "pick.Lemon");
+    expect(page.getByRole("heading", { level: 1, name: "Lemon" }).element()).toBeTruthy();
+    await press(host, "back-to-list");
+    // Back on the list: what the person typed, the item they picked marked current and focused.
+    expect((page.getByRole("textbox", { name: "Find an ingredient" }).element() as HTMLInputElement).value).toBe("lem");
+    expect(control(host, "pick.Lemon")!.getAttribute("aria-current")).toBe("true");
+    expect(document.activeElement).toBe(control(host, "pick.Lemon"));
+    clock = 64000;
+    await press(host, "back-to-step");
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:00 left"]);
+    expect(document.activeElement).toBe(control(host, "peek-ingredients"));
+    expect(onRunChange.mock.calls.at(-1)![0]).toEqual({ values: { step: 2, timer: { endsAt: 604000 }, query: "lem", picked: "Lemon" }, stack: [{ view: "cook", focus: "peek-ingredients" }] });
+  });
+
+  it("leaves a peek with Escape, as the platform's own back", async () => {
+    const { host } = await render(<FluidSurface {...props()} />);
+    await press(host, "peek-ingredients");
+    await userEvent.keyboard("{Shift}");
+    expect(page.getByRole("heading", { level: 1, name: "Ingredients" }).element()).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
+    expect(document.activeElement).toBe(control(host, "peek-ingredients"));
+    // At the view the surface started on, Escape changes nothing.
+    await userEvent.keyboard("{Escape}");
+    expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
+  });
+
+  it("counts a running timer down each second, and stops it on the next step", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { host } = await render(<FluidSurface {...props()} />);
+    await toStep3(host);
+    clock = 5000;
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:59 left"]);
+    await press(host, "next");
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 4 of 5"]);
+  });
+
+  it("presses an action button with the catalog's label and the prepared input, and a view button never reaches the app", async () => {
+    const onPress = vi.fn();
+    const onHandoff = vi.fn();
+    const { host } = await render(<FluidSurface {...props({ onPress, onHandoff })} />);
+    await press(host, "peek-ingredients");
+    await press(host, "pick.Stock");
+    expect(onPress).not.toHaveBeenCalled();
+    expect(onHandoff).not.toHaveBeenCalled();
+    const add = host.querySelector<HTMLButtonElement>('button[data-action="add_recipe_to_shopping_list"]')!;
+    expect(add.textContent).toBe("Add ingredients to list");
+    await userEvent.click(add);
+    expect(onPress.mock.calls[0]![0]).toEqual({ action: "add_recipe_to_shopping_list", input: { recipe: "rcp_lemon_orzo", servings: 4 }, consent: "write", label: "Add ingredients to list", by: "person" });
+  });
+
+  it("takes a new program at once and keeps the step, the search and the running timer", async () => {
+    const element = (p: unknown) => <FluidSurface {...props({ program: p })} />;
+    const { host, root } = await render(element(program));
+    await toStep3(host);
+    await act(async () => root.render(element(rearranged)));
+    expect(texts(host, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "10:00 left"]);
+    expect(page.getByRole("checkbox", { name: "Only this step" }).element()).toBeTruthy();
+    expect(host.textContent).toContain("300 g Orzo");
+    expect(host.textContent).not.toContain("40 g Parmesan");
+    await userEvent.click(page.getByRole("checkbox", { name: "Only this step" }));
+    await expect.poll(() => host.textContent).toContain("40 g Parmesan");
+  });
+
+  it("resumes where a kept run left the person, and keeps their answers in the app's data", async () => {
+    const answers: FluidProgram = { fluid: 1, start: "v", views: { v: [{ field: "Servings", bind: "/recipe/servings", number: true }, { text: "For {/recipe/servings}", id: "for" }] } };
+    const { host } = await render(<FluidSurface {...props({ program: answers })} />);
+    await page.getByRole("spinbutton", { name: "Servings" }).fill("6");
+    await expect.poll(() => host.textContent).toContain("For 6");
+    const kept: FluidRun = { values: { step: 2, timer: { endsAt: 604000 }, query: "", picked: null }, stack: [{ view: "cook" }] };
+    clock = 64000;
+    const { host: resumed } = await render(<FluidSurface {...props({ run: kept })} />);
+    expect(texts(resumed, '[data-ouro="badge"]')).toEqual(["Step 3 of 5", "9:00 left"]);
+  });
+
+  it("shows a short alert for a program it can't run, and keeps the last one that ran when a new one can't", async () => {
+    const onProblems = vi.fn();
+    const element = (p: unknown) => <FluidSurface {...props({ program: p, onProblems })} />;
+    const { host, root } = await render(element({ fluid: 1, start: "v", views: { v: [{ chart: "/recipe" }] } }));
+    expect(host.textContent).toContain("This view can't be shown");
+    expect(onProblems.mock.calls[0]![0][0]).toMatchObject({ path: "/views/v/0" });
+    // Escape does nothing while nothing runs.
+    surface(host).focus();
+    await userEvent.keyboard("{Escape}");
+    await act(async () => root.render(element(program)));
+    await act(async () => root.render(element({ ...program, start: "nowhere" })));
+    expect(page.getByRole("heading", { level: 1, name: "Lemon orzo" }).element()).toBeTruthy();
+    expect(onProblems.mock.calls.at(-1)![0][0]).toMatchObject({ path: "/start" });
+    // A catalog that isn't one is a problem too, without onProblems to hear it.
+    const { host: bad } = await render(<FluidSurface {...props({ catalog: {} })} />);
+    expect(bad.textContent).toContain("This view can't be shown");
+    // So is a view too long to draw.
+    const many = { recipe: { ingredients: Array.from({ length: 2001 }, (_, i) => ({ name: `Item ${i}` })) } };
+    const { host: long } = await render(<FluidSurface {...props({ data: many, program: { fluid: 1, start: "v", views: { v: [{ for: "/recipe/ingredients", each: [{ text: "{./name}" }] }] } } })} />);
+    expect(long.textContent).toContain("This view can't be shown");
+  });
+
+  it("draws the app's own part with its renderer, a part without one as a problem, and asks the app for the reads it needs", async () => {
+    const own = structuredClone(catalog) as unknown as { components: Record<string, unknown>; metadata: { extensions: { bot_ouroboros_hx: Record<string, unknown> } } };
+    own.components.AppNote = {};
+    own.metadata.extensions.bot_ouroboros_hx.components = { AppNote: { description: "A note the app draws.", props: { text: { description: "Its words.", required: true, type: { kind: "string" } } } } };
+    const withPart: FluidProgram = { fluid: 1, start: "v", reads: { "/recipe": { action: "get_recipe", input: { recipe: "rcp_lemon_orzo" } } }, views: { v: [{ part: "AppNote", props: { text: "About {/recipe/title}" } }] } };
+    const onReads = vi.fn();
+    const { host } = await render(<FluidSurface {...props({ catalog: own, program: withPart, onReads, components: { AppNote: (node) => <p data-note>{String(node.props.text)}</p> } })} />);
+    expect(host.querySelector("[data-note]")!.textContent).toBe("About Lemon orzo");
+    expect(onReads).toHaveBeenCalledWith([{ path: "/recipe", action: "get_recipe", input: { recipe: "rcp_lemon_orzo" } }]);
+    const onProblems = vi.fn();
+    const { host: gap } = await render(<FluidSurface {...props({ catalog: own, program: withPart, onProblems })} />);
+    expect(gap.textContent).toContain("This view can't be shown");
+    expect(onProblems.mock.calls[0]![0]).toEqual([{ path: "/components", message: "AppNote is your app's own component, and components has no renderer for it." }]);
+    // A read whose input the data gives in the wrong kind is a problem the app hears, never a read it runs.
+    const onBadRead = vi.fn();
+    const askId: FluidProgram = { ...withPart, reads: { "/recipe": { action: "get_recipe", input: { recipe: "/id" } } } };
+    await render(<FluidSurface {...props({ catalog: own, program: askId, data: { ...data, id: 7 }, onReads, onProblems: onBadRead, components: { AppNote: () => null } })} />);
+    expect(onBadRead.mock.calls[0]![0][0]).toMatchObject({ path: "/reads/~1recipe/input/recipe" });
+  });
+
+  it("names a view button with its label, and says when one marks what the surface shows now", async () => {
+    const named: FluidProgram = { fluid: 1, start: "v", state: { on: { flag: true } }, views: { v: [{ button: "Next", on: "go", label: "Next step", current: "@on" }] }, on: { go: [{ toggle: "on" }] } };
+    const { host } = await render(<FluidSurface {...props({ program: named, data: undefined })} />);
+    const next = host.querySelector("button")!;
+    expect(next.getAttribute("aria-label")).toBe("Next step");
+    expect(next.getAttribute("aria-current")).toBe("true");
+    await userEvent.click(next);
+    expect(next.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("warns in development when given state, which is run", async () => {
+    // @ts-expect-error state is not a prop.
+    await render(<FluidSurface {...props({ state: {} })} />);
+    expect(warn.mock.calls.flat().join(" ")).toContain("<FluidSurface run={kept} onRunChange={keep} />");
+  });
+});
