@@ -392,6 +392,26 @@ describe("useRowHover", () => {
     getSelection()!.removeAllRanges();
   });
 
+  it("a word the browser selects at a right-click press does not block the row menu, while a selection that existed at the press keeps the browser's", async () => {
+    const menu = vi.fn(() => true);
+    await render(<List count={2} menu={menu} />);
+    const text = row("r0").querySelector("[data-text]")!;
+    const press = () => text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    const contextmenu = () => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 });
+      text.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    press();
+    getSelection()!.selectAllChildren(text);
+    expect(contextmenu()).toBe(true);
+    getSelection()!.removeAllRanges();
+    getSelection()!.selectAllChildren(text);
+    press();
+    expect(contextmenu()).toBe(false);
+    getSelection()!.removeAllRanges();
+  });
+
   it("a key that finds the row already shown leaves how it got there alone: a pointer's hover is not retagged as a keyboard focus", async () => {
     await render(<List count={2} />);
     await userEvent.hover(row("r0").querySelector("[data-text]")!);
