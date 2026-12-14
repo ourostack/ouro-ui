@@ -1007,4 +1007,26 @@ describe("Field under a press", () => {
     expect(removed).toHaveBeenCalledWith("pointerup", expect.any(Function), true);
     await commands.pointerPress({ action: "up" });
   });
+
+  it("sets font-metric centering padding on single-line inputs inside Field and FieldControl", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const { host } = await render(
+      <div style={{ font: '400 14px "OuroFieldCenterTest"' }}>
+        <Field label="Name">
+          <input data-ouro-part="input" />
+        </Field>
+        <FieldRoot>
+          <FieldLabel>Email</FieldLabel>
+          <FieldControl />
+        </FieldRoot>
+      </div>,
+    );
+    const [plain, part] = [...host.querySelectorAll("input")];
+    expect(plain!.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(part!.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+  });
 });

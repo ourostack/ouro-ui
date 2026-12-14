@@ -39,6 +39,7 @@ import {
   sheetQuery,
   sheetTitleClass,
 } from "@/registry/ouro/components/ouro/select/select-styles";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason, type DisabledReasonWiring } from "@/registry/ouro/lib/ouro/disabled-reason";
@@ -502,6 +503,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
               <div data-slot="model-picker-search" className={searchClass}>
                 <SearchIcon />
                 <BaseCombobox.Input
+                  ref={centerInput}
                   data-slot="model-picker-input"
                   data-ouro-control="model-picker"
                   data-ouro-part="search"

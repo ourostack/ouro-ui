@@ -2586,4 +2586,18 @@ describe("Combobox first frame", () => {
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
   });
+
+  it("applies font-metric centering padding to its input", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const { input } = await render(
+      <div style={{ font: '400 14px "OuroComboboxCenterTest"' }}>
+        <Combobox label="Herb" items={herbs} />
+      </div>,
+    );
+    expect(input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+  });
 });

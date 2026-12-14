@@ -18,6 +18,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePickerSheet } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { PageDirection } from "@/registry/ouro/lib/ouro/page-direction";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
@@ -1028,7 +1029,12 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const searchFocusedBeforeClear = useRef(false);
   // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
   const dismissedSincePress = useRef(false);
-  const setInputRef = useMergedRef(inputRef, resetInputRef);
+  // Stryker disable next-line ArrayDeclaration: writes only to a stable ref and a module function.
+  const ownInputRef = useCallback((el: HTMLInputElement | null) => {
+    resetInputRef.current = el;
+    centerInput(el);
+  }, []);
+  const setInputRef = useMergedRef(inputRef, ownInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
     const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
