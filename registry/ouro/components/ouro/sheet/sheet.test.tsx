@@ -1647,7 +1647,7 @@ describe("Sheet dev messages", () => {
 
   it("throws the exact fix when open comes without onOpenChange", () => {
     // @ts-expect-error -- open without onOpenChange
-    const sheet = <Sheet title="Save" open onOpenChange={() => {}}>Body</Sheet>;
+    const sheet = <Sheet title="Save" open>Body</Sheet>;
     expect(() => renderToString(sheet)).toThrow(`[ouro-ui] Sheet: open needs onOpenChange. Fix: ${FIX}`);
   });
 
