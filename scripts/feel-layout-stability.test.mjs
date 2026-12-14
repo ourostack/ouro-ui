@@ -1296,6 +1296,8 @@ test("split panels: the panels either side of a separator trade length along its
       assert.ok(found(another, "splitContentMotion", "c"), name("a panel of another group moving"));
       const across = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.height = "30px"; await frames(4);`);
       assert.ok(found(across, "splitContentMotion", "b"), name("a panel changing across the split's axis"));
+      const alone = await watchScript(tab, page, `${split} document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(alone, "splitContentMotion", "b"), name("a panel changing only across the split's axis"));
       const moved = await watchScript(tab, page, `${split} document.getElementById("group").style.marginTop = "20px"; await frames(4);`);
       assert.ok(found(moved, "splitContainerMotion", "group"), name("a container that moves with no scroll"));
       const scrolled = await watchScript(tab, page, `${split} document.getElementById("scroller").scrollTop = 20; await frames(4);`);

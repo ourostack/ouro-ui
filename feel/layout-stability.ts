@@ -1538,7 +1538,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (phase === "split" && intended !== undefined) {
         // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
         const sibling = element !== intended && element.parentElement === intended.parentElement;
-        const along = (Math.abs(dy) < 1 && Math.abs(dh) < 1) || (Math.abs(dx) < 1 && Math.abs(dw) < 1);
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
         return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
       }
       if (phase !== "panel-toggle" || intended === undefined) return false;
