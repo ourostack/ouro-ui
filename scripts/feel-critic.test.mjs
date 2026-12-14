@@ -264,3 +264,50 @@ test('a truncated or empty video fails instead of passing clean', { skip: !haveF
   fs.writeFileSync(bad, fs.readFileSync(video).subarray(0, 40));
   assert.throws(() => collectFrames([bad], path.join(dir, 'f')), /ffmpeg could not read|no decodable/);
 });
+
+const meanColour = (file) => {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' });
+  return [...r.stdout];
+};
+
+for (const scene of [0, 0.03]) {
+  test(`the last frame's own pixels reach the critic, not an earlier one, with scene ${scene}`, { skip: !haveFfmpeg }, () => {
+    const dir = scratchDir('critic-pixels-');
+    const video = path.join(dir, 'v.mp4');
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=25:duration=15.6', '-vf', "drawbox=x=0:y=0:w=iw:h=ih:color=red:t=fill:enable='gte(t,14.5)'", '-g', '250', '-bf', '2', '-pix_fmt', 'yuv420p', video]);
+    assert.equal(made.status, 0);
+    const frames = collectFrames([video], path.join(dir, 'f'), { everyMs: 2000, scene });
+    const [r, g, b] = meanColour(frames.at(-1).file);
+    assert.ok(r > 200 && g < 60 && b < 60, `the last frame is red, got ${r},${g},${b}`);
+    const [r0, g0] = meanColour(frames[0].file);
+    assert.ok(!(r0 > 200 && g0 < 60), 'the first frame is not red');
+  });
+}
+
+test('a missing file and a video cut off mid-stream fail instead of passing clean', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-cut-');
+  assert.throws(() => collectFrames([path.join(dir, 'none.mp4')], path.join(dir, 'f')));
+  const video = path.join(dir, 'v.mp4');
+  assert.ok(clip(video, 'testsrc', 25, 6));
+  const bytes = fs.readFileSync(video);
+  const cut = path.join(dir, 'cut.mp4');
+  fs.writeFileSync(cut, bytes.subarray(0, Math.floor(bytes.length * 0.6)));
+  assert.throws(() => collectFrames([cut], path.join(dir, 'g')), /ffmpeg could not read|no decodable/);
+});
+
+test('batches keep the final frame last, bound to its source, for a short clip and several inputs', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-batch-');
+  const a = path.join(dir, 'a.mp4');
+  const b = path.join(dir, 'b.mp4');
+  assert.ok(clip(a, 'testsrc', 25, 0.4));
+  assert.ok(clip(b, 'testsrc', 7, 5));
+  const frames = collectFrames([a, b], path.join(dir, 'f'), { everyMs: 2000, scene: 0 });
+  for (const batch of batchFrames(frames, 3)) {
+    assert.equal(new Set(batch.map((f) => f.source)).size, 1);
+    assert.deepEqual(batch.map((f) => f.atMs), [...batch.map((f) => f.atMs)].sort((x, y) => x - y));
+  }
+  const ofB = frames.filter((f) => f.source === 's2');
+  assert.equal(ofB.at(-1).input, b);
+  assert.equal(ofB.at(-1).atMs, 4857);
+  assert.equal(new Set(frames.map((f) => f.id)).size, frames.length);
+});
