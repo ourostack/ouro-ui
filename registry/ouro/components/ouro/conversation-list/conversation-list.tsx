@@ -4,6 +4,7 @@ import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useId,
@@ -489,6 +490,68 @@ function RowActions({ label, top, children }: { label: string; top: string; chil
 const windowAbove = 20;
 // How far past the view's top and bottom edges rows still render, in pixels, so a scroll shows rows already drawn.
 const overscan = 320;
+
+/** The rows a scroll commits at once and the rows it leaves for a later frame. */
+export interface ConversationWindowPlan {
+  immediate: [number, number] | null;
+  deferred: [number, number] | null;
+}
+
+/**
+ * Splits a scroll's new window in two: the rows in the view, which must be drawn before the frame paints, and the rows only in
+ * the overscan, which can follow. Rows already drawn stay in the immediate range where it overlaps them, so none unmounts and
+ * mounts again. Where the rows in view are drawn already, or none is in view, nothing is committed at once.
+ * @internal
+ */
+export function planConversationWindow(opts: {
+  offsets: readonly number[];
+  total: number;
+  top: number;
+  bottom: number;
+  overscan: number;
+  was: readonly [number, number];
+  scrolled: boolean;
+}): ConversationWindowPlan {
+  const { offsets: at, total: height, top, bottom, overscan: pad, was, scrolled } = opts;
+  let fullFirst = at.length;
+  let fullLast = 0;
+  let visFirst = at.length;
+  let visLast = 0;
+  at.forEach((offset, index) => {
+    const end = at[index + 1] ?? height;
+    if (end > top - pad && offset < bottom + pad) {
+      fullFirst = Math.min(fullFirst, index);
+      fullLast = index + 1;
+      if (end > top && offset < bottom) {
+        visFirst = Math.min(visFirst, index);
+        visLast = index + 1;
+      }
+    }
+  });
+  // Until the first scroll, rows rendered on the first frame stay: measuring narrows the window, and a row or section
+  // that unmounts after the first paint would make the first frame differ from the finished screen.
+  // Stryker disable next-line EqualityOperator: an empty window (nothing reaches the view) keeps the last one either way.
+  // Stryker disable next-line ConditionalExpression: with an empty range the unions below leave the window as it was.
+  if (!scrolled && fullLast > 0) {
+    // Stryker disable next-line MethodExpression: the first frame's window starts at the top, so min and max agree until a scroll.
+    fullFirst = Math.min(fullFirst, was[0]);
+    fullLast = Math.max(fullLast, was[1]);
+    // A first window that already covers the view does not grow once measured rows are shorter than the estimates.
+    // Stryker disable next-line ConditionalExpression: a window ending exactly at the view's bottom covers it either way.
+    // Stryker disable next-line EqualityOperator: a window ending exactly at the view's bottom covers it either way.
+    if ((at[was[1]] as number) >= bottom) fullLast = was[1];
+    return { immediate: was[0] !== fullFirst || was[1] !== fullLast ? [fullFirst, fullLast] : null, deferred: null };
+  }
+  if (was[0] === fullFirst && was[1] === fullLast) return { immediate: null, deferred: null };
+  if (visLast === 0 || (was[0] <= visFirst && was[1] >= visLast)) return { immediate: null, deferred: [fullFirst, fullLast] };
+  const overlaps = was[1] > fullFirst && was[0] < fullLast;
+  const immFirst = overlaps ? Math.min(visFirst, Math.max(was[0], fullFirst)) : visFirst;
+  const immLast = overlaps ? Math.max(visLast, Math.min(was[1], fullLast)) : visLast;
+  return {
+    immediate: was[0] !== immFirst || was[1] !== immLast ? [immFirst, immLast] : null,
+    deferred: immFirst !== fullFirst || immLast !== fullLast ? [fullFirst, fullLast] : null,
+  };
+}
 // How much of the list renders before the view is known, as in server HTML, in pixels.
 const firstView = 1000;
 // Stryker disable next-line ArrowFunction: the window's height is read once and never subscribed to, so an empty unsubscribe changes nothing a test can see.
@@ -1127,7 +1190,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     }
     return { top: top - box.top, bottom: bottom - box.top };
   };
-  // Renders the slots the view and its overscan reach.
+  const overscanFrame = useRef(0);
+  // Renders the slots the view reaches at once, and those its overscan reaches on the next frame.
   const update = () => {
     const { offsets: at, total: height, range: was } = latest.current!;
     const { top, bottom } = view();
@@ -1136,28 +1200,16 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
     seenView.current = top;
-    let first = at.length;
-    let last = 0;
-    at.forEach((offset, index) => {
-      if ((at[index + 1] ?? height) > top - overscan && offset < bottom + overscan) {
-        first = Math.min(first, index);
-        last = index + 1;
-      }
-    });
-    // Until the first scroll, rows rendered on the first frame stay: measuring narrows the window, and a row or section
-    // that unmounts after the first paint would make the first frame differ from the finished screen.
-    // Stryker disable next-line EqualityOperator: an empty window (nothing reaches the view) keeps the last one either way.
-    // Stryker disable next-line ConditionalExpression: with an empty range the unions below leave the window as it was.
-    if (!scrolled.current && last > 0) {
-      // Stryker disable next-line MethodExpression: the first frame's window starts at the top, so min and max agree until a scroll.
-      first = Math.min(first, was[0]);
-      last = Math.max(last, was[1]);
-      // A first window that already covers the view does not grow once measured rows are shorter than the estimates.
-      // Stryker disable next-line ConditionalExpression: a window ending exactly at the view's bottom covers it either way.
-      // Stryker disable next-line EqualityOperator: a window ending exactly at the view's bottom covers it either way.
-      if ((at[was[1]] as number) >= bottom) last = was[1];
+    const { immediate, deferred } = planConversationWindow({ offsets: at, total: height, top, bottom, overscan, was, scrolled: scrolled.current });
+    cancelAnimationFrame(overscanFrame.current);
+    overscanFrame.current = 0;
+    if (immediate !== null) setRange(immediate);
+    if (deferred !== null) {
+      overscanFrame.current = requestAnimationFrame(() => {
+        overscanFrame.current = 0;
+        startTransition(() => setRange(deferred));
+      });
     }
-    if (was[0] !== first || was[1] !== last) setRange([first, last]);
   };
   // Measures the rendered slots; says whether a height changed.
   const measure = () => {
@@ -1256,6 +1308,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       found = [];
       // Stryker disable next-line CallExpression: a frame cancelled late observes boxes of a disconnected observer, which does nothing
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(overscanFrame.current);
+      overscanFrame.current = 0;
       document.removeEventListener("scroll", onScroll, { capture: true });
       removeEventListener("resize", onResize);
       resizes.disconnect();

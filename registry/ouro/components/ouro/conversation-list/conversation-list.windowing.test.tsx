@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, planConversationWindow, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -63,7 +63,16 @@ async function render(node: ReactNode, height = 400, settle = true) {
 const many = (count: number, extra: (index: number) => Partial<ConversationListItem> = () => ({})): ConversationListItem[] =>
   Array.from({ length: count }, (_, index) => ({ id: `c${index}`, title: `c${index}`, preview: "The latest message.", time: "9:41", ...extra(index) }) as ConversationListItem);
 
-const scrollPane = (pane: HTMLElement, top: number) =>
+/** Scrolls the pane, and waits for the frame that draws the overscan. */
+const scrollPane = async (pane: HTMLElement, top: number) => {
+  await scrollPaneAtOnce(pane, top);
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+};
+
+/** Scrolls the pane, and looks before the frame that draws the overscan. */
+const scrollPaneAtOnce = (pane: HTMLElement, top: number) =>
   act(async () => {
     pane.scrollTop = top;
     pane.dispatchEvent(new Event("scroll"));
@@ -444,6 +453,18 @@ describe("ConversationList windowing", () => {
     // Grown long, the list follows its pane's scroll.
     await rerender(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     await scrollPane(pane, 5000);
+    expectBand(pane, ["c0"]);
+  });
+
+  it("draws the rows in view at once after a jump, and the overscan rows on the next frame", async () => {
+    const { pane, rows } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    await scrollPaneAtOnce(pane, 5000);
+    const atOnce = rows().length;
+    expect(visibleRows(pane).length).toBeGreaterThan(0);
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(rows().length).toBeGreaterThan(atOnce);
     expectBand(pane, ["c0"]);
   });
 
@@ -1354,5 +1375,37 @@ describe("ConversationList windowing with sections", () => {
     await act(async () => view.rows()[5]!.click());
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith("c5");
+  });
+});
+
+describe("planConversationWindow", () => {
+  // Fifty rows of 50px, a 500px view and 300px of overscan.
+  const offsets = Array.from({ length: 50 }, (_, index) => index * 50);
+  const plan = (top: number, was: [number, number], scrolled = true) =>
+    planConversationWindow({ offsets, total: 2500, top, bottom: top + 500, overscan: 300, was, scrolled });
+
+  it("commits nothing at once for a view below the list, and fills the overscan later", () => {
+    expect(plan(2600, [0, 16])).toEqual({ immediate: null, deferred: [46, 50] });
+  });
+
+  it("commits only the rows in view at once after a jump, and the overscan later", () => {
+    expect(plan(1500, [0, 16])).toEqual({ immediate: [30, 40], deferred: [24, 46] });
+  });
+
+  it("commits nothing at once when the rows in view are drawn already", () => {
+    expect(plan(250, [0, 16])).toEqual({ immediate: null, deferred: [0, 21] });
+  });
+
+  it("keeps the rows drawn that overlap the new window when it steps past them", () => {
+    expect(plan(400, [0, 16])).toEqual({ immediate: [2, 18], deferred: [2, 24] });
+  });
+
+  it("keeps the first frame's rows before the first scroll, all at once", () => {
+    expect(plan(0, [0, 8], false)).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(0, [0, 12], false)).toEqual({ immediate: null, deferred: null });
+  });
+
+  it("commits nothing when the window did not change", () => {
+    expect(plan(0, [0, 16])).toEqual({ immediate: null, deferred: null });
   });
 });
