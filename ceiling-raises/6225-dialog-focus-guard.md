@@ -1,0 +1,1 @@
+ceiling-raise: settings-page JavaScript +236 [The guard on a dialog popup's focus listeners](registry/ouro/components/ouro/dialog/dialog.test.tsx "verify:testExists(registry/ouro/components/ouro/dialog/dialog.test.tsx::guardDialogFocusListeners > keeps capture listeners and other event types)"), as CI measured #6225 over current main's ceiling (scripts 2/3, job 151581137042).

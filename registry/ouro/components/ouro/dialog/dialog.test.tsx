@@ -1001,6 +1001,16 @@ describe("Dialog's top edge while its content changes", () => {
     tops.mockRestore();
   });
 
+  it("hands the popup its own listener methods back when the dialog unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(element, "removeEventListener")).toBe(false);
+  });
+
   it("cancels the pending placement frame when the popup changes state again and when it unmounts", async () => {
     const { rerender } = await render(<KeptSteps open height={240} />);
     await settled();
@@ -2233,6 +2243,16 @@ describe("guardDialogFocusListeners", () => {
     guarded.addEventListener("focusin", listener);
     guarded.dispatchEvent(new FocusEvent("focusin"));
     guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
     expect(listener).not.toHaveBeenCalled();
   });
 

@@ -44,7 +44,7 @@ const isCapture = (options?: boolean | AddEventListenerOptions): boolean => (typ
 
 /**
  * Keeps Base UI's focus manager from reading styles on a dialog popup for nothing: its bubbling `focusin` listener
- * (dead under the popup's own focus restore) is never attached, and its bubbling `focusout` listener is skipped while
+ * (dead under the popup's own focus restore) is left off, and its bubbling `focusout` listener is skipped while
  * the popup is closing. Capture listeners and an open popup's `focusout` are left as they are. Returns the undo.
  * @internal
  */
