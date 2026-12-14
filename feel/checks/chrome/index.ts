@@ -3,7 +3,9 @@ import { textOffCenter } from "../../probe/chrome/text-off-center.ts";
 import { badgeInconsistent } from "./badge-inconsistent.ts";
 import type { ChromeFinding } from "./common.ts";
 import { elevationMismatch } from "./elevation-mismatch.ts";
+import { floatingPlaneTangent } from "./floating-plane-tangent.ts";
 import { genericTitle } from "./generic-title.ts";
+import { ghostAvatarGutter } from "./ghost-avatar-gutter.ts";
 import { labelGrouping } from "./label-grouping.ts";
 import { nestedSurface } from "./nested-surface.ts";
 import { opaqueScrollShelf } from "./opaque-scroll-shelf.ts";
@@ -17,6 +19,8 @@ export const chromeChecks = {
   textOffCenter,
   agentPresence,
   opaqueScrollShelf,
+  ghostAvatarGutter,
+  floatingPlaneTangent,
   genericTitle,
   badgeInconsistent,
 } as const;

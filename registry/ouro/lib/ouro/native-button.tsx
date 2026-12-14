@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, JSX, KeyboardEvent, MouseEvent, PointerEvent, Ref } from "react";
+import { useState, type ButtonHTMLAttributes, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from "react";
 
 export type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ref"> & {
   ref?: Ref<HTMLButtonElement> | undefined;
@@ -46,6 +46,43 @@ export function NativeButton({ disabled = false, focusableWhenDisabled = false, 
       }}
       onKeyUp={(event: KeyboardEvent<HTMLButtonElement>) => {
         if (!disabled) onKeyUp?.(event);
+      }}
+    />
+  );
+}
+
+export type NativeToggleProps = Omit<NativeButtonProps, "aria-pressed"> & {
+  /** Whether the toggle is on, when it is controlled. */
+  pressed?: boolean | undefined;
+  /** Whether the toggle starts on, when it keeps its own state. */
+  defaultPressed?: boolean | undefined;
+  /** Called with the new state when a click flips it. */
+  onPressedChange?: ((pressed: boolean) => void) | undefined;
+};
+
+/**
+ * A {@link NativeButton} that flips between on and off: it reports its state
+ * with `aria-pressed` and `data-pressed`, and a click flips it unless the
+ * button is disabled.
+ *
+ * Internal: Ouro UI components use it; apps don't need to.
+ *
+ * @example
+ * <NativeToggle defaultPressed onPressedChange={setBold}>Bold</NativeToggle>
+ */
+export function NativeToggle({ pressed, defaultPressed = false, onPressedChange, onClick, ...rest }: NativeToggleProps): JSX.Element {
+  const [inner, setInner] = useState(defaultPressed);
+  const on = pressed ?? inner;
+  return (
+    <NativeButton
+      {...rest}
+      aria-pressed={on}
+      data-pressed={on ? "" : undefined}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        if (pressed === undefined) setInner(!on);
+        onPressedChange?.(!on);
       }}
     />
   );

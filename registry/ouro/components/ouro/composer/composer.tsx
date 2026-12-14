@@ -1066,7 +1066,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
-    document.execCommand("insertText", false, text);
+    document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
