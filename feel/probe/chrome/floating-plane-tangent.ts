@@ -115,7 +115,17 @@ export function floatingPlaneTangent(): ChromeFinding[] {
       if (bubbleRect.width <= 0 || bubbleRect.height <= 0) continue;
 
       const gutter = row.querySelector("[data-ouro-message-gutter]");
-      const avatarRect = gutter && visible(gutter) ? visibleGutterAvatarRect(gutter) : null;
+      let avatarRect = gutter && visible(gutter) ? visibleGutterAvatarRect(gutter) : null;
+      if (!avatarRect) {
+        for (const av of row.querySelectorAll('[data-ouro="avatar"], [data-ouro-avatar-surface]')) {
+          if (bubble.contains(av) || !visible(av)) continue;
+          const ar = av.getBoundingClientRect();
+          if (ar.width >= 12 && ar.height >= 12) {
+            avatarRect = ar;
+            break;
+          }
+        }
+      }
       const paintedLeft = avatarRect ? Math.min(bubbleRect.left, avatarRect.left) : bubbleRect.left;
       const paintedRight = avatarRect ? Math.max(bubbleRect.right, avatarRect.right) : bubbleRect.right;
 
