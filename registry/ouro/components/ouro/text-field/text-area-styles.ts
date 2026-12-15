@@ -203,9 +203,9 @@ const highlightTones = {
  * @internal
  */
 const calmTones = {
-  primary: "rounded-ouro-sm bg-primary/15 forced-colors:underline contrast-more:underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
-  secondary: "rounded-ouro-sm bg-muted forced-colors:underline contrast-more:underline decoration-muted-foreground decoration-dotted decoration-2 underline-offset-4",
-  success: "rounded-ouro-sm bg-success/15 forced-colors:underline contrast-more:underline decoration-success decoration-dotted decoration-2 underline-offset-4",
+  primary: "rounded-xs bg-primary/10 forced-colors:underline contrast-more:underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
+  secondary: "rounded-xs bg-muted forced-colors:underline contrast-more:underline decoration-muted-foreground decoration-dotted decoration-2 underline-offset-4",
+  success: "rounded-xs bg-success/10 forced-colors:underline contrast-more:underline decoration-success decoration-dotted decoration-2 underline-offset-4",
   destructive: highlightTones.destructive,
   warning: highlightTones.warning,
 } as const;
