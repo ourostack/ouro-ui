@@ -1778,7 +1778,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
       if (entry?.status === "gone") {
-        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: `${entry.goneReason ?? "vanished-hidden"} gone${entry.goneFrame}/${entry.goneAt}ms op${state.opacity.toFixed(2)} conn${element.isConnected}` });
+        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: `${entry.goneReason ?? "vanished-hidden"} gone${entry.goneFrame}/${entry.goneAt}ms op${state.opacity.toFixed(2)} conn${element.isConnected} ${(() => { const out: string[] = []; for (let n: Element | null = element; n && out.length < 3; n = n.parentElement) { const a = n.getAttributeNames().filter((x) => /^data-(open|closed|ending-style|starting-style|state|ouro-part)/.test(x)).join(","); if (a) { const cs = getComputedStyle(n); out.push(`${n.tagName}[${a}]op${cs.opacity}tf${cs.transform}vis${cs.visibility}`); } } return out.join(" | "); })()}` });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
       if (phaseFrames[phase] >= 3) observed.transient += 1;
