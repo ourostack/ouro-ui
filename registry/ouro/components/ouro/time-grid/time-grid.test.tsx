@@ -105,10 +105,10 @@ const characters = (element: HTMLElement) => {
 };
 /** What an element's event draws of its text. */
 const drawnText = (element: HTMLElement) => characters(element).filter((c) => c.drawn).map((c) => c.char).join("");
-/** The events that cut their text: a character partly drawn, or a line ended in "…". */
+/** The events that cut their text: a character partly drawn, or a line ended in "…" (a narrow card, at most 5.25rem wide, may end an overlong word with one). */
 const cutEvents = () =>
   events()
-    .filter((event) => characters(event).some((c) => c.cut) || [...event.querySelectorAll("*")].some((el) => getComputedStyle(el).textOverflow === "ellipsis" || getComputedStyle(el).webkitLineClamp !== "none"))
+    .filter((event) => characters(event).some((c) => c.cut) || [...event.querySelectorAll("*")].some((el) => (getComputedStyle(el).textOverflow === "ellipsis" && el.getBoundingClientRect().width > 84) || getComputedStyle(el).webkitLineClamp !== "none"))
     .map((event) => event.getAttribute("aria-label"));
 const dayLists = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-time-grid-body] ul[role="list"]')];
 const viewport = () => document.querySelector<HTMLElement>('[data-ouro="time-grid"] [data-scroll-viewport]')!;
@@ -491,6 +491,19 @@ describe("TimeGrid date and layout math", () => {
 });
 
 describe("TimeGrid", () => {
+  it("keeps a timed event's words whole, truncating an overlong word with an ellipsis in a narrow card", async () => {
+    await render({ events: [{ id: "long", title: "Supercalifragilisticexpialidocious", start: at(12, "10:00"), end: at(12, "11:00") }] });
+    const chip = named("Supercalifragilisticexpialidocious");
+    const style = getComputedStyle(chip);
+    expect(style.overflowWrap).toBe("normal");
+    expect(style.wordBreak).toBe("normal");
+    const title = [...chip.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent === "Supercalifragilisticexpialidocious")!;
+    for (let box = title.parentElement; box && box !== chip; box = box.parentElement) {
+      if (box.className.includes("@container/text")) box.style.width = "4rem";
+    }
+    expect(getComputedStyle(title).textOverflow).toBe("ellipsis");
+  });
+
   it("draws a week of days from the locale's first day, each a list named by its date, today marked", async () => {
     const { grid } = await render({ events: everyDay });
     expect(grid.dataset.view).toBe("week");
