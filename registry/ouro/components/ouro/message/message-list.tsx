@@ -844,7 +844,7 @@ function springTargets(content: Element): HTMLElement[] {
       else out.push(child as HTMLElement);
     }
   };
-  for (const slot of content.children) if (slot.hasAttribute(SLOT)) walk(slot);
+  for (const slot of content.children) walk(slot);
   return out;
 }
 

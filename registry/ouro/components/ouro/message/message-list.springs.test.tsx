@@ -1163,7 +1163,7 @@ describe("MessageList springs at rest", () => {
 
   it("springs non-item siblings alongside messages so adjacent rows never overlap, skips internal spacers and hidden rows, and refreshes when siblings arrive", async () => {
     const view = (lateNotice: boolean) => (
-      <MessageList label="Mixed rows" hasOlder windowing={false} style={{ height: 300, width: 360 }}>
+      <MessageList label="Mixed rows" hasOlder windowing={false} style={{ height: 300, width: 360, marginTop: 100 }}>
         {Array.from({ length: 6 }, (_, index) => (
           <Message key={`top-${index}`} id={`top-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 48, boxSizing: "border-box" }}>
             {index === 5 ? <span id="nested-in-msg" data-ouro-message-list-item="">Nested quote</span> : `Top message ${index}`}
