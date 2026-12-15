@@ -166,7 +166,7 @@ interface ReturnTo {
   finalFocus: () => HTMLElement | true;
 }
 
-/** The root list's way of handing focus back, which a list beside a row shares, since choosing in it closes every menu. */
+/** The root list's way of handing focus back, which a list beside a row shares, since choosing in it closes all the menus. */
 const ReturnFocus = createContext<(() => HTMLElement | true) | undefined>(undefined);
 
 /** Where a list hands focus as it closes: the Composer's text it was opened from, or its own button. */
