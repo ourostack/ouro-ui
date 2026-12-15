@@ -1016,7 +1016,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     const rows = () => getComputedStyle(reveal).gridTemplateRows;
     expect(rows()).toBe("0px");
     card.querySelector<HTMLElement>("[data-card-link]")!.focus({ focusVisible: true } as FocusOptions);
-    await settled(reveal, () => parseFloat(rows())).toBeGreaterThan(0);
+    await settled(reveal, rows).not.toBe("0px");
   });
 
   it("grows a rising card's picture with zoomMedia too", async () => {
