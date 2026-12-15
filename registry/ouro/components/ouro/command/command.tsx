@@ -867,29 +867,19 @@ export function Command(props: CommandProps): JSX.Element {
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
   // Stryker disable next-line StringLiteral: with no chips shown the key is only compared with itself, so any text that is not a label list reads the same.
   const recentsKey = showRecents ? recents.map((recent) => recent.label).join("\0") : "";
-  const recentsKeyRef = useRef(recentsKey);
   const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
   const [setRecentsRef] = useState(() => (row: HTMLDivElement) => {
     chipsContainer.current = row;
-    let lastRoom = Number.NaN;
-    let lastKey: string | undefined;
-    let lastNext: string | undefined;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
-      const key = recentsKeyRef.current;
-      // The same room for the same chips, already shared out: nothing to measure again.
-      if (Math.abs(room - lastRoom) < 0.5 && key === lastKey && nodes.every((node) => node.style.maxWidth === lastNext)) return;
       // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
       for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
       // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
-      lastRoom = room;
-      lastNext = next;
-      lastKey = key;
       // Stryker disable next-line ConditionalExpression: writing the max width a chip already has changes nothing.
       for (const node of nodes) if (node.style.maxWidth !== next) node.style.maxWidth = next;
     };
@@ -908,7 +898,6 @@ export function Command(props: CommandProps): JSX.Element {
     };
   });
   useLayoutEffect(() => {
-    recentsKeyRef.current = recentsKey;
     if (isOpenNow) shareRecentsRef.current?.();
   }, [isOpenNow, recentsKey]);
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
