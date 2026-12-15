@@ -309,21 +309,28 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, the search is skipped as the first stop until it is pressed, so focus rests on the sheet and the phone's keyboard stays down. */
+/** After a touch or pen opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
   const input = lastInput();
   if (input !== "touch" && input !== "pen") return undefined;
-  const search = popup.querySelector<HTMLInputElement>("[data-ouro-part=search]");
-  search?.setAttribute("tabindex", "-1");
-  const restore = () => search?.removeAttribute("tabindex");
-  popup.addEventListener("pointerdown", restore, { once: true });
-  const frame = requestAnimationFrame(() => {
-    if (!popup.contains(popup.ownerDocument.activeElement)) popup.focus({ preventScroll: true });
+  let pressed = false;
+  const press = () => {
+    pressed = true;
+  };
+  popup.addEventListener("pointerdown", press, { once: true });
+  let outer = 0;
+  let inner = 0;
+  outer = requestAnimationFrame(() => {
+    inner = requestAnimationFrame(() => {
+      const active = popup.ownerDocument.activeElement;
+      if (!pressed && (active === popup.ownerDocument.body || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
+    });
   });
   return () => {
-    cancelAnimationFrame(frame);
-    popup.removeEventListener("pointerdown", restore);
+    cancelAnimationFrame(outer);
+    cancelAnimationFrame(inner);
+    popup.removeEventListener("pointerdown", press);
   };
 }
 
@@ -492,7 +499,6 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   const row = choice({ "data-ouro-control": "model-picker", "data-ouro-part": "option" });
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
-  const tapped = useRef(false);
   const radios = (groups: Groups) => (
     <BaseMenu.RadioGroup value={value} onValueChange={(next: string) => onValueChange(next)}>
       {groups.map((group) =>
@@ -545,17 +551,6 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
           placeholder={searchPlaceholder}
           className={searchInputClass}
           // The list keeps the size it opened at as typing filters it, so the search stays where it is.
-          onPointerDown={() => {
-            tapped.current = true;
-          }}
-          // After a touch or pen opens a sheet, the sheet takes focus, not its search, so the phone's keyboard stays down until the search is tapped.
-          onFocus={(event) => {
-            const input = lastInput();
-            if (sheet && !tapped.current && (input === "touch" || input === "pen")) event.currentTarget.closest<HTMLElement>("[data-slot=model-picker-content]")!.focus({ preventScroll: true });
-          }}
-          onBlur={() => {
-            tapped.current = false;
-          }}
           onInput={(event) => {
             const popup = event.currentTarget.closest<HTMLElement>("[data-slot=model-picker-content]")!;
             popup.style.minHeight ||= getComputedStyle(popup).height;
