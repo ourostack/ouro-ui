@@ -766,6 +766,19 @@ test("the motion sweep leaves more of a sampled catalogue that a key drew to its
   }
 });
 
+test("the motion sweep names a list's rows once it has drawn them, after a fresh render and after each press, so it finds each row it queued", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FillsAfterReset", "FillsAfterPress"]);
+  // Clear takes the 18 rows away and Hide closes the 16 rows' panel, so the sweep reaches each row again through a fresh
+  // render or through Show, and the rows fill in upward a frame at a time each time: each is still found and pressed.
+  const found = Object.fromEntries([["FillsAfterReset", 18], ["FillsAfterPress", 16]].map(([story, rows]) => {
+    const exercise = attempt(story, "exercise", "normal");
+    const pressed = Object.entries(exercise.controls ?? {}).filter(([name, counts]) => name.includes("[fixture:item]") && counts.click >= 1).length;
+    const absent = (exercise.incomplete ?? []).filter((entry) => entry.includes("absent from the page")).length;
+    return [story, { pressed: `${pressed} of ${rows}`, absent }];
+  }));
+  assert.deepEqual(found, { FillsAfterReset: { pressed: "18 of 18", absent: 0 }, FillsAfterPress: { pressed: "16 of 16", absent: 0 } }, run.output);
+});
+
 test("the motion sweep presses a scroller in the gap around the control it holds, so the viewer that control opens stays shut", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-scroller-");
   const work = scratchDir("feel-motion-scroller-work-");
