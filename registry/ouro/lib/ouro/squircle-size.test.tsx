@@ -187,6 +187,7 @@ describe("watchSquircleHosts", () => {
       return node;
     };
     const sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
     const load = () => {
       document.head.append(sheet);
       sheet.dispatchEvent(new Event("load"));
@@ -214,6 +215,21 @@ describe("watchSquircleHosts", () => {
       load();
       await frame();
       expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
+    });
+
+    it("skips a preload or modulepreload link's load", () => {
+      cleanups.push(watchSquircleHosts());
+      const readStyle = vi.spyOn(window, "getComputedStyle");
+      const preload = document.createElement("link");
+      preload.rel = "modulepreload";
+      document.head.append(preload);
+      try {
+        preload.dispatchEvent(new Event("load"));
+        expect(readStyle).not.toHaveBeenCalled();
+      } finally {
+        preload.remove();
+        readStyle.mockRestore();
+      }
     });
 
     it("reads the host list again, until a list is read", async () => {
@@ -254,6 +270,27 @@ describe("watchSquircleHosts", () => {
       await frame();
       expect(unobserve).toHaveBeenCalledWith(host);
     } finally {
+      unobserve.mockRestore();
+    }
+  });
+
+  it("stops observing a removed host's descendants without querying the removed subtree", async () => {
+    setup();
+    const outer = document.createElement("div");
+    const inner = document.createElement("div");
+    inner.className = "sq-host";
+    outer.append(inner);
+    document.body.append(outer);
+    await frame();
+    const query = vi.spyOn(Element.prototype, "querySelectorAll");
+    const unobserve = vi.spyOn(ResizeObserver.prototype, "unobserve");
+    try {
+      outer.remove();
+      await frame();
+      expect(unobserve).toHaveBeenCalledWith(inner);
+      expect(query.mock.contexts).not.toContain(outer);
+    } finally {
+      query.mockRestore();
       unobserve.mockRestore();
     }
   });
