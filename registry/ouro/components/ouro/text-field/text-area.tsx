@@ -22,6 +22,7 @@ import {
   highlightRuns,
   highlightTone,
   highlightTones,
+  calmTones,
   highlightWarnings,
   highlightsKey,
   mirroredStyles,
@@ -157,6 +158,15 @@ export interface TextAreaOwnProps {
    * @claim "As the person types, pastes or" registry/ouro/components/ouro/text-field/text-area.highlights.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-area.highlights.test.tsx::TextArea highlights as the person edits > brings the marks back when the person undoes an edit, and takes them away again on redo)
    */
   highlights?: readonly TextAreaHighlight[] | undefined;
+  /**
+   * How `primary`, `secondary` and `success` highlights look. `"line"` draws a dotted underline
+   * on a faint tint, so colour is not the only sign of a mark. `"calm"` draws a soft rounded tint
+   * with no line, for a draft where marks should not compete with the words; forced colours
+   * still draw the underline, and screen readers still hear each label. `destructive` and
+   * `warning` marks stay wavy in both.
+   * @default "line"
+   */
+  highlightStyle?: "line" | "calm" | (string & { 'dotted is "line"; soft is "calm"': never }) | undefined;
   /**
    * Called with the highlights moved to fit the text after the person edits it. Store them
    * and pass them back as `highlights`, or recompute your own from your data.
@@ -301,6 +311,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
     ref,
     onChange,
     highlights,
+    highlightStyle: highlightStyleProp = "line",
     onHighlightsChange,
     // Guard props (hint types), dropped here so they never reach the DOM.
     errorMessage,
@@ -333,11 +344,13 @@ export function TextArea(props: TextAreaProps): JSX.Element {
           autosize !== undefined && ["autosize is not a prop", "<TextArea autoGrow>"],
           maxRows !== undefined && !autoGrow && ["maxRows only applies with autoGrow", `<TextArea autoGrow maxRows={${maxRows}}>`],
           marks !== undefined && ["marks is not a prop", '<TextArea highlights={[{ start: 0, end: 5, label: "Suggested" }]}>'],
+          highlightStyle !== highlightStyleProp && [`highlightStyle="${String(highlightStyleProp)}" is not a style; use "line" or "calm"`, '<TextArea highlightStyle="calm" highlights={[...]}>'],
           ...highlightWarnings(highlights),
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
+  const highlightStyle = highlightStyleProp === "calm" ? "calm" : "line";
   const highlighting = highlights !== undefined;
   const marked = useHighlights(textareaRef, highlights, rest.value, rest.defaultValue);
 
@@ -513,7 +526,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
             return (
               <div data-ouro-highlights="" className="relative min-w-0">
                 {textarea}
-                <HighlightLayer textareaRef={textareaRef} text={marked.text} highlights={marked.ranges} styleKey={`${size} ${variant}`} />
+                <HighlightLayer textareaRef={textareaRef} text={marked.text} highlights={marked.ranges} calm={highlightStyle === "calm"} styleKey={`${size} ${variant}`} />
                 {marksDescription && (
                   <span id={descriptionId} hidden>
                     {marksDescription}
@@ -625,7 +638,7 @@ function syncLayer(textarea: HTMLTextAreaElement, layer: HTMLDivElement): void {
  *
  * @claim "With no marks it draws no text" registry/ouro/components/ouro/text-field/text-area.highlights.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-area.highlights.test.tsx::TextArea highlights' cost > copies nothing and draws no text with no marks, as the person types or the parent renders, and stays hidden)
  */
-function HighlightLayer({ textareaRef, text, highlights, styleKey }: { textareaRef: { current: HTMLTextAreaElement | null }; text: string; highlights: readonly TextAreaHighlight[]; styleKey: string }): JSX.Element {
+function HighlightLayer({ textareaRef, text, highlights, calm, styleKey }: { textareaRef: { current: HTMLTextAreaElement | null }; text: string; highlights: readonly TextAreaHighlight[]; calm: boolean; styleKey: string }): JSX.Element {
   const layerRef = useRef<HTMLDivElement>(null);
   const marking = highlights.length > 0;
   const live = useRef(marking);
@@ -664,7 +677,7 @@ function HighlightLayer({ textareaRef, text, highlights, styleKey }: { textareaR
             if (run.mark === undefined) return run.text;
             const tone = highlightTone(highlights[run.mark]!);
             return (
-              <span key={index} data-ouro-highlight={tone} className={cn("rounded-xs box-decoration-clone forced-colors:decoration-[CanvasText]", highlightTones[tone])}>
+              <span key={index} data-ouro-highlight={tone} className={cn("box-decoration-clone forced-colors:decoration-[CanvasText]", calm ? calmTones[tone] : ["rounded-xs", highlightTones[tone]])}>
                 {run.text}
               </span>
             );
