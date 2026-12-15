@@ -503,6 +503,7 @@ test("the motion sweep hovers a card of a stack again where it rests when the st
     rmSync(work, { recursive: true, force: true });
   }
 });
+
 test("the motion sweep hovers and presses a card that moves itself only once its own slide has ended, not once its easing's tail holds still (#6267)", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-lands-");
   const work = scratchDir("feel-motion-lands-work-");

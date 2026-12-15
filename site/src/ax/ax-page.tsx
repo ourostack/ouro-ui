@@ -90,7 +90,7 @@ const HEADLINES: Record<string, string> = {
   "http.wrong-ref-first": "Wrong id? It says where to find a right one",
 };
 
-function XrayCard({ title, commit, side }: { title: string; commit: string; side: (typeof xray)["before"] }): JSX.Element {
+function XrayCard({ title, side }: { title: string; side: (typeof xray)["before"] }): JSX.Element {
   return (
     <div className="grid min-w-0 content-start gap-2 border-t border-border/70 pt-4">
       <span className="ax-card-head">{title}</span>
@@ -101,7 +101,7 @@ function XrayCard({ title, commit, side }: { title: string; commit: string; side
         </span>
       </p>
       <p className="m-0 text-sm text-muted-foreground">
-        must claims holding · {side.pass} checks pass, {side.fail} fail · <span className="site-mono">{commit.slice(0, 8)}</span>
+        must claims holding · {side.pass} checks pass, {side.fail} fail
       </p>
     </div>
   );
@@ -159,8 +159,8 @@ export default function AxPage(): JSX.Element {
             </p>
           </div>
           <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-            <XrayCard title="Before: its main branch" commit={xray.before.commit} side={xray.before} />
-            <XrayCard title="After: its adoption" commit={xray.after.commit} side={xray.after} />
+            <XrayCard title="Before: its main branch" side={xray.before} />
+            <XrayCard title="After: its adoption" side={xray.after} />
           </div>
           <p className="m-0 text-muted-foreground">
             {claim("Every must claim held after adoption; before it, four failed and the X-ray skipped two, because the tool had not listed its surfaces for it.", {
@@ -198,7 +198,7 @@ export default function AxPage(): JSX.Element {
                 {"found" in item && item.found ? (
                   <p className="m-0 text-sm text-muted-foreground">
                     <span className="font-medium text-foreground">Before, the X-ray found: </span>
-                    <RuleText text={item.found} />
+                    <RuleText text={item.found.replace(/\b[a-z]:[0-9a-f]{32}\b/g, "<a conversation id>")} />
                   </p>
                 ) : (
                   <p className="m-0 text-sm text-muted-foreground">

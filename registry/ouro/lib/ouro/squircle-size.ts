@@ -35,7 +35,11 @@ function watchSquircleHosts(): () => void {
     selector = listed;
     document.querySelectorAll(selector).forEach(take);
     added.observe(document, { childList: true, subtree: true });
-    document.removeEventListener("load", read, true);
+    document.removeEventListener("load", onLoad, true);
+  };
+  // Images and frames fire load too; only a stylesheet link's can bring the list, so only it reads styles.
+  const onLoad = (event: Event): void => {
+    if ((event.target as Element).localName === "link") read();
   };
   const added = new MutationObserver((records) => {
     for (const { addedNodes, removedNodes } of records) {
@@ -48,12 +52,12 @@ function watchSquircleHosts(): () => void {
   });
   read();
   if (!selector) {
-    if (document.head) added.observe(document.head, { childList: true });
-    document.addEventListener("load", read, true);
+    added.observe(document.head ?? document.documentElement, { childList: true });
+    document.addEventListener("load", onLoad, true);
   }
   return () => {
     added.disconnect();
     sizes.disconnect();
-    document.removeEventListener("load", read, true);
+    document.removeEventListener("load", onLoad, true);
   };
 }
