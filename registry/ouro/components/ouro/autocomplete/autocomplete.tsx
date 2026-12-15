@@ -542,8 +542,12 @@ function composerSpan(control: Element | null): { x: number; y: number; width: n
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
 function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
+  // Base UI draws a popover that mounts open at rest, with no starting style, and typing "@" can mount and open the list in one render. So the list draws closed in its first commit and opens in the next, before paint.
+  const [drawn, setDrawn] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the open must come a commit after the mount, which only a state set after it gives.
+  useLayoutEffect(() => setDrawn(true));
   return (
-    <BasePopover.Root open={open}>
+    <BasePopover.Root open={open && drawn}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
           <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
