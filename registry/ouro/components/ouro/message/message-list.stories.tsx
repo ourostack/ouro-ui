@@ -834,7 +834,7 @@ function FindChat() {
       <button data-test-harness type="button" onClick={() => setCurrent((index) => index + 1)}>
         Next match ({count})
       </button>
-      <MessageList label="Lunch plans" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
+      <MessageList label="Lunch plans" initialAnchor="f2" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
         {findLines.map((text, index) => (
           <Message key={index} id={`f${index}`} variant="chat" role="assistant" name="Ana">
             {text}
