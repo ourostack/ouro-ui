@@ -2241,7 +2241,6 @@ describe("DialogContent", () => {
     const popupStyle = getComputedStyle(element);
     const scrollerStyle = getComputedStyle(scroller);
     const ringStyle = getComputedStyle(ring);
-    expect(popupStyle.overflow).toBe("clip");
     expect(popupStyle.boxShadow).not.toBe("none");
     expect(parseFloat(popupStyle.borderBottomLeftRadius)).toBeGreaterThan(0);
     expect(scrollerStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);

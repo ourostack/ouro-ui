@@ -1,1 +1,1 @@
-- Fixed: `Dialog` clips its popup to its rounded squircle corners and matches `DialogContent`'s scroller and focus ring to the popup's bottom corners without a footer, keeping square seams beside headers and footers.
+- Fixed: `Dialog` matches `DialogContent`'s scroller and focus ring to the popup's bottom squircle corners without a footer, keeping square seams beside headers and footers.

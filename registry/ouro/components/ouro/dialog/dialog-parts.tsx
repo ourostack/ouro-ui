@@ -42,7 +42,7 @@ const viewportClass =
   "pb-[max(1rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))]";
 
 const popupClass =
-  "relative isolate box-border flex max-h-full min-h-0 flex-col overflow-clip outline-none " +
+  "relative isolate box-border flex max-h-full min-h-0 flex-col outline-none " +
   "rounded-ouro-xl bg-(--ouro-bg) text-popover-foreground ring-1 ring-border/60 " +
   "[--ouro-bg:var(--popover)] [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] [--ouro-bd:color-mix(in_oklab,var(--border)_60%,transparent)] " +
   "shadow-(--shadow-xl) " +
