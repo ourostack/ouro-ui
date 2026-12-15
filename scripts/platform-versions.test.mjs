@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { drift, factsOf, gatherApple, gatherCore, pinnedProblems, render, renderAndroid, renderApple, renderPlatforms, renderWindows, syncUrlCache, urlOks } from "./platform-versions.mjs";
+import { orderUrlCache } from "../registry/ouro/lib/ouro/claims-check.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const real = (path) => readFileSync(join(root, path), "utf8");
@@ -201,4 +202,5 @@ test("rendering again keeps the claim cache in step: an address the pages stop c
   assert.ok(asked.includes(fresh) && !asked.some((url) => url in cache), "only addresses the cache lacks are fetched");
   const kept = Object.keys(cache).filter((url) => url in synced);
   assert.deepEqual(Object.keys(synced).filter((url) => url in cache), kept, "existing entries stay in their relative order");
+  assert.deepEqual(Object.keys(synced), Object.keys(orderUrlCache(cache, synced)), "matches claims-check's hash ordering");
 });

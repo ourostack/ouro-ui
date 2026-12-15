@@ -22,7 +22,6 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { orderUrlCache } from "../registry/ouro/lib/ouro/claims-check.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const URL_CACHE = "scripts/claims-urls.json";
@@ -170,6 +169,26 @@ export function render(facts, read) {
 
 /** The addresses a text's urlOk checks name. */
 export const urlOks = (text) => new Set([...text.matchAll(/verify:urlOk\(([^)\s]+)\)/g)].map((match) => match[1]));
+
+/** Same hash-based URL cache ordering as claims-check.mjs, kept self-contained for sparse checkouts (apple-release.yml). */
+function orderUrlCache(existing, next) {
+  const kept = Object.keys(existing).filter((url) => Object.hasOwn(next, url));
+  const keptSet = new Set(kept);
+  const added = Object.keys(next)
+    .filter((url) => !keptSet.has(url))
+    .map((url) => ({ url, digest: createHash("sha256").update(url).digest() }));
+  if (added.length === 0) return Object.fromEntries(kept.map((url) => [url, next[url]]));
+  const compareAdded = (a, b) => a.digest.compare(b.digest) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+  if (kept.length === 0) return Object.fromEntries(added.sort(compareAdded).map(({ url }) => [url, next[url]]));
+  const buckets = Array.from({ length: kept.length }, () => []);
+  for (const entry of added) buckets[entry.digest.readUInt32BE(0) % kept.length].push(entry);
+  const ordered = [];
+  for (let index = 0; index < kept.length; index++) {
+    for (const { url } of buckets[index].sort(compareAdded)) ordered.push([url, next[url]]);
+    ordered.push([kept[index], next[kept[index]]]);
+  }
+  return Object.fromEntries(ordered);
+}
 
 /**
  * The claim cache (scripts/claims-urls.json) after the pages are rendered again: an address the pages no longer cite and
