@@ -327,15 +327,15 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
     if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
   };
   popup.addEventListener("focusin", leave);
-  // Timers, not animation frames: a page in the background gets no frames.
-  const timers = [0, 60, 300].map((ms) =>
-    setTimeout(() => {
-      const active = popup.ownerDocument.activeElement;
-      if (byTouch() && !pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
-    }, ms),
-  );
+  // A page that has no focus fires no focusin and gets no animation frames, so a timer looks again for a while.
+  const watch = setInterval(() => {
+    const active = popup.ownerDocument.activeElement;
+    if (byTouch() && !pressed && active?.matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
+  }, 50);
+  const stop = setTimeout(() => clearInterval(watch), 3000);
   return () => {
-    for (const timer of timers) clearTimeout(timer);
+    clearInterval(watch);
+    clearTimeout(stop);
     popup.removeEventListener("pointerdown", press);
     popup.removeEventListener("focusin", leave);
   };
