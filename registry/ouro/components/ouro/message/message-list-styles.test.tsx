@@ -34,6 +34,7 @@ describe("plainTextWithoutLayout", () => {
     }
     expect(plainTextWithoutLayout(box("<svg><title>Icon</title></svg>"))).toBeNull();
     expect(plainTextWithoutLayout(box('<span hidden>Secret</span>Visible'))).toBeNull();
+    expect(plainTextWithoutLayout(box('<p><span hidden>Secret</span>Visible</p>'))).toBeNull();
     expect(plainTextWithoutLayout(box('<span aria-hidden="true">Icon</span>Text'))).toBeNull();
     expect(plainTextWithoutLayout(box('<span style="display:none">Gone</span>Text'))).toBeNull();
     for (const cls of ["hidden", "sr-only", "invisible", "uppercase", "lowercase", "capitalize"]) {

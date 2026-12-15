@@ -151,6 +151,11 @@ describe("MessageList find", () => {
       </MessageList>
     );
     const { host, root } = await render(view());
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    scroller.scrollTop -= 100;
+    scroller.dispatchEvent(new Event("scroll"));
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(host.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
     await act(async () => root.render(view({ query: "needle", current: 0 })));
     await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
   });
