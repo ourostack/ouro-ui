@@ -1960,6 +1960,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * continues sampling for 150ms and flags any >= 1px bounding-box snap or >= 0.5px painted border-width snap on
    * the transitioning container or its siblings.
    */
+  let movingElements = new Set<Element>();
   function recordPostSettleSnaps(before: Snapshot, after: Snapshot, atMs: number): void {
     const didScroll = scrolled(before, after);
     if (discreteInputSinceSample || didScroll) {
@@ -1971,6 +1972,20 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     const boxDelta = (a: Box, b: Box) =>
       Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
+
+    // A component that says it is moving (data-ouro-moving) in this frame or the one before, as the Composer does while its
+    // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
+    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const wasMoving = movingElements;
+    movingElements = movingNow;
+    const inOwnMove = (element: Element) => {
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        if (movingNow.has(node) || wasMoving.has(node)) return true;
+        // The siblings a moving box pushes along are in its move too.
+        for (const sibling of node.parentElement?.children ?? []) if (movingNow.has(sibling) || wasMoving.has(sibling)) return true;
+      }
+      return false;
+    };
 
     const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
@@ -2030,6 +2045,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const nowBorders = after.borders.get(element);
       if (!nowBox || !nowBorders) {
         postSettleWatches.delete(element);
+        continue;
+      }
+      if (inOwnMove(element)) {
+        // The declared move owns these frames: what the box does now is that move, so the watch starts again from here.
+        watch.baselineBox = nowBox;
+        watch.baselineBorders = nowBorders;
+        watch.baselineSnapshot = after;
         continue;
       }
       observed.postSettle += 1;
