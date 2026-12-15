@@ -313,10 +313,10 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
+/** After a press opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
-  const byTouch = () => lastInput() === "touch" || lastInput() === "pen";
+  const byTouch = () => lastInput() !== "keyboard";
   let pressed = false;
   const press = () => {
     pressed = true;
