@@ -1034,13 +1034,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const footer = scroller.closest('[data-ouro="sheet"]')!.querySelector<HTMLElement>('[data-slot="sheet-footer"]');
     const forced = matchMedia("(forced-colors: active)");
-    scroller.style.paddingTop = "0px";
-    if (footer) {
-      scroller.style.scrollPaddingBottom = "var(--ouro-gap-min)";
-      scroller.style.paddingBottom = "max(calc(var(--spacing) * 5), var(--ouro-gap-min))";
-      footer.style.borderTopWidth = "1px";
-      footer.style.borderTopStyle = "solid";
-    }
     const update = () => {
       scroller.style.scrollPaddingTop = `calc(${element.getBoundingClientRect().height}px + var(--ouro-gap-min))`;
       if (footer) {
@@ -1049,15 +1042,18 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     };
     const observer = new ResizeObserver(update);
     const mutations = new MutationObserver(update);
-    // Stryker disable next-line CallExpression: the observer reports the element's size as soon as it is observed
-    update();
+    scroller.style.paddingTop = "0px";
     observer.observe(element);
     if (footer) {
-      observer.observe(scroller);
-      observer.observe(scroller.lastElementChild!);
+      scroller.style.scrollPaddingBottom = "var(--ouro-gap-min)";
+      scroller.style.paddingBottom = "max(calc(var(--spacing) * 5), var(--ouro-gap-min))";
+      footer.style.borderTopWidth = "1px";
+      footer.style.borderTopStyle = "solid";
       mutations.observe(scroller, { childList: true, attributes: true, attributeFilter: ["hidden"], subtree: true });
       forced.addEventListener("change", update);
     }
+    // Stryker disable next-line CallExpression: the observer reports the element's size as soon as it is observed
+    update();
     // Stryker disable next-line BlockStatement: the observers, listener and scroll padding go with the unmounted sheet, so undoing them is unobservable
     return () => {
       // Stryker disable next-line CallExpression: the observer goes with the unmounted list

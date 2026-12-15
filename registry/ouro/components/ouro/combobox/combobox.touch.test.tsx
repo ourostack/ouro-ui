@@ -404,6 +404,8 @@ describe("Combobox on a phone", () => {
       const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
       const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
       const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      // Suppress classic scrollbar width changes so viewport-height rotation exercises scroller observation directly.
+      body.style.scrollbarWidth = "none";
       expect(getComputedStyle(body).paddingTop).toBe("0px");
       await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
       expect(footer.style.borderTopStyle).toBe("solid");
@@ -463,6 +465,12 @@ describe("Combobox on a phone", () => {
       await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
       await commands.tap('[data-ouro-part="clear-selections"]');
       await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      // With no selected details mounted, shrinking the sheet container vertically still shows the divider via ResizeObserver on the scroller.
+      panel.style.height = "360px";
+      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+      panel.style.height = "";
       await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
       void host;
     } finally {
