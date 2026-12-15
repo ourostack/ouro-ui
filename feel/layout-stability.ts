@@ -173,6 +173,8 @@ const BOX_THRESHOLD_PX = 0.5;
 const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
 /** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
 const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
+/** Controls that move a scroll surface from elsewhere in the dialog around it, as Lightbox's glass group steps a carousel whose own buttons give way. */
+const SCROLL_AFFORDANCE_IN_DIALOG = "[data-ouro-scroll-affordance-in-dialog]";
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
 /** Under a line of text: a nudge this small or smaller is no line arriving or leaving above it. */
 const TEXT_NUDGE_MAX_PX = 4;
@@ -694,12 +696,15 @@ const SCROLL_REST_MS = 2500;
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
-  for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+  const dialog = scroller.closest('[role="dialog"]');
+  const marks = [...around.querySelectorAll(SCROLL_AFFORDANCE), ...(dialog ? dialog.querySelectorAll(SCROLL_AFFORDANCE_IN_DIALOG) : [])];
+  for (const mark of marks) {
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
-    for (let node: Element | null = mark; node && node !== around.parentElement; node = node.parentElement) {
+    for (let node: Element | null = mark; node && node !== document.documentElement; node = node.parentElement) {
       if (getComputedStyle(node).opacity === "0") transparent = true;
+      if (node === around.parentElement || node === dialog) break;
     }
     if (!transparent) return true;
   }

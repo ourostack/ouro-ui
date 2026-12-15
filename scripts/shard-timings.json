@@ -368,6 +368,7 @@
     "ouro-chromium (chromium) test/agent-types.test.tsx": 54014,
     "ouro-chromium (chromium) test/axe-exclude.test.tsx": 410,
     "ouro-chromium (chromium) test/census-collect.test.ts": 749,
+    "ouro-chromium (chromium) test/check-accessible-name-in-page.test.ts": 1720,
     "ouro-chromium (chromium) test/check-animation-in-page.test.ts": 414,
     "ouro-chromium (chromium) test/check-components.test.tsx": 438,
     "ouro-chromium (chromium) test/check-corners-in-page.test.ts": 239152,
@@ -905,6 +906,7 @@
     "ouro-webkit (webkit) test/agent-types.test.tsx": 60770,
     "ouro-webkit (webkit) test/axe-exclude.test.tsx": 592,
     "ouro-webkit (webkit) test/census-collect.test.ts": 530,
+    "ouro-webkit (webkit) test/check-accessible-name-in-page.test.ts": 5370,
     "ouro-webkit (webkit) test/check-animation-in-page.test.ts": 656,
     "ouro-webkit (webkit) test/check-components.test.tsx": 347,
     "ouro-webkit (webkit) test/check-corners-in-page.test.ts": 242561,
@@ -1023,7 +1025,9 @@
     "ouro-chromium (chromium) test/scroll-area-header.test.tsx": 249,
     "ouro-webkit (webkit) test/scroll-area-header.test.tsx": 358,
     "ouro-chromium (chromium) test/behaviour-replay.test.ts": 1000,
-    "ouro-webkit (webkit) test/behaviour-replay.test.ts": 1300
+    "ouro-webkit (webkit) test/behaviour-replay.test.ts": 1300,
+    "ouro-chromium (chromium) test/behaviour-replay.run.test.tsx": 4000,
+    "ouro-webkit (webkit) test/behaviour-replay.run.test.tsx": 7000
   },
   "scripts": {
     "scripts/a11y-evidence/page.test.mjs": 49,

@@ -57,8 +57,11 @@ export interface TooltipProps {
 }
 
 // Base UI's tooltip comes with the popup, in its own chunk that loads as the trigger arms, so a page of triggers draws
-// without it.
-const TooltipPopup = lazy(() => import("@/registry/ouro/components/ouro/tooltip/tooltip-lazy"));
+// without it. A chunk that fails to load (one a deploy replaced) leaves the triggers without tooltips until the page
+// reloads, rather than throwing a hover into the app's error boundary: the trigger keeps its own name and still works.
+// Stryker disable next-line ArrowFunction: a popup that returns undefined draws the same nothing.
+const NoPopup = () => <></>;
+const TooltipPopup = lazy(() => import("@/registry/ouro/components/ouro/tooltip/tooltip-lazy").catch(() => ({ default: NoPopup })));
 
 /** Content longer than this is more than a label. */
 const LABEL_LENGTH = 80;
