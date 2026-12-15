@@ -445,7 +445,11 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         {...marks}
         openOnHover={!sheet}
         className={cn(rowClass, inset && "ps-8")}
-        onClick={onPress}
+        // A mouse's press that lands after its hover has opened the list would close it again in WebKit: a press opens it.
+        onClick={() => {
+          onPress?.();
+          setOpen(true);
+        }}
       >
         <span data-slot="model-picker-row-label" className="shrink-0">{label}</span>
         <span data-slot="model-picker-row-value" className={rowValueClass}>
