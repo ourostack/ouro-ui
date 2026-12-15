@@ -47,7 +47,11 @@ describe("ItemGroup", () => {
     expect(await pad("divided", <Item title="Lentil soup" />)).toBe("0px");
     expect(await pad("divided", <Item href="#soup" selected={false} title="Lentil soup" />)).toBe("12px");
     expect(await pad("divided", <Item href="#soup" title="Lentil soup" />)).toBe("0px");
+    expect(await pad("divided", "plain text")).toBe("0px");
     expect(await pad("divided", <div />)).toBe("0px");
+    expect(
+      await pad("divided", [<Item key="a" title="Lentil soup" />, <Item key="b" onSelect={() => {}} title="Short ribs" />]),
+    ).toBe("12px");
   });
 
   it("is a list labelled by its label, with each Item a list item", async () => {
