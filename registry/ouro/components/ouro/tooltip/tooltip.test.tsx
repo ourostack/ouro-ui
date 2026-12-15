@@ -875,9 +875,21 @@ describe("Tooltip delay group", () => {
       const [one, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
       await userEvent.hover(one!);
       expect((await shown()).getAttribute("data-instant")).toBeNull();
-      // Off the first, past its close delay, onto a gap, until it starts to fade out.
+      // A long fade, so a loaded runner still reaches the second while the first is plainly visible; a tooltip that goes at once
+      // runs no transition whatever the token says.
+      document.documentElement.style.setProperty("--ouro-duration-fast", "3s");
+      // Off the first, past its close delay, onto a gap, until it starts to fade out: watched as the attribute is set, since
+      // a poll can miss a fade that starts and ends between two of its reads.
+      const fading = new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!tooltip()?.hasAttribute("data-ending-style")) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(document.body, { subtree: true, attributeFilter: ["data-ending-style"] });
+      });
       await userEvent.unhover(one!);
-      await expect.poll(() => tooltip()?.hasAttribute("data-ending-style")).toBe(true);
+      await fading;
       // Every frame from here, how many tooltips are painted: a fading one counts while it can still be seen.
       let most = 0;
       let watching = true;
@@ -887,13 +899,28 @@ describe("Tooltip delay group", () => {
         if (watching) requestAnimationFrame(count);
       };
       count();
-      await userEvent.hover(two!);
+      // How visible the first is as the pointer reaches the second, before the page answers it: still fading, not faded.
+      let firstAsReached: number | undefined;
+      const reached = (event: PointerEvent) => {
+        if (firstAsReached !== undefined || !(event.target instanceof Node) || !two!.contains(event.target)) return;
+        const first = [...document.querySelectorAll<HTMLElement>('[data-ouro="tooltip"]')].find((element) => element.textContent === "First");
+        firstAsReached = first ? Number(getComputedStyle(first).opacity) : 0;
+      };
+      window.addEventListener("pointerover", reached, true);
+      try {
+        await userEvent.hover(two!);
+      } finally {
+        window.removeEventListener("pointerover", reached, true);
+      }
+      expect(firstAsReached).toBeGreaterThan(0.05);
       await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
+      await expect.poll(() => Number(getComputedStyle(tooltip()!).opacity)).toBeGreaterThan(0.05);
       await new Promise((resolve) => requestAnimationFrame(resolve));
       watching = false;
       expect(most).toBe(1);
     } finally {
       document.documentElement.classList.remove("dark");
+      document.documentElement.style.removeProperty("--ouro-duration-fast");
     }
   });
 
