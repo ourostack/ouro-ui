@@ -1079,29 +1079,18 @@ describe("MessageList arrival", () => {
       Array.from({ length: count }, (_, offset) => {
         const id = from + offset;
         return (
-          <Message key={`d${id}`} id={`d${id}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
+          <Message key={`d${id}`} id={`d${id}`} role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
             {`Drip ${id}`}
           </Message>
         );
       });
-    const openFrames = holdFrames();
-    try {
-      await act(async () =>
-        root.render(
-          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
-            {makeRows(0, 80)}
-          </MessageList>,
-        ),
-      );
-      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-      const initialCount = scroller.querySelectorAll('[data-ouro="message"]').length;
-      openFrames.step();
-      openFrames.step();
-      await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBeGreaterThan(initialCount);
-      expect(scroller.querySelectorAll('[data-ouro="message"]').length - initialCount).toBeLessThanOrEqual(2);
-    } finally {
-      openFrames.release();
-    }
+    await act(async () =>
+      root.render(
+        <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+          {makeRows(0, 80)}
+        </MessageList>,
+      ),
+    );
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
     await act(async () => {
@@ -1110,7 +1099,7 @@ describe("MessageList arrival", () => {
     });
     await settle(scroller);
 
-    // Prepend 40 older 60px rows; each drip frame mounts at most 2 rows (<= 160px).
+    // Prepend 40 older 100px rows (extent 116px each; 2 rows = 232px > 160px): each drip frame mounts 1 row (<= 160px).
     const frames = holdFrames();
     try {
       await act(async () =>
@@ -1125,7 +1114,7 @@ describe("MessageList arrival", () => {
       frames.step();
       frames.step();
       await expect.poll(olderCount).toBeGreaterThan(0);
-      expect(olderCount()).toBeLessThanOrEqual(2);
+      expect(olderCount()).toBe(1);
     } finally {
       frames.release();
     }

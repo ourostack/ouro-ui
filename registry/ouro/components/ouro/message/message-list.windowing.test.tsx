@@ -3291,8 +3291,8 @@ describe("MessageList windowing", () => {
       await rerender(profiled("a", cacheA));
       commits = 0;
       await rerender(profiled("b", cacheB));
-      // The app's own commit, the switch, the view's rows and the bounded 160 px / 2-row widen slices; none to re-measure cached rows.
-      expect(commits).toBeLessThanOrEqual(10);
+      // The app's own commit, the switch, the view's rows and the bounded 320 px widen slices; none to re-measure cached rows.
+      expect(commits).toBeLessThanOrEqual(7);
       expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
     }, 60_000);
 

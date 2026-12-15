@@ -3424,14 +3424,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           .map((key, at) => ({ key, off: off(from + at) }))
           .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
           .sort((a, b) => a.off - b.off);
-        // Bound widen and older-page drip slices to at most 2 rows and min(clientHeight, 160) px so heavy rows never spike
-        // a frame, while keeping reader-scroll exposed rows up to the viewport's height.
-        const scrollExposed = !widenSlice.current && candidates.length > 0 && exposed.current.has(candidates[0]!.key);
+        // Bound older-page drip slices to at most 2 rows and min(clientHeight, 160) px so heavy pages never spike a frame;
+        // post-open widen caps each frame at min(clientHeight, 320) px, while scroll-exposed rows draw up to the view's height.
+        const olderPage = candidates.length > 0 && !exposed.current.has(candidates[0]!.key);
         const chunk = pickDripCount(
           candidates,
           budget.current,
-          scrollExposed ? scroller.clientHeight : Math.min(scroller.clientHeight, 160),
-          scrollExposed ? budget.current : 2,
+          olderPage ? Math.min(scroller.clientHeight, 160) : widenSlice.current ? Math.min(scroller.clientHeight, 320) : scroller.clientHeight,
+          olderPage ? 2 : budget.current,
           ({ key }) => extent(indexes.get(key)!),
         );
         const later = candidates.slice(chunk).map(({ key }) => key);
