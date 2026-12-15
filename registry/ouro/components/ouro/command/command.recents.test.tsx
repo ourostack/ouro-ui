@@ -294,8 +294,12 @@ describe("Command recents", () => {
     await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
     await userEvent.type(input(), "b");
     await expect.poll(() => document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
+    const row = document.querySelector<HTMLElement>("[data-ouro-command-recents]")!;
+    const styled = vi.spyOn(window, "getComputedStyle");
     await show([long("Soup"), long("Stew")]);
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(styled.mock.calls.filter(([target]) => target === row)).toEqual([]);
+    styled.mockRestore();
     expect(chips().map((chip) => chip.style.maxWidth)).toEqual(["", ""]);
     await userEvent.clear(input());
     await expect.poll(() => chips().every((chip) => chip.style.maxWidth.endsWith("px"))).toBe(true);
