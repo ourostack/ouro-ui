@@ -90,8 +90,7 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   await expect.poll(() => sheet()).not.toBeNull();
   await settled(sheet);
   // The sheet takes focus, not the search, so the keyboard does not cover the list.
-  await expect.poll(() => sheet()!.contains(document.activeElement)).toBe(true);
-  expect(document.activeElement).not.toBe(search());
+  await expect.poll(() => document.activeElement).toBe(sheet());
   const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(getComputedStyle(search()).fontSize).toBe("16px");
