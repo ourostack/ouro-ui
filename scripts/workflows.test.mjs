@@ -1781,6 +1781,9 @@ test("every ci.yml job that runs npm or npx resolves packages as published a day
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {10}echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"\n {10}echo "OURO_NPM_BEFORE_FILE=\$RUNNER_TEMP\/npm-before" >> "\$GITHUB_ENV"\n {10}echo "\$GITHUB_WORKSPACE\/scripts\/npm-cutoff" >> "\$GITHUB_PATH"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  const themeInstall = readFileSync(join(root, "site/scripts/theme-install-test.sh"), "utf8");
+  assert.match(themeInstall, /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  assert.match(themeInstall, /^export PATH="\$root\/scripts\/npm-cutoff:\$PATH" OURO_NPM_BEFORE_FILE=/m);
 });
 
 /** ci.yml's jobs, by name, each the text of its block. */
