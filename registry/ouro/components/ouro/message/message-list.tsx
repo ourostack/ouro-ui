@@ -2754,10 +2754,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!opened) return open();
       let newest: HTMLElement | undefined;
       for (let child = content.lastElementChild; child; child = child.previousElementSibling) {
-        if (child.matches(items)) {
-          newest = child as HTMLElement;
-          break;
-        }
         const found = topItems(child);
         if (found.length > 0) {
           newest = found.at(-1);
