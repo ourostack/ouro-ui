@@ -1551,6 +1551,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      if (phase === "split" && intended !== undefined) {
+        // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
+        const sibling = element !== intended && element.parentElement === intended.parentElement;
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
+        return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
+      }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (!element.contains(intended) && yieldsToPanel(dy, dx, dw, dh, beforeBox, afterBox)) return true;
@@ -2270,7 +2277,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
-      if (previous) {
+      if (previous && !scrolled(previous, sample)) {
         recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
         recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
       }
