@@ -105,10 +105,6 @@ const visibleRows = (pane: HTMLElement) => {
     });
 };
 
-/**
- * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
- * pixels each way: one run of rows in order, each reaching it, with the rows on either side of the run outside it.
- */
 /** Whether the rows drawn fill the band `expectBand` checks, without failing the test while they don't. */
 function bandHolds(pane: HTMLElement) {
   try {
@@ -119,6 +115,10 @@ function bandHolds(pane: HTMLElement) {
   }
 }
 
+/**
+ * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
+ * pixels each way: one run of rows in order, each reaching it, with the rows on either side of the run outside it.
+ */
 function expectBand(pane: HTMLElement, kept: readonly string[]) {
   const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
   const listTop = list.getBoundingClientRect().top;
