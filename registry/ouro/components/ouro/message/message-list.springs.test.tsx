@@ -1225,6 +1225,18 @@ describe("MessageList springs at rest", () => {
     document.getElementById("card-btn")!.focus({ preventScroll: true });
     expect(card.style.transform).toBe("");
     frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    // While #card-btn stays focused, start #card springing via wheel, then scroll by keyboard: held walks up from
+    // #card-btn to #card and rests #card immediately while sibling rows keep springing.
+    wheel(scroller, -60, pointer);
+    frames.step(16);
+    expect(shiftOf(card)).toBeLessThan(0);
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    scroller.scrollTop += 60;
+    scroller.dispatchEvent(new Event("scroll"));
+    scroller.dispatchEvent(new Event("scrollend"));
+    frames.step(16);
+    expect(card.style.transform).toBe("");
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
     expect(caption.style.transform).toBe("");
     expect(groupNotice.style.transform).toBe("");
     expect(caption.hasAttribute("data-ouro-settling")).toBe(false);
@@ -1298,14 +1310,19 @@ describe("MessageList springs at rest", () => {
       frames.step(16);
       expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
       frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
-      // Scrolling to scrollTop === 0 when own is null still springs (own !== null guard).
+      // Scrolling to scrollTop === 0 when own is null must still latch scrolling (own !== null guard).
       frames.step(300);
       protoTop.set!.call(scroller, 30);
       scroller.dispatchEvent(new Event("scroll"));
       scroller.dispatchEvent(new Event("scrollend"));
       frames.step(300);
-      wheel(scroller, -30, pointer);
+      const timersBeforeTop = vi.getTimerCount();
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, clientY: pointer, bubbles: true }));
+      protoTop.set!.call(scroller, 0);
+      scroller.dispatchEvent(new Event("scroll"));
       expect(scroller.scrollTop).toBe(0);
+      expect(vi.getTimerCount()).toBe(timersBeforeTop + 1);
+      scroller.dispatchEvent(new Event("scrollend"));
       frames.step(16);
       expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
       frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
