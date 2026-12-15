@@ -1276,3 +1276,21 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
     }
   }
 });
+
+test("control overlaps under a running transform: a pair whose boxes keep moving between back-to-back reads is not judged, and the same pair at a steady offset is a finding, in Chromium and WebKit", async () => {
+  const html = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; width:80px; border:1px solid #d4d4d8; background:#fff } @keyframes slide { from { transform:translateX(0) } to { transform:translateX(40px) } } #wrap { display:flex; animation:slide 3s linear 1 forwards }</style><div id="wrap"><button id="a">One</button><button id="b" style="margin-inline-start:-20px">Two</button></div>`;
+  const drift = `<script>const a = document.getElementById("a"); const read = a.getBoundingClientRect.bind(a); let n = 0; a.getBoundingClientRect = () => { const r = read(); n += 1; return new DOMRect(r.x + n * 3, r.y, r.width, r.height); };</script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const steady = await watchScript(page, html, "await frames(4);");
+      assert.ok(steady.measures.controlOverlaps > 0, `${engine.name()} steady ${JSON.stringify([steady.measures, steady.unmeasured, steady.details])}`);
+      const moving = await watchScript(page, `${html}${drift}`, "await frames(4);");
+      assert.equal(moving.measures.controlOverlaps ?? 0, 0, `${engine.name()} ${JSON.stringify(moving.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
