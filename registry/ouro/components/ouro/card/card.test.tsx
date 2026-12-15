@@ -55,8 +55,8 @@ function hidingConditions(group: string): string[][] {
   const found: string[][] = [];
   const walk = (rules: CSSRuleList, chain: string[]) => {
     for (const rule of rules) {
-      // Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
-      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && Number.parseFloat(rule.style.opacity) === 0) found.push(chain);
+      // The opacity reads the card's focus property, so a rule holding it counts. Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
+      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && (Number.parseFloat(rule.style.opacity) === 0 || rule.style.opacity.includes("--ouro-card-fv"))) found.push(chain);
       if (rule instanceof CSSMediaRule) walk(rule.cssRules, [...chain, rule.conditionText]);
       else if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules, chain);
     }
@@ -848,7 +848,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     start.focus();
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await userEvent.hover(card.querySelector("h3")!);
-    await settled(picture, () => getComputedStyle(picture).scale).toBe("1");
+    await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
   });
 
   it("hides a revealDescription card's description only where the pointer can hover, so a stylus that cannot still sees it", () => {
