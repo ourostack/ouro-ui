@@ -1221,8 +1221,9 @@ describe("MessageList springs at rest", () => {
     expect(document.getElementById("nested-in-msg")!.style.transform).toBe("");
     expect(olderRoom.style.transform).toBe("");
     // Moving keyboard focus onto a control inside a non-item card rests that card immediately.
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
     document.getElementById("card-btn")!.focus({ preventScroll: true });
+    expect(document.activeElement).toBe(document.getElementById("card-btn"));
     expect(card.style.transform).toBe("");
     frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
     // While #card-btn stays focused, start #card springing via wheel, then scroll by keyboard: held walks up from
