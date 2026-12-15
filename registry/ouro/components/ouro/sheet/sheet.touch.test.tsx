@@ -322,4 +322,44 @@ describe("Sheet on a phone", () => {
     await expect.poll(() => save.mock.calls.length).toBe(2);
     expect(clicks).toBe(2);
   });
+
+  it("lets a tap on a non-focusable composite option within 16px of an input select the option without stealing focus (#5022)", async () => {
+    const picked: string[] = [];
+    const sheet = await openSheet(
+      {},
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <input type="text" aria-label="Filter items" style={{ height: 36 }} />
+        <div role="listbox" aria-label="Items">
+          <div role="option" aria-selected={false} onClick={() => picked.push("bare")} style={{ height: 44, display: "flex", alignItems: "center" }}>
+            <span>Add custom value</span>
+          </div>
+          <div role="option" tabIndex={-1} aria-selected={false} onClick={() => picked.push("neg")} style={{ height: 44, display: "flex", alignItems: "center" }}>
+            <span>Second option</span>
+          </div>
+        </div>
+      </div>,
+    );
+    const input = sheet.querySelector<HTMLInputElement>('input[aria-label="Filter items"]')!;
+    const [bare, neg] = sheet.querySelectorAll<HTMLElement>('[role="option"]') as unknown as [HTMLElement, HTMLElement];
+    const bareRect = bare.getBoundingClientRect();
+    // Tap 2px inside the first option's top edge, well inside Base UI's 16px input hit slop.
+    await commands.touchStep({ type: "touchStart", x: bareRect.left + bareRect.width / 2, y: bareRect.top + 2 });
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(() => picked).toEqual(["bare"]);
+    expect(document.activeElement).not.toBe(input);
+    expect(bare.getAttribute("tabindex")).toBeNull();
+
+    // A composite option with tabIndex={-1} keeps its tabindex and receives its tap too.
+    const negRect = neg.getBoundingClientRect();
+    await commands.touchStep({ type: "touchStart", x: negRect.left + negRect.width / 2, y: negRect.top + 2 });
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(() => picked).toEqual(["bare", "neg"]);
+    expect(neg.getAttribute("tabindex")).toBe("-1");
+
+    // Tapping empty whitespace 4px below the input still uses Base UI's hit slop to focus the input.
+    const inputRect = input.getBoundingClientRect();
+    await commands.touchStep({ type: "touchStart", x: inputRect.left + inputRect.width / 2, y: inputRect.bottom + 2 });
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(() => document.activeElement).toBe(input);
+  });
 });
