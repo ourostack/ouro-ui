@@ -1119,6 +1119,8 @@ export function Command(props: CommandProps): JSX.Element {
             const search = searchInputRef.current!;
             const popup = search.closest<HTMLElement>('[data-ouro="sheet"]')!;
             if (lastInput() === "touch" || lastInput() === "pen") return popup;
+            // Base UI 1.9 mounts the sheet in the commit the focus effect's microtask follows, so the search holds focus by now; the fallback is for a mount that comes later.
+            /* istanbul ignore next @preserve -- the search already holds focus when Base UI asks */
             return popup.contains(document.activeElement) ? false : search;
           }}
           {...finalFocus}

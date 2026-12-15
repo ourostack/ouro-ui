@@ -2451,6 +2451,71 @@ describe("Resizable slide", () => {
     }
     await screen.unmount();
   });
+
+  it("reads no sibling layout on settled re-renders, reading once when hidden changes (#5187)", async () => {
+    const view = (hidden: boolean, text: string) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden}>
+          {text}
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false, "one"));
+    await settle();
+
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    try {
+      await screen.rerender(view(false, "two"));
+      await screen.rerender(view(false, "three"));
+      await settle();
+      // Neither unrelated re-render nor the frames after it force layout from useSlide.
+      expect(rects).not.toHaveBeenCalled();
+    } finally {
+      rects.mockRestore();
+    }
+
+    // Even with no post-render frame between layout and hiding, the render read captures the pre-hide places.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      const right = screen.panels[2]!;
+      await screen.rerender(view(true, "three"));
+      const [dx, to] = slideOf(right);
+      expect(Math.abs(dx as number)).toBeGreaterThan(1);
+      expect(to).toBe("none");
+    } finally {
+      frames.mockRestore();
+    }
+    await screen.unmount();
+  });
+
+  it("keeps pre-slide sibling positions when a hiding panel with slideTravel reverses mid-slide (#5187)", async () => {
+    const settling = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideTravel="24px" slideDuration="2s">
+          Middle
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(settling(false));
+    await settle();
+    const right = screen.panels[2]!;
+    await screen.rerender(settling(true));
+    const rightAnim = right.getAnimations()[0]!;
+    expect(rightAnim).toBeDefined();
+    // Advance the sibling's slide halfway so its live getBoundingClientRect().left differs from its pre-slide place.
+    rightAnim.currentTime = 1000;
+    await screen.rerender(settling(false));
+    expect(right.getAnimations()).toHaveLength(0);
+    await screen.unmount();
+  });
 });
 
 describe("Resizable holdFirst", () => {
