@@ -544,8 +544,9 @@ function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query,
   const portal = usePortalContainer("Autocomplete");
   // Base UI draws a popover that mounts open at rest, with no starting style, and typing "@" can mount and open the list in one render. So the list draws closed in its first commit and opens in the next, before paint.
   const [drawn, setDrawn] = useState(false);
+  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this once, at mount.
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the open must come a commit after the mount, which only a state set after it gives.
-  useLayoutEffect(() => setDrawn(true));
+  useLayoutEffect(() => setDrawn(true), []);
   return (
     <BasePopover.Root open={open && drawn}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
