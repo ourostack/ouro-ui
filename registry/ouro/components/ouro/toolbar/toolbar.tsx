@@ -519,6 +519,7 @@ function outerWidth(element: HTMLElement): number {
 
 /** Whether the root sits in a `display: none` subtree, where its boxes are empty and the observer reports it anyway. */
 function undisplayed(root: HTMLElement): boolean {
+  // Stryker disable next-line ConditionalExpression: equivalent; a box-less element always has a zero client width, so the second test cannot differ from the first.
   return root.getClientRects().length === 0 && root.clientWidth === 0;
 }
 

@@ -647,6 +647,24 @@ describe("Toolbar overflow", () => {
     expect(atCommit).toBe(2);
   });
 
+  it("cancels the frame that would watch its entries when it unmounts before the frame", async () => {
+    const asked = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      await act(async () => root.render(<Toolbar label="Formatting" items={formatting} />));
+      const ids = asked.mock.results.map((result) => result.value as number);
+      await act(async () => root.unmount());
+      expect(ids.some((id) => cancelled.mock.calls.some(([cancel]) => cancel === id))).toBe(true);
+    } finally {
+      asked.mockRestore();
+      cancelled.mockRestore();
+    }
+  });
+
   it("lays nothing out as it mounts, and shows the row it settles on before the first paint", async () => {
     // Development's once-a-page theme check reads the page's style; let it run first.
     await render(<Toolbar label="Warm-up" items={formatting} />);
