@@ -3497,6 +3497,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // attributes, siblings and children forces no layout.
     for (const slot of content.children) {
       const key = slot.getAttribute(SLOT);
+      // Stryker disable next-line ConditionalExpression: non-slot children (older-room, JumpRoom, spacers) hold no messages, so skipping them only avoids no-op attribute checks and a never-read null key in counts.
       if (key === null) continue;
       markPostAfter(slot);
       markRunNext(slot);
