@@ -579,9 +579,8 @@
 @utility ouro-fade-scroll {
   scroll-padding-inline: 3rem;
   &:not([data-measured], [data-before], [data-more]) {
+    animation: ouro-fade-scroll linear;
     animation-name: var(--ouro-fade-scroll-name, ouro-fade-scroll);
-    animation-duration: auto;
-    animation-timing-function: linear;
     animation-timeline: scroll(self inline);
     animation-range: 0% 100.5%;
   }
