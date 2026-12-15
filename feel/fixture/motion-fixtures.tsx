@@ -1050,8 +1050,8 @@ function FanSlidesOver() {
 
 /**
  * A card that slides down its tray while a pointer is over the tray, and takes no press until its slide has ended: until then
- * a press goes through it to the tray, as WebKit sends a press to the page under a toast in the last frame of the toast's
- * transition (#6267). The last 500 ms of its 900 ms slide move it under 1 px a frame, so a card judged at rest by its box
+ * a press goes through it to the tray, which holds another button too, as WebKit sends a press to the page under a toast in
+ * the last frame of the toast's transition (#6267). The last 500 ms of its 900 ms slide move it under 1 px a frame, so a card judged at rest by its box
  * alone is pressed while its presses still go through.
  */
 function LandsLate() {
@@ -1076,6 +1076,7 @@ function LandsLate() {
       <style>{".fixture-lands { transition: transform 900ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-lands { transition: none; } }"}</style>
       <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: 240 }}>
         <button ref={ref} type="button" className="fixture-lands" style={{ position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start", transform: `translateY(${open ? 120 : 0}px)` }}>Lands late</button>
+        <button type="button" style={{ position: "absolute", insetInlineEnd: 0, bottom: 0, height: 40 }}>Clear</button>
       </div>
     </>
   );
