@@ -13,6 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
+import { collectAccessibleNames, judgeAccessibleNames } from "./accessible-name-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
@@ -302,6 +303,7 @@ const LABELS: Record<string, string> = {
   "stretched-image": "stretched picture",
   "image-fade": "picture fades",
   axe: "accessibility (axe)",
+  "accessible-name": "accessible name",
   "broken-image": "broken picture",
   "http-error": "page did not load",
   "not-ready": "page not ready",
@@ -356,6 +358,7 @@ const LABELS: Record<string, string> = {
   "off-theme": "off the theme",
   "off-scale": "spacing off the scale",
   "hero-dark-art": "hero without night art",
+  "theme-tree": "tree changes with the theme",
   "disabled-no-reason": "disabled, no reason",
   decision: "decision no longer holds",
   "pointer-not-control": "pointer on no control",
@@ -427,6 +430,7 @@ const HINTS: Record<string, string> = {
   "label-clip": "size the box to its text, or reveal the text on the same transition, so the label is never cut off while the box moves",
   "dropped-frames": "keep a press's handler to a few milliseconds: defer work with startTransition or after the transition, and don't read layout in a loop",
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
+  "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
@@ -441,6 +445,7 @@ const HINTS: Record<string, string> = {
   "off-theme": "take the value from the token the finding names (its var() or its Tailwind class), so a theme change reaches it",
   "off-scale": "take the spacing from the step the finding names (its Tailwind class, or a layout component's gap)",
   "hero-dark-art": "pass picture={{ light, dark }}, the same scene by day and at night",
+  "theme-tree": "pair it with a twin of the same name for the other scheme, or aria-hidden, and keep the order the same in every scheme",
   decision: "restore what the decision names, or, if the person decided otherwise, change the decision in ouro-check.json to say so",
   "disabled-no-reason": "say why beside it and tie the words to it with aria-describedby, or give it a title",
   "pointer-not-control": "make it a Button or a Link if pressing it does something, or take cursor: pointer off it",
@@ -529,16 +534,16 @@ export const turnsOf = (slots: number) => {
 /**
  * Deals units of work to `n` shards by weight, heavier units going first to the shard with the lighter load. Ties go to
  * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
- * A unit without a weight weighs the median of the known ones.
+ * A unit without a weight weighs the median of the known ones; a unit's own `weight` scales its page's weight.
  */
-export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
+export const dealUnits = (units: Array<{ page: string; weight?: number }>, weights: Record<string, number>, n: number): number[] => {
   const known = Object.values(weights).sort((a, b) => a - b);
   const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
-  const weigh = (page: string) => weights[page] ?? median;
+  const weigh = (unit: { page: string; weight?: number }) => (weights[unit.page] ?? median) * (unit.weight ?? 1);
   const load = Array.from({ length: n }, () => 0);
   const dealt = Array.from({ length: units.length }, () => 0);
   units
-    .map((unit, i) => ({ i, w: weigh(unit.page) }))
+    .map((unit, i) => ({ i, w: weigh(unit) }))
     .sort((a, b) => b.w - a.w || a.i - b.i)
     .forEach(({ i, w }) => {
       const to = load.indexOf(Math.min(...load));
@@ -1124,8 +1129,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   while (gcd(stride, n) !== 1) stride++;
   // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
   const diagonal = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
+  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // With measured page times, the triples are dealt by weight instead (every shard computes the same deal).
-  const triples = list.flatMap((t, p) => sizes.flatMap((_, s) => themes.map((_, h) => ({ page: t.page, p, s, h }))));
+  // The inpAt visit also runs press, transit, walk, off-theme and fragment-focus (~5x the other visits), so
+  // weighing it higher keeps an even shard count from putting every light visit on odd shards and every dark one on even.
+  const triples = list.flatMap((t, p) =>
+    sizes.flatMap(([w, h], s) =>
+      themes.map((theme, hIdx) => ({ page: t.page, p, s, h: hIdx, weight: inpAt === `${w}x${h} ${theme}` ? 5 : 1 })),
+    ),
+  );
   const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
   const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
@@ -1157,9 +1170,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const pictured = new Set<string>();
   const allowed = new Set<string>();
   const closeUps = new Map(list.map((t) => [t, 0]));
-  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
-  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
   const panelsAt = `${narrowest![0]}x${narrowest![1]} ${themes[0]}`;
@@ -1382,14 +1393,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
   const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string) => {
     let found = 0;
-    for (const rule of panelRules) {
-      for (const issue of await page.evaluate(rule, {})) {
-        const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-        if (panelsSeen.has(key)) continue;
-        panelsSeen.add(key);
-        found++;
-        await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
-      }
+    const panelIssues = [...judgeAccessibleNames(await page.evaluate(collectAccessibleNames))];
+    for (const rule of panelRules) panelIssues.push(...(await page.evaluate(rule, {})));
+    for (const issue of panelIssues) {
+      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+      if (panelsSeen.has(key)) continue;
+      panelsSeen.add(key);
+      found++;
+      await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
     return found;
   };
@@ -1690,8 +1701,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
-      // hard-corner joins the panel rules, so a popup the walk opens is held to the theme's corners too.
-      for (const issue of [...(await page.evaluate(findPanelIssues, { clip: false })), ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : [])]) {
+      // hard-corner and accessible-name join the panel rules, so a popup the walk opens is judged too.
+      for (const issue of [
+        ...(await page.evaluate(findPanelIssues, { clip: false })),
+        ...judgeAccessibleNames(await page.evaluate(collectAccessibleNames)),
+        ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : []),
+      ]) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
