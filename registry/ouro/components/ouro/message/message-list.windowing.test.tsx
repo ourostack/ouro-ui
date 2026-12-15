@@ -4968,23 +4968,28 @@ describe("MessageList windowing", () => {
     (scroller.parentElement as HTMLElement).style.width = "480px";
     await settle(scroller);
     expect(estimateCalls).toBe(callsBeforeResize);
-    // When a pre-seeded cache has a width-bucket mismatch for an undrawn unmeasured slot, the fallback setMeasured path still runs.
-    const widthCache = new Map<string, number>();
-    widthCache.set("\0width", 240);
-    widthCache.set(`.$0\0${240}`, 140);
-    widthCache.set(`.$0\0${360}`, 260);
-    const widthEstimate = vi.fn(() => 72);
-    const second = await render(
-      <MessageList label="Bucket switch" style={{ height: 400, width: 360 }} heightCache={widthCache} estimateItemHeight={widthEstimate}>
-        {items.map((item) => (
-          <Message key={item.id} id={`bw-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
-            {item.text}
-          </Message>
-        ))}
-      </MessageList>,
-    );
-    await settle(second.scroller);
-    expect(widthEstimate.mock.calls.length).toBeGreaterThan(60);
+    // When a pre-seeded cache has a width-bucket mismatch for an undrawn unmeasured slot (only old bucket or only new bucket),
+    // the fallback setMeasured path still runs.
+    for (const [prefix, seedKey] of [
+      ["bwo", `.$0\0${240}`],
+      ["bwn", `.$0\0${360}`],
+    ] as const) {
+      const widthCache = new Map<string, number>();
+      widthCache.set("\0width", 240);
+      widthCache.set(seedKey, 260);
+      const widthEstimate = vi.fn(() => 72);
+      const bucketed = await render(
+        <MessageList label="Bucket switch" style={{ height: 400, width: 360 }} heightCache={widthCache} estimateItemHeight={widthEstimate}>
+          {items.map((item) => (
+            <Message key={item.id} id={`${prefix}-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+              {item.text}
+            </Message>
+          ))}
+        </MessageList>,
+      );
+      await settle(bucketed.scroller);
+      expect(widthEstimate.mock.calls.length).toBeGreaterThan(60);
+    }
     // When estimateItemHeight falls through for an undrawn key and scalar estimatedItemHeight covers it,
     // cold-open measurements still stay in place without a redundant setMeasured fallback pass.
     let scalarCalls = 0;

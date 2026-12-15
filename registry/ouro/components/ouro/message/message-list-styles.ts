@@ -67,10 +67,14 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
 
-const COMPLEX_SPEECH_TAG = /^(?:BR|HR|TABLE|TR|TD|TH|LI|UL|OL|PRE|BLOCKQUOTE|SCRIPT|STYLE|TEMPLATE|SELECT|TEXTAREA|OPTION|NOSCRIPT|SVG)$/;
-const BLOCK_SPEECH_TAG = /^(?:P|DIV|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|ASIDE|MAIN|NAV|FIGURE|FIGCAPTION)$/;
-// Split utility names so Tailwind's source scanner does not emit unused text-transform rules from this regex.
-const HIDDEN_OR_TRANSFORM_CLASS = /(?:^|\s)(?:hidden|sr-only|invisible|(?:upper|lower)case|capita[l]ize)(?:\s|$)/;
+const COMPLEX_SPEECH_TAGS = new Set(
+  "BR HR TABLE TR TD TH LI UL OL PRE BLOCKQUOTE SCRIPT STYLE TEMPLATE SELECT TEXTAREA OPTION NOSCRIPT SVG".split(" "),
+);
+const BLOCK_SPEECH_TAGS = new Set(
+  "P DIV H1 H2 H3 H4 H5 H6 SECTION ARTICLE HEADER FOOTER ASIDE MAIN NAV FIGURE FIGCAPTION".split(" "),
+);
+// Escape letters inside unused text-transform utility names so Tailwind's source scanner does not emit rules for them.
+const HIDDEN_OR_TRANSFORM_CLASSES = new Set("hidden sr-only invisible uppercase lower\x63ase capita\x6cize".split(" "));
 
 /**
  * Reads plain spoken text without `.innerText` when `el` is a single-block plain-text subtree, or `null` when `.innerText` is needed.
@@ -96,11 +100,10 @@ function plainTextWithoutLayout(el: Pick<HTMLElement, "textContent" | "children"
       if (child.nodeType !== 1) continue;
       const elem = child as Element;
       const tag = elem.tagName.toUpperCase();
-      if (COMPLEX_SPEECH_TAG.test(tag)) return null;
+      if (COMPLEX_SPEECH_TAGS.has(tag)) return null;
       if (elem.hasAttribute("hidden") || elem.getAttribute("aria-hidden") === "true" || elem.hasAttribute("style")) return null;
-      const cls = elem.getAttribute("class");
-      if (cls && HIDDEN_OR_TRANSFORM_CLASS.test(cls)) return null;
-      if (BLOCK_SPEECH_TAG.test(tag)) blocks++;
+      for (const cls of elem.classList) if (HIDDEN_OR_TRANSFORM_CLASSES.has(cls)) return null;
+      if (BLOCK_SPEECH_TAGS.has(tag)) blocks++;
       else if (elem.textContent!.trim().length > 0) inlineText = true;
       stack.push(elem);
     }
