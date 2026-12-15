@@ -1156,20 +1156,24 @@ describe("MessageList arrival", () => {
       await act(async () =>
         root.render(
           <MessageList label="Drip" style={{ height: 400, width: 360 }}>
-            {makeRows(-40, 120)}
-            <Message key="s1" id="s1" role="assistant" name="Ouro" streaming style={{ height: 100, boxSizing: "border-box" }}>
-              Half...
-            </Message>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s1" id="s1" role="assistant" name="Ouro" streaming style={{ height: 100, boxSizing: "border-box" }}>
+                Half...
+              </Message>,
+            ]}
           </MessageList>,
         ),
       );
       await act(async () =>
         root.render(
           <MessageList label="Drip" style={{ height: 400, width: 360 }}>
-            {makeRows(-40, 120)}
-            <Message key="s1" id="s1" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
-              Complete answer
-            </Message>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s1" id="s1" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+                Complete answer
+              </Message>,
+            ]}
           </MessageList>,
         ),
       );
@@ -1177,10 +1181,12 @@ describe("MessageList arrival", () => {
       await act(async () =>
         root.render(
           <MessageList label="Drip" style={{ height: 400, width: 360 }}>
-            {makeRows(-40, 120)}
-            <Message key="s2" id="s2" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
-              Complete answer
-            </Message>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s2" id="s2" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+                Complete answer
+              </Message>,
+            ]}
           </MessageList>,
         ),
       );
@@ -1206,10 +1212,12 @@ describe("MessageList arrival", () => {
       await act(async () =>
         root.render(
           <MessageList label="Drip" style={{ height: 400, width: 360 }}>
-            {makeRows(-40, 121)}
-            <Message key="u-send" id="u-send" role="user" name="Ana" style={{ height: 100, boxSizing: "border-box" }}>
-              My reply
-            </Message>
+            {[
+              ...makeRows(-40, 121),
+              <Message key="u-send" id="u-send" role="user" name="Ana" style={{ height: 100, boxSizing: "border-box" }}>
+                My reply
+              </Message>,
+            ]}
           </MessageList>,
         ),
       );
