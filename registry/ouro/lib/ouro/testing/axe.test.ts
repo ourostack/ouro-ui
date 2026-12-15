@@ -964,6 +964,63 @@ describe("audit", () => {
       expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
     });
 
+    it("keeps a pass when a nearby element's downward or inset box-shadow stays clear of the text, and re-measures when an upward shadow reaches it", async () => {
+      mountPage(
+        `<div style="position:relative"><p id="kept" style="${onGradient};padding:0">Measured once</p>` +
+          '<div id="below" aria-hidden="true" style="margin-top:4px;height:32px;background:#fff"></div></div>',
+      );
+      expect(await keepingScan()).toEqual([]);
+      // Two downward layers (real upward reach 2px < 4px gap) plus an inset layer: naive summing would exceed 4px.
+      document.querySelector<HTMLElement>("#below")!.style.boxShadow = "0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px -1px rgba(0,0,0,0.1), inset 0 0 20px 20px rgba(0,0,0,0.2)";
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      // An upward shadow crossing into #kept's text glyphs triggers a fresh measurement and fails contrast.
+      document.querySelector<HTMLElement>("#below")!.style.boxShadow = "0 -12px 0 0 #222";
+      expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("keeps passes when a scroller's scrollend listener restores a thumb after keepingScroll", async () => {
+      mountPage(
+        '<div style="position:relative">' +
+          '<div id="list" tabindex="0" role="region" aria-label="List" style="height:120px;overflow:auto;background:#fff">' +
+          '<div style="height:200px"></div>' +
+          `<div style="padding:0 16px"><p id="kept" style="${onGradient}">Scrolled into view</p></div>` +
+          '<div style="height:200px"></div></div>' +
+          '<span id="thumb" aria-hidden="true" style="position:absolute;left:0;top:16px;width:4px;height:40px;background:#222"></span></div>',
+      );
+      const list = document.querySelector<HTMLElement>("#list")!;
+      const thumb = document.querySelector<HTMLElement>("#thumb")!;
+      list.scrollTop = 260;
+      const baseTop = 16;
+      const onScroll = () => {
+        thumb.style.translate = `0 ${Math.round((list.scrollTop - 260) / 4)}px`;
+      };
+      const onEnd = () => {
+        thumb.style.top = `${baseTop + Math.round((list.scrollTop - 260) / 4)}px`;
+        thumb.style.translate = "";
+      };
+      list.addEventListener("scroll", onScroll);
+      list.addEventListener("scrollend", onEnd);
+      try {
+        expect(await keepingScan()).toEqual([]);
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      } finally {
+        list.removeEventListener("scroll", onScroll);
+        list.removeEventListener("scrollend", onEnd);
+      }
+    });
+
+    it("batches overflow-hidden clamped text with neighbouring visible items without extra part screenshots", async () => {
+      mountPage(
+        '<div id="list" tabindex="0" role="region" aria-label="List" style="height:180px;overflow:auto;background:#fff">' +
+          '<div style="height:260px"></div>' +
+          `<p id="neighbor" style="margin:0;${onGradient}">6 PM</p>` +
+          `<div style="width:48px;height:28px;overflow:hidden"><span id="clamped" style="display:block;font-size:12px;line-height:14px;${onGradient}">Call with the Sydney office tomorrow evening</span></div>` +
+          '<div style="height:200px"></div></div>',
+      );
+      // Both #neighbor and #clamped's visible lines sit in the same scroll frame and share one screenshot (no extra batch or measureParts shot for clipped lines).
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(1);
+    });
+
     it("is measured again once a pseudo-element, which paints past its element's box, appears over the text", async () => {
       mountPage(
         '<style>#tag.shown::after { content: ""; position: absolute; left: 0; top: 0; width: 300px; height: 40px; background: #222; }</style>' +

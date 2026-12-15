@@ -187,9 +187,27 @@ async function keepingScroll<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } finally {
+    const settling: Promise<void>[] = [];
     for (const { element, top, left } of positions) {
       // "instant", or a page that scrolls smoothly would still be on its way back.
-      if (element.isConnected && (element.scrollTop !== top || element.scrollLeft !== left)) element.scrollTo({ top, left, behavior: "instant" });
+      if (!element.isConnected || (element.scrollTop === top && element.scrollLeft === left)) continue;
+      const target = element === document.scrollingElement ? window : element;
+      settling.push(
+        new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            target.removeEventListener("scrollend", done);
+            resolve();
+          };
+          const timer = setTimeout(done, 100);
+          target.addEventListener("scrollend", done, { once: true });
+        }),
+      );
+      element.scrollTo({ top, left, behavior: "instant" });
+    }
+    if (settling.length > 0) {
+      await Promise.all(settling);
+      await painted();
     }
   }
 }
@@ -291,7 +309,15 @@ const paintIgnores = [
   // Only a view transition, which no measurement runs during, reads these.
   /^view-transition-/,
 ];
-const ignoresPaint = (name: string) => paintIgnores.some((pattern) => pattern.test(name));
+const ignoredPaint = new Map<string, boolean>();
+const ignoresPaint = (name: string) => {
+  let hit = ignoredPaint.get(name);
+  if (hit === undefined) {
+    hit = paintIgnores.some((pattern) => pattern.test(name));
+    ignoredPaint.set(name, hit);
+  }
+  return hit;
+};
 // will-change stays read: will-change: transform or opacity makes a stacking context, which changes what paints over what.
 
 // The properties whose change paints only the element's own box and its own text, so it reaches nothing inside it: its
@@ -384,9 +410,45 @@ function paintSnapshot(texts: Element[]): PaintSnapshot {
   return { page: [innerWidth, innerHeight, devicePixelRatio, fonts, selection && !selection.isCollapsed ? `selection ${++unreadable}` : ""].join(), elements };
 }
 
-// The sum of every length in a shadow list: no shadow reaches further from the box than its offset, blur and spread together.
-function shadowReach(value: string): number {
+// The sum of every length in a filter value (backdrop-filter blur sample radius).
+function filterReach(value: string): number {
   return [...value.matchAll(/-?\d*\.?\d+(?:e-?\d+)?px/g)].reduce((sum, [length]) => sum + Math.abs(Number.parseFloat(length)), 0);
+}
+
+// Per-side outward paint reach of a computed box-shadow value: each comma-separated layer outside
+// color functions is evaluated with its signed offsets, blur and spread, inset layers paint inside
+// the box only, and the union across layers is the max per side.
+function boxShadowReach(value: string): [top: number, right: number, bottom: number, left: number] {
+  if (!value || value === "none") return [0, 0, 0, 0];
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      layers.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  layers.push(value.slice(start));
+  let top = 0;
+  let right = 0;
+  let bottom = 0;
+  let left = 0;
+  for (const layer of layers) {
+    if (/\binset\b/.test(layer)) continue;
+    const clean = layer.replace(/\([^)]*\)/g, "");
+    const nums = [...clean.matchAll(/-?\d*\.?\d+(?:e-?\d+)?px/g)].map(([m]) => Number.parseFloat(m));
+    const [ox = 0, oy = 0, blur = 0, spread = 0] = nums;
+    const pad = Math.max(0, blur) + spread;
+    top = Math.max(top, -oy + pad);
+    bottom = Math.max(bottom, oy + pad);
+    left = Math.max(left, -ox + pad);
+    right = Math.max(right, ox + pad);
+  }
+  return [top, right, bottom, left];
 }
 
 // The boxes that clip an element's paint, nearest first: those around it that clip what overflows them (one that scrolls,
@@ -443,8 +505,10 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     (style.display.includes("list-item") && set("list-style-type")) || element.matches("dialog, [popover]");
   const outline = style.outlineStyle === "none" ? 0 : Number.parseFloat(style.outlineWidth) + Math.abs(Number.parseFloat(style.outlineOffset) || 0);
   const stroke = element instanceof SVGElement ? Number.parseFloat(style.strokeWidth) || 0 : 0;
-  const margin = (style.boxShadow === "none" ? 0 : shadowReach(style.boxShadow)) + outline + stroke;
-  const grow = (rect: DOMRect) => new DOMRect(rect.x - margin, rect.y - margin, rect.width + 2 * margin, rect.height + 2 * margin);
+  const [st, sr, sb, sl] = boxShadowReach(style.boxShadow);
+  const edge = outline + stroke;
+  const [mt, mr, mb, ml] = [Math.max(st, edge), Math.max(sr, edge), Math.max(sb, edge), Math.max(sl, edge)];
+  const grow = (rect: DOMRect) => new DOMRect(rect.x - ml, rect.y - mt, rect.width + ml + mr, rect.height + mt + mb);
   // Where it paints is kept on the page, not the screen, so a scroll of the window moves nothing: the window's scroll is
   // no element's, and an element the scroll does move against the page (a fixed or sticky one) changes its place.
   const near = [box, ...textBoxes(element)].map(grow);
@@ -452,7 +516,7 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
   const reach = near.map((rect) => ({ rect: onPage(rect), clips: clip }));
   const placed = onPage(box);
   const scroll = element === document.scrollingElement ? [0, 0] : [element.scrollLeft, element.scrollTop];
-  const place = [placed.x, placed.y, box.width, box.height, ...scroll, margin].join();
+  const place = [placed.x, placed.y, box.width, box.height, ...scroll, mt, mr, mb, ml].join();
   // The overflow of <html>, and of <body> under an <html> that leaves it visible, is the viewport's: it holds the page
   // still or lets it scroll, and clips nothing a measurement shows.
   const viewports = element === document.documentElement || (element === document.body && getComputedStyle(document.documentElement).overflowX === "visible");
@@ -476,7 +540,7 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     full = { names, values, content: content.join("\u0001") };
   }
   // A blur's length is its spread's standard deviation, and three of them hold all but a trace of its weight.
-  const samples = backdrop === undefined ? undefined : 3 * shadowReach(backdrop);
+  const samples = backdrop === undefined ? undefined : 3 * filterReach(backdrop);
   const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, inside: clips.get(element) ?? [], samples, usedElsewhere: false };
   if (resource) return { ...paint, reach: [], usedElsewhere: true };
   return { ...paint, reach: anywhere ? null : reach };
@@ -593,10 +657,10 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): Reached[] | 
   return reach;
 }
 
-// An element's place, as its snapshot reads it: its box on the page, its scroll and how far its shadow and outline reach.
-function placeOf(paint: Paint): { x: number; y: number; width: number; height: number; left: number; top: number; margin: number } {
-  const [x, y, width, height, left, top, margin] = paint.place.split(",").map(Number) as [number, number, number, number, number, number, number];
-  return { x, y, width, height, left, top, margin };
+// An element's place, as its snapshot reads it: its box on the page, its scroll and how far its shadow and outline reach on each side.
+function placeOf(paint: Paint): { x: number; y: number; width: number; height: number; left: number; top: number; margins: string } {
+  const [x, y, width, height, left, top, ...rest] = paint.place.split(",");
+  return { x: Number(x), y: Number(y), width: Number(width), height: Number(height), left: Number(left), top: Number(top), margins: rest.join(",") };
 }
 
 // The boxes that only scrolled between two snapshots, each with how far it moved what it scrolls, when it scrolls its
@@ -609,7 +673,7 @@ function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: Reach
     const was = before.elements.get(element);
     if (!was?.boxed || !is.boxed || was.place === is.place) continue;
     const [a, b] = [placeOf(was), placeOf(is)];
-    if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height || a.margin !== b.margin) continue;
+    if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height || a.margins !== b.margins) continue;
     if (was.pseudo !== is.pseudo || changedParts(was, is).some((part) => part !== "(place)")) continue;
     let plain = true;
     for (let node: Element | null = element; node && plain; node = node.parentElement) {
@@ -646,7 +710,7 @@ function carried(element: Element, was: Paint, is: Paint, scrolled: Map<Element,
   }
   if (!any || was.pseudo !== is.pseudo || changedParts(was, is).some((part) => part !== "(place)")) return false;
   const [a, b] = [placeOf(was), placeOf(is)];
-  return Math.abs(b.x - a.x - x) < 0.01 && Math.abs(b.y - a.y - y) < 0.01 && a.width === b.width && a.height === b.height && a.left === b.left && a.top === b.top && a.margin === b.margin;
+  return Math.abs(b.x - a.x - x) < 0.01 && Math.abs(b.y - a.y - y) < 0.01 && a.width === b.width && a.height === b.height && a.left === b.left && a.top === b.top && a.margins === b.margins;
 }
 
 // A box on the screen, placed on the page.
@@ -740,7 +804,9 @@ async function auditOnce(context: axe.ElementContext, last: boolean, kept: Keepi
   const placeholderFindings: GateFinding[] = [];
   // The pictures keep the still rule on from the first to the last; the Tab walk below runs with transitions, as a page does.
   try {
-    for (const [root, items] of sharingPicture(byRoot)) {
+    for (const [groupRoot, items] of sharingPicture(byRoot)) {
+      const sole = items.length === 1 && !items[0]!.placeholder ? items[0]!.element : undefined;
+      const root = sole && !scrollerAround(sole) && fits(sole) && textBoxes(sole).every((box) => within(box, sole.getBoundingClientRect())) ? sole : groupRoot;
       const verdicts = await measureTexts(root, items, last);
       for (const [index, item] of items.entries()) {
         // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
@@ -1502,10 +1568,36 @@ function scrollerAround(element: Element): HTMLElement | undefined {
   return undefined;
 }
 
-// Whether all of an element's text shows: inside every box that clips it up to `root`, and the screen.
+// The part of an element that non-scrollable ancestors (overflow: hidden or clip, such as line-clamp or truncate)
+// never scroll into view, up to `root`.
+function fixedClip(element: Element, root: Element): DOMRect | null {
+  let clip: DOMRect | null = null;
+  for (let parent = element.parentElement; parent; parent = parent === root ? null : parent.parentElement) {
+    const style = getComputedStyle(parent);
+    const clipX = style.overflowX === "hidden" || style.overflowX === "clip";
+    const clipY = style.overflowY === "hidden" || style.overflowY === "clip";
+    if (!clipX && !clipY) continue;
+    const box = parent.getBoundingClientRect();
+    const next = new DOMRect(clipX ? box.left : -1e9, clipY ? box.top : -1e9, clipX ? box.width : 2e9, clipY ? box.height : 2e9);
+    clip = clip ? meet(clip, next) : next;
+  }
+  return clip;
+}
+
+// Each text line of `element` trimmed to what non-scrollable clips can ever paint; lines permanently
+// hidden outside overflow:hidden|clip (such as clamped overflow lines) are left out.
+function paintableTextBoxes(element: Element, root: Element): DOMRect[] {
+  const boxes = textBoxes(element);
+  const fixed = fixedClip(element, root);
+  if (!fixed) return boxes;
+  return boxes.map((box) => meet(box, fixed)).filter((box) => box.width >= 1 && box.height >= 1);
+}
+
+// Whether all of an element's paintable text shows: inside every box that clips it up to `root`, and the screen.
 function inView(element: Element, root: Element): boolean {
   const clip = clipAround(element, root);
-  return textBoxes(element).every((box) => box.left >= clip.left - 1 && box.right <= clip.right + 1 && box.top >= clip.top - 1 && box.bottom <= clip.bottom + 1);
+  const boxes = paintableTextBoxes(element, root);
+  return boxes.length > 0 && boxes.every((box) => box.left >= clip.left - 1 && box.right <= clip.right + 1 && box.top >= clip.top - 1 && box.bottom <= clip.bottom + 1);
 }
 
 // Whether the page is held: its viewport's overflow hidden or clipped. The viewport takes <html>'s
@@ -1621,9 +1713,14 @@ async function measureParts(root: Element, items: Measured[], verdicts: Map<Meas
       const region = item.element === anchored && anchoredRegion ? anchoredRegion : regionOf(item.element, root);
       const seen = tried.get(item)!;
       // A line the last picture showed whole is measured, so a later scroll that takes it off the screen
-      // does not bring it back: a screenful of lines costs one picture, not one each.
+      // does not bring it back: a screenful of lines costs one picture, not one each. Lines permanently
+      // clipped away by overflow:hidden|clip (such as line-clamp) can never be scrolled into view.
+      const fixed = fixedClip(item.element, root);
       const boxes = textBoxes(item.element);
-      boxes.forEach((box, i) => within(box, region) && seen.add(i));
+      boxes.forEach((box, i) => {
+        const shown = fixed ? meet(box, fixed) : box;
+        if (shown.width < 1 || shown.height < 1 || within(shown, region)) seen.add(i);
+      });
       const index = boxes.findIndex((_, i) => !seen.has(i));
       if (index >= 0) {
         next = { item, index };
