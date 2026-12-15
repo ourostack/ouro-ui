@@ -496,6 +496,8 @@ interface ModelItemsProps {
   footer?: ReactNode;
 }
 
+const scrollClass = "min-h-0 flex-1 overflow-y-auto overscroll-contain outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+
 /**
  * The models the search matches, under their headings, with the search at the top of a long list. Before a search, the
  * models marked `more` (but the chosen one) wait under a More models row at the end.
@@ -537,7 +539,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   if (!searchable) {
     return (
       <>
-        <div ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        <div ref={scrollRef} data-ouro-control="model-picker" role="group" data-ouro-part="list" data-slot="model-picker-list" className={scrollClass}>
           {items}
         </div>
         {footerOf(footer)}
@@ -566,9 +568,9 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       <BaseMenu.Empty data-slot="model-picker-empty" className={emptyClass}>
         {emptyLabel}
       </BaseMenu.Empty>
-      <BaseMenu.List ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        {items}
-      </BaseMenu.List>
+      <div ref={scrollRef} data-ouro-control="model-picker" role="group" data-ouro-part="list" data-slot="model-picker-list" className={`${scrollClass} border-0 border-t border-solid border-border`}>
+        <BaseMenu.List>{items}</BaseMenu.List>
+      </div>
       {footerOf(footer)}
     </>
   );

@@ -13,7 +13,7 @@
       {"part": "effort-option", "role": "menuitemradio", "portal": true},
       {"part": "context-window-option", "role": "menuitemradio", "portal": true},
       {"part": "search", "role": "searchbox", "portal": true},
-      {"part": "list", "role": "menu", "portal": true}
+      {"part": "list", "role": "group", "portal": true}
     ]
   }
 }
