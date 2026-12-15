@@ -13,7 +13,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import { footerClass, iosBackdrop, sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
-import { dialogSizes, dialogSizeWarning, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
+import { dialogSizes, dialogSizeWarning, guardDialogFocusListeners, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
 export type { DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
@@ -279,10 +279,13 @@ export function DialogPopupUnchecked({
  */
 function useHeldTop(): (popup: HTMLElement) => () => void {
   return useCallback((popup: HTMLElement) => {
+    const unguardFocus = guardDialogFocusListeners(popup);
     const viewport = popup.parentElement!;
     // Where the popup's top is held, from the viewport's top: where the viewport centred it when it opened.
     let held: number | undefined;
     let screenHeight: number | undefined;
+    let paddingBottom = 0;
+    let reopenFrame = 0;
     // A relative offset from where the viewport's centring puts it, so the popup's own margins (Lightbox's full
     // screen) stay as they are.
     const place = () => {
@@ -293,32 +296,49 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
       }
       const viewportHeight = viewport.clientHeight;
       // A window of a new height centres it again; a width change (a page's scroll bar coming or going) does not.
-      if (screenHeight !== viewportHeight) held = undefined;
-      screenHeight = viewportHeight;
+      if (screenHeight !== viewportHeight) {
+        held = undefined;
+        screenHeight = viewportHeight;
+        paddingBottom = parseFloat(getComputedStyle(viewport).paddingBottom);
+      }
       const height = popup.offsetHeight;
       const natural = popup.offsetTop - (parseFloat(popup.style.top) || 0);
-      const lowest = viewportHeight - parseFloat(getComputedStyle(viewport).paddingBottom) - height;
+      const lowest = viewportHeight - paddingBottom - height;
       held ??= natural;
       // Taller than the room, it stays where the viewport puts it; otherwise as near the held top as it fits.
       // Stryker disable next-line EqualityOperator: at natural === lowest the popup fills the room, so held >= lowest and both give 0.
-      popup.style.top = `${natural > lowest ? 0 : Math.min(held, lowest) - natural}px`;
+      const top = `${natural > lowest ? 0 : Math.min(held, lowest) - natural}px`;
+      if (popup.style.top !== top) popup.style.top = top;
     };
     place();
     const content = new ResizeObserver(place);
     content.observe(popup);
     const screen = new ResizeObserver(place);
     screen.observe(viewport);
-    // A same-size reopen need not notify ResizeObserver.
-    const state = new MutationObserver(place);
+    // A same-size reopen need not notify ResizeObserver, so one frame after it opens, place it if nothing has. Opening
+    // forces no layout of its own: the observers report the new geometry after layout.
+    const state = new MutationObserver(() => {
+      cancelAnimationFrame(reopenFrame);
+      if (popup.hasAttribute("data-closed") || popup.hidden) {
+        held = undefined;
+        screenHeight = undefined;
+        return;
+      }
+      reopenFrame = requestAnimationFrame(() => {
+        if (held === undefined) place();
+      });
+    });
     state.observe(popup, { attributes: true, attributeFilter: ["data-closed"] });
     // Stryker disable next-line BlockStatement: the observers watch a popup and viewport that are leaving the page, so no test sees them stop.
     return () => {
+      cancelAnimationFrame(reopenFrame);
       // Stryker disable next-line CallExpression: as above.
       content.disconnect();
       // Stryker disable next-line CallExpression: as above.
       screen.disconnect();
       // Stryker disable next-line CallExpression: as above.
       state.disconnect();
+      unguardFocus();
     };
   },
   // Stryker disable next-line ArrayDeclaration: the callback reads nothing from render, so any dependency list keeps it.

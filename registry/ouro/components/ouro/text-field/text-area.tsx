@@ -440,8 +440,9 @@ export function TextArea(props: TextAreaProps): JSX.Element {
   // The text rewraps when the width changes (a rotated phone, a resized window). The refit
   // runs in the next frame, never inside the observer's callback: a height set there is a new
   // observation the browser cannot deliver in the same frame, which it reports on the window
-  // as "ResizeObserver loop completed with undelivered notifications".
-  useEffect(() => {
+  // as "ResizeObserver loop completed with undelivered notifications". Registered in
+  // useLayoutEffect so a flushSync inside another observer never starts it mid-delivery.
+  useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: observing on the native path only refits to the same height.
     if (!autoGrow || native) return;
     const textarea = textareaRef.current!;

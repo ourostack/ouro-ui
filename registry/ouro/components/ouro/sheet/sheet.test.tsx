@@ -19,10 +19,11 @@ import {
   SheetTrigger,
   SheetViewport,
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
-import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
+import { guardSheetFocusListeners, registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { audit, axeExclude, describeFindings } from "@/registry/ouro/lib/ouro/testing/axe";
 import { paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -1177,6 +1178,14 @@ describe("close control", () => {
     expect(ms(getComputedStyle(popup()!).transitionDuration.split(",")[0]!)).toBe(ms(duration));
   });
 
+  it("follows a side that changes while open, through the memoized context", async () => {
+    const { rerender } = await render(<Sheet title="Filters" side="bottom" open onOpenChange={() => {}}>Body</Sheet>);
+    await settled();
+    expect(popup()!.getAttribute("data-side")).toBe("bottom");
+    await rerender(<Sheet title="Filters" side="right" open onOpenChange={() => {}}>Body</Sheet>);
+    expect(popup()!.getAttribute("data-side")).toBe("right");
+  });
+
   it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
     const { rerender } = await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();
@@ -2212,5 +2221,256 @@ describe("SheetContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+});
+
+describe("keepMounted", () => {
+  it.each([true, false])("keeps a closed sheet mounted, hidden and non-interactive, and opens the same node cleanly (modal %s)", async (modal) => {
+    await page.viewport(1280, 800);
+    const onPage = vi.fn();
+    const onOpenChange = vi.fn();
+    function KeptPage() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <main style={{ height: 1600 }}>
+            <h1>Settings</h1>
+            <Button onClick={onPage}>Page action</Button>
+            <Button onClick={() => setOpen(true)}>Open sheet</Button>
+            <Button>After page</Button>
+          </main>
+          <Sheet
+            title="Details"
+            side="right"
+            modal={modal}
+            {...(!modal ? { scrim: true, closeOnOutsidePress: true } : {})}
+            keepMounted
+            open={open}
+            onOpenChange={(next) => {
+              onOpenChange(next);
+              setOpen(next);
+            }}
+          >
+            <input aria-label="Note" style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)" }} />
+            <Button>Inside action</Button>
+          </Sheet>
+        </>
+      );
+    }
+    await render(<KeptPage />);
+
+    // Pre-mounted while closed, hidden from sight, pointer, keyboard and assistive technology.
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(sheet!.checkVisibility()).toBe(false);
+    expect(viewport()!.hidden).toBe(true);
+    expect(getComputedStyle(viewport()!).display).toBe("none");
+    const layer = modal ? backdrop() : document.querySelector<HTMLElement>('[data-ouro="sheet-scrim-backdrop"]');
+    expect(layer).not.toBeNull();
+    expect(layer!.hidden).toBe(true);
+    expect(getComputedStyle(layer!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Inside action" }).elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Close" }).elements()).toHaveLength(0);
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    const pageAction = page.getByRole("button", { name: "Page action" }).element() as HTMLElement;
+    const openSheet = page.getByRole("button", { name: "Open sheet" }).element() as HTMLElement;
+    const afterPage = page.getByRole("button", { name: "After page" }).element() as HTMLElement;
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    expect(getComputedStyle(document.documentElement).overflow).not.toBe("hidden");
+
+    // Tab walks the page and skips the hidden sheet completely.
+    pageAction.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(openSheet);
+    await pressTab();
+    expect(document.activeElement).toBe(afterPage);
+    expect(sheet!.contains(document.activeElement)).toBe(false);
+
+    // Page stays reachable by pointer without spuriously calling onOpenChange.
+    const box = pageAction.getBoundingClientRect();
+    expect(pageAction.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
+    await userEvent.click(pageAction);
+    expect(onPage).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // Opening reveals the same mounted DOM node with proper modal/non-modal semantics and zero axe violations.
+    await userEvent.click(openSheet);
+    await expect.element(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect(sheet!.hidden).toBe(false);
+    expect(sheet!.checkVisibility()).toBe(true);
+    expect(sheet!.getAttribute("aria-modal")).toBe(modal ? "true" : null);
+    expect(sheet!.contains(document.activeElement)).toBe(true);
+    if (modal) expect(pageAction.closest('[aria-hidden="true"], [inert]')).not.toBeNull();
+    else expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    // Closing hides the same node again and leaves no focus guards or hidden/inert state on the page.
+    if (modal) await userEvent.keyboard("{Escape}");
+    else await userEvent.click(pageAction);
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    if (!modal) expect(onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps child state across close and reopen with keepMounted, and unmounts when keepMounted is false", async () => {
+    await render(
+      <Sheet title="Draft" keepMounted trigger={<Button>Open</Button>}>
+        <input aria-label="Draft note" />
+      </Sheet>,
+    );
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    await userEvent.type(page.getByRole("textbox", { name: "Draft note" }), "remember me");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+
+    // Reopening shows the same node with the typed input value preserved.
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect((page.getByRole("textbox", { name: "Draft note" }).element() as HTMLInputElement).value).toBe("remember me");
+
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted.splice(0)) node.remove();
+
+    // Without keepMounted (or keepMounted={false}), the closed sheet is not mounted in the page.
+    await render(
+      <Sheet title="Ephemeral" keepMounted={false} trigger={<Button>Open</Button>}>
+        <p>Body</p>
+      </Sheet>,
+    );
+    expect(popup()).toBeNull();
+  });
+});
+
+let guarded: HTMLDivElement;
+const fresh = () => {
+  guarded = document.createElement("div");
+  document.body.append(guarded);
+  return guarded;
+};
+
+describe("guardSheetFocusListeners", () => {
+  afterEach(() => guarded.remove());
+
+  it("leaves off a bubbling focusin listener, and removing it is harmless", () => {
+    const listener = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("keeps capture listeners and other event types", () => {
+    const capture = vi.fn();
+    const click = vi.fn();
+    guardSheetFocusListeners(fresh());
+    const object = vi.fn();
+    guarded.addEventListener("focusin", capture, true);
+    guarded.addEventListener("focusin", object, { capture: true });
+    guarded.addEventListener("click", click);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.click();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(object).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    guarded.removeEventListener("focusin", capture, true);
+    guarded.removeEventListener("click", click);
+    guarded.click();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a focusout listener while open, and skips it once closed or ending", () => {
+    const fn = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", fn);
+    guarded.addEventListener("focusout", object);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(object.handleEvent).toHaveBeenCalledTimes(1);
+    guarded.setAttribute("data-closed", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    guarded.removeAttribute("data-closed");
+    guarded.setAttribute("data-ending-style", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    guarded.removeAttribute("data-ending-style");
+    guarded.removeEventListener("focusout", fn);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls a focusout listener on the popup, once for a repeated add, and ignores a null listener", () => {
+    const spy = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(guarded);
+  });
+
+  it("hands the popup its own listener methods back when the sheet unmounts", async () => {
+    const { rerender } = await render(
+      <Sheet title="Save" open onOpenChange={() => {}}>
+        <Body />
+      </Sheet>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Save" })).toBeVisible();
+    const element = popup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+  });
+
+  it("puts the popup's own methods back, whether or not it had its own", () => {
+    const bare = fresh();
+    const undo = guardSheetFocusListeners(bare);
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeDefined();
+    undo();
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(bare, "removeEventListener")).toBeUndefined();
+
+    const own = fresh();
+    const add = vi.fn();
+    const remove = vi.fn();
+    Object.defineProperty(own, "addEventListener", { value: add, configurable: true, writable: true });
+    Object.defineProperty(own, "removeEventListener", { value: remove, configurable: true, writable: true });
+    guardSheetFocusListeners(own)();
+    expect(own.addEventListener).toBe(add);
+    expect(own.removeEventListener).toBe(remove);
   });
 });
