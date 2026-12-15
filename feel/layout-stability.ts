@@ -1469,7 +1469,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneFrame?: number; goneAt?: number }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1778,7 +1778,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
       if (entry?.status === "gone") {
-        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
+        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: `${entry.goneReason ?? "vanished-hidden"} gone${entry.goneFrame}/${entry.goneAt}ms op${state.opacity.toFixed(2)} conn${element.isConnected}` });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
       if (phaseFrames[phase] >= 3) observed.transient += 1;
@@ -1798,7 +1798,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const reason = goneReasonOf(state);
       if (reason) {
         entry.status = "gone";
-        entry.goneReason = reason;
+        entry.goneReason = reason; entry.goneFrame = frame; entry.goneAt = Math.round(atMs);
       }
     }
     if (reappeared.length > 0) {
