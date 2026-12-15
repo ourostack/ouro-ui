@@ -2171,6 +2171,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /** One engine layout unit (1/64 px): a size re-measured by a single unit is rounding, and paints the same pixels. */
+  const LAYOUT_UNIT = 1 / 64;
   const rowParents = new Map<Element, number>();
   const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
 
@@ -2185,7 +2187,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if ([...finishing].some((target) => target === element || target.contains(element))) continue;
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
-        const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
+        const valuePx = Math.max(0, ...changes.filter((value) => value > LAYOUT_UNIT && value < 1));
         if (valuePx > 0) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }

@@ -1,0 +1,1 @@
+- Fixed: Ouro Feel's subpixel shift measure ignores a size that is re-measured by one layout unit (1/64 px), which paints the same pixels.
