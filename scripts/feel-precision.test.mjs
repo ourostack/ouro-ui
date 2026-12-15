@@ -1051,7 +1051,7 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(snapped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /with 15\.0px \(50%\) in one|jumped 15\.0px on the release/, engine.name());
       const eased = await dragAndRelease(page, "linear");
       assert.equal(eased.measures.motionSettleJumps, 1, `${engine.name()} linear: ${JSON.stringify(eased.motionDetails)}`);
-      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
+      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes \(steps, as px\/ms\/px scrolled: (\d+\.\d\/\d+\/0\.0(, )?)+\)$/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
       await page.close();
