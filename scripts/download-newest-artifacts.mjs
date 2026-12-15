@@ -80,27 +80,64 @@ export function newestPerName(artifacts, prefix) {
 const api = (path, token) =>
   globalThis.fetch(`https://api.github.com/${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
 
+const PAGE_SIZE = 100;
+
+/**
+ * A `(perPage, page)` window whose offset range straddles `boundary` (`100 * k`) with maximum
+ * margin on both sides (`perPage` in `[60..90]`, at least 33 rows above and below). Fetching this
+ * window catches any artifact that slipped across a `per_page=100` boundary under concurrent
+ * uploads or read-replica lag between consecutive pages.
+ */
+export function bridgeQuery(boundary) {
+  let best = { perPage: 67, page: 2, margin: 0 };
+  for (let perPage = 60; perPage <= 90; perPage += 1) {
+    const rem = boundary % perPage;
+    const margin = Math.min(rem, perPage - rem);
+    if (margin > best.margin) best = { perPage, page: Math.floor(boundary / perPage) + 1, margin };
+  }
+  return { perPage: best.perPage, page: best.page };
+}
+
 /**
  * Every artifact of a run, following the pages. The pages are offsets into a list that grows while other
- * jobs upload, so a row can slip past them or show up twice; a listing whose distinct ids fall short of
- * the total is read again from the first page, after a pause (#4810).
+ * jobs upload, and consecutive requests can hit replicas a second apart so a row right on a 100-item
+ * boundary lands past page 1 on the fresher replica and before page 2 on the older one (run 49362111865).
+ * Each attempt keeps the largest `total_count` seen across its pages, bridges every full `per_page=100`
+ * boundary with an offset-shifted window (`bridgeQuery`), and unions every observed id across retries so
+ * a listing never drops an artifact it already saw (#4810).
  * @param {{ get?: (path: string) => Promise<Response>, wait?: (ms: number) => Promise<unknown>, attempts?: number }} [io]
  */
 export async function listArtifacts(repo, run, token, { get = (path) => api(path, token), wait = delay, attempts = 4 } = {}) {
+  const allById = new Map();
   for (let attempt = 1; ; attempt += 1) {
     const byId = new Map();
-    let total;
+    const fullPages = [];
+    let maxTotal = 0;
     for (let page = 1; ; page += 1) {
-      const response = await get(`repos/${repo}/actions/runs/${run}/artifacts?per_page=100&page=${page}`);
+      const response = await get(`repos/${repo}/actions/runs/${run}/artifacts?per_page=${PAGE_SIZE}&page=${page}`);
       if (!response.ok) throw new Error(`listing the artifacts of run ${run} failed: ${response.status}`);
       const body = await response.json();
       for (const artifact of body.artifacts) byId.set(artifact.id, artifact);
-      total = body.total_count;
-      if (byId.size >= total || body.artifacts.length === 0) break;
+      if (body.artifacts.length === PAGE_SIZE) fullPages.push(page);
+      maxTotal = Math.max(maxTotal, body.total_count);
+      if (byId.size >= maxTotal || body.artifacts.length === 0) break;
     }
-    if (byId.size >= total || attempt === attempts) {
-      if (byId.size < total) console.warn(`run ${run} lists ${total} artifacts, but its pages held ${byId.size}`);
-      return [...byId.values()];
+    const boundaries = fullPages.map((page) => page * PAGE_SIZE).filter((boundary) => boundary < maxTotal);
+    if (boundaries.length > 0) {
+      const bridged = await Promise.all(
+        boundaries.map(async (boundary) => {
+          const { perPage, page } = bridgeQuery(boundary);
+          const response = await get(`repos/${repo}/actions/runs/${run}/artifacts?per_page=${perPage}&page=${page}`);
+          if (!response.ok) throw new Error(`listing the artifacts of run ${run} failed: ${response.status}`);
+          return response.json();
+        }),
+      );
+      for (const body of bridged) for (const artifact of body.artifacts) byId.set(artifact.id, artifact);
+    }
+    for (const [id, artifact] of byId) allById.set(id, artifact);
+    if (byId.size >= maxTotal || attempt === attempts) {
+      if (byId.size < maxTotal) console.warn(`run ${run} lists ${maxTotal} artifacts, but its pages held ${byId.size}`);
+      return [...allById.values()];
     }
     await wait(5000 * attempt);
   }

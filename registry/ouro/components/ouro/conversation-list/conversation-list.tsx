@@ -990,6 +990,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const controls = useRef(new Map<string, HTMLButtonElement>());
   const latest = useRef<Laid | null>(null);
   const clips = useRef<HTMLElement[] | null>(null);
+  // The boxes around the list that clip it, as the first observer callback found them. They are the list's ancestors, which
+  // stay while it is mounted, so a list hidden and shown again (an <Activity> revealed) reads no style to find them again.
+  const boxes = useRef<{ clips: HTMLElement[]; scroller: Element | null } | null>(null);
   const scroller = useRef<Element | null>(null);
   // Whether the list has been scrolled since it mounted.
   const scrolled = useRef(false);
@@ -1218,17 +1221,21 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const onResize = () => {
       // Stryker disable next-line ConditionalExpression: finding the clips again would find the same boxes, which `found` already holds
       if (!clips.current) {
-        let scrolls: HTMLElement | undefined;
-        for (let node = list.parentElement; node; node = node.parentElement) {
-          const { overflowY } = getComputedStyle(node);
-          if (overflowY === "visible") continue;
-          found.push(node);
-          // Stryker disable next-line LogicalOperator: the window reads the list's rectangle against each clip, so which scroller is kept changes only where scroll events are filtered
-          // Stryker disable next-line ConditionalExpression: same reason, the kept scroller does not change what the window shows
-          if (!scrolls && /auto|scroll/.test(overflowY)) scrolls = node;
+        if (boxes.current) found = boxes.current.clips;
+        else {
+          let scrolls: HTMLElement | undefined;
+          for (let node = list.parentElement; node; node = node.parentElement) {
+            const { overflowY } = getComputedStyle(node);
+            if (overflowY === "visible") continue;
+            found.push(node);
+            // Stryker disable next-line LogicalOperator: the window reads the list's rectangle against each clip, so which scroller is kept changes only where scroll events are filtered
+            // Stryker disable next-line ConditionalExpression: same reason, the kept scroller does not change what the window shows
+            if (!scrolls && /auto|scroll/.test(overflowY)) scrolls = node;
+          }
+          boxes.current = { clips: found, scroller: scrolls ?? document.scrollingElement };
         }
         clips.current = found;
-        scroller.current = scrolls ?? document.scrollingElement;
+        scroller.current = boxes.current.scroller;
         document.addEventListener("scroll", onScroll, { capture: true });
         addEventListener("resize", onResize);
         // Boxes above the list are observed after this frame, or the observer reports their first sizes as a loop.
