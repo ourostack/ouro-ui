@@ -316,8 +316,7 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
 /** After a touch or pen opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
-  const input = lastInput();
-  if (input !== "touch" && input !== "pen") return undefined;
+  const byTouch = () => lastInput() === "touch" || lastInput() === "pen";
   let pressed = false;
   const press = () => {
     pressed = true;
@@ -325,7 +324,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   popup.addEventListener("pointerdown", press, { once: true });
   // Base UI may place focus in the search after the frames below, on a slow device, so until a press, focus that lands there comes back to the sheet.
   const leave = (event: FocusEvent) => {
-    if (!pressed && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
+    if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
   };
   popup.addEventListener("focusin", leave);
   let outer = 0;
@@ -333,7 +332,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   outer = requestAnimationFrame(() => {
     inner = requestAnimationFrame(() => {
       const active = popup.ownerDocument.activeElement;
-      if (!pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
+      if (byTouch() && !pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
     });
   });
   return () => {
