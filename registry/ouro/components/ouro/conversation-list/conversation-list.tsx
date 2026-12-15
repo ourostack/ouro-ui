@@ -1316,7 +1316,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       settleOpening();
       // A scroll changes no row's height, and the observer measures the rows it draws once the page is laid out, so a
       // scroll's own sync reads none, unless a row is held in view while the heights around it settle.
-      const changed = fromScroll && !keepInView.current ? false : measure();
+      const changed = (!fromScroll || keepInView.current !== null) && measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
         keepInView.current = { key: focusNext.current!, block: "nearest" };
