@@ -180,6 +180,7 @@ describe("ModelPicker", () => {
     expect(picked).toHaveBeenCalledTimes(1);
     await userEvent.keyboard("{ArrowDown}");
     await settled(popup);
+    expect(search()!.placeholder).toBe("Search");
     await userEvent.keyboard("{Escape}");
     await closed();
     expect(document.activeElement).toBe(trigger());
@@ -550,6 +551,23 @@ describe("ModelPicker more models", () => {
 });
 
 describe("ModelPicker marks", () => {
+  it("names the button by its label, model and effort, leaving out what it has none of, and shrinks to the mark only when the model has one", async () => {
+    const withMark: ModelPickerModels = [
+      { value: "a", name: "Alpha", provider: "Acme", efforts: ["low", "high"], defaultEffort: "high" },
+      { value: "b", name: "Beta" },
+    ];
+    const { trigger, rerender, picker } = await render(<ModelPicker label="Model" models={withMark} defaultValue="a" />);
+    expect(trigger().getAttribute("aria-label")).toBe("Model, Alpha, High");
+    expect(picker().querySelector('[data-slot="model-picker-forms"]')!.className).toContain("sr-only");
+    expect(picker().querySelector('[data-slot="model-picker-sizer-mark"]')).not.toBeNull();
+    await rerender(<ModelPicker label="Model" models={withMark} defaultValue="b" />);
+    expect(trigger().getAttribute("aria-label")).toBe("Model, Beta");
+    expect(picker().querySelector('[data-slot="model-picker-forms"]')!.className).not.toContain("sr-only");
+    expect(picker().querySelector('[data-slot="model-picker-sizer-mark"]')).toBeNull();
+    await rerender(<ModelPicker label="Model" models={withMark} />);
+    expect(trigger().getAttribute("aria-label")).toBe("Model");
+  });
+
   it("marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={[...providers, { value: "plain", name: "Plain" }]} defaultValue="sol" />);
     await open(trigger());
