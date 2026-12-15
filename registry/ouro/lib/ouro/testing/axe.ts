@@ -804,9 +804,7 @@ async function auditOnce(context: axe.ElementContext, last: boolean, kept: Keepi
   const placeholderFindings: GateFinding[] = [];
   // The pictures keep the still rule on from the first to the last; the Tab walk below runs with transitions, as a page does.
   try {
-    for (const [groupRoot, items] of sharingPicture(byRoot)) {
-      const sole = items.length === 1 && !items[0]!.placeholder ? items[0]!.element : undefined;
-      const root = sole && !scrollerAround(sole) && fits(sole) && textBoxes(sole).every((box) => within(box, sole.getBoundingClientRect())) ? sole : groupRoot;
+    for (const [root, items] of sharingPicture(byRoot)) {
       const verdicts = await measureTexts(root, items, last);
       for (const [index, item] of items.entries()) {
         // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
