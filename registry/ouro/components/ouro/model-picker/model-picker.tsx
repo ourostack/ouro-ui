@@ -318,10 +318,10 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
   const byTouch = () => lastInput() !== "keyboard";
   let pressed = false;
-  const press = () => {
-    pressed = true;
+  const press = (event: PointerEvent) => {
+    if ((event.target as Element).closest("[data-ouro-part=search]")) pressed = true;
   };
-  popup.addEventListener("pointerdown", press, { once: true });
+  popup.addEventListener("pointerdown", press);
   // Base UI may place focus in the search after the frames below, on a slow device, so until a press, focus that lands there comes back to the sheet.
   const leave = (event: FocusEvent) => {
     if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
