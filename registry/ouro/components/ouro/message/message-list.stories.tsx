@@ -822,7 +822,11 @@ function FindChat() {
   const [current, setCurrent] = useState(1);
   const [count, setCount] = useState(0);
   return (
-    <div style={{ display: "grid", gap: 8, maxWidth: 480 }}>
+    <div
+      data-ouro-allow="overlap near-miss"
+      data-ouro-allow-why="Jump to latest floats over the messages behind it when scrolled up to a match, as a floating control does by design."
+      style={{ display: "grid", gap: 8, maxWidth: 480 }}
+    >
       <label style={{ display: "grid", gap: 4 }}>
         <span>Find</span>
         <input data-test-harness value={query} onChange={(event) => setQuery(event.target.value)} />
