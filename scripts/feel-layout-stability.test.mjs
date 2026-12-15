@@ -1139,7 +1139,6 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
            box.style.height = "100px";
            await frames(1);
            box.removeAttribute("data-ouro-moving");
-           await frames(2);
            box.style.height = "112px";
            await frames(2);`,
           true,
