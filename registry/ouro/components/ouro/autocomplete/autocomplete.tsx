@@ -32,7 +32,7 @@ import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 
 /** One suggestion in the list a trigger opens. */
@@ -249,8 +249,9 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const showing = open || empty;
+  // The list mounts once typing puts a trigger character in the text, or once it shows, never for plain typing.
   const [warmed, setWarmed] = useState(false);
-  if ((state.focused || showing) && !warmed) setWarmed(true);
+  if (showing && !warmed) setWarmed(true);
   const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
   // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
   useLayoutEffect(() => {
@@ -281,7 +282,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         "aria-controls": open ? listId : undefined,
         "aria-activedescendant": open ? `${listId}-${current}` : undefined,
         onKeyDown,
-        ...watchedHandlers(control.props, state),
+        ...watchedHandlers(control.props, state, () => setWarmed(true)),
       } as ControlProps & Record<string, unknown>)}
       {warmed && (
       <SuggestionList
@@ -361,14 +362,14 @@ interface SuggestionState {
   items: readonly AutocompleteItem[];
   open: boolean;
   empty: boolean;
-  focused: boolean;
   current: number;
   anchorAt: number;
   setActive: (index: number) => void;
   setFocused: (focused: boolean) => void;
   setDismissed: (start: number) => void;
   setPicked: (picked: PickedText) => void;
-  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => void;
+  /** Looks for a trigger at the caret, and says whether the text holds any trigger character. */
+  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => boolean;
 }
 
 function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionState {
@@ -400,18 +401,27 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
 
   const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
-    // Null for an input type with no caret (email, number), which finds no match.
-    const caret = element.selectionStart!;
-    const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    if (sameAutocompleteMatch(lastMatch.current, next)) return;
+    const text = element.value;
+    // Text with no trigger character has no match, so the caret, which a rich editor walks its text to find, is not read.
+    const triggered = hasAutocompleteTrigger(text, triggers);
+    const next = triggered ? caretMatch(element, text, triggers) : null;
+    if (sameAutocompleteMatch(lastMatch.current, next)) return triggered;
     lastMatch.current = next;
     setMatch(next);
     if (next) setAnchorAt(next.start);
     setActive(0);
     if (next?.start !== dismissed) setDismissed(null);
+    return triggered;
   };
 
-  return { match, trigger, items, open, empty, focused, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+  return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+}
+
+/** The trigger at the caret of `element`, whose text is `text`, or null while text is selected. */
+function caretMatch(element: HTMLTextAreaElement | HTMLInputElement, text: string, triggers: readonly AutocompleteTrigger[]): AutocompleteMatch | null {
+  // Null for an input type with no caret (email, number), which finds no match.
+  const caret = element.selectionStart!;
+  return element.selectionEnd === caret ? findMatch(text, caret, triggers) : null;
 }
 
 /** A catalogue's emoji as a suggestion in a skin tone: its name, its token as the description and what it inserts, and its image. */
@@ -477,11 +487,14 @@ function useActiveInView(activeId: string | undefined): void {
   }, [activeId]);
 }
 
-/** The field's handlers that look for a trigger at the caret, or open and close the list, then run its own. */
-function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProps {
+/**
+ * The field's handlers that look for a trigger at the caret, or open and close the list, then run its own.
+ * Typing that puts a trigger character in the text calls `warm`, so the list is mounted before it opens.
+ */
+function watchedHandlers(own: ControlProps, state: SuggestionState, warm: () => void): ControlProps {
   return {
     onInput: (event) => {
-      state.evaluate(event.currentTarget);
+      if (state.evaluate(event.currentTarget)) warm();
       own.onInput?.(event);
     },
     onSelect: (event) => {
