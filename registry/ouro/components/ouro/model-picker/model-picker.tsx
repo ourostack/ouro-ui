@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { createContext, useContext, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   badgeClass,
@@ -313,19 +313,18 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
+/** After a press opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
-  const input = lastInput();
-  if (input !== "touch" && input !== "pen") return undefined;
+  const byTouch = () => lastInput() !== "keyboard";
   let pressed = false;
-  const press = () => {
-    pressed = true;
+  const press = (event: PointerEvent) => {
+    if ((event.target as Element).closest("[data-ouro-part=search]")) pressed = true;
   };
-  popup.addEventListener("pointerdown", press, { once: true });
+  popup.addEventListener("pointerdown", press);
   // Base UI may place focus in the search after the frames below, on a slow device, so until a press, focus that lands there comes back to the sheet.
   const leave = (event: FocusEvent) => {
-    if (!pressed && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
+    if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
   };
   popup.addEventListener("focusin", leave);
   let outer = 0;
@@ -333,7 +332,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   outer = requestAnimationFrame(() => {
     inner = requestAnimationFrame(() => {
       const active = popup.ownerDocument.activeElement;
-      if (!pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
+      if (byTouch() && !pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
     });
   });
   return () => {
@@ -342,6 +341,12 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
     popup.removeEventListener("pointerdown", press);
     popup.removeEventListener("focusin", leave);
   };
+}
+
+/** Base UI sends focus that lands on the sheet itself on to the search; after a touch or pen it stays, so the phone's keyboard stays down. */
+function keepSheetFocus(event: ReactFocusEvent<HTMLDivElement> & { preventBaseUIHandler: () => void }) {
+  const input = lastInput();
+  if (event.target === event.currentTarget && (input === "touch" || input === "pen")) event.preventBaseUIHandler();
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
@@ -361,7 +366,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
-          <BaseMenu.Popup tabIndex={-1} ref={sheet ? takeFocus : undefined} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
+          <BaseMenu.Popup tabIndex={-1} ref={sheet ? takeFocus : undefined} onFocus={sheet ? keepSheetFocus : undefined} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
             {sheet && sheetTitle(label)}
             {children}
           </BaseMenu.Popup>

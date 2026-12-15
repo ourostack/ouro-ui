@@ -1,4 +1,3 @@
-import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
@@ -85,15 +84,11 @@ it("has no search row in the sheet of a list of seven models", async () => {
 
 it("puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped", async () => {
   await render(<Kept list={eight} />);
-  const trail: string[] = [];
-  document.addEventListener("focusin", (e) => trail.push(`${(e.target as Element).tagName}.${(e.target as Element).getAttribute("data-ouro-part")} hasFocus=${document.hasFocus()} t=${Math.round(performance.now())} ${new Error().stack?.split("\n").slice(2, 9).join(" | ")}`), true);
   await commands.tap('[data-ouro-part="trigger"]');
   const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
   const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]')!;
   await expect.poll(() => sheet()).not.toBeNull();
   await settled(sheet);
-  await new Promise((r) => setTimeout(r, 1500));
-  if (document.activeElement !== sheet()) throw new Error(`DIAG last=${lastInput()} ${trail.join(" ;; ")}`);
   // The sheet takes focus, not the search, so the keyboard does not cover the list.
   await expect.poll(() => document.activeElement).toBe(sheet());
   const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
