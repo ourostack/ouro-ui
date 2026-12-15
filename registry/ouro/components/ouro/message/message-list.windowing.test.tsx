@@ -4797,7 +4797,7 @@ describe("MessageList windowing", () => {
     };
     const rows = [
       // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
-      <Message id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
+      <Message key="k0" id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
         Unkeyed
       </Message>,
       ...Array.from({ length: 200 }, (_, index) => (
