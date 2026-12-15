@@ -1201,11 +1201,8 @@ const JumpRoom = memo(function JumpRoom({
   const [reserved, setReserved] = useState(false);
   useImperativeHandle(
     control,
-    () => (next) => {
-      if (next) startTransition(() => setReserved(true));
-      else setReserved(false);
-    },
-    // Stryker disable next-line ArrayDeclaration: the handler only calls setReserved, so reinstalling it on each render gives the same behaviour.
+    () => setReserved,
+    // Stryker disable next-line ArrayDeclaration: the handler only returns setReserved, so reinstalling it on each render gives the same behaviour.
     [],
   );
   if (!show || !reserved) return null;

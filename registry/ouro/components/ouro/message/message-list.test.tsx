@@ -2055,6 +2055,24 @@ describe("MessageList", () => {
     expect(tops()).toEqual(before);
   });
 
+  it("mounts JumpRoom synchronously during a keyboard Home reveal instead of deferring it to a later render (#6388)", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} hasOlder />);
+    await act(async () => void (scroller.scrollTop = 0));
+    await settle(scroller);
+    const last = scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')[19]!;
+    last.focus();
+    // Dispatch Home inside flushSync (without flushing low-priority concurrent transitions) so a deferred
+    // startTransition in JumpRoom has not committed when scrollHeight is read immediately after the reveal.
+    flushSync(() => {
+      last.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    });
+    expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    const heightAfterHome = scroller.scrollHeight;
+    await rerender(<Chat items={items} hasOlder loadingOlder />);
+    expect(scroller.scrollHeight).toBe(heightAfterHome);
+  });
+
   it("takes a text node put in a message for no move of the messages, and throws nothing", async () => {
     const { scroller } = await render(<Chat items={history(20, 10)} />);
     // Scrolled up, where the list holds the reader's place for a change that moves messages.
