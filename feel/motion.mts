@@ -643,19 +643,20 @@ for (const engine of engines) {
               }
               // Each press follows a control the one before moved from under the pointer.
               // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
+              const inPopup = target.includes("⇢");
               const second = first.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? first.movedTo) : at;
               await page.mouse.click(second.x, second.y);
-              await paint(page);
+              if (first.movedTo || inPopup) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
-              if (!moved.present) {
+              if (!moved.present && (moved.hiddenBy || inPopup)) {
                 const why = moved.hiddenBy ? `hidden from the rest of the page under ${moved.hiddenBy} after its second press` : "gone after its second press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
                 await page.mouse.move(second.x, second.y);
                 const restingTrigger = await call<string | undefined>(service, "restingTip", target, second.x, second.y, restingTiming.open);
                 return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: [...first.targets, ...moved.targets], restingTrigger };
               }
-              const third = moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
+              const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
               const after = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
@@ -1006,7 +1007,17 @@ for (const engine of engines) {
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
-                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    const ancestorNames = new Set(ancestors.map((step) => step.target));
+                    const belongsToUnvisitedTrigger = (item: Target): boolean => {
+                      if (rested.has(item.target) || restedOn.has(item.target)) return false;
+                      const sep = item.target.indexOf("⇢");
+                      if (sep <= 0) return false;
+                      const owner = item.target.slice(0, sep);
+                      return owner !== target.target && !ancestorNames.has(owner) && shownNames.has(owner) && !seen.has(owner);
+                    };
+                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))])
+                      .filter((item) => !belongsToUnvisitedTrigger(item))
+                      .sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
