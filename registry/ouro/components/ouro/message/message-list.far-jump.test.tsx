@@ -467,6 +467,11 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   const top = reading.getBoundingClientRect().top;
   const removeNewest = edge === "newest" || edge === "both";
   const remaining = ids.filter((id) => (edge === "newest" || `m${id}` !== first.id) && (!removeNewest || id < 195));
+  if (edge === "oldest with an insertion") {
+    // A draw the list asked for in its last frame runs in the task after it, which the held frames do not reach: let it finish, so only the held frames can draw the insertion.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    await settle(scroller);
+  }
   const frames = edge === "oldest with an insertion" ? holdFrames() : null;
   if (frames !== null) {
     const after = remaining.indexOf(Number(first.id.slice(1)) + 1);
