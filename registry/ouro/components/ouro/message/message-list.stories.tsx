@@ -849,6 +849,8 @@ export const Find: Story = {
       last = scroller.scrollTop;
       return still >= 5;
     });
+    // The find opens away from the newest message, so the jump button belongs in the page: wait for it, not for a count of frames.
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]") !== null);
   },
 };
 
