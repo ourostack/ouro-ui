@@ -494,6 +494,26 @@ test("Feel motion attributes keyboard effects to the target or its controlled el
   } finally { await page.close(); }
 });
 
+test("Feel motion lets a reduced-motion fade follow keyboard input but still counts a reduced transform", async () => {
+  const page = await pageWithProbe();
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const [fade, move] = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      const run = async (frames) => {
+        ouroFeel.watchMotion({ case: "reduced-keyboard" });
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        el.animate(frames, { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return ouroFeel.stopMotion(true);
+      };
+      return [await run([{ opacity: 0 }, { opacity: 1 }]), await run([{ transform: "translateY(8px)" }, { transform: "none" }])];
+    });
+    assert.equal(fade.measures.motionKeyboard, 0);
+    assert.equal(move.measures.motionKeyboard, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion records an instant keyboard action and a missing duration token honestly", async () => {
   const page = await pageWithProbe();
   try {
