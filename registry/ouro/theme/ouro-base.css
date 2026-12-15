@@ -542,6 +542,7 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --ouro-state-duration: 0s;
+      --ouro-fade-scroll-name: none;
     }
   }
 }
@@ -577,12 +578,10 @@
 
 @utility ouro-fade-scroll {
   scroll-padding-inline: 3rem;
-  --ouro-fade-scroll-anim: ouro-fade-scroll linear;
-  @media (prefers-reduced-motion: reduce) {
-    --ouro-fade-scroll-anim: none;
-  }
   &:not([data-measured], [data-before], [data-more]) {
-    animation: var(--ouro-fade-scroll-anim);
+    animation-name: var(--ouro-fade-scroll-name, ouro-fade-scroll);
+    animation-duration: auto;
+    animation-timing-function: linear;
     animation-timeline: scroll(self inline);
     animation-range: 0% 100.5%;
   }
