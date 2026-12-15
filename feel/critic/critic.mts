@@ -379,7 +379,7 @@ export function settle(findings: Finding[], minConfidence = 0.5): { kept: Findin
   return { kept: kept.sort((a, b) => a.frame - b.frame), merged, lowConfidence };
 }
 
-/** Asks for groups of findings that report the same defect, whatever their class or frames, and merges each group into its most confident member. A bad answer merges nothing. */
+/** Asks for groups of findings that report the same defect, whatever their class or frames, and merges each group (within one recording; findings of different recordings never merge) into its most confident member. A bad answer merges nothing. */
 export function mergeGroups(findings: Finding[], answer: unknown[] | null): { kept: Finding[]; merged: number } {
   const taken = new Set<number>();
   const groups: number[][] = [];
@@ -388,8 +388,15 @@ export function mergeGroups(findings: Finding[], answer: unknown[] | null): { ke
     if (!Array.isArray(ids)) continue;
     const ok = [...new Set(ids.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < findings.length && !taken.has(i)))];
     if (ok.length < 2) continue;
-    ok.forEach((i) => taken.add(i));
-    groups.push(ok);
+    const bySource = new Map<string, number[]>();
+    for (const i of ok) {
+      const key = (findings[i] as Finding).frames[0]?.split("-")[0] ?? "";
+      bySource.set(key, [...(bySource.get(key) ?? []), i]);
+    }
+    for (const part of bySource.values()) if (part.length >= 2) {
+      groups.push(part);
+      part.forEach((i) => taken.add(i));
+    }
   }
   const drop = new Set<number>();
   for (const g of groups) {
