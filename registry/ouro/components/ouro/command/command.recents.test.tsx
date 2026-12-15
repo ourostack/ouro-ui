@@ -283,6 +283,24 @@ describe("Command recents", () => {
     await expect.poll(() => chips().every((chip) => chip.style.maxWidth === "" || chip.style.maxWidth.endsWith("px"))).toBe(true);
   });
 
+  it("shares no width out while the row is hidden, and shares it once the row shows again", async () => {
+    const long = (word: string) => `${word} of the day with a very long name `.repeat(4);
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command title="Go to" open onOpenChange={() => {}} recents={labels.map((label) => ({ label, onSelect: () => {} }))} items={[{ label: "Bread", onSelect: () => {} }]} />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    await userEvent.type(input(), "b");
+    await expect.poll(() => document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
+    await show([long("Soup"), long("Stew")]);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(chips().map((chip) => chip.style.maxWidth)).toEqual(["", ""]);
+    await userEvent.clear(input());
+    await expect.poll(() => chips().every((chip) => chip.style.maxWidth.endsWith("px"))).toBe(true);
+  });
+
   it("keeps the empty state mounted but silent under the recents, and says it again once the recents hide", async () => {
     await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
     expect(document.querySelector("[data-ouro-command-empty]")).toBeNull();
