@@ -747,6 +747,8 @@ test("text over a skeleton: words on a loading skeleton's bone, or a status line
         ["a status line on a bone", pane(`<span id="status" style="position:absolute; top:0; left:24px">Waiting for the app to start</span>`), "text-overlaps-skeleton"],
         ["a status line floating in the gap between bones", pane(`<p id="status" style="position:absolute; top:56px; left:24px; margin:0">Waiting for the app to start</p>`), "text-floats-over-skeleton-pane"],
         ["shadcn's skeleton by its slot", `${baseStyle}<div style="position:relative; width:320px"><div data-slot="skeleton" style="height:40px; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a status line on a bone that breathes without end, as Skeleton's shimmer does", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><div style="position:relative; width:320px"><div data-ouro="skeleton" style="height:40px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a heading above a bone that breathes", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><h2 style="margin:0">Recipes</h2><div data-ouro="skeleton" style="height:40px; width:320px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div>`, null],
         ["an error over the bones", pane(`<p role="alert" style="position:absolute; top:56px; left:24px; margin:0">Couldn't load. Try again.</p>`), null],
         ["text allowed to overlap", pane(`<p data-ouro-allow="skeleton-overlay" data-ouro-allow-why="a progress caption the design asks for" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
         ["text hidden from assistive technology", pane(`<p aria-hidden="true" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
@@ -1269,6 +1271,24 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
       const beside = await watchScript(tab, page(""), `document.getElementById("row").insertAdjacentHTML("beforeend", '<span id="next">Next</span>'); await frames(2); ${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
       assert.ok(beside.details.some((d) => d.measure === "panelToggleGeometryJumps" && /span#next/.test(d.element)), name("a sibling beside the relabelled toggle shifts sideways"));
       await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("control overlaps under a running transform: a pair whose boxes keep moving between back-to-back reads is not judged, and the same pair at a steady offset is a finding, in Chromium and WebKit", async () => {
+  const html = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; width:80px; border:1px solid #d4d4d8; background:#fff } @keyframes slide { from { transform:translateX(0) } to { transform:translateX(40px) } } #wrap { display:flex; animation:slide 3s linear 1 forwards }</style><div id="wrap"><button id="a">One</button><button id="b" style="margin-inline-start:-20px">Two</button></div>`;
+  const drift = `<script>const a = document.getElementById("a"); const read = a.getBoundingClientRect.bind(a); let n = 0; a.getBoundingClientRect = () => { const r = read(); n += 1; return new DOMRect(r.x + n * 3, r.y, r.width, r.height); };</script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const steady = await watchScript(page, html, "await frames(4);");
+      assert.ok(steady.measures.controlOverlaps > 0, `${engine.name()} steady ${JSON.stringify([steady.measures, steady.unmeasured, steady.details])}`);
+      const moving = await watchScript(page, `${html}${drift}`, "await frames(4);");
+      assert.equal(moving.measures.controlOverlaps ?? 0, 0, `${engine.name()} ${JSON.stringify(moving.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      await page.close();
     } finally {
       await browser.close();
     }

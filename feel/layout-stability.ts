@@ -1126,6 +1126,7 @@ function snapshot(): Snapshot {
     return found;
   };
   const continuous = new Set<Element>();
+  const continuousGeometry = new Set<Element>();
   const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
   const resizableEditors = new Set<Element>();
@@ -1160,6 +1161,7 @@ function snapshot(): Snapshot {
     const isGeometry = properties.some((property) => GEOMETRY_PROPERTIES.has(property));
     if (infinite) {
       if (isGeometry || properties.includes("opacity")) continuous.add(target);
+      if (isGeometry) continuousGeometry.add(target);
       continue;
     }
     finiteAnimated.add(target);
@@ -1193,7 +1195,18 @@ function snapshot(): Snapshot {
   for (const element of document.body.querySelectorAll("*")) {
     if (element.scrollLeft !== 0 || element.scrollTop !== 0) scroll.set(element, [element.scrollLeft, element.scrollTop]);
     if (element.tagName === "SCRIPT" || element.tagName === "STYLE" || element.tagName === "NOSCRIPT" || element.tagName === "TEMPLATE") continue;
-    if ([...continuous].some((target) => target === element || target.contains(element))) continue;
+    if ([...continuous].some((target) => target === element || target.contains(element))) {
+      // A loading skeleton breathes without end, but only its opacity moves: its box holds still, so text over it is judged.
+      if (element.matches(SKELETON) && ![...continuousGeometry].some((target) => target === element || target.contains(element))) {
+        const ownContext = context(element);
+        const visibleBox = ownContext.displayHidden || styleOf(element).visibility !== "visible" ? null : shown(rectOf(element), clipsCached(element));
+        const inView = visibleBox ? intersect(visibleBox, viewport) : null;
+        if (inView && inView.width > TEXT_CONTROL_OVERLAP_PX && inView.height > TEXT_CONTROL_OVERLAP_PX) {
+          skeletons.push({ element, box: inView, raw: rectOf(element), overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+        }
+      }
+      continue;
+    }
     const style = styleOf(element);
     const ownContext = context(element, style);
     if (ownContext.displayHidden || style.visibility === "hidden" || style.visibility === "collapse") {
@@ -1810,7 +1823,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
     // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
     const sharesTransform = (a: Element, b: Element): boolean => {
       for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
       return false;
@@ -1819,7 +1832,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
-    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
@@ -1828,7 +1841,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
       }
       const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
@@ -1858,7 +1871,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          if (!pair) continue;
+          const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
         }
         if (!overlap) continue;
@@ -1879,7 +1894,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.controlOverlap += 1;
         let overlap = controlsCollide(control, other);
         if (overlap) {
-          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          const pair = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          if (!pair) continue;
+          const [controlBox, otherBox] = pair;
           overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
         }
         if (!overlap) continue;

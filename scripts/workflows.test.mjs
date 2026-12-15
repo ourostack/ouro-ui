@@ -1085,7 +1085,7 @@ test("Pages clears a deployment still in progress before it deploys, and deploys
 });
 
 test("Release's pages job timeout leaves headroom over a queued Pages deploy and the 15-minute live namespace wait (#6064)", () => {
-  const pagesJob = workflow("release.yml").split(/^ {2}pages:\n/m)[1].split(/^ {2}publish:\n/m)[0];
+  const pagesJob = workflow("release.yml").split(/^ {2}pages:\n/m)[1].split(/^ {2}finish:\n/m)[0];
   const timeout = Number(pagesJob.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
   assert.ok(timeout >= 45 && timeout <= 60, `release.yml pages timeout-minutes is ${timeout}`);
 });
@@ -1419,14 +1419,26 @@ test("Release deploys Pages itself and fails when the published llms.txt or READ
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
   assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
-  assert.match(release, /^ {4}needs: \[release, pages\]$/m, "and the published page is checked once Pages has deployed");
-  assert.ok(check > deploy);
+  assert.ok(check > deploy, "and the published page is checked once Pages has deployed");
 });
 
-test("the publish job caches no pnpm store: it runs no install, so a cache-save hiccup there cannot red a release", () => {
-  const release = workflow("release.yml");
-  const publish = release.split(/^ {2}publish:\n/m)[1].split(/^ {2}finish:\n/m)[0];
-  assert.doesNotMatch(publish, /cache: pnpm/, "the publish job's check reads only node built-ins and never runs pnpm install, so there is nothing for a pnpm cache to save");
+test("the pages job checks what is published and then starts the next release, as its own steps, with no scope beyond its own", () => {
+  const pages = releaseJobs().pages;
+  const live = pages.indexOf('node scripts/public-registry.mjs verify-live "$TAG" --wait 900');
+  const published = pages.indexOf('node scripts/published-release.mjs "$TAG" --wait 900');
+  const next = pages.indexOf('gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"');
+  assert.ok(live > 0 && published > live && next > published, "the namespace, then the published page, then the next release, each only once the step before it passed");
+  // The published-page check reads no token; only the step that starts the next release is given one.
+  const step = (name) => pages.split(new RegExp(`^ {6}- name: ${name}\\n`, "m"))[1]?.split(/^ {6}- /m)[0] ?? "";
+  assert.doesNotMatch(step("Check what is published"), /GH_TOKEN|github\.token/);
+  assert.match(step("Start the next release"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.deepEqual(permissionsOf(pages), { actions: "write", contents: "read" });
+});
+
+test("a release job that caches the pnpm store installs into it, so a cache save never fails on a store that does not exist", () => {
+  for (const [id, block] of Object.entries(releaseJobs())) {
+    if (/cache: pnpm/.test(block)) assert.match(block, /run: pnpm i --frozen-lockfile/, `${id} caches the pnpm store but installs nothing into it`);
+  }
 });
 
 /** The rehearsal "Check the version, the tag and main's CI" records for the notes (scripts/rehearsal-evidence.mjs). */
@@ -1587,7 +1599,7 @@ test("public proof dependencies are installed without the publishing token, and 
   assert.ok(publish.indexOf("name: Install dependencies for the public proofs") > manager);
   assert.doesNotMatch(publish.split("\n    steps:\n")[0], /^\s+GH_TOKEN:/m);
   for (const step of publish.split(/\n(?= {6}- )/).filter((step) => step.includes("GH_TOKEN:"))) {
-    assert.match(step, /name: (Delete the branch that prepared main|Deploy Pages and check the namespace it serves)\n/);
+    assert.match(step, /name: (Delete the branch that prepared main|Deploy Pages and check the namespace it serves|Start the next release)\n/);
   }
   const install = releaseStep("Install dependencies for the public proofs");
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c",
@@ -3328,7 +3340,7 @@ test("a release gives each job its own permissions, and none may write commit st
   const release = workflow("release.yml");
   assert.match(release, /^permissions: \{\}$/m);
   const jobs = releaseJobs();
-  assert.deepEqual(Object.keys(jobs), ["release", "pages", "publish", "finish", "next", "docs-pin", "attest"]);
+  assert.deepEqual(Object.keys(jobs), ["release", "pages", "finish", "docs-pin", "attest"]);
   const permissions = permissionsOf;
   // It reads main's CI runs and the pull request merged as the commit, whose run may prove its tree (scripts/ci-proof.mjs).
   assert.deepEqual(permissions(jobs.release), {
@@ -3338,9 +3350,7 @@ test("a release gives each job its own permissions, and none may write commit st
     "pull-requests": "read",
   });
   assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
-  assert.deepEqual(permissions(jobs.publish), {});
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
-  assert.deepEqual(permissions(jobs.next), { actions: "write" });
   assert.deepEqual(permissions(jobs["docs-pin"]), { actions: "write" });
   // It attaches the tag's registry.json to the release and signs an attestation for it.
   assert.deepEqual(permissions(jobs.attest), { contents: "write", "id-token": "write", attestations: "write" });
@@ -4646,7 +4656,7 @@ test("Release starts Docs pin once it has tagged, and no job waits for it", () =
   assert.match(released, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/m, "only Release starts it");
   assert.match(released, /^permissions:\n {2}contents: read$/m);
   assert.doesNotMatch(released, /actions\/checkout|secrets\./, "it runs no code and holds no secret");
-  for (const id of ["pages", "publish", "finish", "next"]) assert.doesNotMatch(jobs[id], /docs-pin/, id);
+  for (const id of ["pages", "finish"]) assert.doesNotMatch(jobs[id], /docs-pin/, id);
 });
 
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {
