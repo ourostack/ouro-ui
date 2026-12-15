@@ -118,6 +118,8 @@ describe("Badge", () => {
     expect(await tucked(<span className="not-sr-only">Add</span>)).toBe(true);
     expect(await tucked(<span className="sr-only-x">Add</span>)).toBe(true);
     expect(await tucked(<span className="x-sr-only">Add</span>)).toBe(true);
+    const named = { toString: () => "sr-only" } as unknown as string;
+    expect(await tucked(<span className={named}>Add</span>)).toBe(true);
   });
 
   it("is a quiet secondary label by default", async () => {
