@@ -119,12 +119,12 @@ export const gatedStability = {
 export const engines = ["chromium", "webkit"];
 
 /**
- * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 690
- * stories. Each job also runs its share of the motion sweep, so the jobs are short enough to stay off the run's critical
- * path, which the design shards set.
+ * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 740
+ * stories (with `stabilityWorkers = 3`, each shard takes ~105 s for stability and ~445–470 s for motion, staying off the
+ * run's critical path while freeing 12 Playwright runners per full run).
  */
-export const storiesPerShard = 45;
-export const fullShards = 18;
+export const storiesPerShard = 65;
+export const fullShards = 12;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever

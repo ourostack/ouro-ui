@@ -1,12 +1,14 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { VoyageHeader } from "./header";
 import { NavLink } from "./site-nav";
 
 const roots: Root[] = [];
 let hosts: Element[] = [];
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   hosts.forEach((host) => host.remove());
   hosts = [];
@@ -43,5 +45,24 @@ describe("NavLink", () => {
     expect(lines.size).toBeGreaterThan(1);
     const last = [...range.getClientRects()].filter((rect) => Math.round(rect.top) === Math.max(...lines));
     expect(last.reduce((sum, rect) => sum + rect.width, 0)).toBeGreaterThan(70);
+  });
+
+  it("preloads the header's nav panels on the frame after mount without waiting for requestIdleCallback (#5428)", async () => {
+    const idle = vi.fn(() => 0);
+    vi.stubGlobal("requestIdleCallback", idle);
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<VoyageHeader path="/docs/host-proxy/" gutters="docs" />));
+    expect(idle).not.toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
+    // Wait two frames so the post-mount requestAnimationFrame preload kicks off and resolves.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const trigger = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Platforms")!;
+    await act(async () => trigger.click());
+    await expect.poll(() => document.querySelector('[data-ouro="navigation-menu-popup"]')).not.toBeNull();
+    expect(document.querySelector("[data-nav-pending]")).toBeNull();
+    expect(document.querySelector('[data-ouro="navigation-menu-popup"]')?.textContent).toContain("Apple");
   });
 });

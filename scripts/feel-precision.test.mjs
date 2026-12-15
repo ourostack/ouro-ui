@@ -135,6 +135,46 @@ test("layout precision suppresses input, real scroll and active animation, then 
   }
 });
 
+test("layout precision ignores a one-layout-unit re-measure and still counts two", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(prepend);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const widths = await page.evaluate(async () => {
+      const found = {};
+      for (const width of ["100.015625px", "100.03125px"]) {
+        let advance;
+        const watch = window.ouroFeelLayoutStability({
+          painted: () => new Promise((resolve) => { advance = resolve; }),
+          quietly: (fn) => fn(),
+        });
+        const step = async () => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          advance();
+          await Promise.resolve();
+          await Promise.resolve();
+        };
+        await step();
+        await watch.ready();
+        const target = document.getElementById("target");
+        await step();
+        await step();
+        await step();
+        target.style.width = width;
+        await step();
+        found[width] = watch.stop().details.filter((d) => d.measure === "subpixelShifts" && d.element.includes("#target")).map((d) => d.valuePx);
+        target.style.width = "";
+      }
+      return found;
+    });
+    assert.deepEqual(widths, { "100.015625px": [], "100.03125px": [0.03125] });
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("layout precision counts an edge under a transformed ancestor, and excludes transparent ones, without excluding visible overrides or target transforms", async () => {
   const browser = await launchBrowser(chromium);
   try {
