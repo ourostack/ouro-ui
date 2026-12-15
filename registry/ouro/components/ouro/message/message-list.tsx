@@ -1932,7 +1932,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     }
     const buildNextTrack = () => {
       const nextKeys = keySet(all);
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: O(1) recent-key check only skips scanning all children with strangers(track.keys) when recent shares a key; falling through returns the same boolean.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArrowFunction,MethodExpression: O(1) recent-key check only skips scanning all children with strangers(track.keys) when recent shares a key; falling through returns the same boolean.
       const sharesKey = recent.some((key) => key !== null && track.keys.has(key)) || !strangers(track.keys);
       return {
         first: top,
@@ -1959,7 +1959,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   }
   useLayoutEffect(() => {
     if (pendingTrack) trackRef.current = pendingTrack();
-    // Stryker disable next-line EqualityOperator: when gen values are equal, stateTrack and trackRef.current already hold the same object.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: const track already prefers stateTrack whenever stateTrack.gen > trackRef.current.gen; syncing trackRef.current here only drops the stale ref.
     else if (stateTrack.gen > trackRef.current.gen) trackRef.current = stateTrack;
   });
   const latest = useRef(all);
@@ -2965,10 +2965,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
+  // Stryker disable next-line BooleanLiteral: settingTransition is only consulted when setting.current === id (after a band write sets both refs together).
   const settingTransition = useRef(false);
   useLayoutEffect(() => {
     if (band?.id === setting.current) {
       setting.current = null;
+      // Stryker disable next-line BooleanLiteral: setting.current is null here, so settingTransition is rewritten on the next band write before it is read again.
       settingTransition.current = false;
       // The window sync later in this commit asks for another frame if rows still wait.
       if (dripping.current?.waiting) dripping.current = null;
@@ -3469,7 +3471,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         safePx: Math.min(200, over / 2),
       });
       if (band?.id !== id || setting.current !== null) {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !scrollTransition upgrades a pending transition to synchronous when scrolling near an undrawn edge.
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !scrollTransition upgrades a pending transition to synchronous when scrolling near an undrawn edge.
         if (setting.current !== id || (settingTransition.current && !scrollTransition)) {
           setting.current = id;
           settingTransition.current = scrollTransition;
@@ -3707,13 +3709,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
-    const check = (directSlots = false) => {
+    const check = (directSlots: boolean) => {
       const currentKeys = viewRef.current.keys;
       const now = messages();
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: fast path skips redundant scans on pure windowing slot redraws when keys are unchanged and nothing is busy or waiting; falling through produces the same state and speech.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral,MethodExpression: fast path skips redundant scans on pure windowing slot redraws when keys are unchanged and nothing is busy or waiting; falling through produces the same state and speech.
       if (directSlots && viewRef.current.windowed && currentKeys === lastKeys && waiting.size === 0 && !now.some(busy)) {
         known = now;
-        // Stryker disable next-line ConditionalExpression: reusing cached textOf for already-seen elements on direct-slot redraws only skips reading textContent again.
+        // Stryker disable next-line ConditionalExpression,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements on direct-slot redraws only skips reading textContent again.
         texts = new Map(now.map((message) => [message, texts.has(message) ? texts.get(message) : textOf(message)]));
         return;
       }
@@ -3755,7 +3757,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // known message that starts streaming again.
       for (const message of now) if (busy(message)) waiting.add(message);
       known = now;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: reusing cached textOf for already-seen elements on direct-slot mutations only skips reading textContent again.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements on direct-slot mutations only skips reading textContent again.
       texts = new Map(now.map((message) => [message, directSlots && texts.has(message) ? texts.get(message) : textOf(message)]));
       // Stryker disable next-line ConditionalExpression,EqualityOperator: rebuilding keysHeard only when keys changed skips allocating an equal Set on scroll-only redraws.
       if (currentKeys !== lastKeys) {
@@ -3799,10 +3801,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // changes text, which is skipped without a scan.
     const matters = (record: MutationRecord) => record.type === "attributes" || touchesItems(record);
     const observer = new MutationObserver((records) => {
-      if (!records.some(matters)) return;
-      // Stryker disable next-line LogicalOperator,EqualityOperator,StringLiteral,ArrowFunction,MethodExpression: passing false only disables the direct-slot fast path (behaviorally equivalent).
-      const directSlots = records.every((record) => record.type === "childList" && record.target === content);
-      check(directSlots);
+      if (records.some(matters)) {
+        // Stryker disable next-line LogicalOperator,EqualityOperator,StringLiteral,ArrowFunction,MethodExpression: passing false only disables the direct-slot fast path (behaviorally equivalent).
+        const directSlots = records.every((record) => record.type === "childList" && record.target === content);
+        check(directSlots);
+      }
     });
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
     return () => {

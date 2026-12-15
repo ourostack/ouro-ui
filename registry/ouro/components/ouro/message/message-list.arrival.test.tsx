@@ -1128,12 +1128,25 @@ describe("MessageList arrival", () => {
     });
     obs.observe(live, { childList: true, subtree: true });
     try {
+      // Scrolling within the same keys uses the direct-slot fast path and skips re-reading content on already-known rows.
+      const keptRow = scroller.querySelector<HTMLElement>("#d79")!;
+      const querySpy = vi.spyOn(keptRow, "querySelector");
       await act(async () => {
         scroller.scrollTop = scroller.scrollHeight;
         scroller.dispatchEvent(new Event("scroll"));
       });
       await settle(scroller);
       expect(spoken).toEqual([]);
+      expect(querySpy.mock.calls.filter(([sel]) => sel === "[data-ouro-message-content]")).toHaveLength(0);
+      querySpy.mockRestore();
+
+      // Scroll up, arrive an assistant reply (mounts JumpRoom as content.lastElementChild), then send a user reply:
+      // moves' tail-walk skips trailing JumpRoom to find the new user message and auto-follows to the bottom.
+      await act(async () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
       await act(async () =>
         root.render(
           <MessageList label="Drip" style={{ height: 400, width: 360 }}>
@@ -1142,6 +1155,19 @@ describe("MessageList arrival", () => {
         ),
       );
       await expect.poll(() => spoken.join(" ")).toContain("Drip 80");
+      await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 121)}
+            <Message key="u-send" id="u-send" role="user" name="Ana" style={{ height: 100, boxSizing: "border-box" }}>
+              My reply
+            </Message>
+          </MessageList>,
+        ),
+      );
+      await settle(scroller);
+      expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(2);
     } finally {
       obs.disconnect();
     }
