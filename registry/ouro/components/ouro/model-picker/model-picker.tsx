@@ -327,7 +327,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           data-ouro-presentation={presentation}
         >
           <BaseMenu.Popup tabIndex={-1} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
-            {sheet && !sub && sheetTitle(label)}
+            {sheet && sheetTitle(label)}
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

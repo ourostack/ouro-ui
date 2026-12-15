@@ -285,7 +285,7 @@ describe("ModelPicker", () => {
     await openRow("model");
     await userEvent.click(option(/^C/).element());
     await closed();
-    expect(picked).toHaveBeenLastCalledWith("c", "high", "1M");
+    expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
     await open(trigger());
     await openRow("model");
     await userEvent.click(option(/^D/).element());
@@ -302,14 +302,15 @@ describe("ModelPicker", () => {
     ];
     const { trigger } = await render(<Kept models={both} start="a" onPick={picked} />);
     await open(trigger());
-    await userEvent.click(option(/^B/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("b", "high", "64K");
-    await open(trigger());
     await openRow("model");
     await userEvent.click(option(/^C/).element());
     await closed();
     expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
+    await open(trigger());
+    await openRow("model");
+    await userEvent.click(option(/^B/).element());
+    await closed();
+    expect(picked).toHaveBeenLastCalledWith("b", "high", "64K");
   });
 
   it("names a runtime's effort values in words, and an effort with a name of its own by it", async () => {
