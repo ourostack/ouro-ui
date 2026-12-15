@@ -1007,17 +1007,7 @@ for (const engine of engines) {
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
-                    const ancestorNames = new Set(ancestors.map((step) => step.target));
-                    const belongsToUnvisitedTrigger = (item: Target): boolean => {
-                      if (rested.has(item.target) || restedOn.has(item.target)) return false;
-                      const sep = item.target.indexOf("⇢");
-                      if (sep <= 0) return false;
-                      const owner = item.target.slice(0, sep);
-                      return owner !== target.target && !ancestorNames.has(owner) && shownNames.has(owner) && !seen.has(owner);
-                    };
-                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))])
-                      .filter((item) => !belongsToUnvisitedTrigger(item))
-                      .sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
