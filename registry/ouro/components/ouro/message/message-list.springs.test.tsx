@@ -1,4 +1,5 @@
 import { createRef, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
@@ -54,6 +55,7 @@ async function render(node: ReactNode) {
   // Every message in: a long conversation puts its older messages in above the newest, a few a frame.
   return {
     scroller,
+    root,
     messages: () => [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')],
     rerender: (next: ReactNode) => act(async () => root.render(next)),
   };
@@ -1157,6 +1159,155 @@ describe("MessageList springs at rest", () => {
     const carryLayer = (layer: { element: string | null; width: number; height: number }) =>
       carried && ((layer.element === "DIV" && Math.abs(layer.height - content.offsetHeight) <= 1) || (layer.element === "SPAN" && layer.width === 1));
     expect(elements(after.filter((layer) => !carryLayer(layer)))).toEqual(elements(before));
+  });
+
+  it("springs non-item siblings alongside messages so adjacent rows never overlap, skips internal spacers and hidden rows, and refreshes when siblings arrive", async () => {
+    const view = (lateNotice: boolean) => (
+      <MessageList label="Mixed rows" hasOlder windowing={false} style={{ height: 300, width: 360 }}>
+        {Array.from({ length: 6 }, (_, index) => (
+          <Message key={`top-${index}`} id={`top-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 48, boxSizing: "border-box" }}>
+            {`Top message ${index}`}
+          </Message>
+        ))}
+        <p key="caption" id="caption" style={{ height: 28, margin: 0 }}>
+          Section caption
+        </p>
+        <div key="card" id="card" style={{ height: 48 }}>
+          <button id="card-btn" type="button">
+            Inspect card
+          </button>
+        </div>
+        <div key="hidden-note" id="hidden-note" style={{ display: "none" }}>
+          Hidden notice
+        </div>
+        {lateNotice && (
+          <div key="late-notice" id="late-notice" style={{ height: 32 }}>
+            Late arrival notice
+          </div>
+        )}
+        <div key="group">
+          <div id="group-notice" style={{ height: 28 }}>
+            Grouped notice
+          </div>
+          {Array.from({ length: 6 }, (_, index) => (
+            <Message key={`bot-${index}`} id={`bot-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 48, boxSizing: "border-box" }}>
+              {`Bottom message ${index}`}
+            </Message>
+          ))}
+        </div>
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(view(false));
+    await scrollInCode(scroller, 300);
+    const frames = holdFrames();
+    const pointer = scroller.getBoundingClientRect().top;
+    const caption = document.getElementById("caption")!;
+    const card = document.getElementById("card")!;
+    const hiddenNote = document.getElementById("hidden-note")!;
+    const groupNotice = document.getElementById("group-notice")!;
+    const olderRoom = scroller.querySelector<HTMLElement>("[data-ouro-message-list-older-room]")!;
+    const topLast = document.getElementById("top-5")!;
+    const botFirst = document.getElementById("bot-0")!;
+    wheel(scroller, -60, pointer);
+    frames.step(16);
+    // Non-item siblings (flat and inside a message group) move on the same spring wave as messages, with no visual overlap.
+    expect(expectFirstFrame([topLast, caption, card, groupNotice, botFirst], pointer, -60)).toBe(5);
+    const ordered = [topLast, caption, card, groupNotice, botFirst];
+    for (let i = 1; i < ordered.length; i++) {
+      expect(ordered[i - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(ordered[i]!.getBoundingClientRect().top + 1);
+    }
+    // Hidden siblings and the list's own chrome spacers stay untransformed.
+    expect(hiddenNote.style.transform).toBe("");
+    expect(olderRoom.style.transform).toBe("");
+    // Moving keyboard focus onto a control inside a non-item card rests that card immediately.
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    document.getElementById("card-btn")!.focus({ preventScroll: true });
+    expect(card.style.transform).toBe("");
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expect(caption.style.transform).toBe("");
+    expect(groupNotice.style.transform).toBe("");
+    expect(caption.hasAttribute("data-ouro-settling")).toBe(false);
+    // Adding a pure non-item sibling (no new Message) refreshes spring targets so it springs too.
+    frames.release();
+    await rerender(view(true));
+    const lateNotice = document.getElementById("late-notice")!;
+    const frames2 = holdFrames();
+    wheel(scroller, -60, pointer);
+    frames2.step(16);
+    expect(shiftOf(lateNotice)).toBeLessThan(0);
+    frames2.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expect(lateNotice.style.transform).toBe("");
+  });
+
+  it("ignores fractional Retina/WebKit scrollTop rounding within 1px on programmatic auto-follow without latching scrolling or firing springs", async () => {
+    const { scroller, root, messages } = await render(<Chat count={20} windowing={false} />);
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    let clampOffset = 0;
+    let clampOnWrite = false;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => Math.max(0, protoTop.get!.call(scroller) + clampOffset),
+      set: (value: number) => {
+        protoTop.set!.call(scroller, value);
+        if (clampOnWrite) clampOffset = 0.75;
+      },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clock = { now: 10_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    onTestFinished(() => {
+      delete (scroller as { scrollTop?: number }).scrollTop;
+      vi.useRealTimers();
+    });
+    try {
+      const frames = holdFrames();
+      const asked = askedFrames();
+      // User sends a message (arms springs for 250 ms) right before streaming growth begins.
+      scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const timersBefore = vi.getTimerCount();
+      // Simulate Retina/WebKit fractional scrollTop during toBottom(), then a -0.75 px clamp before the scroll event fires.
+      clock.now = 10_150;
+      clampOnWrite = true;
+      flushSync(() => root.render(<Chat count={21} windowing={false} />));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+      clampOnWrite = false;
+      clampOffset = 0;
+      asked.mockClear();
+      scroller.dispatchEvent(new Event("scroll"));
+      // Programmatic follow within 1 px rounding neither latches scrolling's quiet timer nor schedules a spring frame.
+      expect(vi.getTimerCount()).toBe(timersBefore);
+      expect(asked).not.toHaveBeenCalled();
+      frames.step(16);
+      expectAtRest(messages());
+      // Programmatic follow also must not extend the 250 ms armed window: a code scroll at +300 ms stays at rest.
+      clock.now = 10_300;
+      protoTop.set!.call(scroller, protoTop.get!.call(scroller) - 40);
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(asked).not.toHaveBeenCalled();
+      frames.step(16);
+      expectAtRest(messages());
+      // A genuine > 1 px reader scroll while armed still springs, including all the way to scrollTop === 0.
+      const pointer = scroller.getBoundingClientRect().top;
+      wheel(scroller, -40, pointer);
+      frames.step(16);
+      expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
+      frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+      // Scrolling to scrollTop === 0 when own is null still springs (own !== null guard).
+      clock.now = 12_000;
+      protoTop.set!.call(scroller, 30);
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.dispatchEvent(new Event("scrollend"));
+      clock.now = 12_500;
+      wheel(scroller, -30, pointer);
+      expect(scroller.scrollTop).toBe(0);
+      frames.step(16);
+      expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
+      frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+      asked.mockRestore();
+      frames.release();
+    } finally {
+      delete (scroller as { scrollTop?: number }).scrollTop;
+    }
   });
 });
 
