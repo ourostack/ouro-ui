@@ -474,6 +474,64 @@ test("a panel's wrappers and followers reflow with it without being panel-toggle
   }
 });
 
+async function railToggle() {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; padding-right:20px; background:#eee } #inner { height:40px; background:#ccc } #open { width:80px; height:30px; margin-left:auto; background:#999 } #rail { display:none; width:300px; background:#ccc } </style><div id="row"><div id="main"><div id="inner"></div><div id="open"></div></div><div id="rail"></div></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    await page.close();
+    return result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("what sits beside a side panel gives up its width when the panel opens without that being a panel-toggle jump", async () => {
+  const jumps = await railToggle();
+  assert.deepEqual(jumps, []);
+});
+
+test("a side panel's neighbour that moves further than the room it gave up, or down, is still a panel-toggle jump", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; background:#eee } #down { height:40px; background:#ccc } #rail { display:none; width:300px; background:#ccc } #far { position:absolute; top:400px; left:100px; width:50px; height:20px; background:#ccc }</style><div id="row"><div id="main"><div id="down"></div></div><div id="rail"></div></div><div id="far"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      document.getElementById("down").style.marginTop = "30px";
+      document.getElementById("far").style.left = "160px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(jumps.some((e) => e.includes("#down")), "a neighbour that also drops vertically is still a jump");
+    assert.ok(jumps.some((e) => e.includes("#far")), "an element outside the row that moves is still a jump");
+    assert.ok(!jumps.some((e) => e.includes("#main") && !e.includes("#down")), "the column narrowing for the panel is not");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel that leaves the layout moves what follows it without that being a panel-toggle jump", async () => {
   const browser = await launchBrowser(chromium);
   try {
