@@ -24,5 +24,13 @@
     { "id": "control-design", "title": "A control does not look or behave like its kind", "ask": "Does a selector, toolbar or switcher look unlike the platform control it stands for, hide its affordance, or give no state?", "detector": null },
     { "id": "corner-shadow-cutoff", "title": "Hard square shadow cutoff around or inside a rounded corner", "ask": "Does a rounded card, pill, or active indicator's shadow terminate in an abrupt straight horizontal or vertical cutoff (from a tight overflow clip, square shadow wrapper, or inner square layer) instead of fading smoothly around the corner?", "detector": "cornerShadowCutoff" },
     { "id": "corner-border-gap", "title": "Rounded corner border arc drops out while straight borders stay visible", "ask": "On a rounded surface whose adjacent straight edges both draw a visible border, does the border stroke break or drop out along the curved corner arc?", "detector": "cornerBorderGap" }
+  ],
+  "notDefects": [
+    "The first frame or two of a recording, before the app has painted anything (a blank or gray window, an empty shell): that is the recorder starting, not the app. Report a blank or half-built screen only when it stays up across several frames or comes back after the app had loaded.",
+    "A delivery or read status under a message (Sent, Delivered, Seen) is a status line, not a control that lacks an action.",
+    "A count badge anchored at an icon's corner is the platform's own pattern; report it only when it covers the icon's meaning, a label, or more than a corner.",
+    "A floating rounded header card whose edge is soft or fully inside the pane is a style. A header whose content is cut by a hard line, a card that overlaps the messages beneath it without a soft fade, or headers that differ between screens of the same kind are defects: report them.",
+    "A list row cut by a soft fade or the pane's own scroll edge while the list is scrolling is fine. A line of text cut by a hard edge inside its own row, control or toolbar is a defect: report it.",
+    "A pane that is blank or half drawn in one frame while a place or chat is switching, with the next sampled frame under half a second later drawn whole, is the recorder under load or the brief crossfade of the leaving screen, which is by design. Report a blank or half-drawn pane only when it is still there in frames at least half a second apart."
   ]
 }

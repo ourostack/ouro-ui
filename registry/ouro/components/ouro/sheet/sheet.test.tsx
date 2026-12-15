@@ -19,7 +19,7 @@ import {
   SheetTrigger,
   SheetViewport,
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
-import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
+import { guardSheetFocusListeners, registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -1176,6 +1176,14 @@ describe("close control", () => {
     await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();
     expect(ms(getComputedStyle(popup()!).transitionDuration.split(",")[0]!)).toBe(ms(duration));
+  });
+
+  it("follows a side that changes while open, through the memoized context", async () => {
+    const { rerender } = await render(<Sheet title="Filters" side="bottom" open onOpenChange={() => {}}>Body</Sheet>);
+    await settled();
+    expect(popup()!.getAttribute("data-side")).toBe("bottom");
+    await rerender(<Sheet title="Filters" side="right" open onOpenChange={() => {}}>Body</Sheet>);
+    expect(popup()!.getAttribute("data-side")).toBe("right");
   });
 
   it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
@@ -2351,5 +2359,118 @@ describe("keepMounted", () => {
       </Sheet>,
     );
     expect(popup()).toBeNull();
+  });
+});
+
+let guarded: HTMLDivElement;
+const fresh = () => {
+  guarded = document.createElement("div");
+  document.body.append(guarded);
+  return guarded;
+};
+
+describe("guardSheetFocusListeners", () => {
+  afterEach(() => guarded.remove());
+
+  it("leaves off a bubbling focusin listener, and removing it is harmless", () => {
+    const listener = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("keeps capture listeners and other event types", () => {
+    const capture = vi.fn();
+    const click = vi.fn();
+    guardSheetFocusListeners(fresh());
+    const object = vi.fn();
+    guarded.addEventListener("focusin", capture, true);
+    guarded.addEventListener("focusin", object, { capture: true });
+    guarded.addEventListener("click", click);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.click();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(object).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    guarded.removeEventListener("focusin", capture, true);
+    guarded.removeEventListener("click", click);
+    guarded.click();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a focusout listener while open, and skips it once closed or ending", () => {
+    const fn = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", fn);
+    guarded.addEventListener("focusout", object);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(object.handleEvent).toHaveBeenCalledTimes(1);
+    guarded.setAttribute("data-closed", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    guarded.removeAttribute("data-closed");
+    guarded.setAttribute("data-ending-style", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    guarded.removeAttribute("data-ending-style");
+    guarded.removeEventListener("focusout", fn);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls a focusout listener on the popup, once for a repeated add, and ignores a null listener", () => {
+    const spy = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(guarded);
+  });
+
+  it("hands the popup its own listener methods back when the sheet unmounts", async () => {
+    const { rerender } = await render(
+      <Sheet title="Save" open onOpenChange={() => {}}>
+        <Body />
+      </Sheet>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Save" })).toBeVisible();
+    const element = popup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+  });
+
+  it("puts the popup's own methods back, whether or not it had its own", () => {
+    const bare = fresh();
+    const undo = guardSheetFocusListeners(bare);
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeDefined();
+    undo();
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(bare, "removeEventListener")).toBeUndefined();
+
+    const own = fresh();
+    const add = vi.fn();
+    const remove = vi.fn();
+    Object.defineProperty(own, "addEventListener", { value: add, configurable: true, writable: true });
+    Object.defineProperty(own, "removeEventListener", { value: remove, configurable: true, writable: true });
+    guardSheetFocusListeners(own)();
+    expect(own.addEventListener).toBe(add);
+    expect(own.removeEventListener).toBe(remove);
   });
 });
