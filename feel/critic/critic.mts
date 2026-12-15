@@ -3,7 +3,7 @@
 // confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
 // guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -84,7 +84,16 @@ export function principles(guide = GUIDE): string {
     .trim();
 }
 
-/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; a folder's images are taken in name order. */
+/** The index and time, in ms, of a video's last decodable frame, read from the video itself; fails if it has none. */
+function finalFrame(input: string, ffmpeg: string): { n: number; ms: number } {
+  const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-i", input, "-map", "0:v:0", "-vf", "showinfo", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
+  const last = [...(r.stderr ?? "").matchAll(/showinfo.*?\bn:\s*(\d+).*?pts_time:\s*([0-9.]+)/g)].at(-1);
+  if (!last) throw new Error(`${input} has no decodable video frame`);
+  return { n: Number(last[1]), ms: Math.round(Number(last[2]) * 1000) };
+}
+
+/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; the video's last frame is always kept, at its own time; a folder's images are taken in name order. */
 export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg", settleMs = 400 } = {}): Frame[] {
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
@@ -106,13 +115,38 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2
       const names = readdirSync(framesDir)
         .filter((f) => f.startsWith(`${source}-f`))
         .sort();
-      // A change is caught on its first frame, which is mid-crossfade or mid-paint: each is retaken a beat later, once the picture has settled, so the model judges what a person sees and not the recorder's catch.
-      if (scene > 0 && settleMs > 0)
-        names.forEach((f, n) => {
-          const at = (times[n] ?? n * everyMs) + settleMs;
-          spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(at / 1000), "-i", input, "-frames:v", "1", "-vf", `scale='min(${width},iw)':-2`, "-q:v", "3", join(framesDir, f)], { encoding: "utf8" });
+      const caught = names.map((f, n) => ({ file: join(framesDir, f), ms: times[n] ?? n * everyMs }));
+      const final = finalFrame(input, ffmpeg);
+      const take = (file: string, args: string[], ms: number) => {
+        const r2 = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...args, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", file], { encoding: "utf8" });
+        if (r2.status !== 0 || !existsSync(file)) throw new Error(`ffmpeg could not read a frame of ${input}, at ${ms} ms`);
+      };
+      const have = new Set(caught.map((c) => c.ms));
+      const extra: { file: string; ms: number }[] = [];
+      // A change is caught on its first frame, which is mid-crossfade or mid-paint: a frame a beat later, once the picture has settled, sits beside it, so a one-frame flash is kept and the model also sees what a person sees. A settled time never passes the last frame.
+      const want = scene > 0 && settleMs > 0 ? caught.map((c) => Math.min(c.ms + settleMs, final.ms)) : [];
+      if ((caught.at(-1)?.ms ?? -1) < final.ms) want.push(final.ms);
+      for (const ms of want) {
+        if (have.has(ms)) continue;
+        have.add(ms);
+        const file = join(framesDir, `${source}-x${extra.length}.jpg`);
+        if (ms >= final.ms) take(file, ["-i", input, "-vf", `select=eq(n\\,${final.n}),scale='min(${width},iw)':-2`, "-fps_mode", "vfr"], ms);
+        else take(file, ["-ss", String(ms / 1000), "-i", input, "-vf", `scale='min(${width},iw)':-2`], ms);
+        extra.push({ file, ms });
+      }
+      [...caught, ...extra]
+        .sort((x, y) => x.ms - y.ms)
+        .map((e, k) => {
+          const tmp = join(framesDir, `${source}-g${k}.jpg`);
+          renameSync(e.file, tmp);
+          return { tmp, ms: e.ms };
+        })
+        .forEach((e, k) => {
+          const id = `${source}-f${String(k + 1).padStart(3, "0")}`;
+          const file = join(framesDir, `${id}.jpg`);
+          renameSync(e.tmp, file);
+          frames.push({ id, source, input, file, atMs: e.ms });
         });
-      names.forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: (times[n] ?? n * everyMs) + (scene > 0 ? settleMs : 0) }));
     } else throw new Error(`${input} is not a video (${VIDEO.source}) or a folder of images`);
   });
   if (!frames.length) throw new Error("no frames to review");
