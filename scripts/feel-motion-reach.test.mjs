@@ -39,9 +39,9 @@ async function sweep(stories, extraArgs = []) {
 test("the motion sweep exercises three of a catalogue, keeps a control's name through moves and fresh renders, presses again only what stays under the pointer, uncovers and waits for what it can reach, and reports a fresh render's failed play", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep([
     "Catalogue", "ShortList", "PortalBesideLiveRegion", "Exiting", "SlideIn", "ReopenSlide", "TooltipGroup", "TooltipLate",
-    "PanelSwitch", "OwnedPanels", "UntilFound", "UntilFoundPress", "CoveredOnHover", "HiddenInRow", "ClosedUntilFound",
-    "MountsClosed", "SlidingCatalogue", "PointerlessClose", "GoneUnderCover", "NoFocus", "HoverCovers", "HoverReveals",
-    "Chips", "FanOut", "CoveredClear", "PlayFailsAfterward",
+    "PanelSwitch", "OwnedPanels", "UntilFound", "UntilFoundPress", "CoveredOnHover", "ClippedOnHover", "HiddenInRow",
+    "ClosedUntilFound", "MountsClosed", "SlidingCatalogue", "PointerlessClose", "GoneUnderCover", "NoFocus", "HoverCovers",
+    "HoverReveals", "Chips", "FanOut", "CoveredClear", "PlayFailsAfterward",
   ]);
   for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -137,7 +137,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
         assert.deepEqual(pointerless.incomplete, [], run.output);
         const close = Object.keys(pointerless.controls).find((name) => name.endsWith(">div:0>button:1"));
         assert.ok(!close || !pointerless.controls[close].hover, JSON.stringify(pointerless.controls));
-        assert.equal((pointerless.skipped ?? []).filter((entry) => />div:0>button:1: its hover \d went to .*, not to it, so it is not counted$/.test(entry)).length, 2, JSON.stringify(pointerless.skipped));
+        assert.equal((pointerless.skipped ?? []).filter((entry) => />div:0>button:1: its hover \d went to .* \(the control takes no pointer events\), not to it, so it is not counted$/.test(entry)).length, 2, JSON.stringify(pointerless.skipped));
         assert.equal(Object.entries(pointerless.controls).find(([name]) => name.endsWith(">div:1>button:0"))?.[1].hover, 2, JSON.stringify(pointerless.controls));
       }
       // A popup's trigger whose only press went to what covered it, which took it away, never opened its popup: the attempt
@@ -156,7 +156,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const covered = attempt("CoveredOnHover", "exercise", motion);
       assert.deepEqual(covered.incomplete, [], run.output);
       assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[1, undefined, undefined]], JSON.stringify(covered.controls));
-      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 4, JSON.stringify(covered.skipped));
+      // Each says why: what it went to was drawn over the control.
+      assert.equal((covered.skipped ?? []).filter((entry) => / went to .* \(it was drawn over the control\), not to it, so it is not counted$/.test(entry)).length, 4, JSON.stringify(covered.skipped));
+      // One whose box still holds the pointer but that what holds it clips, as a list clips a row out of its view, says so.
+      const clipped = attempt("ClippedOnHover", "exercise", motion);
+      assert.deepEqual(clipped.incomplete, [], run.output);
+      assert.equal(Object.entries(clipped.controls).find(([name]) => name.endsWith(">div:0>button:0"))?.[1].hover, 1, JSON.stringify(clipped.controls));
+      assert.equal((clipped.skipped ?? []).filter((entry) => /: its (hover|press) \d went to .* \(div around the control clips it there\), not to it, so it is not counted$/.test(entry)).length, 4, JSON.stringify(clipped.skipped));
       // A visually hidden control is the keyboard's, even where a hit on what holds it and other controls too lies under its
       // 1 px box; one inside its label is hovered and pressed on the label, as a person presses a card, which checks it.
       const row = attempt("HiddenInRow", "exercise", motion);
@@ -398,30 +404,15 @@ test("the motion sweep hovers a control in a stack that folds when the pointer l
 });
 
 test("the motion sweep hovers a card of a stack again where it rests when the stack's fan slides another card over it, and presses it once it rests (#6267)", { timeout: 300_000 }, async () => {
-  const out = scratchDir("feel-motion-slides-");
-  const work = scratchDir("feel-motion-slides-work-");
-  try {
-    const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/FanSlidesOver", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status, output }));
-    });
-    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    for (const motion of ["normal", "reduced"]) {
-      const fan = report.attempts.find((a) => a.story === "feel-reach-fixture/FanSlidesOver" && a.interaction === "exercise" && a.motion === motion);
-      assert.ok(fan, run.output);
-      // The back card, which the middle card slides over as the stack fans out, gets both hovers, and in normal motion each of
-      // its three presses, made once it rests rather than where the middle card is sliding over it.
-      const back = Object.entries(fan.controls).filter(([name]) => />button:0$/.test(name));
-      assert.deepEqual(back.map(([, counts]) => counts.hover), [2], JSON.stringify(fan));
-      if (motion === "normal") assert.deepEqual(back.map(([, counts]) => counts.click), [3], JSON.stringify(fan));
-    }
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
+  const { run, attempt } = await sweep(["FanSlidesOver"]);
+  for (const motion of ["normal", "reduced"]) {
+    const fan = attempt("FanSlidesOver", "exercise", motion);
+    assert.ok(fan, run.output);
+    // The back card, which the middle card slides over as the stack fans out, gets both hovers, and in normal motion each of
+    // its three presses, made once it rests rather than where the middle card is sliding over it.
+    const back = Object.entries(fan.controls).filter(([name]) => />button:0$/.test(name));
+    assert.deepEqual(back.map(([, counts]) => counts.hover), [2], JSON.stringify(fan));
+    if (motion === "normal") assert.deepEqual(back.map(([, counts]) => counts.click), [3], JSON.stringify(fan));
   }
 });
 
@@ -562,4 +553,29 @@ test("the motion sweep presses a scroller in the gap around the control it holds
     assert.ok(!(row.skipped ?? []).some((reason) => reason.includes("again, the control already visited")), JSON.stringify(row.skipped));
     assert.ok(scroller[1].Tab >= 1 && scroller[1].Enter >= 1 && scroller[1].Space >= 1, JSON.stringify(row.controls));
   }
+});
+
+/** Sweeps one reach fixture in Chromium and returns its normal exercise attempt, with the sweep's output for failures. */
+async function sweptAlone(story) {
+  const short = story.replace(/^feel-reach-fixture\//, "");
+  const { run, attempt } = await sweep([short]);
+  return { attempt: attempt(short, "exercise", "normal"), output: run.output };
+}
+
+test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
+  // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
+  // as one catalogue, the first three in full and the rest once.
+  assert.deepEqual(attempt.incomplete, [], output);
+  const items = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture:item]"));
+  assert.equal(items.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 3, JSON.stringify(attempt.controls));
+  assert.equal(items.filter(([, counts]) => counts.click === 1 && !counts.Tab).length, 11, JSON.stringify(attempt.controls));
+});
+
+test("the motion sweep says which alike rows it found between two of its looks and never visited, once they are gone", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawnBetweenLooks", "betweenlooks");
+  // The rows the pointer's first move drew, which the button's press took away, were never queued: each is named.
+  assert.deepEqual(Object.keys(attempt.controls).filter((name) => name.includes("[fixture:item]")), [], output);
+  const named = attempt.incomplete.filter((entry) => entry.includes("[fixture:item]") && entry.endsWith(": drawn between two of the sweep's looks and gone by its last, so never visited"));
+  assert.equal(named.length, 14, JSON.stringify(attempt.incomplete));
 });
