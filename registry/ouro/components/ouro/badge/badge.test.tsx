@@ -107,6 +107,19 @@ describe("Badge", () => {
     expect(getComputedStyle(labelled.badge.querySelector("svg")!).marginInlineStart).not.toBe("0px");
   });
 
+  it("tucks the icon unless the one child is an element whose classes include sr-only", async () => {
+    const tucked = async (child: ReactNode) => {
+      const { badge } = await render(<Badge icon={StarIcon}>{child}</Badge>);
+      return getComputedStyle(badge.querySelector("svg")!).marginInlineStart !== "0px";
+    };
+    expect(await tucked(<span className="sr-only">Add</span>)).toBe(false);
+    expect(await tucked(<span className="px-1 sr-only text-sm">Add</span>)).toBe(false);
+    expect(await tucked(<span>Add</span>)).toBe(true);
+    expect(await tucked(<span className="not-sr-only">Add</span>)).toBe(true);
+    expect(await tucked(<span className="sr-only-x">Add</span>)).toBe(true);
+    expect(await tucked(<span className="x-sr-only">Add</span>)).toBe(true);
+  });
+
   it("is a quiet secondary label by default", async () => {
     const { badge } = await render(<Badge>Draft</Badge>);
     expect(badge.tagName).toBe("SPAN");
