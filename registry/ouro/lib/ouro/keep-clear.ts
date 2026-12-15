@@ -80,6 +80,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     if (typeof ResizeObserver === "undefined") return place();
     if (afterLayout) return;
     afterLayout = new ResizeObserver(() => {
+      // Stryker disable next-line OptionalChaining: equivalent; the observer reports only after the assignment below, so afterLayout is set here.
       afterLayout?.disconnect();
       afterLayout = undefined;
       place();

@@ -202,6 +202,16 @@ describe("keepClear", () => {
     await expect.poll(() => read.mock.calls.length).toBeGreaterThan(0);
   });
 
+  it("coalesces resizes before the page has laid out into one observer", () => {
+    control();
+    start();
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    dispatchEvent(new Event("resize"));
+    dispatchEvent(new Event("resize"));
+    expect(observe.mock.calls.filter(([target]) => target === document.documentElement)).toHaveLength(1);
+    observe.mockRestore();
+  });
+
   it("measures a resize inside the listener where there is no ResizeObserver", () => {
     control();
     vi.stubGlobal("ResizeObserver", undefined);
