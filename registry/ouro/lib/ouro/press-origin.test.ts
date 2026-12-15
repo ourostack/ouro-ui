@@ -64,3 +64,54 @@ it("forgets a key that was never released once a pointer presses or focus leaves
   el.click();
   expect(origins).toEqual(["assistive-technology", "assistive-technology"]);
 });
+
+const down = (el: Element, key = "Enter") => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+const stopping = (el: Element, type: string) => el.addEventListener(type, (event) => event.stopPropagation());
+
+it("reads a click on no element, with no key down, as assistive technology's", () => {
+  expect(pressOrigin({ detail: 0, target: null })).toBe("assistive-technology");
+});
+
+it("does not take a key other than Enter or Space for a press", () => {
+  const { el, origins } = button();
+  down(el, "a");
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
+
+it("sees a key down that the control stops from bubbling", () => {
+  const { el, origins } = button();
+  stopping(el, "keydown");
+  down(el);
+  el.click();
+  expect(origins).toEqual(["keyboard"]);
+});
+
+it("sees a key up that the control stops from bubbling", async () => {
+  const { el, origins } = button();
+  stopping(el, "keyup");
+  down(el);
+  el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  await new Promise((done) => requestAnimationFrame(done));
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
+
+it("ends a key that was never released at a pointer press, even one the control stops and that moves no focus", () => {
+  const { el, origins } = button();
+  stopping(el, "pointerdown");
+  down(el);
+  el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
+
+it("ends a key that was never released when focus leaves, even when the control stops the event", () => {
+  const { el, origins } = button();
+  stopping(el, "focusout");
+  el.focus();
+  down(el);
+  el.blur();
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
