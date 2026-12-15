@@ -42,7 +42,7 @@ const viewportClass =
   "pb-[max(1rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))]";
 
 const popupClass =
-  "relative isolate box-border flex max-h-full min-h-0 flex-col outline-none " +
+  "relative isolate box-border flex max-h-full min-h-0 flex-col overflow-clip outline-none " +
   "rounded-ouro-xl bg-(--ouro-bg) text-popover-foreground ring-1 ring-border/60 " +
   "[--ouro-bg:var(--popover)] [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] [--ouro-bd:color-mix(in_oklab,var(--border)_60%,transparent)] " +
   "shadow-(--shadow-xl) " +
@@ -405,9 +405,13 @@ export function DialogContent({ className, ref, ...props }: DialogContentProps):
       : /* istanbul ignore next @preserve -- production only */ "",
   );
   // The wrapper takes the body's place in the dialog's column; the scroller fills it. Its focus ring is a sibling drawn
-  // over the scroller, so content that sticks to an edge inside the body never covers it.
+  // over the scroller, so content that sticks to an edge inside the body never covers it. When no normal-flow sibling
+  // (such as a footer) follows the body — only an optional absolute close button — both scroller and focus ring take the
+  // popup's bottom squircle corners so an opaque scroller or focused body never paints square corners over the popup.
+  const bottomCorners =
+    "rounded-b-ouro-xl group-has-[+:not([data-slot=dialog-close])]/db:rounded-none group-has-[+:not([data-slot=dialog-close])]/db:[--sq-br:0px] group-has-[+:not([data-slot=dialog-close])]/db:[--sq-bl:0px]";
   return (
-    <div data-slot="dialog-body" className="relative box-border flex min-h-0 flex-auto flex-col">
+    <div data-slot="dialog-body" className="group/db relative box-border flex min-h-0 flex-auto flex-col">
       <div
         data-slot="dialog-scroller"
         data-ouro-control="dialog"
@@ -417,6 +421,7 @@ export function DialogContent({ className, ref, ...props }: DialogContentProps):
         data-ouro-dialog-content=""
         className={cn(
           "peer box-border min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 pt-2 pb-5 outline-none focus-visible:isolate",
+          bottomCorners,
           // Under forced colours, where the body ends while it is one.
           "forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1",
           className,
@@ -426,7 +431,10 @@ export function DialogContent({ className, ref, ...props }: DialogContentProps):
         aria-hidden="true"
         data-slot="dialog-focus-ring"
         data-dialog-focus-ring=""
-        className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
+        className={cn(
+          "pointer-events-none absolute inset-0 hidden outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid",
+          bottomCorners,
+        )}
       />
     </div>
   );
