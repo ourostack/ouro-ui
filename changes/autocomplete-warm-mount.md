@@ -1,0 +1,1 @@
+- Fixed: Autocomplete mounts its list only once the field has been focused or the list has opened, and skips rendering it while closed, so typing in a field with a closed list does less work.
