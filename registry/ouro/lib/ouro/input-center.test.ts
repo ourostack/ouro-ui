@@ -54,6 +54,7 @@ describe("centerInput", () => {
       fake(15, 3, 10),
       fake(15, 3, 10),
       fake(15, 3, 10),
+      fake(15, 3, 10),
     ];
     const measure = vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockImplementation(function (this: CanvasRenderingContext2D, text: string) {
       expect(text).toBe("H");
@@ -96,7 +97,14 @@ describe("centerInput", () => {
     centerInput(makeInput('italic 400 14px "OuroCenterLow"'));
     centerInput(makeInput('400 16px "OuroCenterLow"'));
     centerInput(makeInput('700 14px "OuroCenterLow"'));
-    expect(measure).toHaveBeenCalledTimes(7);
+    // Elements with font-variant-numeric (e.g. tabular-nums on NumberField) serialize getComputedStyle().font as "";
+    // reading the four font longhands still measures and centres them.
+    const tabular = makeInput('400 14px "OuroCenterTabular"');
+    tabular.style.fontVariantNumeric = "tabular-nums";
+    centerInput(tabular);
+    expect(tabular.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(seenFonts.at(-1)).toContain("OuroCenterTabular");
+    expect(measure).toHaveBeenCalledTimes(8);
   });
 
   it("scales the 0.5 device-pixel threshold by devicePixelRatio and falls back to 1 when 0", () => {

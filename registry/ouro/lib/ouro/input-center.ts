@@ -16,7 +16,8 @@ let canvas: HTMLCanvasElement | undefined;
  */
 function centerInput(el: Element | null): void {
   if (!el || el.tagName !== "INPUT") return;
-  const font = getComputedStyle(el).font;
+  const s = getComputedStyle(el);
+  const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
   let bias = cache.get(font);
   if (bias === undefined) {
     const ctx = (canvas ??= document.createElement("canvas")).getContext("2d");
