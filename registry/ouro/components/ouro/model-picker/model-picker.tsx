@@ -309,23 +309,21 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, focus that lands on the search before it is tapped moves to the sheet, so the phone's keyboard stays down. */
+/** After a touch or pen opens a sheet, the search is skipped as the first stop until it is pressed, so focus rests on the sheet and the phone's keyboard stays down. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
   const input = lastInput();
   if (input !== "touch" && input !== "pen") return undefined;
-  const redirect = (event: FocusEvent) => {
-    if ((event.target as HTMLElement).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
-  };
-  const stop = () => popup.removeEventListener("focusin", redirect);
-  popup.addEventListener("focusin", redirect);
-  popup.addEventListener("pointerdown", stop, { once: true });
+  const search = popup.querySelector<HTMLInputElement>("[data-ouro-part=search]");
+  search?.setAttribute("tabindex", "-1");
+  const restore = () => search?.removeAttribute("tabindex");
+  popup.addEventListener("pointerdown", restore, { once: true });
   const frame = requestAnimationFrame(() => {
     if (!popup.contains(popup.ownerDocument.activeElement)) popup.focus({ preventScroll: true });
   });
   return () => {
     cancelAnimationFrame(frame);
-    stop();
+    popup.removeEventListener("pointerdown", restore);
   };
 }
 
