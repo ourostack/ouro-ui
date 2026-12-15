@@ -345,6 +345,8 @@ describe("Lightbox fit", () => {
     for (const part of ["previous", "next"]) expect(dialog.querySelector<HTMLElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.getClientRects().length).toBe(0);
     const previous = group.querySelector<HTMLButtonElement>('[data-ouro-part="previous"]')!;
     const next = group.querySelector<HTMLButtonElement>('[data-ouro-part="next"]')!;
+    // The carousel's own buttons give way, so these two stand as the scroll affordance.
+    for (const control of [previous, next]) expect(control.hasAttribute("data-ouro-scroll-affordance-in-dialog")).toBe(true);
     expect(previous.disabled).toBe(true);
     await userEvent.click(next);
     await expect.poll(() => group.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe("2 of 2");

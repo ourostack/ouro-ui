@@ -173,6 +173,8 @@ const BOX_THRESHOLD_PX = 0.5;
 const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
 /** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
 const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
+/** Controls that move a scroll surface from elsewhere in the dialog around it, as Lightbox's glass group steps a carousel whose own buttons give way. */
+const SCROLL_AFFORDANCE_IN_DIALOG = "[data-ouro-scroll-affordance-in-dialog]";
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
 /** Under a line of text: a nudge this small or smaller is no line arriving or leaving above it. */
 const TEXT_NUDGE_MAX_PX = 4;
@@ -694,12 +696,15 @@ const SCROLL_REST_MS = 2500;
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
-  for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+  const dialog = scroller.closest('[role="dialog"]');
+  const marks = [...around.querySelectorAll(SCROLL_AFFORDANCE), ...(dialog ? dialog.querySelectorAll(SCROLL_AFFORDANCE_IN_DIALOG) : [])];
+  for (const mark of marks) {
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
-    for (let node: Element | null = mark; node && node !== around.parentElement; node = node.parentElement) {
+    for (let node: Element | null = mark; node && node !== document.documentElement; node = node.parentElement) {
       if (getComputedStyle(node).opacity === "0") transparent = true;
+      if (node === around.parentElement || node === dialog) break;
     }
     if (!transparent) return true;
   }
@@ -1535,6 +1540,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+      if (phase === "split" && intended !== undefined) {
+        // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
+        const sibling = element !== intended && element.parentElement === intended.parentElement;
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
+        return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
+      }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
@@ -1972,6 +1984,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     const boxDelta = (a: Box, b: Box) =>
       Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 
+    // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
+    // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
+    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const inOwnMove = (element: Element) => {
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        if (movingNow.has(node)) return true;
+        // The siblings a moving box pushes along are in its move too.
+        for (const sibling of node.parentElement?.children ?? []) if (movingNow.has(sibling)) return true;
+      }
+      return false;
+    };
+
     const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
@@ -2030,6 +2054,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const nowBorders = after.borders.get(element);
       if (!nowBox || !nowBorders) {
         postSettleWatches.delete(element);
+        continue;
+      }
+      if (inOwnMove(element)) {
+        // The declared move owns these frames, so the watch starts again from here and a snap when the move clears still counts.
+        watch.baselineBox = nowBox;
+        watch.baselineBorders = nowBorders;
+        watch.baselineSnapshot = after;
         continue;
       }
       observed.postSettle += 1;
@@ -2252,7 +2283,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
-      if (previous) {
+      if (previous && !scrolled(previous, sample)) {
         recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
         recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
       }

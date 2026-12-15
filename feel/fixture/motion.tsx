@@ -282,11 +282,12 @@ let armed: { element: Element; state: string; box: DOMRect } | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
-const pressedOn: { on: Element; reached: boolean }[] = [];
+const pressedOn: { on: Element; reached: boolean; x: number; y: number }[] = [];
 for (const type of ["pointerdown", "click"]) {
   window.addEventListener(type, (event) => {
     const on = event.composedPath()[0];
-    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on) });
+    const { clientX: x, clientY: y } = event as MouseEvent;
+    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
   }, true);
 }
 /**
@@ -310,12 +311,41 @@ function received(): { landed: boolean; wentTo?: string } {
   const presses = pressedOn.splice(0);
   if (!was) return { landed: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
-  return { landed: false, wentTo: whereWent(presses[0]?.on) };
+  const first = presses[0];
+  return { landed: false, wentTo: `${whereWent(first?.on)}${first ? missed(was.element, first.x, first.y, first.on) : ""}` };
 }
 
 /** Where a press or a hover that missed its control went. */
 function whereWent(first: Element | undefined): string {
   return !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page`;
+}
+
+/** An element as the reason for a miss names it: its tag, and its Ouro part or slot when it has one. */
+function label(element: Element): string {
+  const part = element.getAttribute("data-ouro-part") ?? element.getAttribute("data-slot");
+  return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
+}
+
+/**
+ * Why a pointer at (x, y) that went to `hit` missed `control`, in brackets, so a miss says what to fix: the control had left
+ * the point, what holds it clips it there, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
+ * something else is drawn over it.
+ */
+function missed(control: Element, x: number, y: number, hit: Element | null | undefined): string {
+  if (!control.isConnected) return "";
+  if (!holds(control, x, y)) return " (the control was no longer under the pointer)";
+  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if ((overflowX !== "visible" || overflowY !== "visible") && !holds(node, x, y)) return ` (${label(node)} around the control clips it there)`;
+  }
+  for (let node: Element | null = control; node && node !== hit && node !== document.body; node = node.parentElement) {
+    const who = node === control ? "the control" : `${label(node)} around the control`;
+    if (node.hasAttribute("inert")) return ` (${who} is inert)`;
+    const style = getComputedStyle(node);
+    if (style.pointerEvents === "none") return ` (${who} takes no pointer events)`;
+    if (style.visibility === "hidden") return ` (${who} is hidden)`;
+  }
+  return hit && hit.contains(control) ? " (the control was under the pointer, and the browser hit what holds it)" : " (it was drawn over the control)";
 }
 
 /**
@@ -342,8 +372,8 @@ function armHover(target: string): void {
  * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
  * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
  * the way first) is not the hover. Otherwise, where it went, whether the control has moved off (x, y) or is still being
- * carried with the pointer on its own component, as the toasts of a stack the pointer left fold back and fan out again when
- * it returns, and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
+ * carried, or moving itself, with the pointer on its own component, as the toasts of a stack the pointer left fold back and
+ * fan out again when it returns (each toast's own transform carries it), and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
  * its closing transition). One carried with the pointer off its component is not waited for: a popup a hover holds open (a
  * navigation menu's panel) closes while the pointer waits off it.
  */
@@ -364,7 +394,8 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
     return root;
   };
   const onIts = !!hit && !!outermost(was)?.contains(hit);
-  return { landed: false, wentTo: whereWent(moves[0]?.on ?? hit ?? undefined), moved: !closing && (!holds(was, x, y) || (onIts && carried(was))), gone: closing };
+  const wentTo = moves[0]?.on ?? hit ?? undefined;
+  return { landed: false, wentTo: `${whereWent(wentTo)}${missed(was, x, y, wentTo)}`, moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -523,6 +554,33 @@ async function busyEnded(): Promise<boolean> {
 /** How long a story's play function may take before the sweep reports it unfinished: 15 s. */
 const PLAY_DEADLINE_MS = 15_000;
 
+/** How long the first look waits at most for the page to stop drawing controls of its own accord. */
+const DRAWN_MS = 2000;
+
+/**
+ * Waits, up to `DRAWN_MS`, until the controls a person could operate have been the same elements for 3 frames and 100 ms:
+ * what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
+ * its first paint) is in the sweep's first look, not drawn later outside any step's look.
+ */
+async function drawn(): Promise<void> {
+  const start = performance.now();
+  let last: Element[] = [];
+  let since = start;
+  let still = 0;
+  while (performance.now() - start < DRAWN_MS) {
+    const now = [...document.querySelectorAll(selector)].filter(operable);
+    if (now.length === last.length && now.every((element, index) => element === last[index])) {
+      still += 1;
+      if (still >= 3 && performance.now() - since >= 100) return;
+    } else {
+      last = now;
+      since = performance.now();
+      still = 0;
+    }
+    await frame();
+  }
+}
+
 /**
  * Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. What
  * is busy by then is the story's own state, not work the sweep started.
@@ -629,6 +687,22 @@ function carried(element: Element): boolean {
     if (animation.playState !== "running" || !effect || !target || element.contains(target) || effect.getComputedTiming().iterations === Infinity) return false;
     const properties = effect.getKeyframes().flatMap((keyframe) => Object.keys(keyframe)).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key));
     return properties.some((property) => (property === "transform" || property === "translate" ? target.contains(element) : !paintOnly.test(property)));
+  });
+}
+
+/** Animated properties that move a box: a transform, a translate, or where it is placed. */
+const boxMoving = /^(transform|translate|top|right|bottom|left|inset|insetBlock|insetBlockStart|insetBlockEnd|insetInline|insetInlineStart|insetInlineEnd)$/;
+
+/**
+ * Whether a control moves itself: one of its own running animations changes its transform, translate or place, as a
+ * toast does while its stack fans out or folds (#6267). What `carried` leaves out as the control's own, a colour or an
+ * opacity, moves nothing.
+ */
+function slides(element: Element): boolean {
+  return element.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    if (animation.playState !== "running" || !effect || effect.getComputedTiming().iterations === Infinity) return false;
+    return effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => boxMoving.test(property)));
   });
 }
 
@@ -744,6 +818,7 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name });
+    await drawn();
     return { playError };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
@@ -790,7 +865,8 @@ const calls = {
   /**
    * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
    * modal's backdrop, which a press goes through as a person's would), or while a press there lands on it as `pressed`
-   * judges one. One whose box moved off the point after the sweep found it at rest, leaving something else there (a
+   * judges one. One still moving, carried or by itself, is judged once it rests: a press now could land on what slides over
+   * it before the press arrives (a toast fanning out under the one that slides over it, #6267). One whose box moved off the point after the sweep found it at rest, leaving something else there (a
    * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
    * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
    * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
@@ -798,7 +874,7 @@ const calls = {
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
     await rests(element);
     element = find(target);
     if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };

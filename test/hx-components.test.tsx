@@ -106,7 +106,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field"];
 
 /** Cases web does not match yet, each with its issue. The test fails if one starts to pass, so the entry goes. */
-const divergent: Record<string, string> = { "tabs/vertical-with-disabled": "ourostack/ouro-ui#6309" };
+const divergent: Record<string, string> = {};
 
 const roots: Root[] = [];
 afterEach(async () => {

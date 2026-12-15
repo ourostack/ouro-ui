@@ -404,7 +404,7 @@ const mutedLineClass = `${lineClass} ${mutedClass}`;
 // What a line or a title leaves undrawn is left out on purpose, never cut: Ouro check's clipped-text rule lets it be.
 const leftOut = { "data-ouro-allow": "clipped-text", "data-ouro-allow-why": "a line that doesn't fit whole is left out, never cut; the event's name says it all" };
 // An event's lines are its own, not a paragraph's: lone-word would read the lines it leaves out, and a word too wide for it.
-const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than the event breaks where it must.";
+const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than a narrow event truncates with an ellipsis instead of breaking mid-word.";
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
 // mid-word ("11:00 AM –…"); the full range stays in the text.
@@ -1130,7 +1130,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
         // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
         <span className={small ? "flex h-2.5 flex-wrap content-start overflow-hidden text-[10px] leading-none" : "flex h-4 flex-wrap content-start overflow-hidden"} {...leftOut}>
-          <span dir="auto" className="min-w-0 font-medium">
+          <span dir="auto" className="min-w-0 max-w-full overflow-hidden font-medium @max-[5.25rem]/text:text-ellipsis">
             {event.title}
           </span>
           {start ? (
@@ -1144,9 +1144,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // A space between the lines, which a column doesn't draw, keeps them separate words in the
         // event's visible text, as its name says them (WCAG 2.5.3, Label in Name). The title is balanced, so one over two
         // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
-        // holds: a line past them isn't drawn, and none ends in "…".
+        // holds: a line past them isn't drawn, and none ends in "…" unless one word is wider than a narrow card.
         <>
-          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
+          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
             {event.title}
           </span>{" "}
           <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`} {...leftOut}>
@@ -1376,7 +1376,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       data-ouro="time-grid"
       data-view={view}
       className={cn(
-        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
+        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground [&_[data-scroll-viewport][data-overflow-y-end]]:shadow-[inset_0_-1px_0_0_var(--border)]",
         "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3.25rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
