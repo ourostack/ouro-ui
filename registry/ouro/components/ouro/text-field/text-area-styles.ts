@@ -14,6 +14,7 @@ export {
   highlightRuns,
   highlightTone,
   highlightTones,
+  calmTones,
   highlightWarnings,
   highlightsKey,
   mirroredStyles,
@@ -192,6 +193,21 @@ const highlightTones = {
   success: "bg-success/10 underline decoration-success decoration-dotted decoration-2 underline-offset-4",
   destructive: "underline decoration-destructive decoration-wavy decoration-[1.5px] underline-offset-4",
   warning: "underline decoration-warning decoration-wavy decoration-[1.5px] underline-offset-4",
+} as const;
+
+/**
+ * The marks' looks with `highlightStyle="calm"`: a soft rounded tint without a line, except under
+ * forced colours and increased contrast, which draw the underline. `destructive` and `warning` keep
+ * their wavy underline.
+ *
+ * @internal
+ */
+const calmTones = {
+  primary: "rounded-[3px] bg-primary/10 dark:bg-primary/20 forced-colors:underline contrast-more:underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
+  secondary: "rounded-[3px] bg-muted dark:bg-muted-foreground/25 forced-colors:underline contrast-more:underline decoration-muted-foreground decoration-dotted decoration-2 underline-offset-4",
+  success: "rounded-[3px] bg-success/10 dark:bg-success/20 forced-colors:underline contrast-more:underline decoration-success decoration-dotted decoration-2 underline-offset-4",
+  destructive: highlightTones.destructive,
+  warning: highlightTones.warning,
 } as const;
 
 /**
