@@ -816,10 +816,13 @@ export function Command(props: CommandProps): JSX.Element {
   // Never after a touch or pen tap, which opens the palette focused on itself, so no software keyboard pops up.
   useLayoutEffect(() => {
     if (!isOpenNow || lastInput() === "touch" || lastInput() === "pen") return;
+    // A palette kept mounted has its search on the page already: focused here, in the commit that opens it, with no scroll.
+    // A search that is hidden takes no focus, and the microtask below tries again.
+    searchInputRef.current?.focus({ preventScroll: true });
     // Base UI shows the palette in the commit just after this one, which a microtask comes after: still in the task of
     // the key that opened it, before any later key. A palette shut again by then has no search to focus, or a hidden one.
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
-    queueMicrotask(() => searchInputRef.current?.focus());
+    queueMicrotask(() => searchInputRef.current?.focus({ preventScroll: true }));
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
@@ -864,15 +867,18 @@ export function Command(props: CommandProps): JSX.Element {
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
   const showRecents = recents !== undefined && recents.length > 0 && query === "";
+  // Stryker disable next-line StringLiteral: with no chips shown the key is only compared with itself, so any text that is not a label list reads the same.
+  const recentsKey = showRecents ? recents.map((recent) => recent.label).join("\0") : "";
+  const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
-  const setRecentsRef = useCallback((row: HTMLDivElement) => {
+  const [setRecentsRef] = useState(() => (row: HTMLDivElement) => {
     chipsContainer.current = row;
     const share = () => {
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
-      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
-      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
+      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
+      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
       // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
@@ -881,13 +887,21 @@ export function Command(props: CommandProps): JSX.Element {
     };
     const observer = new ResizeObserver(share);
     observer.observe(row);
+    // Observing the row again reports it again, which shares the room out for the chips drawn since.
+    shareRecentsRef.current = () => {
+      observer.unobserve(row);
+      observer.observe(row);
+    };
     // Stryker disable next-line BlockStatement,ArrowFunction: a leftover observer on a removed row only calls share on a detached node, which a test cannot see.
     return () => {
       observer.disconnect();
+      shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: the row's observer is renewed when the recents change, so it reads the chips they draw.
-  }, [recents]); // eslint-disable-line react-hooks/exhaustive-deps -- re-shares the chips when the recents change
+  });
+  useLayoutEffect(() => {
+    if (isOpenNow) shareRecentsRef.current?.();
+  }, [isOpenNow, recentsKey]);
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
     if (!showRecents || event.key !== "ArrowDown") return;
     // A row the pointer highlighted is walked from, not skipped for the chips.
@@ -1125,7 +1139,7 @@ export function Command(props: CommandProps): JSX.Element {
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
                 initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== popupRef.current!.querySelector("input")
+                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== searchInputRef.current
                 }
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well

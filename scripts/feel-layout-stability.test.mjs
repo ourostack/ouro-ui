@@ -1277,6 +1277,38 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
   }
 });
 
+test("painted() waits for a frame started after it was called, never resolving on a stale afterPaint message", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await page.setContent("<p>ready</p>");
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const rafs = await page.evaluate(async () => {
+        const first = window.ouroFeel.painted();
+        let rafsAfterSecondCall = 0;
+        await new Promise((done) => {
+          requestAnimationFrame(() => {
+            // The probe's rAF callback just posted its afterPaint message; a new painted()
+            // call now (like a next story's boot) must wait for the following frame.
+            const second = window.ouroFeel.painted();
+            requestAnimationFrame(() => {
+              rafsAfterSecondCall += 1;
+            });
+            second.then(done);
+          });
+        });
+        await first;
+        return rafsAfterSecondCall;
+      });
+      assert.ok(rafs >= 1, `${engine.name()}: painted() resolved after ${rafs} rAFs instead of waiting for the next frame`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("control overlaps under a running transform: a pair whose boxes keep moving between back-to-back reads is not judged, and the same pair at a steady offset is a finding, in Chromium and WebKit", async () => {
   const html = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; width:80px; border:1px solid #d4d4d8; background:#fff } @keyframes slide { from { transform:translateX(0) } to { transform:translateX(40px) } } #wrap { display:flex; animation:slide 3s linear 1 forwards }</style><div id="wrap"><button id="a">One</button><button id="b" style="margin-inline-start:-20px">Two</button></div>`;
   const drift = `<script>const a = document.getElementById("a"); const read = a.getBoundingClientRect.bind(a); let n = 0; a.getBoundingClientRect = () => { const r = read(); n += 1; return new DOMRect(r.x + n * 3, r.y, r.width, r.height); };</script>`;

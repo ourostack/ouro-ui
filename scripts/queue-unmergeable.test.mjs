@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
+import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, prRunsUrl, settledUnmergeable } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -137,4 +137,15 @@ test("an updated branch that gets no checks is closed and reopened so its checks
   assert.equal(calls.filter((call) => call === "restart").length, 1);
   calls.length = 0;
   assert.equal(ensureChecks(deps([])), "none");
+});
+
+test("prRunsUrl scopes check detection to pull_request workflows, and outcome refuses to re-arm when no PR checks started (#5599)", () => {
+  assert.equal(prRunsUrl("ourostack/ouro-ui", "2362085"), "repos/ourostack/ouro-ui/actions/runs?head_sha=2362085&event=pull_request");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "started" }), "rearmed");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "restarted" }), "rearmed");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "none" }), "no-checks");
+  assert.match(logLine({ number: 5436, position: 1, result: "no-checks" }), /pull_request.*left disarmed/i);
+  const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
+  assert.match(source, /prRunsUrl\(repo, head\)/);
+  assert.match(source, /outcome\(\{ verdict, updated, mergeable, checks \}\)/);
 });
