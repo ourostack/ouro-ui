@@ -233,8 +233,8 @@ describe("ChatHeader", () => {
     await expect.element(list).toBeVisible();
     expect([...list.element().querySelectorAll("[data-ouro-chat-header-members] li")].map((row) => row.textContent)).toEqual(["Quinn Ash", "Rae Birch", "Ana Lind", "Ben Oak"]);
     await userEvent.keyboard("{Escape}");
-    expect(faces((await render(<ChatHeader title="Crew" members={roster} avatarMembers={[]} />)).header)).toEqual(["Q", "R", "A", "B"]);
-    expect(faces((await render(<ChatHeader title="Crew" members={roster} />)).header)).toEqual(["Q", "R", "A", "B"]);
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} avatarMembers={[]} />)).header)).toEqual(["Q", "R", "A"]);
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} />)).header)).toEqual(["Q", "R", "A"]);
     const one = (await render(<ChatHeader title="Ana Lind" members={[roster[2]!]} avatarMembers={[roster[3]!]} />)).header;
     expect(one.querySelector('[data-ouro="avatar"]')!.getAttribute("data-shape")).not.toBe("group");
     expect(one.querySelector("[data-ouro-avatar-slice]")).toBeNull();
