@@ -561,15 +561,15 @@
 }
 
 @keyframes ouro-fade-scroll {
-  0%, 1% {
+  0%, 2% {
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
   }
-  2%, 98% {
+  3%, 97% {
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
-  99%, 100% {
+  98%, 100% {
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
   }
@@ -580,7 +580,7 @@
   &:not([data-measured], [data-before], [data-more]) {
     animation: ouro-fade-scroll linear;
     animation-timeline: scroll(self inline);
-    animation-range: 0% 101%;
+    animation-range: 0% 100.5%;
   }
   &:dir(rtl):not([data-measured], [data-before], [data-more]) {
     animation-direction: reverse;

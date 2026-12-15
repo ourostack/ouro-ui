@@ -388,7 +388,7 @@ describe("FamilyBar", () => {
     const max = row.scrollWidth - row.clientWidth;
     row.scrollLeft = (dir === "rtl" ? -1 : 1) * (max / 2);
     await expect.poll(() => mask().match(/rgba\(0, 0, 0, 0\)|transparent/g)?.length).toBe(2);
-    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max;
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * (max + 10);
     await expect.poll(() => mask().match(/rgba\(0, 0, 0, 0\)|transparent/g)?.length).toBe(1);
     expect(mask()).toContain(dir === "rtl" ? "to right" : "to left");
     // A row that fits draws no fade without script either.
