@@ -372,8 +372,8 @@ function armHover(target: string): void {
  * Whether the hover since `armHover` reached its control: a move onto (x, y) went to it, or the pointer, resting at (x, y),
  * is on it now, as it is on a message's action bar that the hover itself showed under it. A move on the way there (out of
  * the way first) is not the hover. Otherwise, where it went, whether the control has moved off (x, y) or is still being
- * carried with the pointer on its own component, as the toasts of a stack the pointer left fold back and fan out again when
- * it returns, and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
+ * carried, or moving itself, with the pointer on its own component, as the toasts of a stack the pointer left fold back and
+ * fan out again when it returns (each toast's own transform carries it), and whether it closed while the pointer was away (`gone`, as a hover-opened popup that unmounted or entered
  * its closing transition). One carried with the pointer off its component is not waited for: a popup a hover holds open (a
  * navigation menu's panel) closes while the pointer waits off it.
  */
@@ -395,7 +395,7 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
   };
   const onIts = !!hit && !!outermost(was)?.contains(hit);
   const wentTo = moves[0]?.on ?? hit ?? undefined;
-  return { landed: false, wentTo: `${whereWent(wentTo)}${missed(was, x, y, wentTo)}`, moved: !closing && (!holds(was, x, y) || (onIts && carried(was))), gone: closing };
+  return { landed: false, wentTo: `${whereWent(wentTo)}${missed(was, x, y, wentTo)}`, moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -663,6 +663,22 @@ function carried(element: Element): boolean {
   });
 }
 
+/** Animated properties that move a box: a transform, a translate, or where it is placed. */
+const boxMoving = /^(transform|translate|top|right|bottom|left|inset|insetBlock|insetBlockStart|insetBlockEnd|insetInline|insetInlineStart|insetInlineEnd)$/;
+
+/**
+ * Whether a control moves itself: one of its own running animations changes its transform, translate or place, as a
+ * toast does while its stack fans out or folds (#6267). What `carried` leaves out as the control's own, a colour or an
+ * opacity, moves nothing.
+ */
+function slides(element: Element): boolean {
+  return element.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    if (animation.playState !== "running" || !effect || effect.getComputedTiming().iterations === Infinity) return false;
+    return effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => boxMoving.test(property)));
+  });
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
 function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
@@ -821,7 +837,8 @@ const calls = {
   /**
    * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
    * modal's backdrop, which a press goes through as a person's would), or while a press there lands on it as `pressed`
-   * judges one. One whose box moved off the point after the sweep found it at rest, leaving something else there (a
+   * judges one. One still moving, carried or by itself, is judged once it rests: a press now could land on what slides over
+   * it before the press arrives (a toast fanning out under the one that slides over it, #6267). One whose box moved off the point after the sweep found it at rest, leaving something else there (a
    * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
    * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
    * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
@@ -829,7 +846,7 @@ const calls = {
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
     await rests(element);
     element = find(target);
     if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };

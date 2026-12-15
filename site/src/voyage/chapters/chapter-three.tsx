@@ -37,7 +37,7 @@ function Painting({ scene, sizes, alt = false, className }: { scene: SceneName; 
             <source type="image/webp" srcSet={wide("webp")} sizes={sizes} />
             <img
               src={header}
-              alt={alt ? ((night ? SCENES[scene].night.alt : undefined) ?? SCENES[scene].alt) : ""}
+              alt={alt ? SCENES[scene].alt : ""}
               width={1536}
               height={1024}
               loading="lazy"

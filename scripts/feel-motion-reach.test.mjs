@@ -482,6 +482,34 @@ test("the motion sweep hovers a control in a stack that folds when the pointer l
   }
 });
 
+test("the motion sweep hovers a card of a stack again where it rests when the stack's fan slides another card over it, and presses it once it rests (#6267)", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-slides-");
+  const work = scratchDir("feel-motion-slides-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/FanSlidesOver", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const fan = report.attempts.find((a) => a.story === "feel-reach-fixture/FanSlidesOver" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(fan, run.output);
+      // The back card, which the middle card slides over as the stack fans out, gets both hovers, and in normal motion each of
+      // its three presses, made once it rests rather than where the middle card is sliding over it.
+      const back = Object.entries(fan.controls).filter(([name]) => />button:0$/.test(name));
+      assert.deepEqual(back.map(([, counts]) => counts.hover), [2], JSON.stringify(fan));
+      if (motion === "normal") assert.deepEqual(back.map(([, counts]) => counts.click), [3], JSON.stringify(fan));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep hovers and presses every link in a hover-opened panel without leaving the menu to close it", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-hover-panel-");
   const work = scratchDir("feel-motion-hover-panel-work-");
