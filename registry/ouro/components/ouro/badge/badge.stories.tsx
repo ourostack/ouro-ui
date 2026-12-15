@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -8,14 +8,6 @@ const tones = ["primary", "secondary", "destructive", "success", "warning"] as c
 const variants = ["solid", "soft", "outline"] as const;
 
 const row: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
-
-function CheckIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="m3.5 8.5 3 3 6-7" />
-    </svg>
-  );
-}
 
 /** A themed panel. It follows the page's scheme (the `.dark` class on the root). */
 function Surface({ children }: { children: ReactNode }) {
@@ -90,7 +82,7 @@ function FilterChips() {
       {["Quick", "Vegan", "One pot"].map((name) => {
         const on = active.includes(name);
         return (
-          <Badge key={name} onClick={() => toggle(name)} aria-pressed={on} variant={on ? "solid" : "outline"} tone={on ? "primary" : "secondary"} icon={on ? CheckIcon : undefined}>
+          <Badge key={name} onClick={() => toggle(name)} aria-pressed={on} variant={on ? "solid" : "outline"} tone={on ? "primary" : "secondary"}>
             {name}
           </Badge>
         );
