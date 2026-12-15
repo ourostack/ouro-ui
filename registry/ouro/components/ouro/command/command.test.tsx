@@ -940,7 +940,7 @@ describe("Command results that stream in", () => {
     vi.spyOn(Date, "now").mockReturnValue(frozen);
     await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
     await arrive(palette(["Launch planning"], { loading: false }));
-    await expect.poll(() => region().textContent, { timeout: 3000 }).toBe("1 result");
+    await expect.poll(() => region().textContent).toBe("1 result");
   });
 
   /** Holds the count's timers so a test fires each at a clock it sets, with the delay each was armed for. */
