@@ -22,6 +22,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { orderUrlCache } from "../registry/ouro/lib/ouro/claims-check.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const URL_CACHE = "scripts/claims-urls.json";
@@ -179,7 +180,7 @@ export async function syncUrlCache(cache, { before, after, citedElsewhere, statu
   const next = { ...cache };
   for (const url of before) if (!after.has(url) && !citedElsewhere(url)) delete next[url];
   for (const url of after) if (!(url in next)) next[url] = { status: await statusOf(url), checked: today };
-  return Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return orderUrlCache(cache, next);
 }
 
 /** What differs between the committed data and the pages and versions.json as they are, each with what to do. */

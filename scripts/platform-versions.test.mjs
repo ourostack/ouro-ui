@@ -199,5 +199,6 @@ test("rendering again keeps the claim cache in step: an address the pages stop c
   assert.deepEqual(synced[shared], { status: 200, checked: "2026-11-01" }, "an address another file still cites stays");
   assert.deepEqual(synced[fresh], { status: 200, checked: "2026-11-18" });
   assert.ok(asked.includes(fresh) && !asked.some((url) => url in cache), "only addresses the cache lacks are fetched");
-  assert.deepEqual(Object.keys(synced), Object.keys(synced).toSorted());
+  const kept = Object.keys(cache).filter((url) => url in synced);
+  assert.deepEqual(Object.keys(synced).filter((url) => url in cache), kept, "existing entries stay in their relative order");
 });
