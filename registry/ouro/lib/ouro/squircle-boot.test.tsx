@@ -58,3 +58,27 @@ it("runs the check by itself when the module loads", async () => {
   style.remove();
   host.remove();
 });
+
+it("reads the hosts' size only after the first frames have laid out, so the start-up read forces no style pass", async () => {
+  const style = document.createElement("style");
+  style.textContent = ":root { --sq-hosts: .sq-probe }";
+  document.head.append(style);
+  const host = document.body.appendChild(document.createElement("div"));
+  host.className = "sq-probe";
+  host.style.cssText = "width:80px;height:20px";
+  const frames: FrameRequestCallback[] = [];
+  const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+  const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+  const read = vi.spyOn(window, "getComputedStyle");
+  bootSquircle();
+  supports.mockRestore();
+  await import("@/registry/ouro/lib/ouro/squircle-size");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(read.mock.calls.filter(([element]) => element === document.documentElement)).toHaveLength(0);
+  request.mockRestore();
+  read.mockRestore();
+  while (frames.length > 0) frames.shift()!(performance.now());
+  await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
+  style.remove();
+  host.remove();
+});
