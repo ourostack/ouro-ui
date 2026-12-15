@@ -1321,7 +1321,9 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
   }
   const [said, setSaid] = useState("");
   const latest = useRef({ count, label });
-  latest.current = { count, label };
+  useLayoutEffect(() => {
+    latest.current = { count, label };
+  });
   // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
   // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
   const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
