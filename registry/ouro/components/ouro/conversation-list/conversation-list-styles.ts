@@ -61,15 +61,18 @@ function planConversationWindow(opts: {
     // Stryker disable next-line ConditionalExpression: a window ending exactly at the view's bottom covers it either way.
     // Stryker disable next-line EqualityOperator: a window ending exactly at the view's bottom covers it either way.
     if ((at[was[1]] as number) >= bottom) fullLast = was[1];
+    // Stryker disable next-line ConditionalExpression: before the first scroll the window starts at the top, as the plan does (the min above), so only its end can differ.
     return { immediate: was[0] !== fullFirst || was[1] !== fullLast ? [fullFirst, fullLast] : null, deferred: null };
   }
   if (was[0] === fullFirst && was[1] === fullLast) return { immediate: null, deferred: null };
-  if (visLast === 0 || (was[0] <= visFirst && was[1] >= visLast)) return { immediate: null, deferred: [fullFirst, fullLast] };
+  // A view no row reaches (its first row past the last, its last before the first) counts as drawn: only the overscan fills in.
+  if (was[0] <= visFirst && was[1] >= visLast) return { immediate: null, deferred: [fullFirst, fullLast] };
   const overlaps = was[1] > fullFirst && was[0] < fullLast;
   const immFirst = overlaps ? Math.min(visFirst, Math.max(was[0], fullFirst)) : visFirst;
   const immLast = overlaps ? Math.max(visLast, Math.min(was[1], fullLast)) : visLast;
   return {
-    immediate: was[0] !== immFirst || was[1] !== immLast ? [immFirst, immLast] : null,
+    // The drawn rows miss some of the view's here, and the immediate window holds them all, so it always changes.
+    immediate: [immFirst, immLast],
     deferred: immFirst !== fullFirst || immLast !== fullLast ? [fullFirst, fullLast] : null,
   };
 }

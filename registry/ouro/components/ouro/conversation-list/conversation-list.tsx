@@ -1142,6 +1142,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     seenTop.current = scroller.current!.scrollTop;
     seenView.current = top;
     const { immediate, deferred } = planConversationWindow({ offsets: at, total: height, top, bottom, overscan, was, scrolled: scrolled.current });
+    // Stryker disable next-line CallExpression: a newer plan's step runs later in the same frame and draws over one left running, and the rows each step mounts re-plan the window, so an uncancelled step shows in no test.
     cancelAnimationFrame(overscanFrame.current);
     overscanFrame.current = 0;
     if (immediate !== null) setRange(immediate);
@@ -1153,7 +1154,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         overscanFrame.current = 0;
         drawn = stepConversationOverscan(drawn, deferred);
         setRange(drawn);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
         if (drawn[0] !== deferred[0] || drawn[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);
       };
       overscanFrame.current = requestAnimationFrame(step);

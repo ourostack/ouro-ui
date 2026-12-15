@@ -1491,6 +1491,22 @@ describe("planConversationWindow", () => {
     expect(plan(0, [0, 12], false)).toEqual({ immediate: null, deferred: null });
   });
 
+  it("commits nothing at once when the rows in view are drawn, though some drawn rows reach past the new window", () => {
+    expect(plan(400, [0, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [8, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [0, 18])).toEqual({ immediate: null, deferred: [2, 24] });
+  });
+
+  it("keeps none of the drawn rows that only touch the new window", () => {
+    expect(plan(400, [0, 2])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+    expect(plan(400, [24, 30])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+  });
+
+  it("leaves nothing for later when the rows kept and those in view fill the window", () => {
+    expect(plan(0, [5, 20])).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(400, [10, 30])).toEqual({ immediate: [8, 24], deferred: [2, 24] });
+  });
+
   it("commits nothing when the window did not change", () => {
     expect(plan(0, [0, 16])).toEqual({ immediate: null, deferred: null });
   });
