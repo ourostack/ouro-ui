@@ -397,6 +397,21 @@ describe("FamilyBar", () => {
     await expect.poll(mask).toBe("none");
   });
 
+  it("attaches no scroll-driven mask animation under reduced motion before script runs", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      await page.viewport(1024, 768);
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      host.innerHTML = renderToString(<FamilyBar links={sites} />);
+      const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+      expect(row.getAnimations()).toEqual([]);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("keeps no scroll bar on a row that fits", async () => {
     const { row } = await render(<FamilyBar links={sites} />);
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);

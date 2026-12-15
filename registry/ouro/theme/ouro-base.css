@@ -577,13 +577,15 @@
 
 @utility ouro-fade-scroll {
   scroll-padding-inline: 3rem;
-  &:not([data-measured], [data-before], [data-more]) {
-    animation: ouro-fade-scroll linear;
-    animation-timeline: scroll(self inline);
-    animation-range: 0% 100.5%;
-  }
-  &:dir(rtl):not([data-measured], [data-before], [data-more]) {
-    animation-direction: reverse;
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-measured], [data-before], [data-more]) {
+      animation: ouro-fade-scroll linear;
+      animation-timeline: scroll(self inline);
+      animation-range: 0% 100.5%;
+    }
+    &:dir(rtl):not([data-measured], [data-before], [data-more]) {
+      animation-direction: reverse;
+    }
   }
   &[data-before], &:dir(rtl)[data-more] {
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
