@@ -13,6 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
+import { collectAccessibleNames, judgeAccessibleNames } from "./accessible-name-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
@@ -302,6 +303,7 @@ const LABELS: Record<string, string> = {
   "stretched-image": "stretched picture",
   "image-fade": "picture fades",
   axe: "accessibility (axe)",
+  "accessible-name": "accessible name",
   "broken-image": "broken picture",
   "http-error": "page did not load",
   "not-ready": "page not ready",
@@ -428,6 +430,7 @@ const HINTS: Record<string, string> = {
   "label-clip": "size the box to its text, or reveal the text on the same transition, so the label is never cut off while the box moves",
   "dropped-frames": "keep a press's handler to a few milliseconds: defer work with startTransition or after the transition, and don't read layout in a loop",
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
+  "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
@@ -1390,14 +1393,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
   const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string) => {
     let found = 0;
-    for (const rule of panelRules) {
-      for (const issue of await page.evaluate(rule, {})) {
-        const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-        if (panelsSeen.has(key)) continue;
-        panelsSeen.add(key);
-        found++;
-        await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
-      }
+    const panelIssues = [...judgeAccessibleNames(await page.evaluate(collectAccessibleNames))];
+    for (const rule of panelRules) panelIssues.push(...(await page.evaluate(rule, {})));
+    for (const issue of panelIssues) {
+      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+      if (panelsSeen.has(key)) continue;
+      panelsSeen.add(key);
+      found++;
+      await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
     return found;
   };
@@ -1698,8 +1701,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
-      // hard-corner joins the panel rules, so a popup the walk opens is held to the theme's corners too.
-      for (const issue of [...(await page.evaluate(findPanelIssues, { clip: false })), ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : [])]) {
+      // hard-corner and accessible-name join the panel rules, so a popup the walk opens is judged too.
+      for (const issue of [
+        ...(await page.evaluate(findPanelIssues, { clip: false })),
+        ...judgeAccessibleNames(await page.evaluate(collectAccessibleNames)),
+        ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : []),
+      ]) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
