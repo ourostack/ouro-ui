@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import { judge, markdown, html } from "../feel/report.ts";
 import { launchBrowser } from "./chromium-launch.mjs";
+import { notApplicable, sweptModes } from "../feel/motion-modes.mts";
 
 let browser;
 before(async () => { browser = await launchBrowser(chromium); });
@@ -608,4 +609,14 @@ test("Feel motion critic holds counts to zero and includes findings and unmeasur
   assert.equal(entry.measures.motionDurations.pass, false);
   assert.match(markdown([entry]), /div#item: animated properties: width/);
   assert.match(html([entry]), /div#item: animated properties: width/);
+});
+
+test("a gated motion sweep runs only the motion preferences its measures are judged in", () => {
+  assert.deepEqual(sweptModes([]), ["normal", "reduced"]);
+  assert.deepEqual(sweptModes(["motionSettleJumps"]), ["normal"]);
+  assert.deepEqual(sweptModes(["motionReduced"]), ["reduced"]);
+  assert.deepEqual(sweptModes(["motionSettleJumps", "motionReduced"]), ["normal", "reduced"]);
+  assert.deepEqual(sweptModes(["motionKeyboard"]), ["normal", "reduced"]);
+  assert.equal(notApplicable({ motion: "reduced", interaction: "frequent" }, "motionSettleJumps"), true);
+  assert.equal(notApplicable({ motion: "normal", interaction: "frequent" }, "motionSettleJumps"), false);
 });

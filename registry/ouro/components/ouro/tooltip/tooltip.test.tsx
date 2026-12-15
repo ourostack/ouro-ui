@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -243,6 +243,27 @@ describe("Tooltip", () => {
     expect(Math.abs(anchor.top - box.bottom - 6)).toBeLessThanOrEqual(1);
     expect(Math.abs(box.left + box.width / 2 - (anchor.left + anchor.width / 2))).toBeLessThanOrEqual(1);
     await userEvent.unhover(trigger());
+    await expect.poll(() => tooltip()).toBeNull();
+  });
+
+  it("closes an open tooltip when its content becomes empty, so no blank popup shows", async () => {
+    function Emptied() {
+      const [text, setText] = useState("Add to cookbook");
+      useEffect(() => {
+        const empty = () => setText("");
+        window.addEventListener("empty-tooltip", empty);
+        return () => window.removeEventListener("empty-tooltip", empty);
+      }, []);
+      return (
+        <Tooltip content={text}>
+          <Button>Save</Button>
+        </Tooltip>
+      );
+    }
+    await render(<Emptied />);
+    await userEvent.hover(trigger());
+    await shown();
+    await act(async () => window.dispatchEvent(new Event("empty-tooltip")));
     await expect.poll(() => tooltip()).toBeNull();
   });
 
