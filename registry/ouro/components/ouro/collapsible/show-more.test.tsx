@@ -1524,6 +1524,27 @@ describe("ShowMore as a row mounts again", () => {
     expect(other.writes).toBeGreaterThan(0);
   });
 
+  it("leaves an unkeyed height fold unmeasured inside a pending region, and measures it once a key arrives", async () => {
+    const host = document.createElement("div");
+    host.style.width = "360px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const tree = (measureKey: string | undefined) => (
+      <div data-ouro-fold-pending="">
+        <ShowMore maxHeight={120} measureKey={measureKey}>
+          <div style={{ height: 300 }} />
+        </ShowMore>
+      </div>
+    );
+    flushSync(() => root.render(tree(undefined)));
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(host.querySelector("[data-ouro-show-more-toggle]")).toBeNull();
+    flushSync(() => root.render(tree("pending-region")));
+    await expect.poll(() => host.querySelector("[data-ouro-show-more-toggle]")).not.toBeNull();
+  });
+
   it("corrects a remembered answer that is wrong now, with the new width", async () => {
     const node = (width: number) => (
       <div style={{ width }}>

@@ -24,7 +24,7 @@ export interface NavPlatform {
 }
 
 const four = (name: string, paths: readonly [string, string, string, string]): NavPlatform["pages"] => [
-  { label: "Overview", path: paths[0], hint: `Ouro UI for ${name}` },
+  { label: "Overview", path: paths[0], hint: `Overview — Ouro UI for ${name}` },
   { label: "Ouro HX", path: paths[1], hint: `Ouro HX for ${name}` },
   { label: "Ouro AX", path: paths[2], hint: `Ouro AX for ${name}` },
   { label: "Get started", path: paths[3], hint: `Get started on ${name}` },
