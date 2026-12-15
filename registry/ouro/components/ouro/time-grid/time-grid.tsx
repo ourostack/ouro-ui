@@ -878,11 +878,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const viewport = root.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const head = root.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     const body = root.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
+    // The text size and the shortest hour change with the page's density, classes and inline settings, not with the grid's size, so they are read again only when one of those does.
+    let sizes: { key: string; rem: number; minHour: number } | undefined;
+    const readSizes = () => {
+      const html = document.documentElement;
+      const key = `${html.className}|${html.getAttribute("data-density")}|${html.style.fontSize}|${root.style.getPropertyValue("--ouro-time-grid-min-hour")}`;
+      if (sizes?.key !== key) sizes = { key, rem: parseFloat(getComputedStyle(html).fontSize), minHour: parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) };
+      return sizes;
+    };
     const fill = () => {
       const headHeight = head.offsetHeight;
       const fillHeight = (viewport.clientHeight - headHeight) / 24;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const minimum = parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) * rem;
+      const { rem, minHour } = readSizes();
+      const minimum = minHour * rem;
       const hour = Math.round(Math.max(minimum, fillHeight) * 24) / 24;
       // The app's day summaries make the header as tall as they are, which only a measure knows; events scrolled into view stop below it.
       if (summaries) root.style.setProperty("--ouro-time-grid-head", `${headHeight}px`);
