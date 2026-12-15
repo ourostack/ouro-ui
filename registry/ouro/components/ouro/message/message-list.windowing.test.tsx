@@ -191,7 +191,8 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
-      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
+      const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot")).join(",");
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
       const same = now === last;
       last = now;
       return same;
@@ -2525,6 +2526,8 @@ describe("MessageList windowing", () => {
     try {
       const { root, scroller } = await render(list(0, 200));
       await scrollTo(scroller, 0);
+      await expect.poll(() => scroller.querySelectorAll("[data-ouro-message-list-item]").length).toBeGreaterThan(25);
+      await settle(scroller);
       expect(childObservers).toBe(2);
       const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
       const frames = holdFrames();

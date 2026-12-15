@@ -423,6 +423,38 @@ describe("ScrollArea", () => {
     await expect.poll(() => viewport.tabIndex).toBe(-1);
   });
 
+  it("schedules no update when a roving tabindex moves between focusable items, and still reads one that changes whether anything inside takes focus", async () => {
+    const { viewport, area } = await render(
+      <ScrollArea className="h-40">
+        <button tabIndex={0}>One</button>
+        <span tabIndex={-1}>Two</span>
+        {tall}
+      </ScrollArea>,
+    );
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.tabIndex).toBe(-1);
+    const button = area.querySelector("button")!;
+    const span = area.querySelector("span")!;
+    const rafs = vi.spyOn(window, "requestAnimationFrame");
+    const reads = vi.spyOn(viewport, "querySelector");
+    button.tabIndex = -1;
+    span.tabIndex = 0;
+    await act(async () => new Promise((resolve) => setTimeout(resolve)));
+    expect(rafs).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+
+    // A tabindex that takes an element out of the tab order can leave the content with nothing to focus, so it is read.
+    button.remove();
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.tabIndex).toBe(-1);
+    span.tabIndex = -1;
+    await expect.poll(() => viewport.tabIndex).toBe(0);
+    // With nothing focusable inside, an element joining the tab order is read too, and the viewport gives up its own stop.
+    span.tabIndex = 0;
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
+  });
+
   it("establishes baseline overflow markers even when mounted inside [inert] and skips focusable queries on scroll-only updates", async () => {
     const { viewport } = await render(
       <div inert>
