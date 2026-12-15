@@ -165,11 +165,12 @@ const nativeInteractiveSelector = 'input,textarea,label,button,a[href],[role="bu
 let restoreCompositeTouch: (() => void) | null = null;
 
 /**
- * Keeps Base UI's 16px virtual-keyboard input hit slop from stealing a touch on a non-focusable ARIA composite item
+ * Keeps Base UI's virtual-keyboard input hit slop from stealing a touch on a non-focusable ARIA composite item
  * (`[role="option"]`, `[role="menuitem"]`, etc.) near an input inside a Sheet (#5022). Temporarily marks the touched
  * item focusable only for the synchronous `Drawer.Viewport` `onTouchEnd` pass, then restores its exact `tabindex`
  * attribute immediately so keyboard navigation is unchanged.
  * @internal
+ * @claim "Keeps Base UI's virtual-keyboard input hit slop" registry/ouro/components/ouro/sheet/sheet.touch.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.touch.test.tsx::Sheet on a phone > lets a tap on a non-focusable composite option within 16px of an input select the option without stealing focus (#5022))
  */
 function guardCompositeTouchEnd(event: {
   currentTarget: HTMLElement;
