@@ -313,29 +313,32 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a press opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
+/** After a touch or pen opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   if (!popup) return undefined;
-  const byTouch = () => lastInput() !== "keyboard";
+  const input = lastInput();
+  if (input !== "touch" && input !== "pen") return undefined;
   let pressed = false;
-  const press = (event: PointerEvent) => {
-    if ((event.target as Element).closest("[data-ouro-part=search]")) pressed = true;
+  const press = () => {
+    pressed = true;
   };
-  popup.addEventListener("pointerdown", press);
-  // Base UI may place focus in the search after the timers below, on a slow device, so until a press, focus that lands there comes back to the sheet.
+  popup.addEventListener("pointerdown", press, { once: true });
+  // Base UI may place focus in the search after the frames below, on a slow device, so until a press, focus that lands there comes back to the sheet.
   const leave = (event: FocusEvent) => {
-    if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
+    if (!pressed && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
   };
   popup.addEventListener("focusin", leave);
-  // A page that has no focus fires no focusin and gets no animation frames, so a timer looks again for a while.
-  const watch = setInterval(() => {
-    const active = popup.ownerDocument.activeElement;
-    if (byTouch() && !pressed && active?.matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
-  }, 50);
-  const stop = setTimeout(() => clearInterval(watch), 3000);
+  let outer = 0;
+  let inner = 0;
+  outer = requestAnimationFrame(() => {
+    inner = requestAnimationFrame(() => {
+      const active = popup.ownerDocument.activeElement;
+      if (!pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
+    });
+  });
   return () => {
-    clearInterval(watch);
-    clearTimeout(stop);
+    cancelAnimationFrame(outer);
+    cancelAnimationFrame(inner);
     popup.removeEventListener("pointerdown", press);
     popup.removeEventListener("focusin", leave);
   };
