@@ -44,6 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fadeStyle.remove();
   handle?.release();
   handle = undefined;
@@ -134,6 +135,17 @@ const stateOf = (bar: HTMLElement) => ({
   fading: bar.hasAttribute("data-ouro-toaster-fading"),
   edge: bar.getAttribute("data-edge"),
 });
+
+const realRect = Element.prototype.getBoundingClientRect;
+/** Counts the boxes read from toasts, until the test's mocks are restored. */
+function countToastReads(): { count: number } {
+  const reads = { count: 0 };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches('[data-ouro="toast"]')) reads.count++;
+    return realRect.call(this);
+  });
+  return reads;
+}
 
 const padding = () => document.documentElement.style.scrollPaddingBottom;
 const movedTop = (bar: HTMLElement) => bar.style.getPropertyValue("--ouro-toaster-moved-top");
@@ -1189,6 +1201,28 @@ describe("keepFocusClear", () => {
       handle!.release();
       await frames(3);
       expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+    });
+
+    it("measures a window resize after the page has laid out, not inside the listener, once for a burst", async () => {
+      setup();
+      await frames();
+      const toastReads = countToastReads();
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("resize"));
+      expect(toastReads.count).toBe(0);
+      await expect.poll(() => toastReads.count).toBeGreaterThan(0);
+      const once = toastReads.count;
+      await frames();
+      expect(toastReads.count).toBe(once);
+    });
+
+    it("measures a window resize inside the listener where there is no ResizeObserver", () => {
+      vi.stubGlobal("ResizeObserver", undefined);
+      setup();
+      const toastReads = countToastReads();
+      window.dispatchEvent(new Event("resize"));
+      vi.unstubAllGlobals();
+      expect(toastReads.count).toBeGreaterThan(0);
     });
 
     it("stops listening to focus, the window's size and the viewport's transitions when it is released", async () => {
