@@ -759,7 +759,7 @@ describe("Toolbar overflow", () => {
   });
 
   // An app's stylesheet may set its own font on buttons; the toolbar's labels must take the row's face here.
-  const inheritFont = <style>{'[data-ouro="toolbar"] button { font-family: inherit; }'}</style>;
+  const inheritFont = <style>{'[data-ouro="toolbar"] :is(button, [role="button"]) { font-family: inherit !important; }'}</style>;
   const fontFace = (name: string, adjust: string) =>
     new FontFace(name, 'local("DejaVu Sans"), local("Helvetica"), local("Arial"), local("Liberation Sans")', { sizeAdjust: adjust } as FontFaceDescriptors);
 
