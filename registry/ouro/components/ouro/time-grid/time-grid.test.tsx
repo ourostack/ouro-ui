@@ -4097,3 +4097,15 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
   });
 });
+
+describe("TimeGrid bottom edge", () => {
+  it("draws a hairline under the scroller while hours are hidden below, and none once the end is reached", async () => {
+    await render();
+    const scroller = viewport();
+    await expect.poll(() => scroller.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(getComputedStyle(scroller).boxShadow).toMatch(/0px -1px 0px 0px inset|inset 0px -1px 0px 0px/);
+    scroller.scrollTop = scroller.scrollHeight;
+    await expect.poll(() => scroller.hasAttribute("data-overflow-y-end")).toBe(false);
+    expect(getComputedStyle(scroller).boxShadow).toBe("none");
+  });
+});

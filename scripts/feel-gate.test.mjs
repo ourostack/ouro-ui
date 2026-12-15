@@ -104,11 +104,11 @@ test("the Feel gate plans a full run with nothing installed, as on a push whose 
 
 test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
   assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
-  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "conversation-find", "time-grid"], out: "o" });
+  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "not-a-story", "time-grid"], out: "o" });
   assert.deepEqual(more, []);
   assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--out", "o/motionSettleJumps"]);
   // A planned story file no motion measure gates starts no motion sweep.
-  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["conversation-find"], out: "o" }), []);
+  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["not-a-story"], out: "o" }), []);
   // The jobs share the components out whole, each once: a component's stories all run in one job.
   const stems = (job) => job.flatMap((sweep) => sweep.filter((_, index) => sweep[index - 1] === "--story"));
   const jobs = Array.from({ length: 3 }, (_, index) => motionSweepArgs({ engine: "chromium", shard: `${index + 1}/3`, stories: [], out: "o" }));
@@ -138,9 +138,9 @@ test("the Feel gate's job summary lists the components a motion measure does not
     assert.deepEqual(Object.keys(components).filter((component) => gatedMotion[measure].includes(component)), [], measure);
     for (const issue of Object.values(components)) assert.match(issue, /^#\d+$/, measure);
   }
-  const summary = notCoveredSummary();
-  assert.match(summary, /^### Not covered by the motionSettleJumps gate$/m);
-  assert.match(summary, /^\| conversation-find \| #6115 \|$/m);
+  // A measure that covers every component has no section.
+  assert.deepEqual(motionNotCovered.motionSettleJumps, {});
+  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motionSettleJumps gate$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
@@ -163,7 +163,7 @@ test("each layout-stability measure gates every story file it does not list as w
   }
 });
 
-test("each gated motion component is a story file, named once and in order, and ConversationFind waits for #6115", () => {
+test("each gated motion component is a story file, named once and in order, and every story file is gated", () => {
   const dir = join(root, "registry/ouro/components/ouro");
   const stems = new Set(readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, ""))));
@@ -171,5 +171,5 @@ test("each gated motion component is a story file, named once and in order, and 
     assert.deepEqual(components, [...new Set(components)].sort(), measure);
     assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
   }
-  assert.ok(gatedMotion.motionSettleJumps.includes("message-list") && !gatedMotion.motionSettleJumps.includes("conversation-find"));
+  assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
 });
