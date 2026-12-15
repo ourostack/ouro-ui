@@ -1366,6 +1366,23 @@ function CoveredOnHover() {
   );
 }
 
+/**
+ * A button whose clipping box closes once the pointer comes onto it, as a list that scrolls or shrinks can clip a row out of
+ * its view: the button's box still holds the pointer, but the browser hits what lies under the clip, which holds another
+ * button too, and the clipped button never gets the press.
+ */
+function ClippedOnHover() {
+  const [clipped, setClipped] = useState(false);
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 16, height: 40 }}>
+      <div style={{ height: clipped ? 0 : 40, overflow: "hidden" }}>
+        <button type="button" style={{ width: 160, height: 40 }} onPointerEnter={() => setClipped(true)}>Clipped</button>
+      </div>
+      <button type="button">Beside</button>
+    </div>
+  );
+}
+
 /** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
 const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
@@ -1641,6 +1658,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
+  "feel-reach-fixture/ClippedOnHover": ClippedOnHover,
   "feel-reach-fixture/HiddenInRow": HiddenInRow,
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/MountsClosed": MountsClosed,

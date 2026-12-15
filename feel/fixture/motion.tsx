@@ -282,11 +282,12 @@ let armed: { element: Element; state: string; box: DOMRect } | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
-const pressedOn: { on: Element; reached: boolean }[] = [];
+const pressedOn: { on: Element; reached: boolean; x: number; y: number }[] = [];
 for (const type of ["pointerdown", "click"]) {
   window.addEventListener(type, (event) => {
     const on = event.composedPath()[0];
-    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on) });
+    const { clientX: x, clientY: y } = event as MouseEvent;
+    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
   }, true);
 }
 /**
@@ -310,12 +311,41 @@ function received(): { landed: boolean; wentTo?: string } {
   const presses = pressedOn.splice(0);
   if (!was) return { landed: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
-  return { landed: false, wentTo: whereWent(presses[0]?.on) };
+  const first = presses[0];
+  return { landed: false, wentTo: `${whereWent(first?.on)}${first ? missed(was.element, first.x, first.y, first.on) : ""}` };
 }
 
 /** Where a press or a hover that missed its control went. */
 function whereWent(first: Element | undefined): string {
   return !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page`;
+}
+
+/** An element as the reason for a miss names it: its tag, and its Ouro part or slot when it has one. */
+function label(element: Element): string {
+  const part = element.getAttribute("data-ouro-part") ?? element.getAttribute("data-slot");
+  return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
+}
+
+/**
+ * Why a pointer at (x, y) that went to `hit` missed `control`, in brackets, so a miss says what to fix: the control had left
+ * the point, what holds it clips it there, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
+ * something else is drawn over it.
+ */
+function missed(control: Element, x: number, y: number, hit: Element | null | undefined): string {
+  if (!control.isConnected) return "";
+  if (!holds(control, x, y)) return " (the control was no longer under the pointer)";
+  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if ((overflowX !== "visible" || overflowY !== "visible") && !holds(node, x, y)) return ` (${label(node)} around the control clips it there)`;
+  }
+  for (let node: Element | null = control; node && node !== hit && node !== document.body; node = node.parentElement) {
+    const who = node === control ? "the control" : `${label(node)} around the control`;
+    if (node.hasAttribute("inert")) return ` (${who} is inert)`;
+    const style = getComputedStyle(node);
+    if (style.pointerEvents === "none") return ` (${who} takes no pointer events)`;
+    if (style.visibility === "hidden") return ` (${who} is hidden)`;
+  }
+  return hit && hit.contains(control) ? " (the control was under the pointer, and the browser hit what holds it)" : " (it was drawn over the control)";
 }
 
 /**
@@ -364,7 +394,8 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
     return root;
   };
   const onIts = !!hit && !!outermost(was)?.contains(hit);
-  return { landed: false, wentTo: whereWent(moves[0]?.on ?? hit ?? undefined), moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
+  const wentTo = moves[0]?.on ?? hit ?? undefined;
+  return { landed: false, wentTo: `${whereWent(wentTo)}${missed(was, x, y, wentTo)}`, moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
