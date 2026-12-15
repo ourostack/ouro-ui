@@ -2498,6 +2498,8 @@ describe("Resizable panel renders", () => {
     );
     const screen = await render(tree("Resize panels"));
     expect(panelFibers(screen.host)).toHaveLength(2);
+    // The first size report arrives a frame or two after mount and renders the panels once; let it land before the commit under test.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     await screen.rerender(tree("Resize the sidebar"));
     expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
     expect(rendered(screen.host)).toBe(0);
