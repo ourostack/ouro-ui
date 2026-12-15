@@ -657,6 +657,7 @@ describe("TextArea highlightStyle", () => {
     const { host } = await render(<TextArea label="Reply" defaultValue="A word" highlightStyle={"soft" as never} highlights={[{ start: 2, end: 6, label: "Marked" }]} />);
     expect(getComputedStyle(host.querySelector<HTMLElement>("[data-ouro-highlight]")!).textDecorationStyle).toBe("dotted");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('highlightStyle="soft"'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('<TextArea highlightStyle="calm" highlights={[...]}>'));
     warn.mockRestore();
   });
 });
