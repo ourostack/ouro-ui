@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect } from "react";
+import { Activity, type ReactNode, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { renderToString } from "react-dom/server";
@@ -256,6 +256,49 @@ describe("ScrollArea", () => {
     expect(fits.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
   });
 
+  it("reads no style to know its viewport scrolls up and down: not on a scroll, nor when an Activity hides it and shows it again", async () => {
+    const area = (mode: "visible" | "hidden", orientation: "vertical" | "horizontal" = "vertical") => (
+      <Activity mode={mode}><ScrollArea className="h-40" orientation={orientation}>{tall}</ScrollArea></Activity>
+    );
+    const host = document.createElement("div");
+    host.style.width = "300px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(area("visible")));
+    const viewport = host.querySelector<HTMLElement>('[data-ouro-part="viewport"]')!;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    // The area's own reads of its viewport's style, not the scroll thumbs', which measure their track from it after a resize.
+    const own: Element[] = [];
+    const read = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (!new Error().stack!.includes("scroll-thumb")) own.push(element);
+      return read(element, pseudo);
+    });
+    viewport.scrollTop = 40;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
+    await act(async () => root.render(area("hidden")));
+    await act(async () => root.render(area("visible")));
+    viewport.scrollTop = 80;
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("80px");
+    // A horizontal area's viewport does not scroll up and down, so it marks no vertical overflow, from its orientation.
+    await act(async () => root.render(area("visible", "horizontal")));
+    viewport.dispatchEvent(new Event("scroll"));
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(false);
+    expect(own.filter((element) => element === viewport)).toEqual([]);
+  });
+
+  it("marks no vertical overflow for content one pixel taller than its viewport, which only rounding makes", async () => {
+    const { viewport } = await render(<ScrollArea className="h-40"><div style={{ height: 161 }} /></ScrollArea>);
+    await expect.poll(() => viewport.scrollHeight - viewport.clientHeight).toBe(1);
+    await act(async () => new Promise(requestAnimationFrame));
+    viewport.dispatchEvent(new Event("scroll"));
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+  });
+
   it("pauses overflow and focusable updates while inert or resizing and flushes once when released", async () => {
     const { host, viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
     await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("640px");
@@ -377,6 +420,38 @@ describe("ScrollArea", () => {
     // Mixing a self-tabindex record with a child disabled change in the same turn still schedules (records.some, not every).
     viewport.setAttribute("tabindex", "0");
     button.disabled = false;
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
+  });
+
+  it("schedules no update when a roving tabindex moves between focusable items, and still reads one that changes whether anything inside takes focus", async () => {
+    const { viewport, area } = await render(
+      <ScrollArea className="h-40">
+        <button tabIndex={0}>One</button>
+        <span tabIndex={-1}>Two</span>
+        {tall}
+      </ScrollArea>,
+    );
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.tabIndex).toBe(-1);
+    const button = area.querySelector("button")!;
+    const span = area.querySelector("span")!;
+    const rafs = vi.spyOn(window, "requestAnimationFrame");
+    const reads = vi.spyOn(viewport, "querySelector");
+    button.tabIndex = -1;
+    span.tabIndex = 0;
+    await act(async () => new Promise((resolve) => setTimeout(resolve)));
+    expect(rafs).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+
+    // A tabindex that takes an element out of the tab order can leave the content with nothing to focus, so it is read.
+    button.remove();
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.tabIndex).toBe(-1);
+    span.tabIndex = -1;
+    await expect.poll(() => viewport.tabIndex).toBe(0);
+    // With nothing focusable inside, an element joining the tab order is read too, and the viewport gives up its own stop.
+    span.tabIndex = 0;
     await expect.poll(() => viewport.tabIndex).toBe(-1);
   });
 

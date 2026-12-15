@@ -173,6 +173,8 @@ const BOX_THRESHOLD_PX = 0.5;
 const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
 /** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
 const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
+/** Controls that move a scroll surface from elsewhere in the dialog around it, as Lightbox's glass group steps a carousel whose own buttons give way. */
+const SCROLL_AFFORDANCE_IN_DIALOG = "[data-ouro-scroll-affordance-in-dialog]";
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
 /** Under a line of text: a nudge this small or smaller is no line arriving or leaving above it. */
 const TEXT_NUDGE_MAX_PX = 4;
@@ -694,12 +696,15 @@ const SCROLL_REST_MS = 2500;
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
-  for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+  const dialog = scroller.closest('[role="dialog"]');
+  const marks = [...around.querySelectorAll(SCROLL_AFFORDANCE), ...(dialog ? dialog.querySelectorAll(SCROLL_AFFORDANCE_IN_DIALOG) : [])];
+  for (const mark of marks) {
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
-    for (let node: Element | null = mark; node && node !== around.parentElement; node = node.parentElement) {
+    for (let node: Element | null = mark; node && node !== document.documentElement; node = node.parentElement) {
       if (getComputedStyle(node).opacity === "0") transparent = true;
+      if (node === around.parentElement || node === dialog) break;
     }
     if (!transparent) return true;
   }
@@ -1535,6 +1540,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+      if (phase === "split" && intended !== undefined) {
+        // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
+        const sibling = element !== intended && element.parentElement === intended.parentElement;
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
+        return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
+      }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
@@ -1823,7 +1835,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
     // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
     const sharesTransform = (a: Element, b: Element): boolean => {
       for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
       return false;
@@ -1832,7 +1844,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
-    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
@@ -1841,7 +1853,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
       }
       const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
@@ -1871,7 +1883,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          if (!pair) continue;
+          const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
         }
         if (!overlap) continue;
@@ -1892,7 +1906,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.controlOverlap += 1;
         let overlap = controlsCollide(control, other);
         if (overlap) {
-          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          const pair = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          if (!pair) continue;
+          const [controlBox, otherBox] = pair;
           overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
         }
         if (!overlap) continue;
@@ -2248,7 +2264,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
-      if (previous) {
+      if (previous && !scrolled(previous, sample)) {
         recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
         recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
       }

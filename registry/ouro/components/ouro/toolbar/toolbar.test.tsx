@@ -758,6 +758,8 @@ describe("Toolbar overflow", () => {
     expect(reads.names()).toEqual([]);
   });
 
+  // An app's stylesheet may set its own font on buttons; the toolbar's labels must take the row's face here.
+  const inheritFont = <style>{'[data-ouro="toolbar"] :is(button, [role="button"]) { font-family: inherit !important; }'}</style>;
   const fontFace = (name: string, adjust: string) =>
     new FontFace(name, 'local("DejaVu Sans"), local("Helvetica"), local("Arial"), local("Liberation Sans")', { sizeAdjust: adjust } as FontFaceDescriptors);
 
@@ -766,6 +768,7 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const view = await render(
       <div lang="zxx" style={{ fontFamily: "OuroToolbarWide, sans-serif" }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>,
       560,
@@ -789,6 +792,7 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const row = (family: string) => (
       <div lang="zxx" style={{ fontFamily: `${family}, sans-serif` }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>
     );
@@ -863,6 +867,7 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label, icon: Icon, hideLabel: true }));
     await render(
       <div lang="zxx" style={{ fontFamily: "OuroToolbarLabelNarrow, OuroToolbarLabelWide, sans-serif" }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>,
       560,
