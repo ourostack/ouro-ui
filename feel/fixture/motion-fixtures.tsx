@@ -1049,6 +1049,39 @@ function FanSlidesOver() {
 }
 
 /**
+ * A card that slides down its tray while a pointer is over the tray, and takes no press until its slide has ended: until then
+ * a press goes through it to the tray, as WebKit sends a press to the page under a toast in the last frame of the toast's
+ * transition (#6267). The last 500 ms of its 900 ms slide move it under 1 px a frame, so a card judged at rest by its box
+ * alone is pressed while its presses still go through.
+ */
+function LandsLate() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current!;
+    const sliding = () => card.getAnimations().some((animation) => animation.playState === "running");
+    card.style.pointerEvents = sliding() ? "none" : "";
+    const land = () => {
+      if (!sliding()) card.style.pointerEvents = "";
+    };
+    card.addEventListener("transitionend", land);
+    card.addEventListener("transitioncancel", land);
+    return () => {
+      card.removeEventListener("transitionend", land);
+      card.removeEventListener("transitioncancel", land);
+    };
+  }, [open]);
+  return (
+    <>
+      <style>{".fixture-lands { transition: transform 900ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-lands { transition: none; } }"}</style>
+      <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: 240 }}>
+        <button ref={ref} type="button" className="fixture-lands" style={{ position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start", transform: `translateY(${open ? 120 : 0}px)` }}>Lands late</button>
+      </div>
+    </>
+  );
+}
+
+/**
  * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
  * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
  * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
@@ -1581,6 +1614,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
   "feel-reach-fixture/FanSlidesOver": FanSlidesOver,
+  "feel-reach-fixture/LandsLate": LandsLate,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
