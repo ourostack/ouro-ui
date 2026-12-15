@@ -1678,21 +1678,26 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   // A row entering the window gains a measured height in place. Read it before the fallback so that measuring
   // one row does not rebuild the width keys and estimates for the entire off-screen history.
-  const { fallbacks, usesAverageEstimate } = useMemo(() => {
-    let usesAvg = false;
-    const list = keys.map((key) => {
-      const known = measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`);
-      if (known !== undefined) return known;
-      if (estimateItemHeight !== undefined) {
-        const stripped = key.slice(key.indexOf("$") + 1);
-        const hinted = estimateItemHeight(stripped.replace(/=[02]/g, (match) => RAW_KEY_ESCAPE[match]!));
-        if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
-      }
-      if (estimate === undefined) usesAvg = true;
-      return estimate ?? measured.estimate;
-    });
-    return { fallbacks: list, usesAverageEstimate: usesAvg };
-  }, [keys, measured, cache, estimate, estimateItemHeight]);
+  const [fallbacks, usesAverageEstimate] = useMemo(
+    () => {
+      let usesAvg = false;
+      return [
+      keys.map((key) => {
+        const known = measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`);
+        if (known !== undefined) return known;
+        if (estimateItemHeight !== undefined) {
+          const stripped = key.slice(key.indexOf("$") + 1);
+          const hinted = estimateItemHeight(stripped.replace(/=[02]/g, (match) => RAW_KEY_ESCAPE[match]!));
+          if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
+        }
+        if (estimate === undefined) usesAvg = true;
+        return estimate ?? measured.estimate;
+      }),
+      usesAvg,
+      ] as const;
+    },
+    [keys, measured, cache, estimate, estimateItemHeight],
+  );
   const sizeOf = (index: number) => measured.heights.get(keys[index]!) ?? fallbacks[index]!;
   // Each child's index by its key, built when the keys change, not on every render (the keys are text, so they compare by what they say).
   const indexes = useIndexByKey(keys);
