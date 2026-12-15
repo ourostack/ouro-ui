@@ -97,7 +97,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);
     }, waitOptions);
-    await settle();
+    if (passingOpeners(host).some(({ key }) => !opened.has(key))) await settle();
   }
   return { violations, text: found.join("\n\n"), phases };
 }

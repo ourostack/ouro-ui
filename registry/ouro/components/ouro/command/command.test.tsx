@@ -236,6 +236,13 @@ describe("Command", () => {
     }
   });
 
+  it("focuses the search without scrolling the page to it", async () => {
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(focused.mock.contexts.some((node, index) => node === input().element() && focused.mock.calls[index]![0]?.preventScroll === true)).toBe(true);
+  });
+
   it("opens a dialog named by its title, with the search input focused and every group listed", async () => {
     const element = await openPalette();
     await expect.element(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
