@@ -144,21 +144,61 @@ function collectAccessibleNames(): CollectedName[] {
     return out.replace(/^ +| +$/g, "");
   };
 
-  const labelledByText = (el: Element): string => {
+  const labelledByTargets = (el: Element): Element[] => {
     const ids = (el.getAttribute("aria-labelledby") ?? "").trim().split(/\s+/).filter(Boolean);
-    if (!ids.length) return "";
-    const parts: string[] = [];
+    const targets: Element[] = [];
     const seenIds = new Set<string>();
     for (const id of ids) {
       if (seenIds.has(id)) continue;
       seenIds.add(id);
       const target = document.getElementById(id);
-      if (!target) continue;
+      if (target) targets.push(target);
+    }
+    return targets;
+  };
+
+  const labelledByText = (targets: readonly Element[]): string => {
+    const parts: string[] = [];
+    for (const target of targets) {
       const aria = target.getAttribute("aria-label") ?? "";
       const text = aria.trim() ? aria : textFrom(target, { ignoreHidden: true, visibleOnly: false });
       if (text.trim()) parts.push(text);
     }
     return parts.join(" ");
+  };
+
+  // When a content-named control's aria-labelledby only references its own descendants (e.g. to reorder a decorative
+  // avatar after the row's content), every non-hidden visible text node inside those targets already enters the name
+  // verbatim even when inline images or sr-only text sit between words. Return only visible text hidden or overridden
+  // inside those targets, or undefined to fall back to the full visible text if any text was dropped or reordered.
+  const selfLabelledVisible = (el: Element, targets: readonly Element[]): string | undefined => {
+    let lastTarget = -1;
+    let hidden = "";
+    let ok = true;
+    const walk = (node: Node, masked: boolean) => {
+      if (!ok) return;
+      if (node.nodeType === 3) {
+        const text = node.nodeValue!.replace(/[\r\n\t ]+/g, " ");
+        if (!text.trim()) return;
+        const idx = targets.findIndex((t) => t.contains(node));
+        if (idx < 0 || idx < lastTarget) {
+          ok = false;
+          return;
+        }
+        lastTarget = idx;
+        if (masked) hidden = hidden ? `${hidden} ${text.trim()}` : text.trim();
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const cur = node as Element;
+      const tag = cur.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEMPLATE" || tag === "SVG" || tag === "svg" || tag === "KBD" || tag === "BR") return;
+      if (cur.hasAttribute("hidden") || visuallyHidden(cur)) return;
+      const nextMasked = masked || (cur !== el && (cur.getAttribute("aria-hidden") === "true" || Boolean((cur.getAttribute("aria-label") ?? "").trim())));
+      for (const child of cur.childNodes) walk(child, nextMasked);
+    };
+    walk(el, false);
+    return ok ? hidden : undefined;
   };
 
   const describe = (el: Element, label: string) => {
@@ -176,7 +216,8 @@ function collectAccessibleNames(): CollectedName[] {
     seen.add(el);
     if (optedOut(el) || !inTree(el, kind === "picture")) return;
 
-    const labelledBy = labelledByText(el);
+    const targets = labelledByTargets(el);
+    const labelledBy = labelledByText(targets);
     const ariaLabel = el.getAttribute("aria-label") ?? "";
     const hasExplicitAria = Boolean(labelledBy.trim() || ariaLabel.trim());
     const nativeLabels = (el as HTMLInputElement).labels ? [...(el as HTMLInputElement).labels!] : [];
@@ -216,10 +257,23 @@ function collectAccessibleNames(): CollectedName[] {
     let visible: string | undefined;
     if (kind === "control" && hasExplicitAria) {
       let shown = "";
-      if (supportsContentName(el)) shown = textFrom(el, { ignoreHidden: false, visibleOnly: true });
-      else if (isButtonInput(el)) shown = el.getAttribute("value") ?? "";
-      else if (nativeLabels.length > 0) {
-        shown = nativeLabels.map((lbl) => textFrom(lbl, { ignoreHidden: false, skipEl: el, visibleOnly: true })).filter((t) => t.trim()).join(" ");
+      if (supportsContentName(el)) {
+        const selfOnly =
+          Boolean(labelledBy.trim()) &&
+          targets.every((t) => el.contains(t) && !(t.getAttribute("aria-label") ?? "").trim());
+        const scoped = selfOnly ? selfLabelledVisible(el, targets) : undefined;
+        shown = scoped !== undefined ? scoped : textFrom(el, { ignoreHidden: false, visibleOnly: true });
+      } else if (isButtonInput(el)) {
+        shown = el.getAttribute("value") ?? "";
+      } else if (nativeLabels.length > 0) {
+        const labelTargets = targets.filter((t) => nativeLabels.some((lbl) => lbl.contains(t)));
+        const targetShown = labelTargets
+          .map((t) => textFrom(t, { ignoreHidden: false, skipEl: el, visibleOnly: true }))
+          .filter((t) => t.trim())
+          .join(" ");
+        shown =
+          targetShown ||
+          nativeLabels.map((lbl) => textFrom(lbl, { ignoreHidden: false, skipEl: el, visibleOnly: true })).filter((t) => t.trim()).join(" ");
       }
       if (shown.trim()) visible = shown;
     }

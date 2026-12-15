@@ -194,6 +194,58 @@ describe("findAccessibleNameIssues: controls and pictures", () => {
     expect(found.map((i) => i.element.split(" ")[0])).toEqual(["button#no-why", "button#missing-why"]);
   });
 
+  it("scopes visible labels for aria-labelledby inside native labels and self-reordering buttons, while still catching mismatches", () => {
+    const px = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    mount(`
+      <label>
+        <input id="card-ok" type="radio" aria-labelledby="card-title" aria-describedby="card-desc">
+        <span id="card-title">Dawn</span>
+        <span id="card-desc">Soft and warm</span>
+      </label>
+      <label id="file-lbl" for="file-ok">Recipe photo</label>
+      <label>Drag a file here <input id="file-ok" type="file" aria-labelledby="file-lbl"></label>
+      <label>
+        <span id="card-bad-sr" style="position:absolute;width:1px;height:1px;overflow:hidden">Secret</span>
+        <span>Visible</span>
+        <input id="card-bad-hidden" type="radio" aria-labelledby="card-bad-sr">
+      </label>
+      <label>
+        <span id="card-bad-aria" aria-label="Wrong">Dawn</span>
+        <input id="card-bad-override" type="radio" aria-labelledby="card-bad-aria">
+      </label>
+      <button id="row-sr" aria-labelledby="row-c row-a">
+        <span id="row-a"><svg width="16" height="16"><text>LT</text></svg></span>
+        <span id="row-c">The whole crew <span style="position:absolute;width:1px;height:1px;overflow:hidden">, group chat</span> Four aboard<br><kbd>K</kbd><script>1</script><style></style><!-- c --><span hidden>Gone</span></span>
+      </button>
+      <button id="row-img" aria-labelledby="row-ic row-ia">
+        <span id="row-ia"><svg width="16" height="16"></svg></span>
+        <span id="row-ic">
+          <span aria-hidden="true">Launch <span>team</span> <img src="${px}" width="12" height="12" alt="Rocket"></span>
+          <span style="position:absolute;width:1px;height:1px;overflow:hidden">Launch team 🚀</span>
+          <span>Fernwood <img src="${px}" width="12" height="12" alt="Fern"></span>
+          <span>9:41</span>
+        </span>
+      </button>
+      <button id="row-drop" aria-labelledby="row-d1"><span id="row-d1">Save</span><span>draft</span><span>more</span></button>
+      <button id="row-swap" aria-labelledby="row-s2 row-s1"><span id="row-s1">Send</span><span id="row-s2">message</span></button>
+      <button id="row-hidden-bad" aria-labelledby="row-hb">
+        <span id="row-hb"><span aria-hidden="true">Cancel</span><span style="position:absolute;width:1px;height:1px;overflow:hidden">Save</span></span>
+      </button>
+      <button id="row-inner-bad" aria-labelledby="row-ib">
+        <span id="row-ib"><span aria-label="Close">Save</span></span>
+      </button>
+    `);
+    const found = findAccessibleNameIssues();
+    expect(found.map((i) => i.element.split(" ")[0])).toEqual([
+      "input#card-bad-hidden",
+      "input#card-bad-override",
+      "button#row-drop",
+      "button#row-swap",
+      "button#row-hidden-bad",
+      "button#row-inner-bad",
+    ]);
+  });
+
   it("judges collected entries directly through judgeAccessibleNames", () => {
     expect(judgeAccessibleNames([{ ref: "an1", element: 'button "Save"', kind: "control", name: "Save", visible: "Save" }])).toEqual([]);
     expect(judgeAccessibleNames([{ ref: "an2", element: "button", kind: "control", name: "" }])[0]?.rule).toBe("accessible-name");

@@ -174,7 +174,7 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
             data-ouro-part="trigger"
             variant="plain"
             tone="secondary"
-            aria-label={label}
+            aria-label={level !== "calm" ? `${label}, ${percent}%` : label}
             aria-describedby={described}
             // A ring in a round wash: a circle, or a capsule with its percentage, with true round ends.
             className={cn("[--ouro-control-radius:9999px] [--ouro-control-corner-shape:round]", level !== "calm" && "px-2")}
