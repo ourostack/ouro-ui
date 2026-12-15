@@ -320,6 +320,50 @@ describe("Toaster", () => {
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
   });
 
+  it("defers ResizeObserver edge reads to the next animation frame and cancels them on unmount", async () => {
+    const OrigRO = window.ResizeObserver;
+    const observers: { cb: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      function WrappedRO(cb: ResizeObserverCallback) {
+        const rec = { cb, targets: [] as Element[] };
+        observers.push(rec);
+        const ro = new OrigRO(cb);
+        const observe = ro.observe.bind(ro);
+        ro.observe = (target: Element, options?: ResizeObserverOptions) => {
+          rec.targets.push(target);
+          return observe(target, options);
+        };
+        return ro;
+      } as unknown as typeof ResizeObserver,
+    );
+    try {
+      const { unmount } = await render(<Toaster />);
+      held?.release();
+      held = undefined;
+      const bar = viewport()!;
+      const vpObserver = observers.find((o) => o.targets.includes(bar));
+      expect(vpObserver).toBeDefined();
+      bar.removeAttribute("data-edge");
+      const reads = vi.spyOn(bar, "getBoundingClientRect");
+      // Invoking the observer callback must not read layout or write data-edge synchronously mid-delivery.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      expect(reads).not.toHaveBeenCalled();
+      expect(bar.getAttribute("data-edge")).toBeNull();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      expect(bar.getAttribute("data-edge")).toBe("bottom");
+      // Unmounting while a deferred edge read is queued cancels it without reading the detached viewport.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      await unmount();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockRestore();
+    } finally {
+      vi.stubGlobal("ResizeObserver", OrigRO);
+    }
+  });
+
   // Prospective cast lets the RED browser run reach unchanged pre-className runtime.
   // toaster.test-d.ts independently checks the real public API without a cast.
   const layoutProps = (className: string) => ({ className }) as unknown as ToasterProps;

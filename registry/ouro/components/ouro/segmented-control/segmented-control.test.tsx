@@ -153,6 +153,7 @@ describe("SegmentedControl", () => {
     expect(segments.map((segment) => segment.getAttribute("role"))).toEqual(["radio", "radio", "radio"]);
     expect(segments.map((segment) => segment.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(segments.some((segment) => segment.hasAttribute("aria-pressed"))).toBe(false);
+    expect(segments.map((segment) => segment.getAttribute("data-pressed"))).toEqual(["", null, null]);
     await expect.element(page.getByRole("radio", { name: "List" })).toBeChecked();
     await expect.element(page.getByText("View", { exact: true })).toBeVisible();
   });
