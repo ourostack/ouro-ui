@@ -4,7 +4,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, planConversationWindow, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { planConversationWindow, stepConversationOverscan } from "@/registry/ouro/components/ouro/conversation-list/conversation-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -63,12 +64,17 @@ async function render(node: ReactNode, height = 400, settle = true) {
 const many = (count: number, extra: (index: number) => Partial<ConversationListItem> = () => ({})): ConversationListItem[] =>
   Array.from({ length: count }, (_, index) => ({ id: `c${index}`, title: `c${index}`, preview: "The latest message.", time: "9:41", ...extra(index) }) as ConversationListItem);
 
-/** Scrolls the pane, and waits for the frame that draws the overscan. */
+/** Scrolls the pane, and waits for the frames that draw the overscan, a few rows each, until the rows drawn stop changing. */
 const scrollPane = async (pane: HTMLElement, top: number) => {
   await scrollPaneAtOnce(pane, top);
-  await act(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
+  const drawn = () => [...pane.querySelectorAll("[data-ouro-conversation-title]")].map((title) => title.textContent).join();
+  let was = "";
+  for (let frame = 0; frame < 40 && drawn() !== was; frame++) {
+    was = drawn();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
 };
 
 /** Scrolls the pane, and looks before the frame that draws the overscan. */
@@ -472,15 +478,21 @@ describe("ConversationList windowing", () => {
     expectBand(pane, ["c0"]);
   });
 
-  it("draws the rows in view at once after a jump, and the overscan rows on the next frame", async () => {
+  it("draws the rows in view at once after a jump, and the overscan a few rows a frame after it", async () => {
     const { pane, rows } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     await scrollPaneAtOnce(pane, 5000);
-    const atOnce = rows().length;
+    const counts = [rows().length];
     expect(visibleRows(pane).length).toBeGreaterThan(0);
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-    expect(rows().length).toBeGreaterThan(atOnce);
+    // Each frame after the jump mounts at most four more rows, until the window holds the overscan.
+    for (let frame = 0; frame < 20; frame++) {
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      counts.push(rows().length);
+    }
+    const added = counts.slice(1).map((count, index) => count - counts[index]!);
+    expect(Math.max(...added)).toBeLessThanOrEqual(4);
+    expect(counts.at(-1)!).toBeGreaterThan(counts[0]! + 4);
     expectBand(pane, ["c0"]);
   });
 
@@ -1391,6 +1403,44 @@ describe("ConversationList windowing with sections", () => {
     await act(async () => view.rows()[5]!.click());
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith("c5");
+  });
+});
+
+describe("ConversationList overscan steps", () => {
+  it("fills the band on both sides after a jump to the end, where the rows below run out first, and then stops", async () => {
+    let commits = 0;
+    const { pane } = await render(
+      <Profiler id="list" onRender={() => commits++}>
+        <ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />
+      </Profiler>,
+    );
+    await scrollPane(pane, 1e6);
+    expectBand(pane, ["c0"]);
+    commits = 0;
+    await frames();
+    await frames();
+    expect(commits).toBe(0);
+  });
+});
+
+describe("stepConversationOverscan", () => {
+  it("grows the window by at most four rows a frame, half above and half below, until it holds the target", () => {
+    expect(stepConversationOverscan([30, 40], [24, 46])).toEqual([28, 42]);
+    expect(stepConversationOverscan([28, 42], [24, 46])).toEqual([26, 44]);
+    expect(stepConversationOverscan([26, 44], [24, 46])).toEqual([24, 46]);
+  });
+
+  it("gives one side's rows to the other when it needs fewer, and goes straight to a target it doesn't overlap", () => {
+    expect(stepConversationOverscan([0, 12], [0, 20])).toEqual([0, 16]);
+    expect(stepConversationOverscan([9, 20], [0, 20])).toEqual([5, 20]);
+    expect(stepConversationOverscan([20, 30], [19, 40])).toEqual([19, 33]);
+    // Rows drawn past the target go at once, and the other side grows.
+    expect(stepConversationOverscan([2, 18], [4, 30])).toEqual([4, 22]);
+    expect(stepConversationOverscan([10, 40], [4, 30])).toEqual([6, 30]);
+    expect(stepConversationOverscan([0, 16], [46, 50])).toEqual([46, 50]);
+    expect(stepConversationOverscan([46, 50], [0, 16])).toEqual([0, 16]);
+    expect(stepConversationOverscan([0, 16], [16, 40])).toEqual([16, 40]);
+    expect(stepConversationOverscan([16, 40], [0, 16])).toEqual([0, 16]);
   });
 });
 
