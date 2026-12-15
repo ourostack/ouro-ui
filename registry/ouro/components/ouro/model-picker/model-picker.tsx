@@ -309,14 +309,24 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
   );
 }
 
-/** After a touch or pen opens a sheet, the sheet takes focus when nothing in it has, so the phone's keyboard stays down until the search is tapped. */
-function takeFocus(popup: HTMLDivElement | null): void {
-  if (!popup) return;
+/** After a touch or pen opens a sheet, focus that lands on the search before it is tapped moves to the sheet, so the phone's keyboard stays down. */
+function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
+  if (!popup) return undefined;
   const input = lastInput();
-  if (input !== "touch" && input !== "pen") return;
-  requestAnimationFrame(() => {
+  if (input !== "touch" && input !== "pen") return undefined;
+  const redirect = (event: FocusEvent) => {
+    if ((event.target as HTMLElement).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
+  };
+  const stop = () => popup.removeEventListener("focusin", redirect);
+  popup.addEventListener("focusin", redirect);
+  popup.addEventListener("pointerdown", stop, { once: true });
+  const frame = requestAnimationFrame(() => {
     if (!popup.contains(popup.ownerDocument.activeElement)) popup.focus({ preventScroll: true });
   });
+  return () => {
+    cancelAnimationFrame(frame);
+    stop();
+  };
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
