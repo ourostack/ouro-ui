@@ -1,0 +1,1 @@
+- Fixed: Autocomplete does nothing for plain typing: text without any of its triggers' characters, custom ones included, reads no caret and mounts no list, so a field no longer mounts its list on focus; the list mounts once a trigger character is typed, and its first open still animates in.
