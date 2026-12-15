@@ -58,6 +58,7 @@ it("forgets a key that was never released once a pointer presses or focus leaves
   el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await userEvent.click(other.el);
   el.click();
+  el.focus();
   el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   el.blur();
   el.click();
