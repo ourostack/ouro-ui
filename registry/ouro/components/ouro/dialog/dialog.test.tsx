@@ -293,6 +293,36 @@ describe("automatic presentation", () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it.each([1280, 390])("tells onOpenChange why it closed: Escape, or the Close button, at %ipx", async (width) => {
+    await page.viewport(width, 844);
+    const onOpenChange = vi.fn();
+    function Controlled() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog
+          title="Edit recipe"
+          open={open}
+          onOpenChange={(next, reason) => {
+            onOpenChange(next, reason);
+            setOpen(next);
+          }}
+        >
+          <input aria-label="Name" />
+        </Dialog>
+      );
+    }
+    const { rerender } = await render(<Controlled />);
+    await settled();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, "escape-key");
+    await rerender(<Controlled key="again" />);
+    await settled();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => popup()).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, "close-press");
+  });
+
   it("keeps an uncontrolled dialog open across a resize, and its trigger still opens it afterwards", async () => {
     await openUncontrolled();
     await page.viewport(390, 844);
@@ -921,6 +951,31 @@ describe("Dialog's top edge while its content changes", () => {
     expect(height.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(top.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
+  });
+
+  it("reads the viewport's height once across a close and a same-size reopen, and again after a resize", async () => {
+    const viewportHeight = vi.spyOn(Element.prototype, "clientHeight", "get");
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    const viewport = element.parentElement!;
+    await nextFrame();
+    await nextFrame();
+    await rerender(<KeptSteps open={false} height={240} />);
+    await expect.poll(() => element.hidden).toBe(true);
+    await nextFrame();
+    viewportHeight.mockClear();
+    await rerender(<KeptSteps open height={240} />);
+    await settled();
+    await nextFrame();
+    await nextFrame();
+    expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
+    expect(Math.abs(box().top - (window.innerHeight - box().bottom))).toBeLessThanOrEqual(1);
+
+    await page.viewport(1280, 560);
+    await expect.poll(() => viewportHeight.mock.contexts.filter((node) => node === viewport).length).toBeGreaterThan(0);
+    await expect.poll(() => Math.abs(box().top - (window.innerHeight - box().bottom))).toBeLessThanOrEqual(1);
+    viewportHeight.mockRestore();
   });
 
   it("reads the viewport's padding once per viewport height, however often its content resizes", async () => {

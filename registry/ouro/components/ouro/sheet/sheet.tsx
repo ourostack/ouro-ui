@@ -301,6 +301,18 @@ const closeClass =
   "pointer-fine:hover:bg-muted pointer-fine:hover:text-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "forced-colors:border forced-colors:border-solid disabled:cursor-not-allowed disabled:opacity-50";
 
+/** @internal What changed the sheet's open state, as a frame's `onOpenChange`'s second argument: an Escape press, a press outside, the close button, a swipe or something else. */
+export type SheetOpenChangeReason =
+  | "escape-key"
+  | "outside-press"
+  | "close-press"
+  | "close-watcher"
+  | "focus-out"
+  | "swipe"
+  | "trigger-press"
+  | "imperative-action"
+  | "none";
+
 /** Props for {@link SheetFrame}: a Sheet's props after its checks, plus what `Dialog` adds. */
 export interface SheetFrameProps {
   title: string;
@@ -326,7 +338,7 @@ export interface SheetFrameProps {
   /** The opening element. May come with `open`, when `Dialog` owns the state. */
   trigger?: ReactElement | undefined;
   open?: boolean | undefined;
-  onOpenChange?: ((open: boolean) => void) | undefined;
+  onOpenChange?: ((open: boolean, reason?: SheetOpenChangeReason) => void) | undefined;
   /** An actions row below the body (`Dialog`'s `footer`). */
   footer?: ReactNode;
   /** Marks the popup with `data-ouro-presentation`, when `Dialog` renders as a sheet. */
@@ -388,7 +400,7 @@ export function SheetFrame({
       snapPoint={snapPoint}
       modal={modal}
       disablePointerDismissal={!closeOnOutsidePress}
-      {...(open !== undefined ? { open, onOpenChange: (next: boolean) => onOpenChange!(next) } : {})}
+      {...(open !== undefined ? { open, onOpenChange: (next: boolean, details: { reason: SheetOpenChangeReason }) => onOpenChange!(next, details.reason) } : {})}
       {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
     >
       {trigger !== undefined && <SheetTrigger render={trigger} />}
