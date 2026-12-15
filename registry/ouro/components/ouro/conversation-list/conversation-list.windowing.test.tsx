@@ -109,6 +109,16 @@ const visibleRows = (pane: HTMLElement) => {
  * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
  * pixels each way: one run of rows in order, each reaching it, with the rows on either side of the run outside it.
  */
+/** Whether the rows drawn fill the band `expectBand` checks, without failing the test while they don't. */
+function bandHolds(pane: HTMLElement) {
+  try {
+    expectBand(pane, ["c0"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function expectBand(pane: HTMLElement, kept: readonly string[]) {
   const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
   const listTop = list.getBoundingClientRect().top;
@@ -479,20 +489,30 @@ describe("ConversationList windowing", () => {
   });
 
   it("draws the rows in view at once after a jump, and the overscan a few rows a frame after it", async () => {
-    const { pane, rows } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const { pane } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
+    // Each batch of DOM changes is one commit: what it adds in the view, and outside it.
+    const commits: { inView: number; outside: number }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node): node is HTMLElement => node instanceof HTMLElement)
+        .flatMap((node) => (node.matches('[data-ouro-part="row"]') ? [node] : [...node.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]));
+      if (added.length === 0) return;
+      const view = pane.getBoundingClientRect();
+      const reaches = (row: HTMLElement) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > Math.max(view.top, 0) && box.top < Math.min(view.bottom, innerHeight);
+      };
+      commits.push({ inView: added.filter(reaches).length, outside: added.filter((row) => !reaches(row)).length });
+    });
+    observer.observe(list, { childList: true, subtree: true });
     await scrollPaneAtOnce(pane, 5000);
-    const counts = [rows().length];
-    expect(visibleRows(pane).length).toBeGreaterThan(0);
-    // Each frame after the jump mounts at most four more rows, until the window holds the overscan.
-    for (let frame = 0; frame < 20; frame++) {
-      await act(async () => {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      });
-      counts.push(rows().length);
-    }
-    const added = counts.slice(1).map((count, index) => count - counts[index]!);
-    expect(Math.max(...added)).toBeLessThanOrEqual(4);
-    expect(counts.at(-1)!).toBeGreaterThan(counts[0]! + 4);
+    await expect.poll(() => (bandHolds(pane) ? "filled" : "filling")).toBe("filled");
+    observer.disconnect();
+    expect(commits[0]!.inView).toBeGreaterThan(0);
+    expect(Math.max(...commits.map((commit) => commit.outside))).toBeLessThanOrEqual(4);
+    expect(commits.filter((commit) => commit.outside > 0).length).toBeGreaterThan(1);
     expectBand(pane, ["c0"]);
   });
 
