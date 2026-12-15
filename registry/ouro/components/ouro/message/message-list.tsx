@@ -2376,9 +2376,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line all: the same read as at open, for a switch to another conversation.
         placed = pinned.current ? null : readTop(scroller);
       }
-      belowAtScroll = farthest() - readTop(scroller);
       // Stryker disable next-line CallExpression: the observer's hold in the microtask after the commit takes the anchors and the end, before any frame or event; at the end of the new conversation, the next message is then followed.
       keepAnchor();
+      belowAtScroll = farthest() - readTop(scroller);
       setShowJump(false);
     };
     // After messages come, go, move or change size: follow the end while pinned, else hold the anchor in place.
