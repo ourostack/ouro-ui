@@ -180,7 +180,6 @@ describe("ModelPicker", () => {
     expect(picked).toHaveBeenCalledTimes(1);
     await userEvent.keyboard("{ArrowDown}");
     await settled(popup);
-    expect(search()!.placeholder).toBe("Search");
     await userEvent.keyboard("{Escape}");
     await closed();
     expect(document.activeElement).toBe(trigger());
@@ -449,6 +448,7 @@ describe("ModelPicker search", () => {
     const early = await render(<ModelPicker label="Model" models={providers.slice(0, 1)} defaultValue="opus" searchFrom={2} />);
     await open(early.trigger());
     expect(search()).not.toBeNull();
+    expect(search()!.placeholder).toBe("Search");
     await userEvent.keyboard("{Escape}");
     await closed();
     const never = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" searchFrom={Infinity} />);
