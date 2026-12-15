@@ -70,7 +70,8 @@ function findFloatingComposerFrames(list: Element, scroller: Element, content: E
  * Checks Z-plane separation between a floating composer and the scrolling message stream behind it:
  * painted message edges (bubbles and visible avatars, never `<article>` wrapper boxes) should extend
  * symmetrically past both sides of the floating composer by at least `--ouro-size-2` (8 px), avoiding
- * 0 px edge tangents, composers wider than the stream, and left/right visual asymmetry.
+ * 0 px edge tangents, composers wider than the stream, and left/right visual asymmetry. When only one side's
+ * bubbles are in view, the other side's edge is the message column's inner edge (`columnEdge: 1`).
  * Opt out with `data-ouro-allow="floating-plane-tangent"` (or `floatingPlaneTangent`) and `data-ouro-allow-why`.
  */
 export function floatingPlaneTangent(): ChromeFinding[] {
@@ -144,22 +145,23 @@ export function floatingPlaneTangent(): ChromeFinding[] {
     }
 
     if (leftEdges.length === 0 && rightEdges.length === 0) continue;
-    const streamLeft = leftEdges.length > 0 ? Math.min(...leftEdges) : null;
-    const streamRight = rightEdges.length > 0 ? Math.max(...rightEdges) : null;
-    const streamWidth =
-      streamLeft !== null && streamRight !== null ? streamRight - streamLeft : content.getBoundingClientRect().width;
-    if (streamWidth < FLOATING_TANGENT_MIN_STREAM_WIDTH_PX) continue;
+    // A single-sided stream (only incoming, or only outgoing, bubbles in view) takes its absent edge from the
+    // column's inner box, never from the far edge of a width-capped bubble.
+    const column = content.getBoundingClientRect();
+    const columnStyle = getComputedStyle(content);
+    const streamLeft = leftEdges.length > 0 ? Math.min(...leftEdges) : column.left + (Number.parseFloat(columnStyle.paddingLeft) || 0);
+    const streamRight = rightEdges.length > 0 ? Math.max(...rightEdges) : column.right - (Number.parseFloat(columnStyle.paddingRight) || 0);
+    if (streamRight - streamLeft < FLOATING_TANGENT_MIN_STREAM_WIDTH_PX) continue;
 
     for (const frame of frames) {
       const frameRect = frame.getBoundingClientRect();
-      const leftOverhangPx = streamLeft !== null ? frameRect.left - streamLeft : null;
-      const rightOverhangPx = streamRight !== null ? streamRight - frameRect.right : null;
-      const asymmetryPx =
-        leftOverhangPx !== null && rightOverhangPx !== null ? Math.abs(leftOverhangPx - rightOverhangPx) : null;
+      const leftOverhangPx = frameRect.left - streamLeft;
+      const rightOverhangPx = streamRight - frameRect.right;
+      const asymmetryPx = Math.abs(leftOverhangPx - rightOverhangPx);
 
-      const leftFault = leftOverhangPx !== null && leftOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
-      const rightFault = rightOverhangPx !== null && rightOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
-      const asymmetryFault = asymmetryPx !== null && asymmetryPx > FLOATING_TANGENT_MAX_ASYMMETRY_PX;
+      const leftFault = leftOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
+      const rightFault = rightOverhangPx < minOverhang - FLOATING_TANGENT_EDGE_EPSILON_PX;
+      const asymmetryFault = asymmetryPx > FLOATING_TANGENT_MAX_ASYMMETRY_PX;
 
       if (!leftFault && !rightFault && !asymmetryFault) continue;
 
@@ -168,9 +170,10 @@ export function floatingPlaneTangent(): ChromeFinding[] {
           frame,
           {
             minOverhangPx: roundTangentPx(minOverhang),
-            ...(leftOverhangPx !== null ? { leftOverhangPx: roundTangentPx(leftOverhangPx) } : {}),
-            ...(rightOverhangPx !== null ? { rightOverhangPx: roundTangentPx(rightOverhangPx) } : {}),
-            ...(asymmetryPx !== null ? { asymmetryPx: roundTangentPx(asymmetryPx) } : {}),
+            leftOverhangPx: roundTangentPx(leftOverhangPx),
+            rightOverhangPx: roundTangentPx(rightOverhangPx),
+            asymmetryPx: roundTangentPx(asymmetryPx),
+            columnEdge: leftEdges.length === 0 || rightEdges.length === 0 ? 1 : 0,
             tangentOrWider: leftFault || rightFault ? 1 : 0,
             asymmetric: asymmetryFault ? 1 : 0,
           },

@@ -41,3 +41,17 @@ test("Android's component case lines become results keyed spec/case, and core's 
   writeFileSync(join(dir, "standard/hx/components/tabs.spec.json"), JSON.stringify({ cases: [{ id: "recipe-sections" }] }));
   assert.deepEqual(componentCaseNames(dir, ["tabs"]), ["tabs/recipe-sections"]);
 });
+
+test("a kit's behaviour lines become results keyed spec/case, and core's specs name the behaviour cases to look for", async () => {
+  const { parseBehaviour, behaviourCaseNames, caseTable } = await import("./table.mjs");
+  const log = "behaviour button/press-by-keyboard: pass\nbehaviour switch/toggle: FAIL: after step 1, state differs (2 more)\nbehaviour switch/toggle: pass\n| a2ui.json | pass |";
+  const results = parseBehaviour(log);
+  assert.deepEqual([...results], [["button/press-by-keyboard", true], ["switch/toggle", false]]);
+  const dir = scratchDir("cross-kit-behaviour");
+  mkdirSync(join(dir, "standard/hx/components"), { recursive: true });
+  writeFileSync(join(dir, "standard/hx/components/button.spec.json"), JSON.stringify({ cases: [], behaviour: [{ id: "press-by-keyboard" }] }));
+  writeFileSync(join(dir, "standard/hx/components/tabs.spec.json"), JSON.stringify({ cases: [] }));
+  const names = behaviourCaseNames(dir, ["button", "tabs"]);
+  assert.deepEqual(names, ["button/press-by-keyboard"]);
+  assert.equal(caseTable(names, { web: results, apple: new Map() }), "| Case | web | apple |\n|---|---|---|\n| button/press-by-keyboard | pass | - |");
+});

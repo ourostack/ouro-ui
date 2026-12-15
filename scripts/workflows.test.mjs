@@ -1121,7 +1121,7 @@ test("scheduled-failure.sh opens the issue once, then comments on it", () => {
   const now = Math.floor(Date.now() / 1000);
   assert.equal(quiet(now - 3600).status, 0);
   assert.equal(quiet(now - 25 * 3600).status, 0);
-  const calls = readFileSync(log, "utf8").trim().split("\n");
+  const calls = readFileSync(log, "utf8").trim().split("\n").filter((call) => !call.startsWith("api "));
   assert.match(calls[6], /^issue list /);
   assert.match(calls[7], /^issue view 7 --json createdAt,comments --jq /);
   assert.match(calls[8], /^issue list /);
@@ -1134,6 +1134,55 @@ test("scheduled-failure.sh opens the issue once, then comments on it", () => {
   assert.equal(calls[3], "issue comment 42 --body Failed again: https://github.com/o/r/actions/runs/1");
   assert.match(calls[4], /^issue list --state open --search in:title "Required checks drifted"/);
   assert.match(calls[5], /^issue create --title Required checks drifted --body The required checks drifted from main's rules: https:\/\/github\.com\/o\/r\/actions\/runs\/2/);
+});
+
+test("scheduled-failure.sh closes an issue near GitHub's comment cap, or one that refuses a comment, and opens a fresh one that names it (#3032)", () => {
+  const bin = scratchDir("ouro-gh-");
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash\nall="$*"\nprintf '%s\\n' "\${all//$'\\n'/ }" >> "${log}"\ncase "$1 $2" in\n  "issue list") printf 7 ;;\n  "issue create") echo https://github.com/o/r/issues/8 ;;\n  "issue comment") [ -z "$REFUSE" ] || { echo "Commenting is disabled on issues with more than 2500 comments" >&2; exit 1; } ;;\nesac\nif [ "$1" = api ]; then printf '%s' "$COUNT"; fi\n`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (env) => {
+    writeFileSync(log, "");
+    const result = spawnSync("bash", [join(root, "scripts/scheduled-failure.sh"), "https://github.com/o/r/actions/runs/9", "Headroom breaches on main", "Over", "Still over"], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", ...env }, [bin]) });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(log, "utf8").trim().split("\n").filter((call) => !call.startsWith("issue list") && !call.startsWith("issue view"));
+  };
+  const under = run({ COUNT: "100" });
+  assert.deepEqual(under, ["api repos/o/r/issues/7 --jq .comments", "issue comment 7 --body Still over"]);
+  const near = run({ COUNT: "2400" });
+  assert.match(near[1], /^issue create --title Headroom breaches on main --body Over: .*Continues #7/);
+  assert.equal(near[2], "issue close 7 --comment Closed so comments keep working: continued in https://github.com/o/r/issues/8");
+  assert.equal(near.length, 3);
+  const refused = run({ COUNT: "5", REFUSE: "1" });
+  assert.deepEqual(refused.map((call) => call.split(" ").slice(0, 2).join(" ")), ["api repos/o/r/issues/7", "issue comment", "issue create", "issue close"]);
+  const capped = run({ COUNT: "50", COMMENT_CAP: "40" });
+  assert.match(capped[1], /^issue create /);
+});
+
+test("scheduled-failure.sh keeps its quiet hours for a list it already reported, and reports a new line at once", () => {
+  const bin = scratchDir("ouro-gh-");
+  const log = join(bin, "calls.log");
+  const now = Math.floor(Date.now() / 1000);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash\nall="$*"\nprintf '%s\\n' "\${all//$'\\n'/ }" >> "${log}"\ncase "$*" in\n  "issue list"*) printf 7 ;;\n  *"createdAt,comments"*) printf '%s' ${now - 3600} ;;\n  *"body,comments"*) printf '%s' "- a.spec.ts\\n- b.spec.ts" ;;\nesac\n`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (list) => {
+    writeFileSync(log, "");
+    spawnSync("bash", [join(root, "scripts/scheduled-failure.sh"), "https://github.com/o/r/actions/runs/9", "Headroom breaches on main", "Over"], { encoding: "utf8", env: sandboxEnv({ GH_REPO: "o/r", QUIET_HOURS: "24", QUIET_UNLESS_NEW: list }, [bin]) });
+    return readFileSync(log, "utf8").includes("issue comment 7");
+  };
+  assert.equal(run("- a.spec.ts\n- b.spec.ts"), false);
+  assert.equal(run("- a.spec.ts\n- c.spec.ts"), true);
+});
+
+test("the headroom report keeps quiet for 24 hours on a list the issue already has, so CI runs do not each add a comment (#3032)", () => {
+  const text = workflow("headroom-report.yml");
+  assert.match(text, /QUIET_HOURS: 24\n\s+QUIET_UNLESS_NEW: \$\{\{ steps\.breaches\.outputs\.list \}\}/);
 });
 
 // v0.7.0 was out for two hours while the site's llms.txt and main's README still gave install
@@ -1732,6 +1781,9 @@ test("every ci.yml job that runs npm or npx resolves packages as published a day
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {10}echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"\n {10}echo "OURO_NPM_BEFORE_FILE=\$RUNNER_TEMP\/npm-before" >> "\$GITHUB_ENV"\n {10}echo "\$GITHUB_WORKSPACE\/scripts\/npm-cutoff" >> "\$GITHUB_PATH"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  const themeInstall = readFileSync(join(root, "site/scripts/theme-install-test.sh"), "utf8");
+  assert.match(themeInstall, /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  assert.match(themeInstall, /^export PATH="\$root\/scripts\/npm-cutoff:\$PATH" OURO_NPM_BEFORE_FILE=/m);
 });
 
 /** ci.yml's jobs, by name, each the text of its block. */
@@ -3509,9 +3561,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 58\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 58/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 58/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 28\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 28/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -4918,13 +4970,12 @@ test("family drift keeps scheduled and Release checks strict, and dispatches syn
   assert.match(drift, /gh workflow run sync-brand\.yml --repo "\$GH_REPO" --ref main/);
 });
 
-test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, report-only and outside the required ci check", () => {
+test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, and reports in the merge queue, skipping by impact", () => {
   const text = readFileSync(join(root, ".github/workflows/lcd-text-windows.yml"), "utf8");
   assert.match(text, /^ {4}runs-on: windows-latest$/m);
-  assert.match(text, /^ {4}continue-on-error: true$/m);
+  assert.doesNotMatch(text, /^ {4}continue-on-error/m);
+  assert.match(text, /^ {2}merge_group:$/m);
   assert.match(text, /vitest run --config scripts\/lcd-text\/vitest\.config\.ts/);
-  const required = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8"));
-  assert.ok(!JSON.stringify(required).includes("LCD text on Windows"));
   const config = readFileSync(join(root, "scripts/lcd-text/vitest.config.ts"), "utf8");
   assert.match(config, /"--enable-lcd-text", "--force-device-scale-factor=1"/);
   assert.match(config, /\{scroll-area,message\}\/\*\.surface\.test\.tsx/);
@@ -5015,4 +5066,88 @@ test("Ouro check's Node tests skip at the job when the plan says nothing reaches
   assert.equal(judge("false", ["skipped", "skipped"]), "success success");
   assert.equal(judge("true", ["skipped", "skipped"]), "skipped skipped");
   assert.equal(judge("false", ["failure", "cancelled"]), "failure cancelled");
+});
+
+test("no workflow file repeats a YAML mapping key in the same block (#5760)", () => {
+  const hasScalar = (rawVal) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed || trimmed.startsWith("#")) return false;
+    return !/^&[^\s]+(?:\s+#.*)?$/.test(trimmed);
+  };
+  const duplicates = (text) => {
+    const hits = [];
+    const stack = [];
+    let blockIndent = null;
+    for (const [index, raw] of text.split("\n").entries()) {
+      if (/^\s*(#.*)?$/.test(raw)) continue;
+      const indent = raw.match(/^ */)[0].length;
+      if (blockIndent !== null) {
+        if (indent > blockIndent) continue;
+        blockIndent = null;
+      }
+      const listMatch = raw.match(/^( *)(-\s+)(.*)$/);
+      if (listMatch) {
+        const listIndent = listMatch[1].length;
+        while (stack.length && stack.at(-1).indent >= listIndent) stack.pop();
+        const itemIndent = listIndent + listMatch[2].length;
+        const keys = new Map();
+        stack.push({ indent: itemIndent, keys });
+        const itemKey = listMatch[3].match(/^([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+        if (itemKey) {
+          keys.set(itemKey[1], index + 1);
+          if (hasScalar(itemKey[2] ?? "")) blockIndent = itemIndent;
+        }
+        continue;
+      }
+      const keyMatch = raw.match(/^( *)([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+      if (!keyMatch) continue;
+      const kIndent = keyMatch[1].length;
+      const key = keyMatch[2];
+      while (stack.length && stack.at(-1).indent > kIndent) stack.pop();
+      if (!stack.length || stack.at(-1).indent < kIndent) stack.push({ indent: kIndent, keys: new Map() });
+      const top = stack.at(-1);
+      if (top.keys.has(key)) hits.push(`${key} (lines ${top.keys.get(key)} and ${index + 1})`);
+      else top.keys.set(key, index + 1);
+      if (hasScalar(keyMatch[3] ?? "")) blockIndent = kIndent;
+    }
+    return hits;
+  };
+
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  smoke:",
+        "    steps:",
+        "      - if: steps.install.outcome == 'failure'",
+        "        run: pnpm i --frozen-lockfile",
+        "        if: steps.impact.outputs.run == 'true'",
+      ].join("\n"),
+    ),
+    ["if (lines 4 and 6)"],
+  );
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  a:",
+        "    steps:",
+        "      - &step-a",
+        "        if: always()",
+        "        run: |",
+        "          if: not a mapping key",
+        "          if: still shell text",
+        "      - *step-a",
+        "      - if: always()",
+        "        run: echo ok",
+      ].join("\n"),
+    ),
+    [],
+  );
+
+  const problems = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml") || name.endsWith(".yaml")).toSorted()) {
+    for (const hit of duplicates(readFileSync(join(dir, file), "utf8"))) problems.push(`${file}: duplicate key ${hit}`);
+  }
+  assert.deepEqual(problems, []);
 });
