@@ -499,6 +499,28 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           null,
         ],
         [
+          "vanish read on a transition's own final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = cap.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           await frames(4);
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish mid-transition, with the transition's clock far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = cap.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
