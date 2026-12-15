@@ -4195,12 +4195,16 @@ test("Docs pin points main's docs at the newest release through one pull request
   const pin = docsPin.split("\n  pin:\n")[1];
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
-  const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
+  const pushToken = "${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}";
   assert.ok(
     pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
     "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
   );
-  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token");
+  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token, so the person opens it: the queue's squash commit takes the opener as its author, and the attribution job fails a bot's (#5998)");
+  for (const file of ["core-pin.yml", "kit-pin.yml"]) {
+    const env = workflow(file).split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
+    assert.match(env, /GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \|\| steps\.app\.outputs\.token \|\| github\.token \}\}/, `${file} opens its pull request as the person`);
+  }
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-release\n/);
   assert.deepEqual(
     stepScript(pin, "Point the docs at the release").split("\n").filter((line) => /^(node|pnpm) /.test(line)),
