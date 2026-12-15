@@ -13,7 +13,8 @@ import {
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsGrouped, TooltipsHidden } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 
 export type { FloatingAlign as TooltipAlign, FloatingSide as TooltipSide } from "@/registry/ouro/lib/ouro/floating";
@@ -231,8 +232,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: equivalent; the effect also runs at mount and as the container shows again, when the tooltip is already closed.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (hidden) close();
-  }, [hidden]);
+    if (hidden || !hasContent) close();
+  }, [hidden, hasContent]);
 
   // A popup the trigger opens while the tooltip shows (not by a press, which already closed it) closes the tooltip. The
   // trigger's props come from a parent's `trigger` (Popover's or Menu's) or the child itself, the child's winning.

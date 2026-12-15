@@ -2,7 +2,7 @@
 
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { useEffect, useLayoutEffect, useMemo, type JSX, type ReactNode, type RefObject } from "react";
-import { TooltipsGrouped } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsGrouped } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { DefaultLink, OuroContext, useOuro, type OuroContextValue, type OuroLinkComponent, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
 

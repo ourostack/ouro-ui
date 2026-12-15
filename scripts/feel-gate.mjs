@@ -265,7 +265,8 @@ export function motionShare(components, count, index, seconds) {
  * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share (`motionShare`) of the
  * components that measure gates, among the planned story files (every one when `stories` is empty). A component's stories
  * all run in one job, so the gate can tell a component none of whose stories it could prove. None when this job's share
- * is empty.
+ * is empty. A sweep runs both motion preferences: the reduced-motion attempt of a story is what excuses a normal-motion
+ * attempt a moving control left incomplete.
  */
 export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}) {
   sweepArgs({ engine, shard, stories, out });
@@ -274,7 +275,7 @@ export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.
     const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
     const selection = motionShare(planned, count, index, seconds);
     if (selection.length === 0) return [];
-    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--modes", "normal,reduced", "--out", `${out}/${measure}`]];
   });
 }
 

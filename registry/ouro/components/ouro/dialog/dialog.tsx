@@ -461,7 +461,7 @@ export function DialogFrame({
   // software keyboard); the cloned trigger records it here instead.
   const [lastPointer, setLastPointer] = useState<string>();
   const [tapOpened, setTapOpened] = useState(false);
-  const { sheet, asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const { sheet, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
   const triggerElement = serverElement(trigger);
   const triggerProps = (triggerElement?.props ?? {}) as TriggerProps;
@@ -519,7 +519,7 @@ export function DialogFrame({
       side="bottom"
       closeOnOutsidePress={closeOnOutsidePress}
       className={className}
-      open={isOpenNow}
+      open={isOpenNow && !entering}
       onOpenChange={setOpen}
       footer={footer}
       presentation="sheet"

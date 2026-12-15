@@ -200,7 +200,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const keepingClear = <KeepClear avoid={avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`} />;
+  const avoidSelector = avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`;
   return (
     <Toast.Provider limit={VISIBLE}>
       <Connect onActive={setActive} />
@@ -221,9 +221,8 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
               onBlur={onViewportBlur}
               onMouseLeave={onViewportMouseLeave}
             >
-              <ToastList closeLabel={closeLabel} />
+              <ToastList closeLabel={closeLabel} avoid={avoidSelector} />
               <ToastAnnouncer />
-              {keepingClear}
             </Toast.Viewport>
           </PortalScope>
         </Toast.Portal>
@@ -236,12 +235,14 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
 const OPEN_POPOVERS = '[data-ouro="popover"][data-open], [data-ouro="autocomplete"][data-open]';
 
 /**
- * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It lives in the
- * viewport, so it runs while there are toasts.
+ * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It mounts inside
+ * `ToastList` only while there are toasts, so an idle page pays no body-wide MutationObserver.
+ *
+ * @claim "It mounts inside `ToastList` only while there are toasts, so an idle page pays no body-wide MutationObserver." registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > attaches no body MutationObserver while no toasts are showing, and starts watching once one arrives)
  */
 function KeepClear({ avoid }: { avoid: string }): JSX.Element {
   const mark = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => keepClear(mark.current!.closest<HTMLElement>('[data-ouro="toaster"]')!, avoid), [avoid]);
+  useLayoutEffect(() => keepClear(mark.current!.closest<HTMLElement>('[data-ouro="toaster"]')!, avoid), [avoid]);
   return <span ref={mark} hidden data-ouro-toaster-keep-clear="" />;
 }
 
@@ -390,7 +391,7 @@ function Connect({ onActive }: { onActive: (active: boolean) => void }): null {
  * @claim "Each is announced as it arrives" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > is announced once, its message and description only: politely, and a destructive toast assertively (Review Focus 5))
  * @claim "Each is announced as it arrives" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > starts a waiting toast's countdown only when it shows, so it shows for its full duration and is announced once)
  */
-function ToastList({ closeLabel }: { closeLabel: string }): JSX.Element {
+function ToastList({ closeLabel, avoid }: { closeLabel: string; avoid: string }): JSX.Element {
   const { toasts } = Toast.useToastManager();
   // Read the edge again as toasts come and go: the app's own CSS may have moved the toaster since.
   useLayoutEffect(() => {
@@ -403,8 +404,13 @@ function ToastList({ closeLabel }: { closeLabel: string }): JSX.Element {
         <ToastItem key={item.id} item={item} closeLabel={closeLabel} />
       ))}
       {
-        // Stryker disable next-line ConditionalExpression,EqualityOperator: with no toasts the keeper measures nothing and moves nothing; the check only spares its listeners while none show.
-        toasts.length > 0 && <FocusClear toasts={toasts} />
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: with no toasts the keepers measure nothing and move nothing; the check only spares their listeners while none show.
+        toasts.length > 0 && (
+          <>
+            <KeepClear avoid={avoid} />
+            <FocusClear toasts={toasts} />
+          </>
+        )
       }
     </>
   );
