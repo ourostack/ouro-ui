@@ -2499,7 +2499,7 @@ describe("Resizable panel renders", () => {
     const screen = await render(tree("Resize panels"));
     expect(panelFibers(screen.host)).toHaveLength(2);
     // Each panel measures its box when its row is first reported and renders once with it. Our observer joins after theirs, so it is
-    // told in the same pass; one timer turn later those renders have committed, and the commit under test is the only one left.
+    // told in the same pass; one frame later those renders have committed, and the commit under test is the only one left.
     await new Promise<void>((resolve) => {
       const observer = new ResizeObserver(() => {
         observer.disconnect();
@@ -2507,7 +2507,7 @@ describe("Resizable panel renders", () => {
       });
       observer.observe(screen.group);
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     await screen.rerender(tree("Resize the sidebar"));
     expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
     expect(rendered(screen.host)).toBe(0);
