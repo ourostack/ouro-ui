@@ -1277,6 +1277,29 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
   }
 });
 
+test("split composer: its own resize edge sets the height of the box and its text, while its width changing or its text sliding sideways is a finding, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .box { width:200px; height:60px }</style>
+    <div data-ouro="composer" id="composer" class="box" style="background:#eee"><div id="text" data-ouro-part="editor" style="width:180px;height:40px;background:#ccc"></div><div data-ouro-part="resize-edge"></div></div>
+`;
+  const split = 'watch.phase("split", document.getElementById("composer"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const name = (label) => `${engine.name()} ${label}`;
+      const grown = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.height = "80px"; await frames(4);`);
+      assert.equal(grown.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(grown.details)));
+      const slid = await watchScript(tab, page, `${split} document.getElementById("composer").style.width = "260px"; document.getElementById("text").style.width = "240px"; await frames(4);`);
+      assert.ok(slid.details.some((d) => d.measure === "splitContentMotion"), name(JSON.stringify(slid.details)));
+      const slide = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.marginLeft = "30px"; await frames(4);`);
+      assert.ok(slide.details.some((d) => d.measure === "splitContentMotion"), name("the text sliding sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("split panels: the panels either side of a separator trade length along its axis as intended, while another panel, a cross-axis change or a container that moves without a scroll are findings, in Chromium and WebKit", async () => {
   const page = `<style>body { margin:0 } .group { display:flex; width:300px; height:40px } .panel { height:40px; flex:none }</style>
     <div id="scroller" style="height:100px;overflow:auto"><div style="height:60px"></div>
