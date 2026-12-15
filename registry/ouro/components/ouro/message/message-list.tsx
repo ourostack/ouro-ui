@@ -567,6 +567,9 @@ const LINE = 40;
 
 /** How close to the bottom, in pixels, counts as "at the bottom", where the list follows new messages (zoom leaves fractions). */
 const AT_BOTTOM = 2;
+// How far from the end the reader scrolls (a third of the view, at least 120 px) before "Jump to latest" shows.
+const JUMP_AWAY = 1 / 3;
+const JUMP_MIN = 120;
 /**
  * "Loading older messages": a raised pill over the top of the list, fading in where motion is allowed when loading starts after mount, its ring
  * spinning (pulsing with reduced motion).
@@ -1175,8 +1178,11 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
  * @claim "pill: a raised quiet button over the newest" registry/ouro/components/ouro/message/message-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.touch.test.tsx::keeps 16px message text on a landscape phone)
  */
 const jumpClass =
-  "press pointer-events-auto relative m-0 box-border inline-flex h-ouro-9 items-center gap-1.5 rounded-full border border-solid border-border " +
-  "bg-background px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
+  "press pointer-events-auto relative m-0 box-border inline-flex h-ouro-9 items-center gap-1.5 rounded-full border border-solid border-border/60 " +
+  "bg-background/80 backdrop-blur-md [--ouro-scroller-surface:transparent] " +
+  "[@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:bg-background contrast-more:border-current contrast-more:backdrop-blur-none " +
+  "px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
   "cursor-pointer touch-manipulation outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-(--ouro-jump-hover,var(--accent)) pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out)";
@@ -2247,10 +2253,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // message) leaves it. Where the content now ends is read by the hold that follows any change of it.
     // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
     const atBottom = () => Math.abs(end - readTop(scroller)) <= AT_BOTTOM;
-    // Jump to latest shows only with more than a line below the view: a list opened at a message among the last (an app's
-    // first unread) sits at its end without following it, and a jump there would only cover the newest message.
-    // Stryker disable next-line EqualityOperator: exactly a line from the end shows or hides the jump, a pixel either way.
-    const jumpOwed = () => !pinned.current && farthest() - readTop(scroller) > LINE;
+    // How far the end sat below the view at the list's last reader scroll, so new arrivals below show the pill at once.
+    let belowAtScroll = 0;
+    // Jump to latest shows once the reader scrolls a third of the view (at least JUMP_MIN) up from the end, so small
+    // nudges do not cover the newest messages. Once visible, or once new content arrives below the view since the last
+    // scroll, more than a line from the end is enough.
+    const jumpOwed = () => {
+      if (pinned.current) return false;
+      const below = farthest() - readTop(scroller);
+      // Stryker disable next-line EqualityOperator: a 1 px difference at AT_BOTTOM on arrival growth is indistinguishable from rounding.
+      const near = jumpRef.current !== null || below - belowAtScroll > AT_BOTTOM;
+      // Stryker disable next-line EqualityOperator: exactly a line, or the reveal distance, from the end shows or hides the jump, a pixel either way.
+      return below > (near ? LINE : Math.max(JUMP_MIN, scroller.clientHeight * JUMP_AWAY));
+    };
     // Only calls setShowJump when visibility changes (the jump is drawn while its button is), as calling it with the same value still costs a render.
     const syncJump = () => {
       const owe = jumpOwed();
@@ -2362,6 +2377,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       pendingEndRef.current = keepAnchor(mounting);
       // An anchor whose centring leaves the list at its end (little after it) opens pinned, as the newest one does.
       pinned.current = reachesEnd;
+      belowAtScroll = farthest() - readTop(scroller);
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
     };
@@ -2391,6 +2407,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line CallExpression: the observer's hold in the microtask after the commit takes the anchors and the end, before any frame or event; at the end of the new conversation, the next message is then followed.
       keepAnchor();
+      belowAtScroll = farthest() - readTop(scroller);
       setShowJump(false);
     };
     // After messages come, go, move or change size: follow the end while pinned, else hold the anchor in place.
@@ -2828,7 +2845,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // within WHEEL_START, which a loaded machine may take to begin it; judged by time alone, never by the frame the wheel turned
       // in, as a scroll the page makes in that frame (a scrollbar, a jump) is none of the wheel's, and with no scrollend after it
       // would keep the place held by drawing for good. The list's own write is none of the wheel's, and leaves the turn's start.
-      if (readTop(scroller) !== ownTop.current) {
+      const own = readTop(scroller) === ownTop.current;
+      if (!own) {
         if (event.isTrusted && ended) endSoon();
         if (event.isTrusted && "onscrollend" in scroller && wheelStarts && performance.now() - wheelAt < WHEEL_START) wheelScrolling = true;
         wheelStarts = false;
@@ -2843,6 +2861,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
       if (farthest() === end) keepAnchor(undefined, true);
+      // Stryker disable next-line ConditionalExpression: hold() already ran syncJump() synchronously before the list's own scroll event fires, so updating belowAtScroll again on an own scroll only matters when a sub-line growth below coincides with growth above and is followed by a <= 2 px growth crossing LINE.
+      if (!own) belowAtScroll = farthest() - readTop(scroller);
       syncJump();
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
