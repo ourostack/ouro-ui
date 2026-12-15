@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
@@ -239,6 +239,57 @@ function KeyDraws() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A button, held moving for 800 ms after it mounts, over a list that draws its 14 alike rows a frame at a time from two frames
+ * after it mounts, as a long conversation draws the rows past its view after its first paint.
+ */
+function DrawsLate() {
+  const [count, setCount] = useState(0);
+  const [moving, setMoving] = useState(true);
+  useEffect(() => {
+    let drawn = 0;
+    let next = 0;
+    const step = () => {
+      drawn += 1;
+      setCount(drawn);
+      if (drawn < 14) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(() => (next = requestAnimationFrame(step)));
+    const still = setTimeout(() => setMoving(false), 800);
+    return () => {
+      cancelAnimationFrame(next);
+      clearTimeout(still);
+    };
+  }, []);
+  return (
+    <div>
+      <div data-ouro-moving={moving ? "" : undefined}>
+        <button type="button">Open</button>
+      </div>
+      <AlikeList count={count} />
+    </div>
+  );
+}
+
+/**
+ * A button over a list that draws 14 alike rows at the pointer's first move, after the sweep's first look, and takes them
+ * away at the button's first press: rows no step revealed, gone before the sweep's last look.
+ */
+function DrawnBetweenLooks() {
+  const [phase, setPhase] = useState<"none" | "drawn" | "gone">("none");
+  useEffect(() => {
+    const draw = () => flushSync(() => setPhase((now) => (now === "none" ? "drawn" : now)));
+    window.addEventListener("pointermove", draw);
+    return () => window.removeEventListener("pointermove", draw);
+  }, []);
+  return (
+    <div>
+      <button type="button" onClick={() => setPhase("gone")}>Open</button>
+      {phase === "drawn" && <AlikeList count={14} />}
     </div>
   );
 }
@@ -1315,6 +1366,23 @@ function CoveredOnHover() {
   );
 }
 
+/**
+ * A button whose clipping box closes once the pointer comes onto it, as a list that scrolls or shrinks can clip a row out of
+ * its view: the button's box still holds the pointer, but the browser hits what lies under the clip, which holds another
+ * button too, and the clipped button never gets the press.
+ */
+function ClippedOnHover() {
+  const [clipped, setClipped] = useState(false);
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 16, height: 40 }}>
+      <div style={{ height: clipped ? 0 : 40, overflow: "hidden" }}>
+        <button type="button" style={{ width: 160, height: 40 }} onPointerEnter={() => setClipped(true)}>Clipped</button>
+      </div>
+      <button type="button">Beside</button>
+    </div>
+  );
+}
+
 /** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
 const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
@@ -1551,6 +1619,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/DrawsLate": DrawsLate,
+  "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
@@ -1588,6 +1658,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
+  "feel-reach-fixture/ClippedOnHover": ClippedOnHover,
   "feel-reach-fixture/HiddenInRow": HiddenInRow,
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/MountsClosed": MountsClosed,

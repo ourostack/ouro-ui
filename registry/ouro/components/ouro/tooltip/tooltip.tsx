@@ -73,9 +73,10 @@ const GROUP_TIMEOUT = 400;
 // Long enough to cross the gap from the trigger onto the tooltip, which keeps it open, as Base UI's tooltips allow.
 const CLOSE_DELAY = 100;
 
-// The page's tooltips: how many show, and when the last one went, so a neighbour opens at once inside OuroProvider.
+// The page's tooltips: how many show, and when the last one went, so a neighbour opens at once inside OuroProvider; and
+// how to close each one showing at once, so one opening never shows beside another.
 // Stryker disable next-line ObjectLiteral: equivalent; read once at import, before mutants switch, and each test's tooltips leave the count where they found it.
-const shown = { count: 0, closedAt: Number.NEGATIVE_INFINITY };
+const shown = { count: 0, closedAt: Number.NEGATIVE_INFINITY, closers: new Set<() => void>() };
 
 // Base UI's Menu and Popover triggers set aria-haspopup and aria-expanded while their popup is open. A disclosure (an
 // accordion's toggle) sets aria-expanded alone, and an expanded one holds nothing a tooltip would cover.
@@ -88,7 +89,8 @@ function popupOpen(expanded: unknown, haspopup: unknown): boolean {
  * icon button's purpose or a control's shortcut. It never opens on touch, and screen
  * readers don't read it, so it only repeats or adds to what the page already says.
  * Inside `OuroProvider`, tooltips share one delay: once one shows, its neighbours open
- * instantly. A press on the trigger closes it, and it stays closed while the trigger's menu or popover is open.
+ * instantly. One shows at a time: a tooltip that opens closes any other at once, with no exit. A press on the trigger
+ * closes it, and it stays closed while the trigger's menu or popover is open.
  *
  * Use `Popover` instead for anything the user needs or can act on (it opens on tap and
  * holds controls), `HoverCard` for a preview of a link, and plain text on the page for
@@ -120,6 +122,8 @@ function popupOpen(expanded: unknown, haspopup: unknown): boolean {
  * @claim "It stacks above the page at" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^\s+--ouro-layer:\s50;/)
  * @claim "It never opens on touch, and" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > never opens after a touch on the trigger, even when the touch focuses it)
  * @claim "It never opens on touch, and" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > opens on mouse hover after a touch elsewhere, as on a laptop with a touchscreen)
+ * @claim "One shows at a time: a" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip delay group > closes the one showing as the pointer moves onto a neighbour, so only one shows at a time)
+ * @claim "One shows at a time: a" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip delay group > closes one shown by keyboard focus as the pointer opens a neighbour's)
  * @claim "A press on the trigger closes it" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on Enter when the press opens something and focus stays on the trigger)
  * @claim "it stays closed while the trigger's menu or popover is open" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on a click, and stays closed while its trigger's menu is open)
  * @claim "it stays closed while the trigger's menu or popover is open" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on a click, and stays closed while its trigger's popover is open)
@@ -205,6 +209,9 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const element = triggerRef.current;
     if (!hasContent) return;
     if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) {
+      // Any other one showing goes in the same commit, with no exit; this one, if it shows already, stays open, as its own
+      // close and the open below land together.
+      for (const closeNow of shown.closers) closeNow();
       setVia(how);
       setOpen(how);
     }
@@ -220,9 +227,16 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   useEffect(() => {
     if (!open) return;
     shown.count += 1;
+    const closeNow = () => {
+      clearTimeout(timer.current);
+      setVia("delay");
+      setOpen(false);
+    };
+    shown.closers.add(closeNow);
     return () => {
       shown.count -= 1;
       shown.closedAt = performance.now();
+      shown.closers.delete(closeNow);
     };
   }, [open]);
   // A pending open must not fire after its trigger has unmounted.

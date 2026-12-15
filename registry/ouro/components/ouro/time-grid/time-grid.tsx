@@ -1376,7 +1376,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       data-ouro="time-grid"
       data-view={view}
       className={cn(
-        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
+        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground [&_[data-scroll-viewport][data-overflow-y-end]]:shadow-[inset_0_-1px_0_0_var(--border)]",
         "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3.25rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
