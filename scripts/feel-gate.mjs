@@ -286,6 +286,12 @@ function changedBetween(base, head, root) {
   return diff.stdout.split("\n").filter(Boolean);
 }
 
+/**
+ * Parallel isolated contexts `feel/stability.mts` uses per Feel gate shard: stability spends most of its time
+ * waiting on quiet animation frames, so three contexts scale nearly linearly on a 4-vCPU runner with a core to spare.
+ */
+export const stabilityWorkers = 3;
+
 /* istanbul ignore next @preserve -- the command line, which the workflow runs */
 async function main(args) {
   const output = (lines) => appendFileSync(process.env["GITHUB_OUTPUT"] ?? "/dev/null", `${lines.join("\n")}\n`);
@@ -302,7 +308,7 @@ async function main(args) {
     const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
     const stories = (option("--stories") ?? "").split(",").filter(Boolean);
     const job = { engine: option("--engine"), shard: option("--shard"), stories };
-    const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
+    const sweep = spawnSync(process.execPath, [...sweepArgs({ ...job, out: ".tmp/feel/gate" }), "--workers", String(stabilityWorkers)], { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
     const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
     // The stability sweep just built the probe and the pages, so each motion sweep takes that build, and two story workers share the runner's cores.

@@ -1026,6 +1026,8 @@
     "ouro-webkit (webkit) test/scroll-area-header.test.tsx": 358,
     "ouro-chromium (chromium) test/behaviour-replay.test.ts": 1000,
     "ouro-webkit (webkit) test/behaviour-replay.test.ts": 1300,
+    "ouro-chromium (chromium) test/behaviour-replay.run.test.tsx": 4000,
+    "ouro-webkit (webkit) test/behaviour-replay.run.test.tsx": 7000,
     "ouro-chromium (chromium) test/same-tree.test.ts": 1000,
     "ouro-webkit (webkit) test/same-tree.test.ts": 1300
   },
