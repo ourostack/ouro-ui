@@ -162,30 +162,33 @@ function FloatingComposer() {
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
   };
   return (
-    <textarea
-      ref={grow}
-      data-test-harness=""
-      value={draft}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        grow(event.target);
-      }}
-      placeholder="Message Ouro…"
-      rows={1}
-      className="placeholder:text-muted-foreground"
-      style={{
-        width: "100%",
-        resize: "none",
-        overflow: "hidden",
-        font: "inherit",
-        padding: "10px 14px",
-        borderRadius: "var(--radius)",
-        border: "1px solid var(--border)",
-        background: "var(--background)",
-        color: "var(--foreground)",
-        boxShadow: "var(--shadow-lg)",
-      }}
-    />
+    <div style={{ padding: "0 32px 12px" }}>
+      <textarea
+        ref={grow}
+        data-test-harness=""
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          grow(event.target);
+        }}
+        placeholder="Message Ouro…"
+        rows={1}
+        className="placeholder:text-muted-foreground"
+        style={{
+          display: "block",
+          width: "100%",
+          resize: "none",
+          overflow: "hidden",
+          font: "inherit",
+          padding: "10px 14px",
+          borderRadius: "var(--radius)",
+          border: "1px solid var(--border)",
+          background: "var(--background)",
+          color: "var(--foreground)",
+          boxShadow: "var(--shadow-lg)",
+        }}
+      />
+    </div>
   );
 }
 
@@ -277,8 +280,8 @@ const longChat: Item[] = Array.from({ length: 60 }, (_, index) => ({
 
 /**
  * A long conversation to scroll. The messages trail the scroll a little and catch up on a spring;
- * fling it, or keep scrolling past either end, and they spread apart and settle back. Nothing
- * moves with reduced motion.
+ * fling it and they spread apart and settle back; keep scrolling past either end and the whole
+ * conversation stretches with you and settles back. Nothing moves with reduced motion.
  */
 export const Springs: Story = {
   args: { label: "Conversation with Ouro", children: null },
@@ -656,7 +659,10 @@ export const OlderHistoryDrawn: Story = {
 async function hoverNewest(canvasElement: HTMLElement) {
   const newest = await frameUntil(() => canvasElement.querySelector<HTMLElement>("#post-39"));
   return frameUntil(() => {
-    newest.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    // Where a pointer over the post would be: the list takes a pointer that has not moved since its last move for one
+    // resting still, which the page moved rather than the person.
+    const box = newest.getBoundingClientRect();
+    newest.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
     return newest.querySelector<HTMLElement>('[data-ouro-part="menu"]');
   });
 }
@@ -832,6 +838,18 @@ function FindChat() {
 export const Find: Story = {
   args: { label: "Lunch plans", children: null },
   render: () => <FindChat />,
+  play: async ({ canvasElement }) => {
+    await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
+    const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    let still = 0;
+    let last = -1;
+    await frameUntil(() => {
+      still = scroller.scrollTop === last ? still + 1 : 0;
+      last = scroller.scrollTop;
+      return still >= 5;
+    });
+  },
 };
 
 /**

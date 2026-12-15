@@ -153,6 +153,18 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("leaves a surface part way through its open transition to the settled frame, and still fails a real near miss once it ends", async () => {
+    render(`
+      ${box("trigger", 20, 20, 60, 30)}
+      <div id="menu" style="position:fixed;left:20px;top:55px;width:120px;height:80px;box-sizing:border-box;background:#cde"></div>`);
+    const menu = host.querySelector<HTMLElement>("#menu")!;
+    const slide = menu.animate([{ top: "56px" }, { top: "56px" }], { duration: 600, fill: "none" });
+    expect(found()).toEqual([]);
+    slide.finish();
+    await slide.finished;
+    expect(found()).toEqual([["div#trigger and div#menu", "5px"]]);
+  });
+
   it("does not mistake a transparent colored container for a painted surface", () => {
     render(`
       <div id="transparent" style="position:fixed;left:10px;top:10px;width:200px;height:60px;background:rgba(255,255,255,0)">
@@ -277,8 +289,17 @@ describe("findLayoutIssues: near-miss", () => {
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
-    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="dialog"]')!.setAttribute("role", "group");
     expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
+  });
+
+  it("judges a floating non-modal sheet apart from the sticky header behind it, and still fails a near miss within one plane", () => {
+    render(`
+      <header id="header" style="position:fixed;left:0;width:600px;top:0;height:60px;background:#eee"></header>
+      <div role="dialog" data-ouro="sheet" style="position:fixed;left:0;top:20px;width:240px;height:200px;background:white;z-index:2">
+        ${box("text", 10, 63, 60, 30)}${box("other", 74, 63, 60, 30)}
+      </div>`);
+    expect(found()).toEqual([["div#text and div#other", "4px"]]);
   });
 
   it("keeps a modal's inner spacing separate from a surface outside its unfilled frame", () => {
@@ -289,7 +310,7 @@ describe("findLayoutIssues: near-miss", () => {
         </div>
       </div>`);
     expect(found()).toEqual([]);
-    host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="alertdialog"]')!.setAttribute("role", "group");
     expect(found()).toEqual([["div#background and div#inside", "4px"]]);
   });
 

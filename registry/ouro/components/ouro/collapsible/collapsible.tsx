@@ -21,6 +21,11 @@ export interface CollapsibleProps {
   onOpenChange?: ((open: boolean) => void) | undefined;
   /** Keeps it from opening or closing. */
   disabled?: boolean | undefined;
+  /**
+   * Stretches the title button across the row, so a title that fills it (`flex-1`) keeps a trailing time or count at the same edge in every row, and the chevron at the end. Off: the button is as wide as its title.
+   * @claim "Stretches the title button across the row" registry/ouro/components/ouro/collapsible/collapsible.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.test.tsx::Collapsible > stretches the title button across the row with fill, so every row's trailing edge lines up)
+   */
+  fill?: boolean | undefined;
   /** Layout only: margins, width, grid placement (`mt-4`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
@@ -64,6 +69,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
     defaultOpen,
     onOpenChange,
     disabled,
+    fill,
     className,
     ref,
     // Guard props (hint types), dropped here so they never reach the DOM.
@@ -101,18 +107,26 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
   };
   return (
     <div ref={ref} data-ouro="collapsible" className={cn(rootClass, className)}>
+      <CssPanel
+        id={panelId}
+        open={expanded}
+        onFound={() => change(true)}
+        contentClassName="pt-1 pb-2"
+        data-ouro-collapsible-panel=""
+        before={(shown) => (
       <button
+        key={2}
         type="button"
         disabled={disabled}
         aria-expanded={expanded}
-        aria-controls={expanded ? panelId : undefined}
+        aria-controls={shown ? panelId : undefined}
         // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
         data-disabled={disabled ? "" : undefined}
         // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
         data-panel-open={expanded ? "" : undefined}
         data-ouro-control="collapsible"
         data-ouro-part="trigger"
-        className={triggerClass}
+        className={cn(triggerClass, fill && "w-full")}
         onClick={() => change(!expanded)}
       >
         {title}
@@ -129,7 +143,8 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
           <path d="m4 6 4 4 4-4" />
         </svg>
       </button>
-      <CssPanel id={panelId} open={expanded} onFound={() => change(true)} contentClassName="pt-1 pb-2" data-ouro-collapsible-panel="">
+        )}
+      >
         {children}
       </CssPanel>
     </div>

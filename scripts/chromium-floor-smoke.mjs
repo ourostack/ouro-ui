@@ -16,6 +16,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { build } from "vite";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
 import { scratchDir } from "./scratch.mjs";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const markerClass = "chromium-floor-smoke-marker";
@@ -77,7 +78,7 @@ test("the built ouro-base stylesheet, loaded in the pinned Chromium 158 floor, s
   );
 
   const { chromium } = await import("playwright-core-chromium-floor");
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   const server = await serveStatic(outDir);
   try {
     const [major] = browser.version().split(".").map(Number);

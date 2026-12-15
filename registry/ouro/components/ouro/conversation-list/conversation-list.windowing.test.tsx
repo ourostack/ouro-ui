@@ -1,10 +1,10 @@
-import { Profiler, type ReactNode } from "react";
+import { Activity, Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -374,6 +374,22 @@ describe("ConversationList windowing", () => {
     expect(second()).toBeGreaterThan(before);
   });
 
+  it("reads no style to find the boxes around it again when an Activity hides it and shows it again, and still follows a scroll", async () => {
+    const list = (mode: "visible" | "hidden") => <Activity mode={mode}><ConversationList label="Conversations" items={many(200)} onSelect={() => {}} /></Activity>;
+    const view = await render(list("visible"));
+    await frames();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await view.rerender(list("hidden"));
+    await view.rerender(list("visible"));
+    await frames();
+    const around = styles.mock.calls.filter(([element]) => element.contains(view.list()));
+    styles.mockRestore();
+    expect(around).toEqual([]);
+    await scrollPane(view.pane, 3000);
+    // The window moved with the scroll: rows far down the list render, in view (the first row stays, as the Tab stop).
+    await expect.poll(() => view.rows().some((row) => Number(titleOf(row)!.slice(1)) > 30 && inView(row, view.pane))).toBe(true);
+  });
+
   it("reads the visual viewport's height once, and again only after the viewport resizes, however often the list renders", async () => {
     const list = (selectedId: string) => <ConversationList label="Conversations" items={many(200)} selectedId={selectedId} onSelect={() => {}} />;
     const view = await render(list("c0"));
@@ -671,6 +687,47 @@ describe("ConversationList windowing", () => {
     expect(pane.scrollTop).toBe(scrolled);
     await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c10" onSelect={() => {}} />);
     expect(middle()).toBeLessThan(1);
+  });
+
+  it("measures no rows when the open conversation switches to one in view, or to one not rendered", async () => {
+    const { pane, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        reads++;
+        return descriptor.get!.call(this);
+      },
+    });
+    try {
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBe(0);
+      expect(pane.scrollTop).toBe(0);
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c400" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
+    }
+  });
+
+  it("brings a rendered conversation that opens below the view to the middle of it", async () => {
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const box = (id: string) => rows().find((row) => titleOf(row) === id)!.getBoundingClientRect();
+    pane.style.height = `${box("c3").bottom - pane.getBoundingClientRect().top}px`;
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(rows().some((row) => titleOf(row) === "c8")).toBe(true);
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c8" onSelect={() => {}} />);
+    await expect
+      .poll(() => {
+        const row = pane.querySelector('[aria-current="true"]')!.getBoundingClientRect();
+        const view = pane.getBoundingClientRect();
+        return Math.abs((row.top + row.bottom) / 2 - (view.top + view.bottom) / 2);
+      })
+      .toBeLessThan(1);
   });
 
   it("leaves the view where it is when a list grows long, or long again after another conversation opened", async () => {
@@ -1245,6 +1302,23 @@ describe("ConversationList windowing with sections", () => {
     expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
+  it("mounts the rows of the lines' height on the first frame, a small gap taller when tight, and the compact density's rows over the lines'", () => {
+    const count = (props: Partial<ConversationListProps>) => {
+      const pane = document.createElement("div");
+      pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+      document.body.append(pane);
+      const root = createRoot(pane);
+      flushSync(() => root.render(<ConversationList label="Chats" items={many(200)} firstViewHeight={780} onSelect={() => {}} {...props} />));
+      const rows = pane.querySelectorAll('[data-ouro-part="row"]').length;
+      flushSync(() => root.unmount());
+      pane.remove();
+      return rows;
+    };
+    expect(count({ lines: "three-line" })).toBe(Math.ceil(780 / CONVERSATION_ROW_HEIGHT["three-line"]));
+    expect(count({ lines: "three-line", spacing: "tight" })).toBe(Math.ceil(780 / (CONVERSATION_ROW_HEIGHT_TIGHT["three-line"] + 2)));
+    expect(count({ lines: "three-line", density: "compact" })).toBe(Math.ceil(780 / 40));
+  });
+
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;

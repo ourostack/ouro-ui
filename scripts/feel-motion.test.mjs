@@ -4,9 +4,11 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import { judge, markdown, html } from "../feel/report.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
+import { notApplicable, sweptModes } from "../feel/motion-modes.mts";
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchBrowser(chromium); });
 after(async () => { await browser?.close(); });
 
 async function pageWithProbe() {
@@ -37,6 +39,29 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
     assert.match(result.motionDetails.find((d) => d.measure === "motionProperties").detail, /width/);
     assert.equal(result.unmeasured.motionGesture, undefined);
     assert.equal(result.unmeasured.motionScripted, undefined);
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      ouroFeel.watchMotion({ case: "spinner" });
+      el.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.equal(result.measures.motionDurations, 0);
+    assert.equal(result.measures.motionEasing, 0);
+    assert.equal(result.measures.motionProperties, 0);
+    const moving = await page.evaluate(async () => {
+      ouroFeel.watchMotion({ case: "looping-left" });
+      document.querySelector("#item").animate([{ left: "0px" }, { left: "10px" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.ok(moving.measures.motionProperties > 0);
   } finally { await page.close(); }
 });
 
@@ -584,4 +609,14 @@ test("Feel motion critic holds counts to zero and includes findings and unmeasur
   assert.equal(entry.measures.motionDurations.pass, false);
   assert.match(markdown([entry]), /div#item: animated properties: width/);
   assert.match(html([entry]), /div#item: animated properties: width/);
+});
+
+test("a gated motion sweep runs only the motion preferences its measures are judged in", () => {
+  assert.deepEqual(sweptModes([]), ["normal", "reduced"]);
+  assert.deepEqual(sweptModes(["motionSettleJumps"]), ["normal"]);
+  assert.deepEqual(sweptModes(["motionReduced"]), ["reduced"]);
+  assert.deepEqual(sweptModes(["motionSettleJumps", "motionReduced"]), ["normal", "reduced"]);
+  assert.deepEqual(sweptModes(["motionKeyboard"]), ["normal", "reduced"]);
+  assert.equal(notApplicable({ motion: "reduced", interaction: "frequent" }, "motionSettleJumps"), true);
+  assert.equal(notApplicable({ motion: "normal", interaction: "frequent" }, "motionSettleJumps"), false);
 });

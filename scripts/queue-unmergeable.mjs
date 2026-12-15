@@ -46,12 +46,18 @@ export function settledUnmergeable(first, second) {
   return same ? first : undefined;
 }
 
-/** What to do with a dequeued entry: re-arm only when the branch update succeeded and GitHub says MERGEABLE. */
-export function outcome({ verdict, updated, mergeable }) {
+/** What to do with a dequeued entry: re-arm only when the branch update succeeded, PR checks started, and GitHub says MERGEABLE. */
+export function outcome({ verdict, updated, mergeable, checks = "started" }) {
   if (verdict === "conflict") return "conflict";
   if (verdict !== "clean") return "unchecked";
   if (!updated) return "update-failed";
+  if (checks === "none") return "no-checks";
   return mergeable === "MERGEABLE" ? "rearmed" : "not-mergeable";
+}
+
+/** The API path that counts pull_request workflow runs on `head`, excluding non-PR events. */
+export function prRunsUrl(repo, head) {
+  return `repos/${repo}/actions/runs?head_sha=${head}&event=pull_request`;
 }
 
 /** The log line for #2469, naming the pull request, what was done and why. */
@@ -60,6 +66,7 @@ export function logLine({ number, position, result, paths = [] }) {
   if (result === "rearmed") return `${where} was UNMERGEABLE: dequeued, its branch updated from main, and re-armed on auto-merge once GitHub reported it MERGEABLE.`;
   if (result === "conflict") return `${where} was UNMERGEABLE: dequeued and left disarmed, main conflicts with ${paths.length} file(s): ${paths.map((path) => `\`${path}\``).join(", ") || "unknown"}.`;
   if (result === "update-failed") return `${where} was UNMERGEABLE: dequeued and left disarmed, updating its branch from main failed.`;
+  if (result === "no-checks") return `${where} was UNMERGEABLE: dequeued and its branch updated, but no pull_request workflow run started on the new head, so it is left disarmed.`;
   if (result === "not-mergeable") return `${where} was UNMERGEABLE: dequeued and its branch updated, but GitHub did not report it MERGEABLE, so it is left disarmed.`;
   return `${where} was UNMERGEABLE: dequeued and left disarmed, the merge check could not run.`;
 }
@@ -166,6 +173,7 @@ export function run(repo) {
   const paths = verdict === "conflict" ? conflictedPaths(merge.out) : [];
   let updated = false;
   let mergeable;
+  let checks;
   if (verdict === "clean") {
     try {
       const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`]));
@@ -173,8 +181,8 @@ export function run(repo) {
       mergeMainAsAuthor({ ref: pull.head.ref, sha: pull.head.sha, local: `refs/pr/${number}`, identity: authorIdentity(pull.user) });
       updated = true;
       const head = git(["rev-parse", "HEAD"]).out.trim();
-      const checks = ensureChecks({
-        started: () => Number(gh(["api", `repos/${repo}/actions/runs?head_sha=${head}`, "--jq", ".total_count"]).trim()) > 0,
+      checks = ensureChecks({
+        started: () => Number(gh(["api", prRunsUrl(repo, head), "--jq", ".total_count"]).trim()) > 0,
         restart: () => {
           gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=closed"]);
           gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=open"]);
@@ -187,7 +195,7 @@ export function run(repo) {
       console.log(`Updating #${number} failed: ${String(error.stderr ?? error.message).trim()}`);
     }
   }
-  const result = outcome({ verdict, updated, mergeable });
+  const result = outcome({ verdict, updated, mergeable, checks });
   if (result === "rearmed") {
     gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}`, "-F", `id=${id}`]);
   } else if (result === "conflict") {

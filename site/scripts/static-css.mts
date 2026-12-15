@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
-import { type Block, declarations, fontFace, type Font, parseBlocks, type Preset, presets, readFonts, SITE, stack, themesDir } from "./themes.mts";
+import { type Block, declarations, fallbackFaces, fontFace, type Font, parseBlocks, type Preset, presets, readFonts, SITE, stack, themesDir } from "./themes.mts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const outDir = join(repo, "site/public/css");
@@ -206,7 +206,7 @@ export function presetCss(preset: Preset, css: string, fonts: readonly Font[]): 
       `From site/src/themes/${preset.name}.css. ${GENERATED}`,
       LICENSE,
     ]),
-    ...used.map((font) => fontFace(font, FONTS_FROM_THEMES)),
+    ...used.flatMap((font) => [fontFace(font, FONTS_FROM_THEMES), ...fallbackFaces(font)]),
     plainBlocks([families, ...blocks]),
   ].join("\n\n") + "\n";
 }

@@ -162,6 +162,9 @@ export const LABELS: Record<string, string> = {
   elevationMismatch: "Surface elevation differs from its level",
   textOffCenter: "Text ink is not vertically centred",
   agentPresence: "Presence indicator on an agent identity",
+  opaqueScrollShelf: "Opaque shelf with no separator above or below a scrollport, an opaque layer or fade over scrolling content, or a strip pushing floating glass pills",
+  ghostAvatarGutter: "Empty avatar gutter reserves dead space in an avatarless message list",
+  floatingPlaneTangent: "Floating composer shares a zero-pixel tangent with, sits wider than, or sits asymmetric against the painted message stream behind it",
 };
 
 function chromeLines(entry: ReportEntry): string[] {
