@@ -870,7 +870,7 @@ export function Command(props: CommandProps): JSX.Element {
   const recentsKeyRef = useRef(recentsKey);
   const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
-  const setRecentsRef = useCallback((row: HTMLDivElement) => {
+  const [setRecentsRef] = useState(() => (row: HTMLDivElement) => {
     chipsContainer.current = row;
     let lastRoom = Number.NaN;
     let lastKey: string | undefined;
@@ -906,8 +906,7 @@ export function Command(props: CommandProps): JSX.Element {
       shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so it is the same function either way.
-  }, []);
+  });
   useLayoutEffect(() => {
     recentsKeyRef.current = recentsKey;
     if (isOpenNow) shareRecentsRef.current?.();
