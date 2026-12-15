@@ -803,6 +803,10 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
         ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
         ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a dialog's own controls that step it, marked for the dialog", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog")}</div>`, undefined],
+        ["a dialog's controls that are hidden", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog hidden")}</div>`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a dialog's controls not marked for the dialog", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("")}</div>`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a marked control outside any dialog", `${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog")}`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
       ]) {
         await page.setContent(html);
