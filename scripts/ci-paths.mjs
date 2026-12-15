@@ -55,6 +55,7 @@ export const scoped = [
     reason: "the platform parity data, which only the site's Apple pages, the site tests and the Node script tests read; no component or install reads it",
   },
   { pattern: /^scripts\/latency-shards\.mjs$/, tiers: ["heavy"], components: false, reason: "the latency shard table, which only the heavy tier's latency shards read" },
+  { pattern: /^scripts\/playwright-servers\.(?:mjs|d\.mts)$/, tiers: ["heavy"], components: false, reason: "which local servers playwright.config.ts and playwright.latency.config.ts start for the heavy tier's e2e, sweeps and latency shards" },
   { pattern: /^\.github\/headroom\.json$/, tiers: ["browser"], components: false, reason: "the tests the browser shards may run past half their timeout, which changes no test" },
   { pattern: /^scripts\/(shard\.mjs|shard-timings\.json|vitest-shards\.mts)$/, tiers: ["browser"], components: false, reason: "how the browser shards split their tests, which changes no test" },
   {
