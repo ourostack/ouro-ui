@@ -821,3 +821,42 @@ test("the motion sweep presses a scroller in the gap around the control it holds
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+/** Sweeps one reach fixture in Chromium and returns its normal exercise attempt, with the sweep's output for failures. */
+async function sweptAlone(story, name) {
+  const out = scratchDir(`feel-motion-${name}-`);
+  const work = scratchDir(`feel-motion-${name}-work-`);
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", story, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    return { attempt: report.attempts.find((a) => a.story === story && a.interaction === "exercise" && a.motion === "normal"), output: run.output };
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
+  // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
+  // as one catalogue, the first three in full and the rest once.
+  assert.deepEqual(attempt.incomplete, [], output);
+  const items = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture:item]"));
+  assert.equal(items.filter(([, counts]) => counts.click === 3 && counts.Tab === 1).length, 3, JSON.stringify(attempt.controls));
+  assert.equal(items.filter(([, counts]) => counts.click === 1 && !counts.Tab).length, 11, JSON.stringify(attempt.controls));
+});
+
+test("the motion sweep says which alike rows it found between two of its looks and never visited, once they are gone", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawnBetweenLooks", "betweenlooks");
+  // The rows the pointer's first move drew, which the button's press took away, were never queued: each is named.
+  assert.deepEqual(Object.keys(attempt.controls).filter((name) => name.includes("[fixture:item]")), [], output);
+  const named = attempt.incomplete.filter((entry) => entry.includes("[fixture:item]") && entry.endsWith(": drawn between two of the sweep's looks and gone by its last, so never visited"));
+  assert.equal(named.length, 14, JSON.stringify(attempt.incomplete));
+});

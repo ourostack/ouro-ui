@@ -35,8 +35,8 @@ export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "caps
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
  * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
- * reads 0, and none leaves. motionSettleJumps leaves out ConversationFind until #6115 brings it to 0; MessageList joined
- * once #5667 brought it to 0.
+ * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
+ * ConversationFind once #6115 did.
  */
 export const gatedMotion = {
   motionSettleJumps: [
@@ -44,7 +44,7 @@ export const gatedMotion = {
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
-    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover", "date-picker",
+    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
     "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
@@ -222,9 +222,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
  * job summary lists so nobody reads the gate as covering them.
  */
 export const motionNotCovered = {
-  motionSettleJumps: {
-    "conversation-find": "#6115",
-  },
+  motionSettleJumps: {},
 };
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */

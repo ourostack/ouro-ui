@@ -687,14 +687,9 @@ export function Button(props: ButtonProps): JSX.Element {
       aria-busy={loading || buttonProps["aria-busy"]}
       aria-describedby={reason.describedBy}
     >
-      {reason.note ? (
-        <>
-          {content}
-          {reason.note}
-        </>
-      ) : (
-        content
-      )}
+      {/* One shape whether or not the reason is shown, so the label stays mounted as the reason comes and goes. */}
+      {content}
+      {reason.note}
     </NativeButton>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{button}</Tooltip> : button;
