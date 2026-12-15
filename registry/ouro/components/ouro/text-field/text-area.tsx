@@ -161,8 +161,8 @@ export interface TextAreaOwnProps {
   /**
    * How `primary`, `secondary` and `success` highlights look. `"line"` draws a dotted underline
    * on a faint tint, so colour is not the only sign of a mark. `"calm"` draws a soft rounded tint
-   * with no line, for a draft where marks should not compete with the words; forced colours
-   * and increased contrast draw an underline, and screen readers hear each label. Keep the
+   * without a line, for a draft where marks should not compete with the words; forced colours
+   * and increased contrast draw an underline, and screen readers hear the labels. Keep the
    * labels accessible, and where authors mix, give a cue that is not colour alone, not just a legend. `destructive` and
    * `warning` marks stay wavy in both.
    * @default "line"

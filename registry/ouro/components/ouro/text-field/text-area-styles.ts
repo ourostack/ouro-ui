@@ -196,7 +196,7 @@ const highlightTones = {
 } as const;
 
 /**
- * The marks' looks with `highlightStyle="calm"`: a soft rounded tint and no line, except under
+ * The marks' looks with `highlightStyle="calm"`: a soft rounded tint without a line, except under
  * forced colours and increased contrast, which draw the underline. `destructive` and `warning` keep
  * their wavy underline.
  *
