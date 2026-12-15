@@ -344,12 +344,6 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   };
 }
 
-/** Base UI's own first focus for a sheet a touch or pen opened: the sheet itself, so the search is not focused and the phone's keyboard stays down. */
-function sheetFocus(): boolean {
-  const input = lastInput();
-  return input === "touch" || input === "pen" ? false : true;
-}
-
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
 function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: (() => HTMLElement | true) | undefined; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("ModelPicker", true);
@@ -367,7 +361,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
-          <BaseMenu.Popup tabIndex={-1} ref={sheet ? takeFocus : undefined} initialFocus={sheet ? sheetFocus : undefined} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
+          <BaseMenu.Popup tabIndex={-1} ref={sheet ? takeFocus : undefined} data-slot="model-picker-content" data-ouro="model-picker-popup" data-ouro-presentation={presentation} aria-label={label} className={sheet ? popupClass : cn(surfaceClass, className)} finalFocus={finalFocus}>
             {sheet && sheetTitle(label)}
             {children}
           </BaseMenu.Popup>
