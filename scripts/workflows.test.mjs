@@ -2920,10 +2920,37 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   assert.equal(watched.status, 0, watched.stderr);
   assert.match(watched.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --reporter=default --reporter=${escaped([join(root, "scripts/stall-reporter-default.mts")])} --reporter=${escaped([join(root, "scripts/quarantine-reporter.mts")])} ${escaped(mine)}$`, "m"));
   assert.doesNotMatch(all.stdout + shard.stdout, /stall-reporter/);
-  const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
-  assert.equal(some.status, 0, some.stderr);
-  assert.match(some.stdout, /^npx vitest run --maxWorkers=1 --passWithNoTests --shard=1\/3 components\/ouro\/checkbox\/$/m);
-  assert.match(some.stdout, /^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests --shard=1\/3 e2e\/ouro\/checkbox\.spec\.ts e2e\/ouro\/checkbox-group\.spec\.ts$/m);
+  const reducedFiles = ["src/components/ouro/checkbox/checkbox.test.tsx", "src/components/ouro/checkbox/checkbox.touch.test.tsx", "src/components/ouro/button/button.test.tsx"];
+  const reducedSpecs = ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/checkbox-group.spec.ts", "e2e/ouro/button.spec.ts"];
+  const selectedFiles = reducedFiles.slice(0, 2);
+  const selectedSpecs = reducedSpecs.slice(0, 2);
+  const seenFiles = [];
+  const seenSpecs = [];
+  for (let i = 1; i <= 3; i++) {
+    const share = installShare(selectedFiles, selectedSpecs, { index: i, count: 3 });
+    const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: `${i}/3` }, [...reducedFiles, ...reducedSpecs]);
+    assert.equal(some.status, 0, some.stderr);
+    assert.doesNotMatch(some.stdout, /--shard=/);
+    if (share.files.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --passWithNoTests ${escaped(share.files)}$`, "m"));
+      seenFiles.push(...share.files);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx vitest run/m);
+    }
+    if (share.specs.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests ${escaped(share.specs)}$`, "m"));
+      seenSpecs.push(...share.specs);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx playwright test/m);
+    }
+  }
+  assert.deepEqual(seenFiles.sort(), [...selectedFiles].sort());
+  assert.deepEqual(seenSpecs.sort(), [...selectedSpecs].sort());
+  // A reduced shard whose selected components have no files in the shard skips both runners cleanly.
+  const emptyReduced = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
+  assert.equal(emptyReduced.status, 0, emptyReduced.stderr);
+  assert.doesNotMatch(emptyReduced.stdout, /npx vitest|npx playwright/);
+  assert.match(emptyReduced.stdout, /has no selected test or spec to run/);
 });
 
 test("install-test.sh ties the shipped tests' stall budgets to what is actually left of the job's own OURO_CI_JOB_BUDGET_MS", async () => {
