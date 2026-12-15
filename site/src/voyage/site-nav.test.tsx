@@ -2,7 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { VoyageHeader } from "./header";
-import { NavLink } from "./site-nav";
+import { NavLink, navPanelsLoaded } from "./site-nav";
 
 const roots: Root[] = [];
 let hosts: Element[] = [];
@@ -55,10 +55,11 @@ describe("NavLink", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
+    expect(navPanelsLoaded()).toBe(false);
     await act(async () => root.render(<VoyageHeader path="/docs/host-proxy/" gutters="docs" />));
     expect(idle).not.toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
-    // Wait two frames so the post-mount requestAnimationFrame preload kicks off and resolves.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    // Wait for the post-mount requestAnimationFrame preload itself to resolve instead of assuming two frames suffice under load.
+    await expect.poll(navPanelsLoaded).toBe(true);
     const trigger = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Platforms")!;
     await act(async () => trigger.click());
     await expect.poll(() => document.querySelector('[data-ouro="navigation-menu-popup"]')).not.toBeNull();
