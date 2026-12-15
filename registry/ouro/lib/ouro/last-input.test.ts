@@ -294,3 +294,23 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
     shell.remove();
   }
 });
+
+it("leaves an element's wrappers alone when a focus event finds it already marked as wanted", () => {
+  const shell = document.body.appendChild(document.createElement("div"));
+  shell.innerHTML = '<div class="ouro-field-cue"><input></div>';
+  const input = shell.querySelector("input")!;
+  const cue = shell.firstElementChild!;
+  try {
+    press("mouse");
+    input.focus();
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(true);
+    cue.removeAttribute("data-ouro-pressed-within");
+    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    input.blur();
+    input.focus();
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(true);
+  } finally {
+    shell.remove();
+  }
+});

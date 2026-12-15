@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
-// Ouro check's theme rules, focus-ring, unbidden-ring, dark-miss and hero-dark-art, in a real browser: for each a page that fails it and the near
+// Ouro check's theme rules, focus-ring, unbidden-ring, dark-miss, hero-dark-art and theme-tree, in a real browser: for each a page that fails it and the near
 // misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
 
 const state = window as unknown as { __ouroCheckRef?: number };
@@ -373,5 +373,39 @@ describe("findThemeIssues: hero-dark-art", () => {
   it("takes no allow, even with a reason", () => {
     render(hero(day, ' data-ouro-allow="hero-dark-art" data-ouro-allow-why="a night photo already"'));
     expect(of("hero-dark-art").map((issue) => issue.element)).toEqual(['header "Dinner, sorted"']);
+  });
+});
+
+describe("findThemeIssues: theme-tree", () => {
+  it("finds an element that a scheme hides or reorders with no twin, named by its words", () => {
+    render(`
+      <button class="dark:hidden">Upgrade</button>
+      <a href="/x" class="hidden dark:block contrast-more:order-2">Pricing</a>
+      <p class="forced-colors:hidden">Shown to most</p>
+      <ul><li class="max-sm:dark:order-first">a</li><li class="dark:order-2">b</li></ul>`);
+    expect(of("theme-tree").map(({ element, detail }) => [element, detail])).toEqual([
+      ['button.dark:hidden "Upgrade"', "dark:hidden changes what a screen reader reads in that scheme; pair it with a twin of the same name for the other scheme, or aria-hidden"],
+      ['a.hidden.dark:block.contrast-more:order-2 "Pricing"', "dark:block contrast-more:order-2 changes what a screen reader reads in that scheme; keep the order the same in every scheme"],
+      ['p.forced-colors:hidden "Shown to most"', "forced-colors:hidden changes what a screen reader reads in that scheme; pair it with a twin of the same name for the other scheme, or aria-hidden"],
+      ['li.max-sm:dark:order-first "a"', "max-sm:dark:order-first changes what a screen reader reads in that scheme; keep the order the same in every scheme"],
+      ['li.dark:order-2 "b"', "dark:order-2 changes what a screen reader reads in that scheme; keep the order the same in every scheme"],
+    ]);
+  });
+
+  it("passes twins of one name, aria-hidden, empty and hidden elements, the opt-out and a variant that changes only looks", () => {
+    render(`
+      <div><picture class="dark:hidden"><img alt="Beans"></picture><picture class="hidden dark:block"><img alt="Beans"></picture></div>
+      <span class="dark:hidden" aria-hidden="true">decor</span>
+      <div hidden><span class="dark:hidden">gone</span></div>
+      <span class="dark:hidden"></span>
+      <button class="dark:hidden" data-ouro-allow="theme-tree" data-ouro-allow-why="the dark theme has its own entry point">Go</button>
+      <button class="dark:bg-black dark:block contrast-more:border-2 hover:dark:text-white">Look</button>
+      <i class="dark:[display:none]">x</i>`);
+    expect(of("theme-tree")).toEqual([]);
+  });
+
+  it("finds a twin pair whose names differ, and a name only one scheme has", () => {
+    render(`<div><b class="dark:hidden">Moon</b><b class="hidden dark:block">Sun</b></div>`);
+    expect(of("theme-tree")).toHaveLength(2);
   });
 });

@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -558,6 +558,32 @@ describe("TextArea autoGrow", () => {
     } finally {
       window.removeEventListener("error", onError);
     }
+  });
+
+  it("starts watching its width in the layout phase, so a flushSync inside another observer cannot start it mid-delivery", async () => {
+    const created: number[] = [];
+    const Real = ResizeObserver;
+    vi.stubGlobal("ResizeObserver", class extends Real {
+      constructor(callback: ResizeObserverCallback) {
+        super(callback);
+        created.push(1);
+      }
+    });
+    let seen = -1;
+    function After() {
+      useLayoutEffect(() => {
+        seen = created.length;
+      }, []);
+      return null;
+    }
+    await render(
+      <>
+        <TextArea label="Notes" autoGrow rows={1} defaultValue="one" />
+        <After />
+      </>,
+    );
+    // Where the browser sizes the field itself, nothing is observed.
+    expect(seen).toBe(supportsFieldSizing() ? 0 : 1);
   });
 
   it("never caps below rows", async () => {

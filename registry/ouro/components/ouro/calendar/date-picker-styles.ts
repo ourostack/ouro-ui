@@ -4,9 +4,16 @@ export { formatDateInput, parseDateInput };
 // 11/10/2026 in en-GB, 11.10.2026 in de) both ways, apart from the component so its file
 // exports only components (React Fast Refresh).
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
 /** The locale's numeric date format, in Latin digits so it can be typed back. */
 function numeric(locale: string): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit", numberingSystem: "latn", timeZone: "UTC" });
+  let format = formats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit", numberingSystem: "latn", timeZone: "UTC" });
+    formats.set(locale, format);
+  }
+  return format;
 }
 
 /**
