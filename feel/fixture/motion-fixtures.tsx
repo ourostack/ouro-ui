@@ -244,6 +244,75 @@ function KeyDraws() {
 }
 
 /**
+ * `count` alike rows that show from row `first` on when they mount, then draw the rows above it, one every second frame, as
+ * a long conversation fills in the rows above the one it opens at: each row slides down a place as each row above it comes.
+ */
+function FillsUpward({ count, first }: { count: number; first: number }) {
+  const [from, setFrom] = useState(first);
+  useEffect(() => {
+    let frames = 0;
+    let left = first;
+    let next = 0;
+    const step = () => {
+      frames += 1;
+      if (frames % 2 === 0) setFrom((left -= 1));
+      if (left > 0) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(next);
+  }, [first]);
+  return (
+    <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+      {Array.from({ length: count - from }, (_, n) => (
+        <div key={from + n}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item">Row {from + n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A Clear button over 18 rows that mount as their last 2 and fill in upward: Clear takes the rows away, so the sweep renders
+ * the story afresh to reach each, and the rows fill in again there.
+ */
+function FillsAfterReset() {
+  const [cleared, setCleared] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setCleared(true)}>Clear</button>
+      {!cleared && <FillsUpward count={18} first={16} />}
+    </div>
+  );
+}
+
+/**
+ * A Show button whose panel holds a Hide button over 16 rows that mount as their last 2 and fill in upward each time the
+ * panel opens: Hide closes the panel, so the sweep presses Show again to reach each row, and the rows fill in again after it.
+ * A Ready button comes a few frames after the story mounts, so the page draws of its own accord after its first paint.
+ */
+function FillsAfterPress() {
+  const [open, setOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let next = requestAnimationFrame(() => (next = requestAnimationFrame(() => (next = requestAnimationFrame(() => setReady(true))))));
+    return () => cancelAnimationFrame(next);
+  }, []);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((now) => !now)}>Show</button>
+      {open && (
+        <div>
+          <button type="button" onClick={() => setOpen(false)}>Hide</button>
+          <FillsUpward count={16} first={14} />
+        </div>
+      )}
+      {ready && <button type="button">Ready</button>}
+    </div>
+  );
+}
+
+/**
  * A button, held moving for 800 ms after it mounts, over a list that draws its 14 alike rows a frame at a time from two frames
  * after it mounts, as a long conversation draws the rows past its view after its first paint.
  */
@@ -1623,6 +1692,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
+  "feel-reach-fixture/FillsAfterReset": FillsAfterReset,
+  "feel-reach-fixture/FillsAfterPress": FillsAfterPress,
   "feel-reach-fixture/KeyMore": KeyMore,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
