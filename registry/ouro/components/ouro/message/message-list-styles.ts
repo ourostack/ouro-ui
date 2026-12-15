@@ -153,7 +153,6 @@ function canTransitionScrollBand(s: {
   safePx: number;
 }): boolean {
   if (!s.scrolled || !s.wide || s.farJump || s.byCode || s.arrivingCount > 0 || s.chunked) return false;
-  if (Number.isNaN(s.drawnFrom) || Number.isNaN(s.drawnTo) || s.drawnFrom < 0 || s.drawnTo > s.lastIndex) return false;
   return (
     (s.drawnFrom === 0 || s.starts[s.drawnFrom]! <= s.viewTop - s.safePx) &&
     (s.drawnTo === s.lastIndex || s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + s.safePx)
