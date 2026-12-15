@@ -431,11 +431,11 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml": {
+  "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96": {
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96": {
+  "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml": {
     "status": 200,
     "checked": "2026-12-14"
   },
@@ -495,10 +495,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
     "checked": "2026-12-14"
@@ -508,6 +504,10 @@
     "checked": "2026-12-14"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L330": {
+    "status": 200,
+    "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
   },
@@ -639,19 +639,19 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md#1-vendor-the-files": {
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/src/composed.mts": {
+  "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md": {
     "status": 200,
     "checked": "2026-12-14"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/src/composed.mts#L54-L130": {
+    "status": 200,
+    "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/src/composed.mts": {
     "status": 200,
     "checked": "2026-12-14"
   },
@@ -695,11 +695,11 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md": {
+  "https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md#L20": {
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md#L20": {
+  "https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md": {
     "status": 200,
     "checked": "2026-12-14"
   },
@@ -943,11 +943,11 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui/actions/runs/49373746757/job/151958400957": {
+  "https://github.com/ourostack/ouro-ui/actions/runs/49374367369/job/151960839804": {
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui/actions/runs/49374367369/job/151960839804": {
+  "https://github.com/ourostack/ouro-ui/actions/runs/49373746757/job/151958400957": {
     "status": 200,
     "checked": "2026-12-14"
   },
