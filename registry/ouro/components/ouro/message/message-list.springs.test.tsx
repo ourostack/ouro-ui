@@ -1166,7 +1166,7 @@ describe("MessageList springs at rest", () => {
       <MessageList label="Mixed rows" hasOlder windowing={false} style={{ height: 300, width: 360 }}>
         {Array.from({ length: 6 }, (_, index) => (
           <Message key={`top-${index}`} id={`top-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 48, boxSizing: "border-box" }}>
-            {`Top message ${index}`}
+            {index === 5 ? <span id="nested-in-msg" data-ouro-message-list-item="">Nested quote</span> : `Top message ${index}`}
           </Message>
         ))}
         <p key="caption" id="caption" style={{ height: 28, margin: 0 }}>
@@ -1216,8 +1216,9 @@ describe("MessageList springs at rest", () => {
     for (let i = 1; i < ordered.length; i++) {
       expect(ordered[i - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(ordered[i]!.getBoundingClientRect().top + 1);
     }
-    // Hidden siblings and the list's own chrome spacers stay untransformed.
+    // Hidden siblings, nested items inside a message, and the list's own chrome spacers stay untransformed.
     expect(hiddenNote.style.transform).toBe("");
+    expect(document.getElementById("nested-in-msg")!.style.transform).toBe("");
     expect(olderRoom.style.transform).toBe("");
     // Moving keyboard focus onto a control inside a non-item card rests that card immediately.
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -1253,8 +1254,6 @@ describe("MessageList springs at rest", () => {
       },
     });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const clock = { now: 10_000 };
-    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     onTestFinished(() => {
       delete (scroller as { scrollTop?: number }).scrollTop;
       vi.useRealTimers();
@@ -1266,7 +1265,7 @@ describe("MessageList springs at rest", () => {
       scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const timersBefore = vi.getTimerCount();
       // Simulate Retina/WebKit fractional scrollTop during toBottom(), then a -0.75 px clamp before the scroll event fires.
-      clock.now = 10_150;
+      frames.step(150);
       clampOnWrite = true;
       flushSync(() => root.render(<Chat count={21} windowing={false} />));
       for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -1280,24 +1279,31 @@ describe("MessageList springs at rest", () => {
       frames.step(16);
       expectAtRest(messages());
       // Programmatic follow also must not extend the 250 ms armed window: a code scroll at +300 ms stays at rest.
-      clock.now = 10_300;
+      frames.step(150);
       protoTop.set!.call(scroller, protoTop.get!.call(scroller) - 40);
       scroller.dispatchEvent(new Event("scroll"));
       expect(asked).not.toHaveBeenCalled();
       frames.step(16);
       expectAtRest(messages());
-      // A genuine > 1 px reader scroll while armed still springs, including all the way to scrollTop === 0.
+      // A genuine > 1 px reader scroll while armed (even with `own` still set from an immediately preceding follow) still springs.
+      protoTop.set!.call(scroller, scroller.scrollHeight);
+      scroller.dispatchEvent(new Event("scroll"));
       const pointer = scroller.getBoundingClientRect().top;
-      wheel(scroller, -40, pointer);
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: pointer, bubbles: true }));
+      flushSync(() => root.render(<Chat count={22} windowing={false} />));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+      protoTop.set!.call(scroller, protoTop.get!.call(scroller) - 40);
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.dispatchEvent(new Event("scrollend"));
       frames.step(16);
       expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
       frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
       // Scrolling to scrollTop === 0 when own is null still springs (own !== null guard).
-      clock.now = 12_000;
+      frames.step(300);
       protoTop.set!.call(scroller, 30);
       scroller.dispatchEvent(new Event("scroll"));
       scroller.dispatchEvent(new Event("scrollend"));
-      clock.now = 12_500;
+      frames.step(300);
       wheel(scroller, -30, pointer);
       expect(scroller.scrollTop).toBe(0);
       frames.step(16);

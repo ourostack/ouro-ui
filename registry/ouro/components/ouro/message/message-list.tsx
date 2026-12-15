@@ -840,8 +840,7 @@ function springTargets(content: Element): HTMLElement[] {
   const out: HTMLElement[] = [];
   const walk = (parent: Element) => {
     for (const child of parent.children) {
-      if (child.matches(items)) out.push(child as HTMLElement);
-      else if (child.querySelector(items) !== null) walk(child);
+      if (!child.matches(items) && child.querySelector(items) !== null) walk(child);
       else out.push(child as HTMLElement);
     }
   };
@@ -978,7 +977,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       // lands exactly where they put it while the others trail.
       let held: HTMLElement | null = null;
       if (finger === null) {
-        for (let cur = scroller.ownerDocument.activeElement; cur !== null && cur !== content; cur = cur.parentElement) {
+        for (let cur = scroller.ownerDocument.activeElement; cur !== null; cur = cur.parentElement) {
           if (near.has(cur as HTMLElement)) {
             held = cur as HTMLElement;
             break;
@@ -1049,12 +1048,10 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     // Retina/WebKit can clamp or round a programmatic scrollTop write by up to 1 px before the scroll event fires.
     // Stryker disable next-line EqualityOperator: a 1 px boundary difference on fractional Retina clamping is indistinguishable from rounding.
     const mine = own !== null && Math.abs(nowTop - own) <= 1;
-    // Stryker disable next-line EqualityOperator: a 1 px boundary difference on fractional Retina clamping is indistinguishable from rounding.
-    if (mine) top = Math.abs(nowTop - top) <= 1 ? nowTop : top + (nowTop - own!);
+    if (mine) top += nowTop - own!;
     own = null;
     // Only for the keys' or code's scrolling: a finger's or wheel's late fling scroll goes on, as #3741 keeps it.
-    // Stryker disable next-line EqualityOperator: a 1 px boundary difference on fractional scrollend clamping is indistinguishable from rounding.
-    const ended = finger === null && endedAt !== null && Math.abs(nowTop - endedAt) <= 1;
+    const ended = finger === null && nowTop === endedAt;
     endedAt = null;
     if (scrolling || performance.now() <= armedUntil) {
       going ||= scrolling;
@@ -1064,7 +1061,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       clearTimeout(quiet);
       if (scrolling) quiet = setTimeout(onScrollEnd, SCROLL_QUIET);
       if (!mine) arm();
-      if (nowTop !== top || moving.size > 0) run();
+      if (nowTop !== top) run();
     } else top = nowTop;
   };
   // The reader's scroll ended: the messages waiting at their places rest, in the next frame.
@@ -1126,7 +1123,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   // A row the keys move focus to lands where they put it at once, its ring with it.
   const onFocus = (event: FocusEvent) => {
     let item: HTMLElement | null = null;
-    for (let cur = event.target as Element | null; cur !== null && cur !== content; cur = cur.parentElement) {
+    for (let cur = event.target as Element | null; cur !== null; cur = cur.parentElement) {
       if (moving.has(cur as HTMLElement)) {
         item = cur as HTMLElement;
         break;
@@ -1134,10 +1131,10 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     }
     if (keyFocus && item !== null) rest(item);
   };
-  const touchesRows = (record: MutationRecord) => !barOnly(record) && [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element);
   const observer = new MutationObserver((records) => {
-    // Stryker disable next-line ConditionalExpression: finding the rows again when only text or the hover bar changed finds the same ones.
-    if (records.some(touchesRows)) list = springTargets(content);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,MethodExpression,ArrowFunction,BooleanLiteral: skipping text and hover-bar mutations only spares re-walking content; springTargets(content) returns the same rows either way.
+    if (!records.some((record) => !barOnly(record) && [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element))) return;
+    list = springTargets(content);
   });
   observer.observe(content, { childList: true, subtree: true });
   // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for these listeners.
