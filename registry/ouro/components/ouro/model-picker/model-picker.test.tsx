@@ -302,7 +302,6 @@ describe("ModelPicker", () => {
     ];
     const { trigger } = await render(<Kept models={both} start="a" onPick={picked} />);
     await open(trigger());
-    await openRow("model");
     await userEvent.click(option(/^C/).element());
     await closed();
     expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
