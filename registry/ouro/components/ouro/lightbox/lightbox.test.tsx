@@ -770,6 +770,9 @@ describe("Lightbox viewer", () => {
         // A tall picture and a wide one.
       for (const index of [0, 3]) {
         await openAt(host, index);
+        // The carousel's own buttons give way, so these step the pictures and stand as the scroll affordance.
+        expect(button("Previous image").hasAttribute("data-ouro-scroll-affordance-in-dialog")).toBe(true);
+        expect(button("Next image").hasAttribute("data-ouro-scroll-affordance-in-dialog")).toBe(true);
         const frame = popup()!.getBoundingClientRect();
         expect(frame.width).toBeLessThanOrEqual(width);
         expect(frame.height).toBeLessThanOrEqual(height);
