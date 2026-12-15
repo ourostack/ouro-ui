@@ -1,0 +1,1 @@
+- Fixed: `useMediaQuery` keeps its `MediaQueryList` across tasks, dropped when the window resizes, the page is shown or hidden, a list reports a change or `matchMedia` is swapped, so a query is asked of `matchMedia` once.

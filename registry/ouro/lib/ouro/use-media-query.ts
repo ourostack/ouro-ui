@@ -3,34 +3,31 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
- * The list for each query, made at most once a task: every component that reads a query in one render, or in one long task of
- * renders (a scroll that draws rows), shares one. The lists go once the task's work is done, so the next task asks `matchMedia`
- * again: WebKit's list made earlier reports a change of the media (a window resized, reduced motion turned on) only once it next
- * draws, and a new one at once. A change the list reports drops it at once, in whatever task it comes. Only a browser's own
- * `MediaQueryList` is kept, by the `matchMedia` that made it: a test's stub that answers with plain objects is asked on every
- * read, and one swapped in is asked again.
+ * The list for each query, made once and kept: every component that reads a query shares one, across renders and tasks, so a
+ * query is asked of `matchMedia` once rather than on every task's first read. The lists go when the window resizes or the page
+ * is shown or hidden again, so WebKit's lists, which report a change of the media only once the page next draws, are asked
+ * again after the moves that bring one. A change the list reports drops it at once. Only a browser's own `MediaQueryList` is
+ * kept, by the `matchMedia` that made it: a test's stub that answers with plain objects is asked on every read, and one swapped
+ * in is asked again.
  * @claim "Only a browser's own" registry/ouro/lib/ouro/use-media-query.test.tsx verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > asks a stub that answers with plain objects again for a render in the same task, so one whose answer changed is followed) verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > asks a matchMedia swapped in within the task another made a list in) verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > reads a mocked matchMedia where MediaQueryList is not defined, as in jsdom)
  * @claim "A change the list reports drops it at once" registry/ouro/lib/ouro/use-media-query.test.tsx verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > reads the answer a change reports in the task a render read the query in, as a stub that calls its listeners does)
- * @claim "The list for each query, made at most once a task" registry/ouro/lib/ouro/use-media-query.test.tsx verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > calls matchMedia once for a query in a render, however many components read it)
- * @claim "The lists go once the task's work is done" registry/ouro/lib/ouro/use-media-query.test.tsx verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > reads a change of the media in the next task, before the browser has drawn a frame, as WebKit's lists made earlier do not)
+ * @claim "The list for each query, made once and kept" registry/ouro/lib/ouro/use-media-query.test.tsx verify:testExists(registry/ouro/lib/ouro/use-media-query.test.tsx::useMediaQuery > keeps a query's list across tasks, and asks again after a resize or the page being shown again)
  */
 let lists: Map<string, MediaQueryList> | null = null;
 // The `matchMedia` that made the lists: one swapped in (a test's stub) makes its own.
 let listsFrom: typeof matchMedia | null = null;
-let taskEnd: MessageChannel | null = null;
+let dropping = false;
 
 function listFor(query: string): MediaQueryList {
   if (lists === null || listsFrom !== matchMedia) {
     lists = new Map();
     listsFrom = matchMedia;
-    // The lists go once the task's work is done: a microtask would drop them between renders of one long task, and a message
-    // is a task of its own that a test's fake timers leave alone.
-    if (taskEnd === null) {
-      taskEnd = new MessageChannel();
-      taskEnd.port1.onmessage = () => (lists = null);
-      window.addEventListener("resize", () => (lists = null));
+    if (!dropping) {
+      dropping = true;
+      const drop = () => (lists = null);
+      window.addEventListener("resize", drop);
+      document.addEventListener("visibilitychange", drop);
     }
-    taskEnd.port2.postMessage(null);
   }
   const kept = lists.get(query);
   if (kept !== undefined) return kept;
@@ -45,7 +42,7 @@ function listFor(query: string): MediaQueryList {
  * rendering and hydration, then the live value, so there is no hydration
  * mismatch. Where `matchMedia` does not exist (for example jsdom), it always
  * returns `serverDefault`. The components that read a query in one render share one
- * `MediaQueryList`, so a render asks `matchMedia` once a query, however many read it.
+ * `MediaQueryList`, so `matchMedia` is asked once a query, however many read it.
  *
  * @example
  * const isWide = useMediaQuery("(min-width: 640px)", true);
@@ -59,7 +56,7 @@ export function useMediaQuery(query: string, serverDefault: boolean): boolean {
     (onChange: () => void) => {
       if (typeof matchMedia !== "function") return () => {};
       const list = listFor(query);
-      // A change drops the list kept for this task, so the read that follows asks `matchMedia` for the new answer.
+      // A change drops the list kept, so the read that follows asks `matchMedia` for the new answer.
       const changed = () => {
         lists?.delete(query);
         onChange();

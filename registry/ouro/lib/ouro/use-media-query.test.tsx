@@ -89,23 +89,23 @@ describe("useMediaQuery", () => {
     expect(container.textContent).toBe("true".repeat(8));
     expect(calls).toBe(1);
     await act(async () => root.render(<>{probes(12)}</>));
-    expect(calls).toBe(2);
+    expect(calls).toBe(1);
     await page.viewport(400, 800);
     await vi.waitFor(() => expect(container.textContent).toBe("false".repeat(12)), { timeout: 10_000 });
     await act(async () => root.unmount());
   });
 
-  it("follows a spy on matchMedia that passed the browser's lists through and then changes its answer", async () => {
+  it("follows a matchMedia swapped in after one that passed the browser's lists through, with a different answer", async () => {
     await page.viewport(1000, 800);
     const query = "(min-width: 645px)";
     const real = window.matchMedia.bind(window);
-    const spy = vi.spyOn(window, "matchMedia");
+    vi.stubGlobal("matchMedia", (asked: string) => real(asked));
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     await act(async () => root.render(<Probe query={query} serverDefault={false} />));
     expect(container.textContent).toBe("true");
     await act(async () => root.unmount());
-    spy.mockImplementation((asked) => ({ ...real(asked), matches: false, media: asked, addEventListener() {}, removeEventListener() {} }) as MediaQueryList);
+    vi.stubGlobal("matchMedia", (asked: string) => ({ ...real(asked), matches: false, media: asked, addEventListener() {}, removeEventListener() {} }) as MediaQueryList);
     const again = createRoot(container);
     await act(async () => again.render(<Probe query={query} serverDefault />));
     expect(container.textContent).toBe("false");
@@ -176,7 +176,7 @@ describe("useMediaQuery", () => {
     await act(async () => root.unmount());
   });
 
-  it("reads a change of the media in the next task, before the browser has drawn a frame, as WebKit's lists made earlier do not", async () => {
+  it("reads a change of the media once the browser has drawn a frame, from the list it kept", async () => {
     const query = "(prefers-reduced-motion: reduce)";
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
@@ -184,13 +184,14 @@ describe("useMediaQuery", () => {
     expect(container.textContent).toBe("false");
     await act(async () => root.unmount());
     await commands.emulateMedia({ reducedMotion: "reduce" });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const again = createRoot(container);
     await act(async () => again.render(<Probe query={query} serverDefault={false} />));
     expect(container.textContent).toBe("true");
     await act(async () => again.unmount());
   });
 
-  it("keeps a query's list across a microtask within one task, and asks again after a resize", async () => {
+  it("keeps a query's list across tasks, and asks again after a resize or the page being shown again", async () => {
     await page.viewport(1000, 800);
     const query = "(min-width: 643px)";
     const real = window.matchMedia.bind(window);
@@ -208,12 +209,19 @@ describe("useMediaQuery", () => {
     window.dispatchEvent(new Event("resize"));
     flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
     expect(calls).toBe(2);
+    await new Promise((done) => setTimeout(done, 20));
+    flushSync(() => root.render(<Probe query={query} serverDefault={false} />));
+    expect(calls).toBe(2);
+    document.dispatchEvent(new Event("visibilitychange"));
+    flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
+    expect(calls).toBe(3);
     await act(async () => root.unmount());
   });
 
-  it("binds its resize listener once, however many tasks make lists", async () => {
+  it("binds its resize and visibility listeners once, however many tasks make lists", async () => {
     await page.viewport(1000, 800);
     const bound = vi.spyOn(window, "addEventListener");
+    const boundDoc = vi.spyOn(document, "addEventListener");
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     for (const query of ["(min-width: 651px)", "(min-width: 652px)", "(min-width: 653px)"]) {
@@ -221,6 +229,7 @@ describe("useMediaQuery", () => {
       await new Promise((done) => setTimeout(done, 20));
     }
     expect(bound.mock.calls.filter(([type]) => type === "resize").length).toBeLessThanOrEqual(1);
+    expect(boundDoc.mock.calls.filter(([type]) => type === "visibilitychange").length).toBeLessThanOrEqual(1);
     await act(async () => root.unmount());
     bound.mockRestore();
   });
