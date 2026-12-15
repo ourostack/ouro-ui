@@ -410,14 +410,17 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
     };
     const image = new window.Image();
     image.onload = () => {
-      rememberPicture(src, image);
-      settle("loaded");
+      // A picture with no width is one the browser cannot draw, so the initials stay.
+      if (image.naturalWidth > 0) {
+        rememberPicture(src, image);
+        settle("loaded");
+      } else settle("error");
     };
     image.onerror = () => settle("error");
     image.src = src;
     // Before paint, so a picture already in the browser's cache is there on the avatar's first frame.
-    // An image is complete as its address is set only when the browser holds that picture ready.
-    settle(image.complete ? "loaded" : "loading");
+    // An image is complete as its address is set only when the browser holds that picture ready; a failed one is complete too, with no width.
+    settle(image.complete && image.naturalWidth > 0 ? "loaded" : "loading");
     return () => {
       current = false;
     };

@@ -123,6 +123,34 @@ describe("useRowHover", () => {
     expect(await listened(1000)).toBe(await listened(1));
   });
 
+  it("holds the element the pointer moved onto weakly, so a row removed while hovered can be collected", async () => {
+    await render(<List count={2} />);
+    const made: Element[] = [];
+    const Real = globalThis.WeakRef;
+    vi.stubGlobal(
+      "WeakRef",
+      class<T extends WeakKey> extends Real<T> {
+        constructor(target: T) {
+          super(target);
+          if (target instanceof Element) made.push(target);
+        }
+      },
+    );
+    try {
+      const target = row("r1").querySelector("[data-text]")!;
+      await act(async () => void pointer(target, "pointermove", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(target, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(document as unknown as Element, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("follows the pointer from row to row, on one row at a time, and hides when it leaves a row or the list", async () => {
     await render(<List count={4} />);
     await userEvent.hover(row("r1").querySelector("[data-text]")!);
@@ -1173,7 +1201,10 @@ describe("useRowHover", () => {
     expect(probe.hover.via).toBe("pointer");
   });
 
-  it("shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", async () => {
+  it.each([
+    ["shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", false],
+    ["shows nothing on a row drawn under a pointer whose last press landed on the document, until it moves", true],
+  ])("%s", async (_name, pressedOnDocument) => {
     const layer = createRowLayer<string>();
     // A row the pointer went to, then another drawn in its place under the pointer, which stays still (a thread opened by a
     // press, drawn where the pointer pressed), then the layer's code arriving.
@@ -1206,6 +1237,7 @@ describe("useRowHover", () => {
     }
     const swapped = await render(<Swapped id="r0" ready={false} />);
     await userEvent.hover(row("r0"));
+    if (pressedOnDocument) await act(async () => void document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
     await swapped.rerender(<Swapped id="r1" ready={false} />);
     // The browser hit-tests the still pointer again: the new row is under it, and :hover says so.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

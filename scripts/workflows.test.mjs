@@ -218,7 +218,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   const bin = join(work, "bin");
   const calls = join(work, "calls");
   mkdirSync(scripts);
-  mkdirSync(join(app, "src/components/ouro"), { recursive: true });
+  mkdirSync(join(app, "src/components/ouro/message"), { recursive: true });
   mkdirSync(join(app, "e2e/ouro"), { recursive: true });
   mkdirSync(join(work, "registry/ouro/components/ouro/message"), { recursive: true });
   mkdirSync(join(work, "registry/ouro/e2e/ouro"), { recursive: true });
@@ -233,7 +233,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   writeFileSync(join(work, "registry.json"), JSON.stringify({ items: [{ type: "registry:ui", name: "message" }] }));
   writeFileSync(join(work, "registry/ouro/components/ouro/message/component.json"), JSON.stringify({ components: ["message"] }));
   writeFileSync(join(work, "registry/ouro/e2e/ouro/message.spec.ts"), "");
-  writeFileSync(join(app, "src/components/ouro/message.test.tsx"), "");
+  writeFileSync(join(app, "src/components/ouro/message/message.test.tsx"), "");
   writeFileSync(join(app, "e2e/ouro/message.spec.ts"), "");
   writeFileSync(join(bin, "git"), '#!/usr/bin/env bash\nprintf "git %s\\n" "$*" >> "$CALLS"\nexit 1\n', { mode: 0o755 });
   writeFileSync(join(bin, "npx"), '#!/usr/bin/env bash\nprintf "npx %s\\n" "$*" >> "$CALLS"\n', { mode: 0o755 });
@@ -247,7 +247,7 @@ test("install shards run the prepared app's tests without reading the commit by 
       assert.equal(result.status, 0, `${variant}, reduced=${reduced}: ${result.stdout}\n${result.stderr}`);
       const ran = readFileSync(calls, "utf8");
       assert.doesNotMatch(ran, /^git /m);
-      assert.match(ran, reduced ? /^npx vitest run .*components\/ouro\/message\//m : /^npx vitest run .*src\/components\/ouro\/message\.test\.tsx/m);
+      assert.match(ran, /^npx vitest run .*src\/components\/ouro\/message\/message\.test\.tsx/m);
       assert.match(ran, /^npx playwright test .*e2e\/ouro\/message\.spec\.ts/m);
     }
   }
@@ -1781,6 +1781,9 @@ test("every ci.yml job that runs npm or npx resolves packages as published a day
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {10}echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"\n {10}echo "OURO_NPM_BEFORE_FILE=\$RUNNER_TEMP\/npm-before" >> "\$GITHUB_ENV"\n {10}echo "\$GITHUB_WORKSPACE\/scripts\/npm-cutoff" >> "\$GITHUB_PATH"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  const themeInstall = readFileSync(join(root, "site/scripts/theme-install-test.sh"), "utf8");
+  assert.match(themeInstall, /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  assert.match(themeInstall, /^export PATH="\$root\/scripts\/npm-cutoff:\$PATH" OURO_NPM_BEFORE_FILE=/m);
 });
 
 /** ci.yml's jobs, by name, each the text of its block. */
@@ -2920,10 +2923,37 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   assert.equal(watched.status, 0, watched.stderr);
   assert.match(watched.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --reporter=default --reporter=${escaped([join(root, "scripts/stall-reporter-default.mts")])} --reporter=${escaped([join(root, "scripts/quarantine-reporter.mts")])} ${escaped(mine)}$`, "m"));
   assert.doesNotMatch(all.stdout + shard.stdout, /stall-reporter/);
-  const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
-  assert.equal(some.status, 0, some.stderr);
-  assert.match(some.stdout, /^npx vitest run --maxWorkers=1 --passWithNoTests --shard=1\/3 components\/ouro\/checkbox\/$/m);
-  assert.match(some.stdout, /^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests --shard=1\/3 e2e\/ouro\/checkbox\.spec\.ts e2e\/ouro\/checkbox-group\.spec\.ts$/m);
+  const reducedFiles = ["src/components/ouro/checkbox/checkbox.test.tsx", "src/components/ouro/checkbox/checkbox.touch.test.tsx", "src/components/ouro/button/button.test.tsx"];
+  const reducedSpecs = ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/checkbox-group.spec.ts", "e2e/ouro/button.spec.ts"];
+  const selectedFiles = reducedFiles.slice(0, 2);
+  const selectedSpecs = reducedSpecs.slice(0, 2);
+  const seenFiles = [];
+  const seenSpecs = [];
+  for (let i = 1; i <= 3; i++) {
+    const share = installShare(selectedFiles, selectedSpecs, { index: i, count: 3 });
+    const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: `${i}/3` }, [...reducedFiles, ...reducedSpecs]);
+    assert.equal(some.status, 0, some.stderr);
+    assert.doesNotMatch(some.stdout, /--shard=/);
+    if (share.files.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --passWithNoTests ${escaped(share.files)}$`, "m"));
+      seenFiles.push(...share.files);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx vitest run/m);
+    }
+    if (share.specs.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests ${escaped(share.specs)}$`, "m"));
+      seenSpecs.push(...share.specs);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx playwright test/m);
+    }
+  }
+  assert.deepEqual(seenFiles.sort(), [...selectedFiles].sort());
+  assert.deepEqual(seenSpecs.sort(), [...selectedSpecs].sort());
+  // A reduced shard whose selected components have no files in the shard skips both runners cleanly.
+  const emptyReduced = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
+  assert.equal(emptyReduced.status, 0, emptyReduced.stderr);
+  assert.doesNotMatch(emptyReduced.stdout, /npx vitest|npx playwright/);
+  assert.match(emptyReduced.stdout, /has no selected test or spec to run/);
 });
 
 test("install-test.sh ties the shipped tests' stall budgets to what is actually left of the job's own OURO_CI_JOB_BUDGET_MS", async () => {
@@ -3558,9 +3588,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 58\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 58/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 58/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 28\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 28/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -4967,13 +4997,12 @@ test("family drift keeps scheduled and Release checks strict, and dispatches syn
   assert.match(drift, /gh workflow run sync-brand\.yml --repo "\$GH_REPO" --ref main/);
 });
 
-test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, report-only and outside the required ci check", () => {
+test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, and reports in the merge queue, skipping by impact", () => {
   const text = readFileSync(join(root, ".github/workflows/lcd-text-windows.yml"), "utf8");
   assert.match(text, /^ {4}runs-on: windows-latest$/m);
-  assert.match(text, /^ {4}continue-on-error: true$/m);
+  assert.doesNotMatch(text, /^ {4}continue-on-error/m);
+  assert.match(text, /^ {2}merge_group:$/m);
   assert.match(text, /vitest run --config scripts\/lcd-text\/vitest\.config\.ts/);
-  const required = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8"));
-  assert.ok(!JSON.stringify(required).includes("LCD text on Windows"));
   const config = readFileSync(join(root, "scripts/lcd-text/vitest.config.ts"), "utf8");
   assert.match(config, /"--enable-lcd-text", "--force-device-scale-factor=1"/);
   assert.match(config, /\{scroll-area,message\}\/\*\.surface\.test\.tsx/);
@@ -5064,4 +5093,88 @@ test("Ouro check's Node tests skip at the job when the plan says nothing reaches
   assert.equal(judge("false", ["skipped", "skipped"]), "success success");
   assert.equal(judge("true", ["skipped", "skipped"]), "skipped skipped");
   assert.equal(judge("false", ["failure", "cancelled"]), "failure cancelled");
+});
+
+test("no workflow file repeats a YAML mapping key in the same block (#5760)", () => {
+  const hasScalar = (rawVal) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed || trimmed.startsWith("#")) return false;
+    return !/^&[^\s]+(?:\s+#.*)?$/.test(trimmed);
+  };
+  const duplicates = (text) => {
+    const hits = [];
+    const stack = [];
+    let blockIndent = null;
+    for (const [index, raw] of text.split("\n").entries()) {
+      if (/^\s*(#.*)?$/.test(raw)) continue;
+      const indent = raw.match(/^ */)[0].length;
+      if (blockIndent !== null) {
+        if (indent > blockIndent) continue;
+        blockIndent = null;
+      }
+      const listMatch = raw.match(/^( *)(-\s+)(.*)$/);
+      if (listMatch) {
+        const listIndent = listMatch[1].length;
+        while (stack.length && stack.at(-1).indent >= listIndent) stack.pop();
+        const itemIndent = listIndent + listMatch[2].length;
+        const keys = new Map();
+        stack.push({ indent: itemIndent, keys });
+        const itemKey = listMatch[3].match(/^([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+        if (itemKey) {
+          keys.set(itemKey[1], index + 1);
+          if (hasScalar(itemKey[2] ?? "")) blockIndent = itemIndent;
+        }
+        continue;
+      }
+      const keyMatch = raw.match(/^( *)([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+      if (!keyMatch) continue;
+      const kIndent = keyMatch[1].length;
+      const key = keyMatch[2];
+      while (stack.length && stack.at(-1).indent > kIndent) stack.pop();
+      if (!stack.length || stack.at(-1).indent < kIndent) stack.push({ indent: kIndent, keys: new Map() });
+      const top = stack.at(-1);
+      if (top.keys.has(key)) hits.push(`${key} (lines ${top.keys.get(key)} and ${index + 1})`);
+      else top.keys.set(key, index + 1);
+      if (hasScalar(keyMatch[3] ?? "")) blockIndent = kIndent;
+    }
+    return hits;
+  };
+
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  smoke:",
+        "    steps:",
+        "      - if: steps.install.outcome == 'failure'",
+        "        run: pnpm i --frozen-lockfile",
+        "        if: steps.impact.outputs.run == 'true'",
+      ].join("\n"),
+    ),
+    ["if (lines 4 and 6)"],
+  );
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  a:",
+        "    steps:",
+        "      - &step-a",
+        "        if: always()",
+        "        run: |",
+        "          if: not a mapping key",
+        "          if: still shell text",
+        "      - *step-a",
+        "      - if: always()",
+        "        run: echo ok",
+      ].join("\n"),
+    ),
+    [],
+  );
+
+  const problems = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml") || name.endsWith(".yaml")).toSorted()) {
+    for (const hit of duplicates(readFileSync(join(dir, file), "utf8"))) problems.push(`${file}: duplicate key ${hit}`);
+  }
+  assert.deepEqual(problems, []);
 });

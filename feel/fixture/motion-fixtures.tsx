@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
@@ -239,6 +239,57 @@ function KeyDraws() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A button, held moving for 800 ms after it mounts, over a list that draws its 14 alike rows a frame at a time from two frames
+ * after it mounts, as a long conversation draws the rows past its view after its first paint.
+ */
+function DrawsLate() {
+  const [count, setCount] = useState(0);
+  const [moving, setMoving] = useState(true);
+  useEffect(() => {
+    let drawn = 0;
+    let next = 0;
+    const step = () => {
+      drawn += 1;
+      setCount(drawn);
+      if (drawn < 14) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(() => (next = requestAnimationFrame(step)));
+    const still = setTimeout(() => setMoving(false), 800);
+    return () => {
+      cancelAnimationFrame(next);
+      clearTimeout(still);
+    };
+  }, []);
+  return (
+    <div>
+      <div data-ouro-moving={moving ? "" : undefined}>
+        <button type="button">Open</button>
+      </div>
+      <AlikeList count={count} />
+    </div>
+  );
+}
+
+/**
+ * A button over a list that draws 14 alike rows at the pointer's first move, after the sweep's first look, and takes them
+ * away at the button's first press: rows no step revealed, gone before the sweep's last look.
+ */
+function DrawnBetweenLooks() {
+  const [phase, setPhase] = useState<"none" | "drawn" | "gone">("none");
+  useEffect(() => {
+    const draw = () => flushSync(() => setPhase((now) => (now === "none" ? "drawn" : now)));
+    window.addEventListener("pointermove", draw);
+    return () => window.removeEventListener("pointermove", draw);
+  }, []);
+  return (
+    <div>
+      <button type="button" onClick={() => setPhase("gone")}>Open</button>
+      {phase === "drawn" && <AlikeList count={14} />}
     </div>
   );
 }
@@ -1027,6 +1078,28 @@ function FoldsWhenLeft() {
 }
 
 /**
+ * Three cards stacked at the top as a toaster at the top stacks its toasts: folded, the middle and back cards peek out below
+ * the front one, and a pointer over the stack fans them out downward, the back card furthest. Each card moves itself, and the
+ * middle card slides down over the point where the back card peeked out well before the back card has left it, as a stack of
+ * toasts slides the second toast over the third. A hover that goes out of the way and comes back finds the middle card there
+ * while the back card, still sliding, holds the point (#6267).
+ */
+function FanSlidesOver() {
+  const [open, setOpen] = useState(false);
+  const card = { position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start" } as const;
+  return (
+    <>
+      <style>{".fixture-slide-back { transition: transform 1200ms linear; } .fixture-slide-middle { transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-slide-back, .fixture-slide-middle { transition: none; } }"}</style>
+      <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: open ? 216 : 112 }}>
+        <button type="button" className="fixture-slide-back" style={{ ...card, transform: `translateY(${open ? 152 : 48}px)` }}>Oldest</button>
+        <button type="button" className="fixture-slide-middle" style={{ ...card, zIndex: 1, transform: `translateY(${open ? 76 : 24}px)` }}>Older</button>
+        <button type="button" style={{ ...card, zIndex: 2 }}>Newest</button>
+      </div>
+    </>
+  );
+}
+
+/**
  * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
  * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
  * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
@@ -1529,6 +1602,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/DrawsLate": DrawsLate,
+  "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
@@ -1558,6 +1633,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/FanSlidesOver": FanSlidesOver,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,

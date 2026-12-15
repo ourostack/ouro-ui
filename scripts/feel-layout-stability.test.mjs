@@ -1277,6 +1277,70 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
   }
 });
 
+test("split panels: the panels either side of a separator trade length along its axis as intended, while another panel, a cross-axis change or a container that moves without a scroll are findings, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .group { display:flex; width:300px; height:40px } .panel { height:40px; flex:none }</style>
+    <div id="scroller" style="height:100px;overflow:auto"><div style="height:60px"></div>
+      <div class="group" data-ouro="resizable" id="group"><div class="panel" data-ouro="resizable-panel" id="a" style="width:100px"></div><div role="separator" style="width:4px"></div><div class="panel" data-ouro="resizable-panel" id="b" style="width:196px"></div></div>
+      <div style="height:300px"></div></div>
+    <div class="group" data-ouro="resizable" id="other"><div class="panel" data-ouro="resizable-panel" id="c" style="width:100px"></div></div>`;
+  const split = 'watch.phase("split", document.getElementById("a"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const found = (result, measure, id) => result.details.some((d) => d.measure === measure && d.element.includes(`#${id}`));
+      const name = (label) => `${engine.name()} ${label}`;
+      const traded = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.width = "146px"; await frames(4);`);
+      assert.equal(traded.details.filter((d) => d.measure === "splitContentMotion").length, 0, name(JSON.stringify(traded.details)));
+      const another = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("c").style.width = "150px"; await frames(4);`);
+      assert.ok(found(another, "splitContentMotion", "c"), name("a panel of another group moving"));
+      const across = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(across, "splitContentMotion", "b"), name("a panel changing across the split's axis"));
+      const alone = await watchScript(tab, page, `${split} document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(alone, "splitContentMotion", "b"), name("a panel changing only across the split's axis"));
+      const moved = await watchScript(tab, page, `${split} document.getElementById("group").style.marginTop = "20px"; await frames(4);`);
+      assert.ok(found(moved, "splitContainerMotion", "group"), name("a container that moves with no scroll"));
+      const scrolled = await watchScript(tab, page, `${split} document.getElementById("scroller").scrollTop = 20; await frames(4);`);
+      assert.equal(scrolled.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(scrolled.details)));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("painted() waits for a frame started after it was called, never resolving on a stale afterPaint message", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await page.setContent("<p>ready</p>");
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const rafs = await page.evaluate(async () => {
+        const first = window.ouroFeel.painted();
+        let rafsAfterSecondCall = 0;
+        await new Promise((done) => {
+          requestAnimationFrame(() => {
+            // The probe's rAF callback just posted its afterPaint message; a new painted()
+            // call now (like a next story's boot) must wait for the following frame.
+            const second = window.ouroFeel.painted();
+            requestAnimationFrame(() => {
+              rafsAfterSecondCall += 1;
+            });
+            second.then(done);
+          });
+        });
+        await first;
+        return rafsAfterSecondCall;
+      });
+      assert.ok(rafs >= 1, `${engine.name()}: painted() resolved after ${rafs} rAFs instead of waiting for the next frame`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("control overlaps under a running transform: a pair whose boxes keep moving between back-to-back reads is not judged, and the same pair at a steady offset is a finding, in Chromium and WebKit", async () => {
   const html = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; width:80px; border:1px solid #d4d4d8; background:#fff } @keyframes slide { from { transform:translateX(0) } to { transform:translateX(40px) } } #wrap { display:flex; animation:slide 3s linear 1 forwards }</style><div id="wrap"><button id="a">One</button><button id="b" style="margin-inline-start:-20px">Two</button></div>`;
   const drift = `<script>const a = document.getElementById("a"); const read = a.getBoundingClientRect.bind(a); let n = 0; a.getBoundingClientRect = () => { const r = read(); n += 1; return new DOMRect(r.x + n * 3, r.y, r.width, r.height); };</script>`;
