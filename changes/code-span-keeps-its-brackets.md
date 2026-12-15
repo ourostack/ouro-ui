@@ -1,0 +1,1 @@
+- Fixed: [a code span no longer pairs its brackets and marks with the links and emphasis around it](registry/ouro/lib/ouro/parse-markdown.test.ts "verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a code span's brackets and marks out of the links and emphasis around it)"), so `[the slot `queue[0]](url)`]` stays code and never becomes a link.

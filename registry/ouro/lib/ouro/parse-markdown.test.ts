@@ -367,6 +367,11 @@ describe("parseMarkdown", () => {
     expect(runs("[a] (https://x.example) and [b]")).toEqual([text("[a] ("), { type: "link", href: "https://x.example/", children: [text("https://x.example")] }, text(") and [b]")]);
   });
 
+  it("keeps a code span's brackets and marks out of the links and emphasis around it", () => {
+    expect(runs("[the slot `queue[0]](https://x.example)` here")).toEqual([text("[the slot "), { type: "code", text: "queue[0]](https://x.example)" }, text(" here")]);
+    expect(runs("*a `b* c` d*")).toEqual([{ type: "em", children: [text("a "), { type: "code", text: "b* c" }, text(" d")] }]);
+  });
+
   it("reads code spans by their run's length, trimming one space each side", () => {
     expect(runs("`a``b`")).toEqual([{ type: "code", text: "a``b" }]);
     expect(runs("`  `")).toEqual([{ type: "code", text: "  " }]);
