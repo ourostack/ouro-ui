@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   badgeClass,
@@ -165,6 +165,9 @@ interface ReturnTo {
   finalFocus: () => HTMLElement | true;
 }
 
+/** The root list's way of handing focus back, which a list beside a row shares, since choosing in it closes every menu. */
+const ReturnFocus = createContext<(() => HTMLElement | true) | undefined>(undefined);
+
 /** Where a list hands focus as it closes: the Composer's text it was opened from, or its own button. */
 function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   // Stryker disable next-line BooleanLiteral: the button takes focus, which sets this, before its list can open or close.
@@ -324,7 +327,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   outer = requestAnimationFrame(() => {
     inner = requestAnimationFrame(() => {
       const active = popup.ownerDocument.activeElement;
-      if (!pressed && (active === popup.ownerDocument.body || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
+      if (!pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
     });
   });
   return () => {
@@ -335,7 +338,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
-function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: () => HTMLElement | true; children: ReactNode }): JSX.Element {
+function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: (() => HTMLElement | true) | undefined; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("ModelPicker", true);
   const presentation = sheet ? "sheet" : undefined;
   const surface = (
@@ -411,6 +414,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
   // before it rather than over them.
   const [side, setSide] = useState<"left" | "right">();
   const rowRef = useRef<HTMLDivElement>(null);
+  const finalFocus = useContext(ReturnFocus);
   const menu = (
     <BaseMenu.SubmenuRoot
       open={open}
@@ -437,7 +441,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         </span>
         <SubmenuIcon />
       </BaseMenu.SubmenuTrigger>
-      <Surface sheet={sheet} label={label} sub side={side} className={className}>
+      <Surface sheet={sheet} label={label} sub side={side} className={className} finalFocus={finalFocus}>
         {sheet && (
           <BaseMenu.Item data-slot="model-picker-back" data-ouro-control="model-picker" data-ouro-part="back" closeOnClick={false} onClick={() => setOpen(false)} className={rowClass}>
             <SubmenuIcon back />
@@ -874,7 +878,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
         {reason.note}
       </FitSteps>
-      {filter && !effortShown && !contextShown ? <BaseMenu.FilterProvider {...filter}>{menu}</BaseMenu.FilterProvider> : menu}
+      <ReturnFocus.Provider value={returnTo.finalFocus}>{filter && !effortShown && !contextShown ? <BaseMenu.FilterProvider {...filter}>{menu}</BaseMenu.FilterProvider> : menu}</ReturnFocus.Provider>
     </span>
   );
 }

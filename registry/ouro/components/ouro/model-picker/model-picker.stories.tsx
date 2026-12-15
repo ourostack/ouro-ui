@@ -173,6 +173,20 @@ export const ManyModels: Story = {
   ),
 };
 
+/** The long list with no effort to choose, so its search is at the top of the first list, which opens at once. */
+export const SearchAtOnce: Story = {
+  args: {
+    label: "Model",
+    models: manyModels.map((group) => ("models" in group ? { ...group, models: group.models.map(({ efforts: _efforts, defaultEffort: _defaultEffort, ...model }) => model) } : group)),
+    defaultValue: "claude-sonnet-5-5",
+  },
+  render: (args) => (
+    <Pane>
+      <Composer label="Ask Copilot" placeholder="Ask Copilot or type / for commands" onSend={() => {}} actions={<ModelPicker {...args} />} />
+    </Pane>
+  ),
+};
+
 /** Models with some marked `more`, which wait under a More models row. */
 const moreModels: ModelPickerModels = [
   { value: "auto", name: "Auto", description: "Picks a model for each request", badge: "0.9x" },
