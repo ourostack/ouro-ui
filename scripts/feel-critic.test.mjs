@@ -119,7 +119,7 @@ test('a one-frame flash that restores keeps both the flash and the settled pictu
   assert.ok(frames.at(-1).atMs >= 2500, 'the last frame is kept');
   assert.deepEqual(frames.map((f) => f.id), frames.map((_, k) => `s1-f${String(k + 1).padStart(3, '0')}`));
   const pix = (f) => spawnSync('ffmpeg', ['-v', 'error', '-i', f.file, '-vf', 'crop=8:8:76:76,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' }).stdout;
-  const [r, g, b] = pix(frames.at(-1));
+  const [r, , b] = pix(frames.at(-1));
   assert.ok(b > 150 && r < 100, 'the last frame shows the blue block');
 });
 
