@@ -525,29 +525,35 @@ const PLAY_DEADLINE_MS = 15_000;
 
 /** How long the first look waits at most for the page to stop drawing controls of its own accord. */
 const DRAWN_MS = 2000;
+/** How long the sweep waits at most, after a press, for the page to stop drawing controls. */
+const STILL_MS = 1000;
 
 /**
- * Waits, up to `DRAWN_MS`, until the controls a person could operate have been the same elements for 3 frames and 100 ms:
- * what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
- * its first paint) is in the sweep's first look, not drawn later outside any step's look.
+ * Waits, up to `limit` ms, until the controls a person could operate have been the same elements for 3 frames and `quiet`
+ * ms: what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
+ * its first paint) is in the sweep's first look, not drawn later outside any step's look. Whether the controls changed
+ * while it waited, so the page drew some of its own accord.
  */
-async function drawn(): Promise<void> {
+async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   const start = performance.now();
-  let last: Element[] = [];
+  let last: Element[] | undefined;
   let since = start;
   let still = 0;
-  while (performance.now() - start < DRAWN_MS) {
+  let drew = false;
+  while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
-    if (now.length === last.length && now.every((element, index) => element === last[index])) {
+    if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
       still += 1;
-      if (still >= 3 && performance.now() - since >= 100) return;
+      if (still >= 3 && performance.now() - since >= quiet) return drew;
     } else {
+      if (last) drew = true;
       last = now;
       since = performance.now();
       still = 0;
     }
     await frame();
   }
+  return drew;
 }
 
 /**
@@ -787,8 +793,8 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name });
-    await drawn();
-    return { playError };
+    const drew = await drawn();
+    return { playError, drew };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
@@ -797,8 +803,24 @@ const calls = {
     await rests(element);
     return find(target) ? reachablePoint(find(target)!) : undefined;
   },
-  /** Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it. */
-  reset: (name: string) => mount(name),
+  /**
+   * Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it.
+   * For a story whose page drew controls of its own accord after its first paint (`drew`, from `prepare`), it waits for the
+   * page to finish drawing them as the first look did, so each control is named where the first look named it, not where
+   * the page had drawn it so far.
+   */
+  async reset(name: string, drew = false) {
+    const playError = await mount(name);
+    if (drew) await drawn();
+    return playError;
+  },
+  /**
+   * Waits, up to `STILL_MS`, for the controls to be the same for 3 frames: after a press, what it draws a frame at a time
+   * (the rows a list draws where a press scrolled it) is all there before the sweep names or looks for a control.
+   */
+  async still() {
+    await drawn(0, STILL_MS);
+  },
   /** Waits for the story to rest, holding its intervals first when it declares them. */
   async rest(name: string) {
     if (stories.get(name)?.holdIntervals) holding = true;
