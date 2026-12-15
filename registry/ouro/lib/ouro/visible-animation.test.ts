@@ -287,6 +287,44 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  describe("a change away from every live icon", () => {
+    const away = async () => {
+      const [icon] = render('<div class="near"><svg></svg></div><div class="away"><button id="one"></button><button id="two"></button><input></div>');
+      await frames();
+      return { read: vi.spyOn(icon!, "checkVisibility"), one: host.querySelector<HTMLElement>("#one")!, two: host.querySelector<HTMLElement>("#two")!, input: host.querySelector("input")! };
+    };
+
+    it.each(["pointerover", "pointerout", "focusin", "focusout"])("reads no visibility on %s between two elements that neither hold nor sit beside it", async (type) => {
+      const { read, one, two } = await away();
+      one.dispatchEvent(new FocusEvent(type, { bubbles: true, relatedTarget: two }));
+      await frames();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it.each(["input", "change"])("reads no visibility on %s from a control that neither holds nor sits beside it", async (type) => {
+      const { read, input } = await away();
+      input.dispatchEvent(new Event(type, { bubbles: true }));
+      await frames();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("reads no visibility for a mutation that neither holds nor sits beside it", async () => {
+      const { read, one } = await away();
+      one.setAttribute("data-x", "");
+      await frames();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("still reads when the pointer moves into the element that holds it", async () => {
+      const [icon] = render('<div class="near"><svg></svg></div><div class="away"><button id="one"></button></div>');
+      await frames();
+      const read = vi.spyOn(icon!, "checkVisibility");
+      host.querySelector(".near")!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: host.querySelector("#one") }));
+      await frames();
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("pauses after a fade out and resumes during a fade in, without a loop at rest", async () => {
     const [icon] = render('<div style="transition:opacity 160ms linear"><svg></svg></div>');
     const ancestor = icon!.parentElement!;
