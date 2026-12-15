@@ -808,6 +808,13 @@ const findLines = [
   "Nothing planned before that.",
   "Café for lunch, or LUNCH at the market. Menu: https://example.com/lunch",
   "Straße 12 is close to both.",
+  "I can grab a table.",
+  "Outside if it stays dry.",
+  "Near the corner bakery.",
+  "Ten minutes ahead works.",
+  "Bring the notes too.",
+  "Sure, packed already.",
+  "See you right at noon.",
 ];
 
 function FindChat() {
