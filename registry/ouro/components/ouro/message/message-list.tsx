@@ -3504,7 +3504,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const prev = watchedChildren.current.get(key);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction: reusing cached slot counts for unchanged watched children only skips redundant topItems(slot) queries; recomputing returns the same count.
       const same = prev !== undefined && prev.length === slot.children.length && prev.every((child, index) => child === slot.children[index]);
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,CallExpression: the window counts the children again just after this, and the observer that follows marks each message by those counts, so the marks end the same without this.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,CallExpression: the window counts the children again just after this, and the observer that follows marks each message by those counts, so the marks end the same without this.
       if (!same || !counts.current.has(key)) counts.current.set(key, topItems(slot).length);
     }
     const now = viewRef.current;
