@@ -1469,7 +1469,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneFrame?: number; goneAt?: number }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneFrame?: number; goneAttrs?: string; goneAt?: number }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1757,6 +1757,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
+  function attrsOf(element: Element): string { const out: string[] = []; for (let n: Element | null = element; n && out.length < 3; n = n.parentElement) { const a = n.getAttributeNames().filter((x) => /^data-(open|closed|ending-style|starting-style|state|ouro-part)/.test(x)).join(","); if (a) { const cs = getComputedStyle(n); out.push(`${n.tagName}[${a}]op${cs.opacity}tf${cs.transform}vis${cs.visibility}`); } } return out.join(" | "); }
+
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
@@ -1778,7 +1780,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
       if (entry?.status === "gone") {
-        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: `${entry.goneReason ?? "vanished-hidden"} gone${entry.goneFrame}/${entry.goneAt}ms op${state.opacity.toFixed(2)} conn${element.isConnected} ${(() => { const out: string[] = []; for (let n: Element | null = element; n && out.length < 3; n = n.parentElement) { const a = n.getAttributeNames().filter((x) => /^data-(open|closed|ending-style|starting-style|state|ouro-part)/.test(x)).join(","); if (a) { const cs = getComputedStyle(n); out.push(`${n.tagName}[${a}]op${cs.opacity}tf${cs.transform}vis${cs.visibility}`); } } return out.join(" | "); })()}` });
+        reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: `${entry.goneReason ?? "vanished-hidden"} gone${entry.goneFrame}/${entry.goneAt}ms op${state.opacity.toFixed(2)} conn${element.isConnected} ${entry.goneAttrs} -> ${attrsOf(element)}` });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
       if (phaseFrames[phase] >= 3) observed.transient += 1;
@@ -1798,7 +1800,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const reason = goneReasonOf(state);
       if (reason) {
         entry.status = "gone";
-        entry.goneReason = reason; entry.goneFrame = frame; entry.goneAt = Math.round(atMs);
+        entry.goneReason = reason; entry.goneFrame = frame; entry.goneAttrs = attrsOf(element); entry.goneAt = Math.round(atMs);
       }
     }
     if (reappeared.length > 0) {
