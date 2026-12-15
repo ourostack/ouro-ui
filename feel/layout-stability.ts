@@ -1757,7 +1757,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
-  function attrsOf(element: Element): string { const out: string[] = []; for (let n: Element | null = element; n && out.length < 3; n = n.parentElement) { const a = n.getAttributeNames().filter((x) => /^data-(open|closed|ending-style|starting-style|state|ouro-part)/.test(x)).join(","); if (a) { const cs = getComputedStyle(n); out.push(`${n.tagName}[${a}]op${cs.opacity}tf${cs.transform}vis${cs.visibility}`); } } return out.join(" | "); }
+  function attrsOf(element: Element): string { const out: string[] = []; const anims = element.getAnimations().map((a) => `${(a as CSSTransition).transitionProperty ?? a.id}:${a.playState}@${Math.round(Number(a.currentTime))}`).join(","); out.push(`anims[${anims}] id${(element as any).__oid ??= Math.random().toString(36).slice(2, 6)}`); for (let n: Element | null = element; n && out.length < 3; n = n.parentElement) { const a = n.getAttributeNames().filter((x) => /^data-(open|closed|ending-style|starting-style|state|ouro-part)/.test(x)).join(","); if (a) { const cs = getComputedStyle(n); out.push(`${n.tagName}[${a}]op${cs.opacity}tf${cs.transform}vis${cs.visibility}`); } } return out.join(" | "); }
 
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
