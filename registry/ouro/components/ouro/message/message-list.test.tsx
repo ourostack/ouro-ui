@@ -463,9 +463,22 @@ describe("MessageList", () => {
     expect(layout).not.toHaveBeenCalled();
     await rerender(<Chat items={[...items, { id: 2, role: "user", text: "Thanks" }, { id: 3, role: "assistant", text: "Rest it." }]} />);
     await expect.poll(() => spoken.length).toBe(1);
+    // Plain-text single-block announcements avoid forcing layout via innerText; formatted/multi-line replies still read innerText.
+    expect(layout).not.toHaveBeenCalled();
+    await rerender(
+      <Chat
+        items={[
+          ...items,
+          { id: 2, role: "user", text: "Thanks" },
+          { id: 3, role: "assistant", text: "Rest it." },
+          { id: 4, role: "assistant", text: "Line one\nLine two." },
+        ]}
+      />,
+    );
+    await expect.poll(() => spoken.length).toBe(2);
     expect(layout).toHaveBeenCalled();
     stop();
-    expect(spoken).toEqual(["Ouro: Rest it."]);
+    expect(spoken).toEqual(["Ouro: Rest it.", "Ouro: Line one Line two."]);
   });
 
   it("reads out nothing while it is in a closed panel, without laying out what the panel hides, and reads on once shown", async () => {

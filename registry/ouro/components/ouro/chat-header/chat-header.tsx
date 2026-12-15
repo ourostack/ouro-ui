@@ -49,6 +49,11 @@ export interface ChatHeaderOwnProps {
    * @claim "A one-to-one member's icon and color are passed to their avatar" registry/ouro/components/ouro/chat-header/chat-header.test.tsx verify:testExists(registry/ouro/components/ouro/chat-header/chat-header.test.tsx::ChatHeader > uses a one-to-one member's icon and color without changing group slices)
    */
   members: readonly ChatMember[];
+  /**
+   * The faces drawn in a group chat's avatar, when they should differ from `members`, which still sets the roster's
+   * order, the count and the names in the member list. An empty list draws `members`. Read only for a group chat.
+   */
+  avatarMembers?: readonly AvatarMember[] | undefined;
   /** The group's own picture, in place of its members' faces once it loads. Read only for a group chat. */
   avatar?: string | undefined;
   /** The avatar's size: `"md"` for a header of its own, `"sm"` for a compact floating bar. @default "md" */
@@ -119,6 +124,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
   const {
     title,
     members,
+    avatarMembers,
     avatar,
     size = "md",
     subtitle,
@@ -193,7 +199,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
         initials={person?.initials}
         icon={person?.icon}
         color={person?.color}
-        members={group ? members : undefined}
+        members={group ? (avatarMembers?.length ? avatarMembers : members) : undefined}
         size={size}
         alt=""
         aria-hidden={quiet || undefined}
