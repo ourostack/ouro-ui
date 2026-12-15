@@ -577,12 +577,12 @@
 
 @utility ouro-fade-scroll {
   scroll-padding-inline: 3rem;
-  &:not([data-before], [data-more]) {
+  &:not([data-measured], [data-before], [data-more]) {
     animation: ouro-fade-scroll linear;
     animation-timeline: scroll(self inline);
     animation-range: 0% 101%;
   }
-  &:dir(rtl):not([data-before], [data-more]) {
+  &:dir(rtl):not([data-measured], [data-before], [data-more]) {
     animation-direction: reverse;
   }
   &[data-before], &:dir(rtl)[data-more] {

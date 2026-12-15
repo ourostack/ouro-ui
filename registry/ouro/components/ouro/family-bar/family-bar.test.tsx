@@ -163,6 +163,7 @@ describe("FamilyBar", () => {
     expect(html).toContain('aria-label="Ouro family"');
     expect(html).toContain(">Ouro family</span>");
     // Nothing is cut off until the row has been measured in the browser.
+    expect(html).not.toContain("data-measured");
     expect(html).not.toContain("data-before");
     expect(html).not.toContain("data-more");
     expect(html).toMatch(/aria-current="true"[^>]*>(?:<span[^>]*><\/span>)?Blog</);
@@ -240,6 +241,8 @@ describe("FamilyBar", () => {
     await page.viewport(1024, 768);
     const fits = await render(<FamilyBar links={sites} />);
     expect(fits.row.scrollWidth).toBeLessThanOrEqual(fits.row.clientWidth);
+    expect(fits.row.getAttribute("data-measured")).toBe("");
+    expect(fits.row.getAnimations()).toEqual([]);
     await expect.poll(() => getComputedStyle(fits.row).maskImage).toBe("none");
     // It is measured again when the strip narrows, at the same height, and when the links change: two frames first, so
     // the first measure, which a ResizeObserver delivers, is behind us.

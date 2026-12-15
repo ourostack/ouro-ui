@@ -136,6 +136,8 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   // Measure both ends with the existing resize and scroll listeners; scrollLeft is negative in a right-to-left row.
   useLayoutEffect(() => {
     const row = scroller.current!;
+    // Once script runs, data-before and data-more own the mask; mark the row so the CSS scroll-timeline fallback turns off.
+    row.setAttribute("data-measured", "");
     const measure = () => {
       const offset = Math.abs(row.scrollLeft);
       setBefore(offset > 1);
