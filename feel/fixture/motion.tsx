@@ -328,12 +328,16 @@ function label(element: Element): string {
 
 /**
  * Why a pointer at (x, y) that went to `hit` missed `control`, in brackets, so a miss says what to fix: the control had left
- * the point, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
+ * the point, what holds it clips it there, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
  * something else is drawn over it.
  */
 function missed(control: Element, x: number, y: number, hit: Element | null | undefined): string {
   if (!control.isConnected) return "";
   if (!holds(control, x, y)) return " (the control was no longer under the pointer)";
+  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if ((overflowX !== "visible" || overflowY !== "visible") && !holds(node, x, y)) return ` (${label(node)} around the control clips it there)`;
+  }
   for (let node: Element | null = control; node && node !== hit && node !== document.body; node = node.parentElement) {
     const who = node === control ? "the control" : `${label(node)} around the control`;
     if (node.hasAttribute("inert")) return ` (${who} is inert)`;
