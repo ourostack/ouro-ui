@@ -857,6 +857,8 @@ describe("Tooltip delay group", () => {
 
   it.each(["light", "dark"] as const)("closes one still fading out as a neighbour opens, so no two are painted at once, in %s", async (scheme) => {
     document.documentElement.classList.toggle("dark", scheme === "dark");
+    // The frame count below runs until the test ends, a failed assertion too, so no loop outlives it.
+    let watching = true;
     try {
       // The first outside the group, so it opens after the delay and fades out whatever closed before; the second inside it,
       // so it opens at once while the first fades.
@@ -892,7 +894,6 @@ describe("Tooltip delay group", () => {
       await fading;
       // Every frame from here, how many tooltips are painted: a fading one counts while it can still be seen.
       let most = 0;
-      let watching = true;
       const count = () => {
         const painted = [...document.querySelectorAll<HTMLElement>('[data-ouro="tooltip"]')].filter((element) => Number(getComputedStyle(element).opacity) > 0.05);
         most = Math.max(most, painted.length);
@@ -916,9 +917,9 @@ describe("Tooltip delay group", () => {
       await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
       await expect.poll(() => Number(getComputedStyle(tooltip()!).opacity)).toBeGreaterThan(0.05);
       await new Promise((resolve) => requestAnimationFrame(resolve));
-      watching = false;
       expect(most).toBe(1);
     } finally {
+      watching = false;
       document.documentElement.classList.remove("dark");
       document.documentElement.style.removeProperty("--ouro-duration-fast");
     }
