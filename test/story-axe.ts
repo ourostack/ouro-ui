@@ -201,7 +201,10 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
               if (!target.isConnected) return;
               const box = target.getBoundingClientRect();
               const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-              if (!hit || !target.contains(hit)) await userEvent.hover(target, { force: true, position: { x: 1, y: 1 } });
+              // The trigger can still go between this check and the hover's own lookup of it, as Message/Chat's Like did in
+              // WebKit (#6230): unbounded, the hover would wait out the test for an element that is gone. A nudge is only a
+              // nudge, so one that finds nothing ends, and the hover below, or the next nudge, brings the trigger back.
+              if (!hit || !target.contains(hit)) await userEvent.hover(target, { force: true, position: { x: 1, y: 1 }, timeout: 2_000 }).catch(() => {});
             };
             await nudgeIfCovered();
             // A bar auto-hides again while this waits, on a runner slow enough that the real hover below takes longer

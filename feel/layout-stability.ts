@@ -1830,7 +1830,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
     // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
     const sharesTransform = (a: Element, b: Element): boolean => {
       for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
       return false;
@@ -1839,7 +1839,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
-    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
@@ -1848,7 +1848,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
       }
       const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
@@ -1878,7 +1878,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          if (!pair) continue;
+          const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
         }
         if (!overlap) continue;
@@ -1899,7 +1901,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.controlOverlap += 1;
         let overlap = controlsCollide(control, other);
         if (overlap) {
-          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          const pair = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          if (!pair) continue;
+          const [controlBox, otherBox] = pair;
           overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
         }
         if (!overlap) continue;
