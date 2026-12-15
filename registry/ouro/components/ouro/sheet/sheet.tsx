@@ -284,7 +284,7 @@ export function Sheet(props: SheetProps): JSX.Element {
       className={className}
       trigger={trigger}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={onOpenChange && ((next) => onOpenChange(next))}
       footer={footer}
     >
       {children}
