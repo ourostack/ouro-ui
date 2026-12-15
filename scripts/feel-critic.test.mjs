@@ -9,6 +9,13 @@ import { scratchDir } from './scratch.mjs';
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
 
+test('the prompt names what is not a defect, so the critic stays quiet on a recorder start, a Sent status and a corner badge', () => {
+  assert.ok(RUBRIC.notDefects.length >= 3);
+  const p = promptFor([{ id: 's1-f001', source: 's1', atMs: null }], { craft: 'x' });
+  assert.match(p, /not defects; do not report them/);
+  for (const n of RUBRIC.notDefects) assert.ok(p.includes(n));
+});
+
 test('every rubric class has an id, a title and a question', () => {
   assert.ok(RUBRIC.classes.length >= 10);
   for (const c of RUBRIC.classes) assert.ok(c.id && c.title && c.ask, c.id);
@@ -65,6 +72,55 @@ test('recall counts expectations a finding matches and says which it missed', ()
   assert.equal(r.recall, 0.5);
   assert.deepEqual(r.missed.map((m) => m.id), ['boot']);
   assert.equal(r.unmatchedFindings, 1);
+});
+
+test('a batch the model cannot answer is halved and reviewed, so a heavy batch leaves no hole', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('critic-halve-');
+  const video = path.join(dir, 'made-up.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=4', '-pix_fmt', 'yuv420p', video]).status, 0);
+  const fake = path.join(dir, 'model.mjs');
+  fs.writeFileSync(fake, `const imgs = (process.env.OURO_FEEL_CRITIC_IMAGES || '').split('\\n').filter(Boolean);
+if (!imgs.length) process.exit(0);
+if (imgs.length > 2) process.exit(1);
+const id = imgs[0].match(/([^/]+)\\.jpg$/)[1];
+process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + id + '","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a divider","confidence":0.8}]');
+`);
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, batchSize: 4, cmd: `node ${fake}`, concurrency: 1, attempts: 1 });
+  assert.ok(findings.length >= 2);
+  assert.equal(report.incomplete, false);
+});
+
+test('a change is retaken a beat after it, so the model sees the settled picture and not the mid-crossfade catch', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-settle-');
+  const video = path.join(dir, 'made-up.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=3', '-pix_fmt', 'yuv420p', video]).status, 0);
+  const now = collectFrames([video], path.join(dir, 'a'), { settleMs: 0 });
+  const later = collectFrames([video], path.join(dir, 'b'), { settleMs: 400 });
+  assert.ok(later.length >= now.length);
+  assert.ok(now.every((f) => later.some((l) => l.atMs === f.atMs)));
+  assert.ok(later.every((f) => fs.statSync(f.file).size > 0));
+  assert.deepEqual(later.map((f) => f.id), later.map((_, k) => `s1-f${String(k + 1).padStart(3, '0')}`));
+  assert.ok(later.every((f, k) => k === 0 || f.atMs > later[k - 1].atMs));
+});
+
+test('a one-frame flash that restores keeps both the flash and the settled picture, and never passes the last frame', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-flash-');
+  const video = path.join(dir, 'made-up.mp4');
+  const box = (c, e) => `drawbox=x=40:y=40:w=80:h=80:color=${c}:t=fill:enable='${e}'`;
+  const vf = `${box('red', 'between(t,1.5,1.54)')},${box('blue', 'gte(t,2.2)')}`;
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=white:size=160x120:rate=25:duration=2.6', '-vf', vf, '-pix_fmt', 'yuv420p', video]).status, 0);
+  const frames = collectFrames([video], path.join(dir, 'o'), { scene: 0.03, everyMs: 5000, settleMs: 400 });
+  const ms = frames.map((f) => f.atMs);
+  assert.deepEqual([...ms].sort((x, y) => x - y), ms);
+  assert.equal(new Set(ms).size, ms.length);
+  assert.ok(ms.some((t) => t >= 1500 && t <= 1560), 'the flash frame is kept');
+  assert.ok(ms.some((t) => t > 1560 && t < 2200), 'a settled frame follows it');
+  assert.ok(ms.every((t) => t <= 2560), 'no time passes the last frame');
+  assert.ok(frames.at(-1).atMs >= 2500, 'the last frame is kept');
+  assert.deepEqual(frames.map((f) => f.id), frames.map((_, k) => `s1-f${String(k + 1).padStart(3, '0')}`));
+  const pix = (f) => spawnSync('ffmpeg', ['-v', 'error', '-i', f.file, '-vf', 'crop=8:8:76:76,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' }).stdout;
+  const [r, g, b] = pix(frames.at(-1));
+  assert.ok(b > 150 && r < 100, 'the last frame shows the blue block');
 });
 
 test('a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean', { skip: !haveFfmpeg }, async () => {
