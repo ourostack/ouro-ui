@@ -17,10 +17,16 @@ export const scoped = [
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|check-node-coverage|check-node-coverage-merge|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|download-newest-artifacts|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
+    pattern: /^scripts\/(ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
+  },
+  {
+    pattern: /^scripts\/(check-node-coverage|check-node-coverage-merge|download-newest-artifacts)\.mjs$/,
+    tiers: ["check"],
+    components: false,
+    reason: "Ouro check's Node coverage runner, merger and artifact downloader, which check-node and check-node-merge run",
   },
   { pattern: /^\.github\/main-red-signatures\.json$/, tiers: [], components: false, reason: "the filed main-red coverage entries, which only the report-signatures job and its Node script test read" },
   {
@@ -55,6 +61,7 @@ export const scoped = [
     reason: "the platform parity data, which only the site's Apple pages, the site tests and the Node script tests read; no component or install reads it",
   },
   { pattern: /^scripts\/latency-shards\.mjs$/, tiers: ["heavy"], components: false, reason: "the latency shard table, which only the heavy tier's latency shards read" },
+  { pattern: /^scripts\/playwright-servers\.(?:mjs|d\.mts)$/, tiers: ["heavy"], components: false, reason: "which local servers playwright.config.ts and playwright.latency.config.ts start for the heavy tier's e2e, sweeps and latency shards" },
   { pattern: /^\.github\/headroom\.json$/, tiers: ["browser"], components: false, reason: "the tests the browser shards may run past half their timeout, which changes no test" },
   { pattern: /^scripts\/(shard\.mjs|shard-timings\.json|vitest-shards\.mts)$/, tiers: ["browser"], components: false, reason: "how the browser shards split their tests, which changes no test" },
   {
@@ -71,11 +78,12 @@ export const scoped = [
     reason: "recorded measurements, which no workflow, script, test or page reads",
   },
   {
-    pattern: /^test\/(action-token|axe-exclude|census-collect|check-components|check-decision|check-[a-z-]+-in-page|check-known|check-measure|composer-first-paint|current-page|disabled-reason-look|field-cap-height|field-contract|finding-fields|focus-modality|inspector-toaster|message-list-switching|message-list-windowing\.bench|navbar-first-paint|navigation-docs|part-names|root-margins|server-elements|stock-theme|theme-findings)\.test\.tsx?$/,
+    pattern: /^test\/(action-token|axe-exclude|census-collect|check-components|check-decision|check-[a-z-]+-in-page|check-known|check-measure|composer-first-paint|current-page|disabled-reason-look|field-cap-height|field-contract|finding-fields|focus-modality|inspector-toaster|message-list-switching|message-list-windowing\.bench|navbar-first-paint|navigation-docs|part-names|root-margins|same-screen|server-elements|stock-theme|theme-findings)\.test\.tsx?$/,
     tiers: ["browser", "screens", "heavy"],
     components: false,
     reason: "a test that renders no story and that no other file imports: a reduced run already runs every test file under test/, so its own change needs no wider run",
   },
+  { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];

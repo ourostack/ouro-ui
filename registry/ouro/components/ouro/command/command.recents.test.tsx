@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -58,7 +59,7 @@ describe("Command recents", () => {
     await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
   });
 
-  it("watches the recents row anew when the recents change, and lets the old watch go", async () => {
+  it("keeps one watch on the recents row, and reports the row again only when the chips' labels change", async () => {
     const show = (labels: string[]) =>
       act(async () =>
         roots[roots.length - 1]!.render(
@@ -75,10 +76,33 @@ describe("Command recents", () => {
     await show(["Pie"]);
     const row = document.querySelector("[data-ouro-command-recents]")!;
     const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const unobserved = vi.spyOn(ResizeObserver.prototype, "unobserve");
     const released = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    await show(["Pie"]);
+    expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(0);
     await show(["Pie", "Soup"]);
     expect(observed.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
-    expect(released).toHaveBeenCalled();
+    expect(unobserved.mock.calls.filter(([target]) => target === row)).toHaveLength(1);
+    expect(released).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-ouro-command-recents]")).toBe(row);
+  });
+
+  it("shares the row out again for chips whose labels changed, and keeps what it shared for a render that changes nothing", async () => {
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command title="Go to" open onOpenChange={() => {}} recents={labels.map((label) => ({ label, onSelect: () => {} }))} items={[{ label: "Bread", onSelect: () => {} }]} />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    const long = "Soup of the day with a very long name ".repeat(4);
+    await show([long, "Stew of the evening with a very long name ".repeat(4)]);
+    await expect.poll(() => chips().map((chip) => chip.style.maxWidth).every((width) => width !== "")).toBe(true);
+    const shared = chips().map((chip) => chip.style.maxWidth);
+    await show([long, "Stew of the evening with a very long name ".repeat(4)]);
+    expect(chips().map((chip) => chip.style.maxWidth)).toEqual(shared);
+    await show(["Pie", "Soup"]);
+    await expect.poll(() => chips().map((chip) => chip.style.maxWidth)).toEqual(["", ""]);
   });
 
   it("asks for a fit again when only loading, the number of rows or which rows they are changes, and not when a render brings the same rows", async () => {
@@ -405,6 +429,51 @@ describe("Command recents rule", () => {
     expect(document.querySelector("[data-ouro-command-recents]")!.getAttribute("data-has-options")).toBe("");
     await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Empty group", items: [] }]} />));
     await expect.poll(() => document.querySelector("[data-ouro-command-recents]")!.hasAttribute("data-has-options")).toBe(false);
+  });
+});
+
+describe("Command recents row reports", () => {
+  const palette = (labels: string[], isOpen = true) => (
+    <Command
+      title="Go to"
+      open={isOpen}
+      keepMounted
+      onOpenChange={() => {}}
+      recents={labels.map((label) => ({ label, onSelect: () => {} }))}
+      items={[{ label: "Bread", onSelect: () => {} }]}
+    />
+  );
+  const show = (labels: string[], isOpen = true) => act(async () => root().render(palette(labels, isOpen)));
+  const reports = () => vi.spyOn(ResizeObserver.prototype, "observe");
+  const rowReports = (observed: ReturnType<typeof reports>) => observed.mock.calls.filter(([target]) => (target as Element).hasAttribute("data-ouro-command-recents")).length;
+
+  it.each([
+    [["Pie"], ["Tart"]],
+    [["Ab", "c"], ["A", "bc"]],
+  ])("the row again when chips %j become %j with as many chips", async (before, after) => {
+    await render(palette(before));
+    const observed = reports();
+    await show(after);
+    expect(rowReports(observed)).toBe(1);
+  });
+
+  it("the row again only while the palette is open, and never for a query that hides the chips", async () => {
+    await render(palette(["Pie"], false));
+    const observed = reports();
+    await show(["Pie", "Soup"], false);
+    expect(rowReports(observed)).toBe(0);
+    await show(["Pie", "Soup"]);
+    await userEvent.keyboard("p");
+    await expect.poll(() => document.querySelector("[data-ouro-command-recents]")).toBeNull();
+    await show(["Pie", "Soup", "Stew"]);
+    expect(document.querySelector("[data-ouro-command-recents]")).toBeNull();
+  });
+
+  it("the search focus without scrolling in the commit that opens a palette kept mounted", async () => {
+    await render(palette(["Pie"], false));
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    flushSync(() => root().render(palette(["Pie"])));
+    expect(focused.mock.contexts.some((node, index) => node === input() && (focused.mock.calls[index]![0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
   });
 });
 

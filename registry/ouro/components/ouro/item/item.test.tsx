@@ -47,7 +47,7 @@ function hidingConditions(group: string): string[][] {
   const walk = (rules: CSSRuleList, chain: string[]) => {
     for (const rule of rules) {
       // Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
-      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && Number.parseFloat(rule.style.opacity) === 0) found.push(chain);
+      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && (Number.parseFloat(rule.style.opacity) === 0 || rule.style.opacity === "var(--ouro-item-exp)")) found.push(chain);
       if (rule instanceof CSSMediaRule) walk(rule.cssRules, [...chain, rule.conditionText]);
       else if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules, chain);
     }

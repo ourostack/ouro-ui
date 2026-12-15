@@ -1,12 +1,12 @@
 "use client";
 
-import { Children, cloneElement, Component, isValidElement, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -1173,7 +1173,7 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
     () => (batch) => {
       // Stryker disable next-line UpdateOperator: React keys only need uniqueness, so incrementing and decrementing are equivalent.
       const fresh = batch.map((text) => ({ id: nextId.current++, text }));
-      setSpoken((previous) => [...previous, ...fresh].slice(-KEEP_SPOKEN));
+      startTransition(() => setSpoken((previous) => [...previous, ...fresh].slice(-KEEP_SPOKEN)));
     },
     // Stryker disable next-line ArrayDeclaration: the handler only reads refs and setSpoken, so reinstalling it on each render gives the same behaviour.
     [],
@@ -1185,6 +1185,31 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
       ))}
     </div>
   );
+});
+
+// Room for the "Jump to latest" pill lives in its own leaf component so reserving it on a scrolled-up arrival
+// never re-renders MessageList or re-runs windowSync.
+const JumpRoom = memo(function JumpRoom({
+  show,
+  roomRef,
+  control,
+}: {
+  show: boolean;
+  roomRef: Ref<HTMLDivElement | null>;
+  control: Ref<(next: boolean) => void>;
+}) {
+  const [reserved, setReserved] = useState(false);
+  useImperativeHandle(
+    control,
+    () => (next) => {
+      if (next) startTransition(() => setReserved(true));
+      else setReserved(false);
+    },
+    // Stryker disable next-line ArrayDeclaration: the handler only calls setReserved, so reinstalling it on each render gives the same behaviour.
+    [],
+  );
+  if (!show || !reserved) return null;
+  return <div ref={roomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />;
 });
 
 /**
@@ -1490,7 +1515,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether a message has arrived while scrolled away from the bottom, so the newest drawn row could reach the pill: the
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
-  const [jumpRoom, setJumpRoom] = useState(false);
+  const jumpRoomControl = useRef<((next: boolean) => void) | null>(null);
   const jumpRoomRef = useRef<HTMLDivElement | null>(null);
   const jumpRef = useRef<HTMLButtonElement | null>(null);
   // The floating foot's measured height, which the content keeps as bottom padding and the scroller as
@@ -1653,8 +1678,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   // A row entering the window gains a measured height in place. Read it before the fallback so that measuring
   // one row does not rebuild the width keys and estimates for the entire off-screen history.
-  const fallbacks = useMemo(
-    () =>
+  const [fallbacks, usesAverageEstimate] = useMemo(
+    () => {
+      let usesAvg = false;
+      return [
       keys.map((key) => {
         const known = measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`);
         if (known !== undefined) return known;
@@ -1663,8 +1690,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const hinted = estimateItemHeight(stripped.replace(/=[02]/g, (match) => RAW_KEY_ESCAPE[match]!));
           if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
         }
+        if (estimate === undefined) usesAvg = true;
         return estimate ?? measured.estimate;
       }),
+      usesAvg,
+      ] as const;
+    },
     [keys, measured, cache, estimate, estimateItemHeight],
   );
   const sizeOf = (index: number) => measured.heights.get(keys[index]!) ?? fallbacks[index]!;
@@ -1804,7 +1835,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   });
   // The newest always draws, so no run is left after it.
   // What the window's effects read: the latest render's.
-  const view = { windowed, all, keys, indexes, measured, band, reach, sizeOf };
+  const view = { windowed, all, keys, indexes, measured, band, reach, sizeOf, usesAverageEstimate };
   const viewRef = useRef(view);
   useLayoutEffect(() => {
     viewRef.current = view;
@@ -2786,7 +2817,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       syncJump();
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
-        setJumpRoom(false);
+        jumpRoomControl.current!(false);
         syncSizeRef.current!();
       }
     };
@@ -2994,7 +3025,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const centred = box.top - top - Math.max(0, (room - box.height) / 2);
       writeTop(scroller, readTop(scroller) + (block === "center" ? centred : block === "start" || above ? box.top - top - EDGE : below ? box.bottom - top - room + EDGE : 0));
       springsRef.current?.moved(readTop(scroller) - before);
-      setJumpRoom(true);
+      jumpRoomControl.current!(true);
     };
     // While the list follows its end and overflows, its content is whole pixels tall, by a fraction of a pixel above its first
     // child: the scroll range is whole pixels, so as the rows drawn change (a band widening over older history that came in),
@@ -3066,10 +3097,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // At a new width the heights are those of the old: the rows not drawn keep them as estimates until they draw.
         const bucketMoved = measured.bucket !== bucket;
         const found = new Map<string, { top: number; size: number }>();
+        const drawnSlots = new Set<string>();
         // The heights measured that differ from those the list holds, by key.
         const moved = new Map<string, number>();
         for (const slot of content.querySelectorAll(`:scope > [${SLOT}]`)) {
           const key = slot.getAttribute(SLOT)!;
+          drawnSlots.add(key);
           const children = [...slot.children];
           const before = watchedChildren.current.get(key);
           const regrouped =
@@ -3135,15 +3168,29 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // The heights of children gone are forgotten.
           const present = new Set(keys);
           const gap = parseFloat(getComputedStyle(content).rowGap);
-          // Once the estimate is fixed, a height measured for a row drawn changes no space the list keeps: the rows not drawn
-          // keep their own heights and the estimate. Those are kept in place, which the next render reads, so no render
-          // follows, and the window places the rows it draws as it would after one.
-          if (!everSwitched.current && !bucketMoved && estimated.current && Object.is(gap, measured.gap)) {
+          // Once the estimate is fixed, or when every undrawn slot already gets an invariant height from
+          // estimateItemHeight/estimate and unchanged cache entries, measuring newly drawn slots changes no spacer in the
+          // DOM: keep the measurements in place and skip a redundant cold-open React re-render.
+          const bucketInvariant =
+            !bucketMoved ||
+            !keys.some(
+              (key) =>
+                !drawnSlots.has(key) &&
+                !measured.heights.has(key) &&
+                cacheRef.current.get(`${key}\0${measured.bucket}`) !== cacheRef.current.get(`${key}\0${bucket}`),
+            );
+          const estimateInvariant = estimated.current || !viewRef.current.usesAverageEstimate;
+          if (!everSwitched.current && Object.is(gap, measured.gap) && bucketInvariant && estimateInvariant) {
             // sizeOf reads these measurements directly when a row leaves the window.
             const kept = measured.heights as Map<string, number>;
             for (const [key, size] of moved) kept.set(key, size);
             // Stryker disable next-line ConditionalExpression,CallExpression: keeping a gone child's height only holds memory: a key that comes back is measured again as it draws.
             for (const key of kept.keys()) if (!present.has(key)) kept.delete(key);
+            const nextEstimate = estimated.current ? measured.estimate : averageOf(kept);
+            cacheRef.current.set(CACHED_ESTIMATE, nextEstimate);
+            measured.estimate = nextEstimate;
+            measured.bucket = bucket;
+            estimated.current ||= wide.current;
           } else {
             const heights = new Map(measured.heights);
             for (const [key, size] of moved) heights.set(key, size);
@@ -3558,7 +3605,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const messages = () => [...content.querySelectorAll<HTMLElement>(items)];
     const busy = (message: Element) => message.getAttribute("aria-busy") === "true";
     const textOf = (message: Element) => message.querySelector("[data-ouro-message-content]")?.textContent.trim();
-    const spokenTextOf = (message: Element) => message.querySelector<HTMLElement>("[data-ouro-message-content]")!.innerText.trim();
+    const spokenTextOf = (message: Element) => {
+      const contentEl = message.querySelector<HTMLElement>("[data-ouro-message-content]")!;
+      return plainTextWithoutLayout(contentEl) ?? contentEl.innerText.trim();
+    };
+    const spokenAuthorOf = (authorEl: HTMLElement) => plainTextWithoutLayout(authorEl) ?? authorEl.innerText;
     let known = messages();
     // Each known message's text when last checked, to tell a key swap from a new reply.
     let texts = new Map(known.map((message) => [message, textOf(message)]));
@@ -3576,9 +3627,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const flushSpeech = () => {
       speakTimer = undefined;
       const batch = queuedSpeech.splice(0);
-      if (content.closest("[hidden]")) return;
+      if (content.closest("[hidden], [inert]")) return;
       const fresh = batch.map(([message, authorEl, fallbackAuthor, fallbackText]) =>
-        labelFor.current(authorEl.isConnected ? authorEl.innerText : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
+        labelFor.current(authorEl.isConnected ? spokenAuthorOf(authorEl) : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
       );
       announce.current!(fresh);
     };
@@ -3624,7 +3675,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             // the end, which writes the scroll position and so fires the browser's own scroll event before any render is seen;
             // that event's pinned.current check (below) finds the view still at the end and resets this to false in the same
             // batch, so setting it unconditionally here is never observable.
-            if (!pinned.current) setJumpRoom(true);
+            if (!pinned.current) jumpRoomControl.current!(true);
           }
         });
       } else if (known.length === 0 && now.length === 1) {
@@ -4063,7 +4114,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         move(goal);
         // The reserve exists to keep the jump pill off the newest message, not to keep the pill up once a key has reached it.
         if (goal === list.at(-1) && boxOf(goal).bottom <= view.bottom - footHeightRef.current) {
-          setJumpRoom(false);
+          jumpRoomControl.current!(false);
           setShowJump(false);
         }
       }
@@ -4175,7 +4226,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             {room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
-            {showJump && jumpRoom && <div ref={jumpRoomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />}
+            <JumpRoom show={showJump} roomRef={jumpRoomRef} control={jumpRoomControl} />
           </div>
           <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
@@ -4255,7 +4306,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onFindMatches={onFindMatches}
           onMarks={setFindMarks}
           request={requestRef}
-          reserveJumpRoom={setJumpRoom}
+          reserveJumpRoom={(next) => jumpRoomControl.current!(next)}
           scroll={findTaken !== findKey}
           onSettled={() => {
             setFindSettled(true);

@@ -1027,6 +1027,28 @@ function FoldsWhenLeft() {
 }
 
 /**
+ * Three cards stacked at the top as a toaster at the top stacks its toasts: folded, the middle and back cards peek out below
+ * the front one, and a pointer over the stack fans them out downward, the back card furthest. Each card moves itself, and the
+ * middle card slides down over the point where the back card peeked out well before the back card has left it, as a stack of
+ * toasts slides the second toast over the third. A hover that goes out of the way and comes back finds the middle card there
+ * while the back card, still sliding, holds the point (#6267).
+ */
+function FanSlidesOver() {
+  const [open, setOpen] = useState(false);
+  const card = { position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start" } as const;
+  return (
+    <>
+      <style>{".fixture-slide-back { transition: transform 1200ms linear; } .fixture-slide-middle { transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-slide-back, .fixture-slide-middle { transition: none; } }"}</style>
+      <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: open ? 216 : 112 }}>
+        <button type="button" className="fixture-slide-back" style={{ ...card, transform: `translateY(${open ? 152 : 48}px)` }}>Oldest</button>
+        <button type="button" className="fixture-slide-middle" style={{ ...card, zIndex: 1, transform: `translateY(${open ? 76 : 24}px)` }}>Older</button>
+        <button type="button" style={{ ...card, zIndex: 2 }}>Newest</button>
+      </div>
+    </>
+  );
+}
+
+/**
  * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
  * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
  * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
@@ -1558,6 +1580,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/FanSlidesOver": FanSlidesOver,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
