@@ -10,6 +10,7 @@ import { cdpPaintCapture, check, diagnoseFreeze, handoff, readSchedulerTrace, Re
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
+import { launchBrowser } from "../chromium-launch.mjs";
 
 async function styles(css: string): Promise<string> {
   return (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
@@ -89,7 +90,7 @@ test("corner checks run by default without dropping the nested-frame gate", asyn
 
 test("corners-nest checks the marked surface in the nested-frame pass fixture", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage();
     try {
       for (const width of [390, 1440]) {
@@ -112,7 +113,7 @@ test("corners-nest checks the marked surface in the nested-frame pass fixture", 
 
 test("corners-nest attributes transparent clipping ancestors", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
     try {
       for (const options of [{}, { own: 8 }, { own: 5, ownRound: true }, { clip: 12, empty: true }]) {
@@ -127,7 +128,7 @@ test("corners-nest attributes transparent clipping ancestors", async () => {
 
 test("corners-nest preserves visible curves through transparent clips", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
     try {
       for (const [options, detail] of [
@@ -151,7 +152,7 @@ test("corners-nest preserves visible curves through transparent clips", async ()
 
 test("corners-nest keeps transparent fallback shadow envelopes as anchors", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
     try {
       await tab.setContent(await transparentClip());
@@ -181,7 +182,7 @@ test("corners-nest keeps transparent fallback shadow envelopes as anchors", asyn
 
 test("corners-nest does not mistake an inherited radius for a clipped square", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
     try {
       await tab.setContent(`<style>
@@ -260,7 +261,7 @@ test("corners-nest uses native window bounds relative to the viewport", async ()
     .panel { position: fixed; inset: 8px; border-radius: 12px 12px 40px 40px; background: #557799; }
   `);
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     try {
       await tab.setContent(`<style>${css}</style><div class="panel"></div>`);
@@ -297,7 +298,7 @@ test("corners-nest resolves native window insets at each viewport size", async (
     body { margin: 0; background: white; }
     .panel { position: fixed; inset: 8px; border-radius: 12px 12px 40px 40px; background: #557799; }
   `);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage();
   try {
     for (const [width, height] of [[390, 300], [1440, 900]] as const) {
@@ -330,7 +331,7 @@ test("corners-nest reads a root corner painted by an inverse squircle cutout", a
     return `path(evenodd, "M 0 0 H ${w} V ${h} H 0 Z ${edge}")`;
   };
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -382,7 +383,7 @@ test("corners-nest reads a root corner painted by an inverse squircle cutout", a
 
 test("corners-nest reports when cross-origin image pixels cannot be inspected", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     try {
       const image = await tab.evaluate(() => {
@@ -451,7 +452,7 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
     ...chromium,
     name: () => "chromium",
     launch: async (launchOptions?: Parameters<typeof chromium.launch>[0]) => {
-      const browser = await chromium.launch(launchOptions);
+      const browser = await launchBrowser(chromium, launchOptions);
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (...args: Parameters<typeof newContext>) => {
         const context = await newContext(...args);
@@ -476,7 +477,7 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
 });
 
 test("squircle-paint fails by name, fast, when a capture cannot be taken", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
   try {
     await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("Timeout 10000ms exceeded")));
@@ -490,7 +491,7 @@ test("squircle-paint fails by name, fast, when a capture cannot be taken", async
 });
 
 test("squircle-paint fails by name, and quickly, in a tab that never runs an animation frame", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   try {
     const found: string[][] = [];
     for (const frames of [true, false]) {
@@ -521,7 +522,7 @@ test("corners-nest reads all four corners, geometric siblings, clipping, and bot
     .paint { position: absolute; inset: 0; background: #557799; }
     .round { corner-shape: round !important; }
   `);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
   try {
     for (const [property, name] of [
@@ -565,7 +566,7 @@ async function bindCapture(tab: Page) {
 
 test("squircle-paint finds a square fill just inside a small transparent surface's border", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       for (const density of [1, 2]) {
         const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
@@ -599,7 +600,7 @@ test("squircle-paint finds a square fill just inside a small transparent surface
 
 test("squircle-paint judges a squircle on the browser's snapped box at every density and fractional offset", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       // The model is Chromium's snap and the check runs only in Chromium. WebKit snaps to device pixels (Linux WebKit fails at 3x), so 1x and 2x here are not proof it holds there; if the check ever runs in WebKit, the model must change.
       for (const density of engine === webkit ? [1, 2] : [1, 2, 3]) {
@@ -638,7 +639,7 @@ test("squircle-paint judges a squircle on the browser's snapped box at every den
 });
 
 test("squircle-paint detects a square sibling over a clipped small surface", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -657,7 +658,7 @@ test("squircle-paint detects a square sibling over a clipped small surface", asy
 });
 
 test("squircle-paint detects positioned descendant paint that escapes an overflow clip", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -678,7 +679,7 @@ test("squircle-paint detects positioned descendant paint that escapes an overflo
 });
 
 test("squircle-paint finds fixed paint that escapes through a query container", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -704,7 +705,7 @@ test("squircle-paint separates a window bar's clipped corner and wrapped code fr
     .copy { position: absolute; top: 220.40625px; left: 16px; width: 300px; }
     code { border-radius: 2px; background: #27272a; padding: .1em .3em; font: 14px/24px monospace; overflow-wrap: anywhere; }
   `);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
   await bindCapture(tab);
   try {
@@ -730,7 +731,7 @@ test("squircle-paint measures fills, borders, outlines, shadows and pseudo-eleme
     .clipped { overflow: hidden; }
     .soft { box-shadow: 0 5px 16px #18202980; outline: 3px solid #182029; }
   `);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -755,7 +756,7 @@ test("squircle-paint measures fills, borders, outlines, shadows and pseudo-eleme
 });
 
 test("squircle-paint passes a clipped surface at fractional layout coordinates", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -768,7 +769,7 @@ test("squircle-paint passes a clipped surface at fractional layout coordinates",
 });
 
 test("squircle-paint keeps a scaled fill clipped at a fractional corner", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   await bindCapture(tab);
   try {
@@ -793,7 +794,7 @@ test("squircle-paint keeps a scaled fill clipped at a fractional corner", async 
 });
 
 test("squircle-paint keeps a fixed descendant inside a transformed clipping surface", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   await bindCapture(tab);
   try {
@@ -814,7 +815,7 @@ test("squircle-paint keeps a fixed descendant inside a transformed clipping surf
 });
 
 test("squircle-paint compares restored native antialiasing with the surface alone", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   try {
     for (const ownPaint of [true, false]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
@@ -854,7 +855,7 @@ test("squircle-paint compares restored native antialiasing with the surface alon
 });
 
 test("squircle-paint separates a matching native surface's edge from the shadow behind it", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await bindCapture(tab);
   try {
@@ -894,7 +895,7 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
 });
 
 test("squircle-paint distinguishes a matching pseudo shadow from square corner paint", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   await bindCapture(tab);
   try {
@@ -931,7 +932,7 @@ test("squircle-paint distinguishes a matching pseudo shadow from square corner p
 });
 
 test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   try {
     for (const density of [1, 2]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
@@ -956,7 +957,7 @@ test("squircle-paint separates low-contrast antialiasing from square fill at eac
 
 test("squircle-paint finds a small corner's square fill at high pixel density", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
     await bindCapture(tab);
     try {
@@ -978,7 +979,7 @@ test("squircle-paint finds a small corner's square fill at high pixel density", 
 
 test("squircle-paint finds square fill on a thin surface at high pixel density", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
     await bindCapture(tab);
     try {
@@ -1015,7 +1016,7 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
     await bindCapture(tab);
     try {
@@ -1060,7 +1061,7 @@ test("squircle-paint distinguishes a wrapped underline from square highlight fil
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
     await bindCapture(tab);
     try {
@@ -1097,7 +1098,7 @@ test("squircle-paint separates an ancestor's detached underline from a wrapped s
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
     await bindCapture(tab);
     try {
@@ -1126,7 +1127,7 @@ test("squircle-paint separates an ancestor's detached underline from a wrapped s
 
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1153,7 +1154,7 @@ test("squircle-paint does not treat an inherited fallback token as a square chil
 });
 
 test("squircle-paint treats wrapped inline fragments as separate painted boxes", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1192,7 +1193,7 @@ test("squircle-paint treats wrapped inline fragments as separate painted boxes",
 });
 
 test("squircle-paint accepts native antialiasing on a wrapped inline surface", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1229,7 +1230,7 @@ test("squircle-paint accepts native antialiasing on a wrapped inline surface", a
 });
 
 test("squircle-paint finds a native squircle's square border image", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   try {
     for (const density of [1, 2]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
@@ -1262,7 +1263,7 @@ test("squircle-paint finds a native squircle's square border image", async () =>
 });
 
 test("squircle-paint separates distant fractional inline fragments and still finds a leaking end", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1289,7 +1290,7 @@ test("squircle-paint separates distant fractional inline fragments and still fin
 });
 
 test("squircle-paint leaves a wrapped link beside wrapped code alone", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   try {
     for (const density of [1, 2]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
@@ -1320,7 +1321,7 @@ test("squircle-paint leaves a wrapped link beside wrapped code alone", async () 
 });
 
 test("squircle-paint does not hide a neighbor in a wrapped inline's bounding gap", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1348,7 +1349,7 @@ test("squircle-paint does not hide a neighbor in a wrapped inline's bounding gap
 });
 
 test("squircle-paint passes adjacent native buttons at a fractional edge", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1370,7 +1371,7 @@ test("squircle-paint passes adjacent native buttons at a fractional edge", async
 });
 
 test("squircle-paint finds a two-level difference in a square fill", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -1386,7 +1387,7 @@ test("squircle-paint finds a two-level difference in a square fill", async () =>
 });
 
 test("squircle-paint detects black paint against a transparent background", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
     (await current.screenshot({ clip, scale: "device", animations: "disabled", omitBackground: true })).toString("base64"),
@@ -1404,7 +1405,7 @@ test("squircle-paint detects black paint against a transparent background", asyn
 });
 
 test("squircle-paint ignores a surface fully hidden by an opaque sibling", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -1435,7 +1436,7 @@ test("squircle-paint finds a square sibling exposed when the fallback clips a co
     .overlay { position: absolute; inset: 0; border-radius: 20px; box-shadow: 0 0 0 6px #edf2f6; }
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   const tab = await context.newPage();
   await bindCapture(tab);
@@ -1460,7 +1461,7 @@ test("squircle-paint finds a surface's own square paint outside its fallback cor
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1486,7 +1487,7 @@ test("squircle-paint finds a surface's own square paint outside its fallback cor
 
 test("squircle-paint attributes a distant shadow separately from an overlapping overlay", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1516,7 +1517,7 @@ test("squircle-paint attributes a distant shadow separately from an overlapping 
 
 test("squircle-paint finds a leaking child under a strict content policy", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1552,7 +1553,7 @@ test("squircle-paint checks a separate SVG outline over a rounded surface", asyn
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1582,7 +1583,7 @@ test("squircle-paint checks a separate SVG outline over a rounded surface", asyn
 });
 
 test("squircle-paint finds a sibling control protruding from a rounded pane's corner", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await bindCapture(tab);
   try {
@@ -1611,7 +1612,7 @@ test("squircle-paint checks overlapping rounded surfaces independently", async (
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1637,7 +1638,7 @@ test("squircle-paint distinguishes a round badge in a cut-out from square or unn
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1658,7 +1659,7 @@ test("squircle-paint distinguishes a round badge in a cut-out from square or unn
 });
 
 test("squircle-paint does not attribute changing background pixels to a surface", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   try {
     await tab.setContent('<div style="position:absolute;left:60px;top:60px;width:160px;height:120px;background:white;border-radius:28px;corner-shape:squircle"></div>');
@@ -1679,7 +1680,7 @@ test("squircle-paint does not attribute changing background pixels to a surface"
 });
 
 test("squircle-paint ignores compositing noise on an unchanged overlapping surface", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   try {
     await tab.setContent('<div style="position:absolute;left:60px;top:60px;width:160px;height:120px;background:white;border-radius:28px;corner-shape:squircle;box-shadow:0 0 0 1px black"></div>');
@@ -1713,7 +1714,7 @@ test("squircle-paint preserves focus while it measures a raised surface", async 
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
     await bindCapture(tab);
     try {
@@ -1728,7 +1729,7 @@ test("squircle-paint preserves focus while it measures a raised surface", async 
 });
 
 test("squircle-paint finds an external descendant beside a native surface's intentional shadow", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
   await bindCapture(tab);
   try {
@@ -1756,7 +1757,7 @@ test("squircle-paint keeps a fallback popup's soft shadow separate from its cont
     .content { position: absolute; inset: 16px; }
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await bindCapture(tab);
   try {
@@ -1776,7 +1777,7 @@ test("squircle-paint reads the generated fallback in both browser engines", asyn
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
     const tab = await context.newPage();
     await bindCapture(tab);
@@ -1807,7 +1808,7 @@ test("squircle-paint restores inline styles and scroll positions when a capture 
     body { height: 1200px; }
     .surface { position: absolute; top: 600px; left: 30px; width: 200px; height: 140px; border-radius: 32px; background: #557799; }
   `);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
   await tab.exposeBinding("__ouroPaintCapture", () => { throw new Error("capture failed"); });
   try {
@@ -1823,7 +1824,7 @@ test("squircle-paint restores inline styles and scroll positions when a capture 
 
 test("corners-nest finds a popover whose footer paints square corners outside its rounded shape, and passes once it clips", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     const tab = await browser.newPage();
     try {
       await tab.setContent(readFileSync(join(fixtures, "popover-square-corners-fail.html"), "utf8"));
@@ -1850,7 +1851,7 @@ test("a page deadline that trips in the painted-corner scan names the slice and 
 });
 
 test("a surface that runs past its budget in the painted-corner scan fails naming the surface and the step", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
   try {
     await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("unused")));

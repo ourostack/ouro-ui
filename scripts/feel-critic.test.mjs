@@ -3,11 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
+
+test('the prompt names what is not a defect, so the critic stays quiet on a recorder start, a Sent status and a corner badge', () => {
+  assert.ok(RUBRIC.notDefects.length >= 3);
+  const p = promptFor([{ id: 's1-f001', source: 's1', atMs: null }], { craft: 'x' });
+  assert.match(p, /not defects; do not report them/);
+  for (const n of RUBRIC.notDefects) assert.ok(p.includes(n));
+});
 
 test('every rubric class has an id, a title and a question', () => {
   assert.ok(RUBRIC.classes.length >= 10);
@@ -65,6 +72,33 @@ test('recall counts expectations a finding matches and says which it missed', ()
   assert.equal(r.recall, 0.5);
   assert.deepEqual(r.missed.map((m) => m.id), ['boot']);
   assert.equal(r.unmatchedFindings, 1);
+});
+
+test('a batch the model cannot answer is halved and reviewed, so a heavy batch leaves no hole', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('critic-halve-');
+  const video = path.join(dir, 'made-up.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=4', '-pix_fmt', 'yuv420p', video]).status, 0);
+  const fake = path.join(dir, 'model.mjs');
+  fs.writeFileSync(fake, `const imgs = (process.env.OURO_FEEL_CRITIC_IMAGES || '').split('\\n').filter(Boolean);
+if (!imgs.length) process.exit(0);
+if (imgs.length > 2) process.exit(1);
+const id = imgs[0].match(/([^/]+)\\.jpg$/)[1];
+process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + id + '","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a divider","confidence":0.8}]');
+`);
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, batchSize: 4, cmd: `node ${fake}`, concurrency: 1, attempts: 1 });
+  assert.ok(findings.length >= 2);
+  assert.equal(report.incomplete, false);
+});
+
+test('a change is retaken a beat after it, so the model sees the settled picture and not the mid-crossfade catch', { skip: !haveFfmpeg }, () => {
+  const dir = scratchDir('critic-settle-');
+  const video = path.join(dir, 'made-up.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=3', '-pix_fmt', 'yuv420p', video]).status, 0);
+  const now = collectFrames([video], path.join(dir, 'a'), { settleMs: 0 });
+  const later = collectFrames([video], path.join(dir, 'b'), { settleMs: 400 });
+  assert.equal(later.length, now.length);
+  assert.deepEqual(later.map((f) => f.atMs), now.map((f) => f.atMs + 400));
+  assert.ok(later.every((f) => fs.statSync(f.file).size > 0));
 });
 
 test('a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean', { skip: !haveFfmpeg }, async () => {
@@ -192,8 +226,39 @@ test('a run with Place pictures tags frames, judges each Place against its own p
   assert.ok(report.errors.some((e) => /named no Place/.test(e.error)));
 });
 
+test('the report names the input each source stands for, by its file or folder name, and no prompt does', async () => {
+  const dir = scratchDir('critic-sources');
+  const inputs = ['before-change', 'after-change'].map((name) => {
+    const folder = path.join(dir, name);
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, 'a.png'), 'x');
+    return folder;
+  });
+  const prompts = [];
+  const models = async ({ prompt }) => {
+    prompts.push(prompt);
+    return '[]';
+  };
+  const out = path.join(dir, 'out');
+  await critique({ inputs, out, models });
+  const written = JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8'));
+  assert.deepEqual(written.sources, { s1: 'before-change', s2: 'after-change' });
+  assert.deepEqual(written.frames.map((f) => f.source), ['s1', 's2']);
+  assert.ok(prompts.length > 0);
+  for (const prompt of prompts) assert.doesNotMatch(prompt, /before-change|after-change/);
+});
+
 test('a worker count of 0, or a confidence that is not a number, is bad input', async () => {
   assert.equal(await main(['frames', '--workers', '0']), 2);
   assert.equal(await main(['frames', '--min-confidence', 'abc']), 2);
   assert.equal(await main(['frames', '--rules', 'r.txt']), 2);
+});
+
+test('the critic rubric guards ghost-avatar-gutter and floating-plane-tangent with their Feel chrome detectors', () => {
+  const byId = new Map(RUBRIC.classes.map((entry) => [entry.id, entry]));
+  assert.equal(byId.get('ghost-avatar-gutter')?.detector, 'ghostAvatarGutter');
+  assert.equal(byId.get('floating-plane-tangent')?.detector, 'floatingPlaneTangent');
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.match(prompt, /ghost-avatar-gutter/);
+  assert.match(prompt, /floating-plane-tangent/);
 });

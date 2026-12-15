@@ -1,9 +1,10 @@
 "use client";
 
-import { Button as BaseButton } from "@base-ui/react/button";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { flushSync } from "react-dom";
 import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { fitCache, heightFitKey, remember, seededFitBoxes } from "@/registry/ouro/lib/ouro/show-more-fit";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
@@ -350,6 +351,8 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isHeight = (value: unknown): value is number => Number.isFinite(value) && (value as number) > 0;
 const isHidden = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
 const DEFAULT_HEIGHT = 240;
+/** A `maxHeight` this large is a fold that stays open: hosts pass one to turn folding off. */
+const UNBOUNDED_HEIGHT = 1_000_000;
 
 /**
  * "Show more" for a long list or a long text. It cuts a list to its first items, clamps text
@@ -455,24 +458,6 @@ export function ShowMore(props: ShowMoreProps): JSX.Element {
 }
 
 /**
- * What an instance last measured, by its `measureKey`, so a row that mounts again (a list that scrolls, a chat that
- * loads older messages) that has one starts with its last answer instead of folding and then undoing it. The resize
- * observer still measures and corrects it, so a wrong guess (a new width) costs one correction.
- */
-const fitCache = new Map<string, boolean>();
-const FIT_CACHE_SIZE = 1000;
-
-const remember = (key: string | undefined, value: boolean): void => {
-  // Stryker disable next-line ConditionalExpression: an unkeyed instance never reads the cache, so a stray entry is not observable
-  if (key === undefined) return;
-  // Stryker disable next-line all: only moves a key to the newest place; it matters one eviction later and not by a line's worth of behaviour
-  fitCache.delete(key);
-  fitCache.set(key, value);
-  // Stryker disable next-line EqualityOperator: one entry more or fewer is not observable
-  if (fitCache.size > FIT_CACHE_SIZE) fitCache.delete(fitCache.keys().next().value!);
-};
-
-/**
  * One ResizeObserver for every ShowMore, and one animation-frame callback that measures them all. The observer only says
  * which ones changed size; the answers are read and committed in the next animation frame's callback, which the browser
  * runs before it lays the page out for that frame's observers and before it paints. So the button and the fade are in the
@@ -487,6 +472,7 @@ const remember = (key: string | undefined, value: boolean): void => {
 type Fit = () => () => void;
 // Weak, so an element that is gone needs no clean-up: the observer delivers only the elements it watches.
 const fitReaders = new WeakMap<Element, Fit>();
+const fitSeededBoxes = new WeakMap<Element, { w: number; h: number }>();
 const pendingFits = new Set<Element>();
 let fitFrame = 0;
 let fitObserver: ResizeObserver | undefined;
@@ -500,18 +486,33 @@ function scheduleFit(): void {
     flushSync(() => answers.forEach((answer) => answer()));
   });
 }
-function observeFit(element: Element, fit: Fit): () => void {
+function observeFit(element: Element, fit: Fit, seededBox?: { w: number; h: number }): () => void {
   fitObserver ??= new ResizeObserver((entries) => {
-    for (const entry of entries) pendingFits.add(entry.target);
+    for (const { target, contentRect } of entries) {
+      const seeded = fitSeededBoxes.get(target);
+      fitSeededBoxes.delete(target);
+      // The first report of a size the caller already measured needs no second read.
+      if (seeded && Math.round(contentRect.width) === seeded.w && Math.round(contentRect.height) === seeded.h) continue;
+      pendingFits.add(target);
+    }
     scheduleFit();
   });
   fitReaders.set(element, fit);
-  // Measured in the next frame's callback, ahead of the observer's own first delivery, so the first painted frame has it.
-  pendingFits.add(element);
-  scheduleFit();
+  if (seededBox) fitSeededBoxes.set(element, seededBox);
+  else {
+    // Measured in the next frame's callback, ahead of the observer's own first delivery, so the first painted frame has it.
+    pendingFits.add(element);
+    scheduleFit();
+  }
   fitObserver.observe(element);
   return () => {
     pendingFits.delete(element);
+    // Stryker disable next-line CallExpression: the map is weak and keyed by the element, which is gone after this, so a stale entry is not observable.
+    fitSeededBoxes.delete(element);
+    if (pendingFits.size === 0) {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = 0;
+    }
     fitObserver!.unobserve(element);
   };
 }
@@ -657,15 +658,28 @@ function ShowMoreHeight({
   // Unknown until the browser has laid the content out, so the first commit and server HTML are folded by CSS with no
   // button and no guess: the ResizeObserver reads after layout and says whether it fits. It starts in a layout effect and
   // commits with every other ShowMore's answer before paint (observeFit).
-  const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
+  const fitKey = heightFitKey(measureKey, maxHeight, minHidden);
+  const unbounded = maxHeight >= UNBOUNDED_HEIGHT;
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
-  const [fits, setFits] = useState<boolean | null>(() => (fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null);
+  const [fits, setFits] = useState<boolean | null>(() => unbounded || ((fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null));
+  // A key that arrives later (a fold measured by its caller) brings its remembered answer with it.
+  const [prevFitKey, setPrevFitKey] = useState(fitKey);
+  if (fitKey !== prevFitKey) {
+    setPrevFitKey(fitKey);
+    // An unkeyed instance has nothing cached.
+    const cached = fitCache.get(fitKey as string);
+    if (cached !== undefined) setFits(cached);
+  }
   const contentRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const foldId = useId();
   useLayoutEffect(() => {
+    if (unbounded) return;
     const content = contentRef.current!;
-    // Measured once as it starts, and again on every change of size.
+    // A seed counts while its answer is still remembered; without the answer the first read is needed.
+    // Stryker disable next-line ConditionalExpression: an unkeyed instance has no cache entry either, so `has(undefined)` answers the same
+    const seededBox = fitKey !== undefined && fitCache.has(fitKey) ? seededFitBoxes.get(fitKey) : undefined;
+    // Measured once as it starts unless a caller seeded it, and again on every change of size.
     return observeFit(content, () => {
       // A clamped paragraph hides lines of its own. They count, or the clamp that folding turns on could make the
       // content fit, and unfolding it would make it overflow again.
@@ -674,8 +688,8 @@ function ShowMoreHeight({
       const fit = height <= (minHidden === undefined ? maxHeight * 1.2 : maxHeight + minHidden);
       remember(fitKey, fit);
       return () => setFits(fit);
-    });
-  }, [maxHeight, minHidden, fitKey]);
+    }, seededBox);
+  }, [maxHeight, minHidden, fitKey, unbounded]);
   const folded = !expanded && fits !== true;
   const toggle = () => {
     if (expanded) {
@@ -713,7 +727,7 @@ function ShowMoreHeight({
         </div>
       </div>
       {fits === false && (
-        <BaseButton
+        <NativeButton
           ref={buttonRef}
           type="button"
           data-slot="show-more-toggle"
@@ -727,7 +741,7 @@ function ShowMoreHeight({
         >
           <TouchTarget />
           {expanded ? showLessLabel : showMoreLabel}
-        </BaseButton>
+        </NativeButton>
       )}
     </div>
   );

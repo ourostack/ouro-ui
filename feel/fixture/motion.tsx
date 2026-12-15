@@ -414,6 +414,7 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
   const own = element.getBoundingClientRect();
   const boxes = !label ? [element] : hidden || own.width < 4 || own.height < 4 ? [label, element] : [element, label];
   let beside: { x: number; y: number } | undefined;
+  let onInner: { x: number; y: number } | undefined;
   for (const box of boxes) {
     const rect = box.getBoundingClientRect();
     for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
@@ -422,11 +423,23 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       const hit = document.elementFromPoint(x, y);
       if (!hit) continue;
-      if (reaches(element, hit)) return { x, y };
+      if (reaches(element, hit)) {
+        // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it; a gap in the container is taken first.
+        if (!within(element, hit)) return { x, y };
+        onInner ??= { x, y };
+        continue;
+      }
       if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
     }
   }
-  return beside;
+  return onInner ?? beside;
+}
+
+/** Whether `element`, a scroller, has `hit` on a control it holds that opens a popup (a thumbnail's viewer), which pressing there would open over it. */
+function within(element: Element, hit: Element): boolean {
+  if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) return false;
+  const inner = hit.closest(selector);
+  return !!inner && inner !== element && element.contains(inner) && inner.hasAttribute("aria-haspopup") && operable(inner);
 }
 
 /**
@@ -661,12 +674,18 @@ function axisOf(element: Element): "x" | "y" {
 /** The elements that take focus on their own, without a tabindex. */
 const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), a[href], area[href], summary, iframe, [contenteditable=true]";
 
+// Each instance of a component that holds a catalogue, numbered as the sweep first meets it, so it is the same instance
+// after something drawn before it (a status line above a list) moves it to another place.
+const instances = new WeakMap<Element, number>();
+let instanceCount = 0;
+
 /**
  * The catalogue a control belongs to: controls that are one Ouro part, in one shape, inside one instance of the
- * component that holds them (a picker's emoji, a month's days). A control that is a component's own root (a Button)
- * is an instance of its own, and belongs to none.
+ * component that holds them (a picker's emoji, a month's days), named by the instance's place; and its kind, the same
+ * part and shape in the same instance wherever it moved. A control that is a component's own root (a Button) is an
+ * instance of its own, and belongs to none.
  */
-function catalogue(element: Control): string | undefined {
+function catalogue(element: Control): { catalogue: string; kind: string } | undefined {
   const control = element.getAttribute("data-ouro-control");
   const part = element.getAttribute("data-ouro-part");
   // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
@@ -679,7 +698,8 @@ function catalogue(element: Control): string | undefined {
     const own = node.getAttribute("data-ouro-part");
     shape.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${own ? `:${own}` : ""}]` : ""}`);
   }
-  return `${place(root)}|${shape.join(">")}`;
+  if (!instances.has(root)) instances.set(root, ++instanceCount);
+  return { catalogue: `${place(root)}|${shape.join(">")}`, kind: `${instances.get(root)}|${shape.join(">")}` };
 }
 
 // Each popup in the body, numbered as the sweep first meets it, so a popup that opens anew is told from the one before.
@@ -713,7 +733,8 @@ function targetInfo(element: Control) {
   const now = place(element);
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  const alike = catalogue(element);
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -724,6 +745,13 @@ const calls = {
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name });
     return { playError };
+  },
+  /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
+  async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
+    const element = find(target);
+    if (!element) return undefined;
+    await rests(element);
+    return find(target) ? reachablePoint(find(target)!) : undefined;
   },
   /** Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it. */
   reset: (name: string) => mount(name),

@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { TooltipsHidden } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsHidden } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -246,6 +246,27 @@ describe("Tooltip", () => {
     await expect.poll(() => tooltip()).toBeNull();
   });
 
+  it("closes an open tooltip when its content becomes empty, so no blank popup shows", async () => {
+    function Emptied() {
+      const [text, setText] = useState("Add to cookbook");
+      useEffect(() => {
+        const empty = () => setText("");
+        window.addEventListener("empty-tooltip", empty);
+        return () => window.removeEventListener("empty-tooltip", empty);
+      }, []);
+      return (
+        <Tooltip content={text}>
+          <Button>Save</Button>
+        </Tooltip>
+      );
+    }
+    await render(<Emptied />);
+    await userEvent.hover(trigger());
+    await shown();
+    await act(async () => window.dispatchEvent(new Event("empty-tooltip")));
+    await expect.poll(() => tooltip()).toBeNull();
+  });
+
   it("shows on keyboard focus and hides on Escape", async () => {
     await renderTooltip();
     await pressTab();
@@ -358,6 +379,14 @@ describe("Tooltip", () => {
     await userEvent.click(trigger());
     expect(onClick).toHaveBeenCalledOnce();
     expect(parentClick).toHaveBeenCalledOnce();
+  });
+
+  it("reads as shown outside any container that hides its controls", async () => {
+    function Probe() {
+      return <span data-probe="" data-hidden={String(useContext(TooltipsHidden))} />;
+    }
+    const host = await render(<Probe />);
+    expect(host.querySelector("[data-probe]")!.getAttribute("data-hidden")).toBe("false");
   });
 
   it("closes as the container it is in hides, and opens again as usual after", async () => {

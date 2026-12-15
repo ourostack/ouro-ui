@@ -294,6 +294,18 @@ describe("Ouro check's design rules", () => {
     assert.ok(jank[0]!.samples!.every((ms) => ms > BUDGETS.jank), JSON.stringify(jank[0]!.samples));
   });
 
+  test("a starved runner leaves a slow step unjudged and says so, and a healthy runner still fails it", async () => {
+    const slow = page(`<button id="open" type="button" aria-expanded="false">Show the plan</button><div id="panel" hidden>The plan.</div><div style="height:1200px"></div><script>const open = document.getElementById("open"); open.addEventListener("click", () => { const start = performance.now(); while (performance.now() - start < 400); const shown = open.getAttribute("aria-expanded") === "true"; open.setAttribute("aria-expanded", String(!shown)); document.getElementById("panel").hidden = shown; });</script>`);
+    const folder = site("starved", { "slow.html": slow });
+    const options = { targets: [folder], sizes: [[1440, 900]] as [number, number][], themes: ["light"], chromium, log: quiet };
+    const healthy = await check({ ...options, out: dir("starved-healthy") });
+    assert.equal(healthy.unjudged, undefined);
+    assert.equal(healthy.gated.filter((f) => f.rule === "jank").length, 1);
+    const starved = await check({ ...options, out: dir("starved-slow"), calibration: { baselineMs: 0.0001, factor: 1 } });
+    assert.match(starved.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
+    assert.deepEqual(starved.findings.filter((f) => f.rule === "jank"), []);
+  });
+
   test("skips duplicate panel findings, unreachable openers, and unstable or reshaped reveal cards", async () => {
     const panels = page(
       `<button id="open" type="button" aria-expanded="false">Open</button>` +

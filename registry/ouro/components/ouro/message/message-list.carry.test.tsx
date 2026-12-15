@@ -870,4 +870,117 @@ describe("MessageList carry and reach", () => {
     part.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -45, bubbles: true }));
     expect(partialCarried()).toBeCloseTo(remaining, 0);
   });
+
+  it("reads clearJump geometry before marking data-ouro-message-list-jump-guard and skips unchanged marks on repeat scrollend", async () => {
+    const items = (first: number, count = 40) => conversation(count).map((item) => ({ ...item, tall: item.id === 0 ? first : 60 }));
+    const list = (first: number, count = 40) => (
+      <MessageList label="Conversation" style={{ height: 400, width: 360 }} windowing={false} springy={false}>
+        {items(first, count).map((item) => (
+          <Message key={item.id} id={`cj-${item.id}`} role="assistant" name="Ouro">
+            <div style={{ height: item.tall }} />
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const { scroller, root } = await render(list(200));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    let timeline = 1000;
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    await scrollTo(scroller, scroller.scrollHeight - scroller.clientHeight - 200);
+    // Append one message while scrolled up so jumpRoomRef is mounted for clearJump's read-before-mark path.
+    await act(async () => root.render(list(200, 41)));
+    clock.now += 10_000;
+    timeline += 10_000;
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+    await act(async () => root.render(list(320, 41)));
+    await expect.poll(() => content.style.translate).not.toBe("");
+    clock.now += 10_000;
+    timeline += 10_000;
+    const order: string[] = [];
+    const setAttr = scroller.setAttribute.bind(scroller);
+    const attrSpy = vi.spyOn(scroller, "setAttribute").mockImplementation((name, value) => {
+      if (name === "data-ouro-message-list-jump-guard") order.push(`mark:${value}`);
+      return setAttr(name, value);
+    });
+    const jumpBtn = scroller.closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>("[data-ouro-message-list-jump]")!;
+    const origRect = jumpBtn.getBoundingClientRect.bind(jumpBtn);
+    const rectSpy = vi.spyOn(jumpBtn, "getBoundingClientRect").mockImplementation(() => {
+      order.push("read");
+      return origRect();
+    });
+    try {
+      scroller.dispatchEvent(new Event("scrollend"));
+      vi.advanceTimersByTime(80);
+      expect(content.style.translate).toBe("");
+      // clearJump read geometry before marking data-ouro-message-list-jump-guard, and a second scrollend skips unchanged marks.
+      const readAt = order.indexOf("read");
+      const markAt = order.indexOf("mark:ran");
+      expect(readAt).toBeGreaterThanOrEqual(0);
+      expect(markAt).toBeGreaterThan(readAt);
+      order.length = 0;
+      scroller.dispatchEvent(new Event("scrollend"));
+      vi.advanceTimersByTime(80);
+      expect(order.filter((entry) => entry.startsWith("mark:"))).toEqual([]);
+    } finally {
+      attrSpy.mockRestore();
+      rectSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a slow wheel burst's longest gap through coalesced events, and resets it once the wheel rests", async () => {
+    const clock = { now: 10_000 };
+    let timeline = 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    vi.spyOn(document.timeline, "currentTime", "get").mockImplementation(() => timeline);
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const { scroller, rerender } = await render(<Chat items={conversation(200, 100)} windowing={false} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 800);
+    await settle(scroller);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // Slow-frame burst: wheel 1 -> 70 ms -> wheel 2 -> 2 ms (coalesced) -> wheel 3.
+      // Keeping the longest gap (70 ms) holds the burst open for 140 ms rather than shrinking to 80 ms.
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      clock.now += 70;
+      timeline += 70;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      clock.now += 2;
+      timeline += 2;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      await rerender(<Chat items={conversation(205, 95)} windowing={false} springy={false} />);
+      await expect.poll(() => content.style.translate).not.toBe("");
+      // 100 ms past wheel 3: past the 80 ms base rest, still inside 2 * 70 = 140 ms.
+      clock.now += 100;
+      timeline += 100;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).not.toBe("");
+      // Past 140 ms: wheel rests, pays the carry, and resets wheelGap to 0.
+      clock.now += 60;
+      timeline += 60;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).toBe("");
+      // A fresh turn later starts with wheelGap 0, so a single wheel event rests in 80 ms rather than 2 * WHEEL_GAP (240 ms).
+      clock.now += 200;
+      timeline += 200;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+      await rerender(<Chat items={conversation(210, 90)} windowing={false} springy={false} />);
+      await expect.poll(() => content.style.translate).not.toBe("");
+      clock.now += 100;
+      timeline += 100;
+      vi.advanceTimersByTime(80);
+      await frame();
+      expect(content.style.translate).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

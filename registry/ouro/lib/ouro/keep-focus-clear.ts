@@ -62,8 +62,10 @@ const CANDIDATES: Record<Place, Place[]> = {
  * covers and the stack has rested since its last move, provided the control focus is on is not covered
  * at the bottom. A pointer's focus does not move the stack to the top. A move
  * cross-fades in opacity in both motion settings, because the stack hangs from the other edge once it
- * has moved.
+ * has moved. A press on the stack while it fades out to move keeps it where it is, so the press ends on
+ * the button it began on.
  *
+ * @claim "A press on the stack while it fades out" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > the fade > keeps the stack where it is for a press on it while it fades out to move, and moves it for the next keyboard focus it covers (#6151))
  * @claim "Keeps the control keyboard focus is on out" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > moves the stack to the top when focus lands under it at the page's end, and back once focus has left and it has rested)
  * @claim "While toasts show, the page's scroll padding" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > sets the page's scroll padding to the stack's height while toasts show, and gives back the app's own value after)
  * @claim "so the browser scrolls a control it brings into view above the stack" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > lets the browser scroll a control above a stack in the middle of the page, and leaves the stack at the bottom)
@@ -204,6 +206,13 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
     };
   }
 
+  /** Stops a move that is fading out, if one is: the stack fades back in where it is. */
+  function stay(): void {
+    stopFade();
+    viewport.removeAttribute("data-ouro-toaster-fading");
+    fading = false;
+  }
+
   /** Ends a move: the stack is where it was sent, it rests SETTLE_MS, and focus is looked at again, as it may have moved while the stack faded. */
   function land(next: Place): void {
     stopFade();
@@ -315,8 +324,11 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   const onFocusOut = (event: FocusEvent) => {
     if (!event.relatedTarget) later();
   };
-  const onPointerDown = () => {
+  // A press on the stack while it fades out to move keeps it where it is: a move that landed before the release would
+  // send the release, and so the click, to whatever was under the stack (#6151).
+  const onPointerDown = (event: PointerEvent) => {
     pointing = true;
+    if (viewport.contains(event.target as Node)) stay();
   };
   // A key press or the wheel ends the browser's turn: focus is looked at before the person's scroll, as the turn's end would.
   const endTurn = () => {

@@ -1,4 +1,4 @@
-import { Profiler, type ReactNode } from "react";
+import { Activity, Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -381,6 +381,22 @@ describe("ConversationList windowing", () => {
     await view.rerender(<ConversationList label="Conversations" items={many(200, (index) => (index === 0 ? { context: "Replied in a thread" } : {}))} onSelect={() => {}} />);
     await frames();
     expect(second()).toBeGreaterThan(before);
+  });
+
+  it("reads no style to find the boxes around it again when an Activity hides it and shows it again, and still follows a scroll", async () => {
+    const list = (mode: "visible" | "hidden") => <Activity mode={mode}><ConversationList label="Conversations" items={many(200)} onSelect={() => {}} /></Activity>;
+    const view = await render(list("visible"));
+    await frames();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await view.rerender(list("hidden"));
+    await view.rerender(list("visible"));
+    await frames();
+    const around = styles.mock.calls.filter(([element]) => element.contains(view.list()));
+    styles.mockRestore();
+    expect(around).toEqual([]);
+    await scrollPane(view.pane, 3000);
+    // The window moved with the scroll: rows far down the list render, in view (the first row stays, as the Tab stop).
+    await expect.poll(() => view.rows().some((row) => Number(titleOf(row)!.slice(1)) > 30 && inView(row, view.pane))).toBe(true);
   });
 
   it("reads the visual viewport's height once, and again only after the viewport resizes, however often the list renders", async () => {

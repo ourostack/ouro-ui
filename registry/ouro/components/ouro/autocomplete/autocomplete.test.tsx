@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { caretRect, filterItems, findMatch, matchAt } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -238,6 +238,47 @@ describe("Autocomplete", () => {
     });
     await act(async () => view.control.focus());
     await expect.poll(listbox).toBeNull();
+  });
+
+  it("opens and closes the list again after the first open, and mounts no list before the field is focused", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    expect(listbox()).toBeNull();
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
+    await userEvent.keyboard(" @av");
+    await expect.poll(labels).toEqual(["Avery Kim"]);
+  });
+
+  it("reads its portal container only after the field is focused, and not again while the list stays closed", async () => {
+    let reads = 0;
+    const container = {
+      get current() {
+        reads += 1;
+        return null;
+      },
+    };
+    const field = (label: string) => (
+      <OuroProvider portalContainer={container}>
+        <Autocomplete triggers={[peopleTrigger]}>
+          <TextArea label={label} />
+        </Autocomplete>
+      </OuroProvider>
+    );
+    const view = await render(field("Message"));
+    await view.rerender(field("Message again"));
+    expect(reads).toBe(0);
+    await act(async () => view.control.focus());
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    const warm = reads;
+    await view.rerender(field("Message once more"));
+    await view.rerender(field("Message at last"));
+    expect(reads).toBe(warm);
   });
 
   it("keeps the list open on focus when the trigger follows other words", async () => {
@@ -1241,5 +1282,22 @@ describe("Autocomplete first frame", () => {
     await type(control, "@");
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("sameAutocompleteMatch", () => {
+  const match = { trigger: 0, start: 3, query: "av" };
+
+  it("counts two absent matches as unchanged, so plain typing sets no state", () => {
+    expect(sameAutocompleteMatch(null, null)).toBe(true);
+    expect(sameAutocompleteMatch(match, null)).toBe(false);
+    expect(sameAutocompleteMatch(null, match)).toBe(false);
+  });
+
+  it("tells matches apart by trigger, start and query", () => {
+    expect(sameAutocompleteMatch(match, { ...match })).toBe(true);
+    expect(sameAutocompleteMatch(match, { ...match, query: "avi" })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, start: 4 })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, trigger: 1 })).toBe(false);
   });
 });

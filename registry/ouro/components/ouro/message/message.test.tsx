@@ -1030,6 +1030,12 @@ describe("Message context", () => {
     );
     const context = message.querySelector<HTMLElement>("[data-ouro-message-context]")!;
     expect(getComputedStyle(context).color).not.toBe(getComputedStyle(bubbleOf(message)).color);
+    const mine = await render(
+      <Message variant="chat" role="user" name="Bo">
+        Mine
+      </Message>,
+    );
+    expect(mine.host.querySelector("[data-ouro-message-content]")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
     const raised = await render(
       <Message variant="chat" role="user" bubble="raised" name="Priya Okafor" context="Replied in thread">
         Count me in.
@@ -1795,6 +1801,32 @@ describe("Message statusMark", () => {
 });
 
 describe("Message chat", () => {
+
+  it("joins a standalone message's corner to a continued sibling by its own rule, and leaves that rule to the list inside a list's layer", async () => {
+    const layer = createRowLayer<MessageBarData>();
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Ana">
+          Alone
+        </Message>
+        <RowLayerContext.Provider value={layer as RowLayer<unknown>}>
+          <Message variant="chat" role="user" name="Bo">
+            Listed
+          </Message>
+        </RowLayerContext.Provider>
+      </>,
+    );
+    const [alone, listed] = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")];
+    expect(alone!.className).toContain("group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr)");
+    expect(listed!.className).not.toContain("group-has-[+[data-continued]]");
+    const raised = await render(
+      <Message variant="chat" bubble="raised" role="assistant" name="Ana">
+        Raised
+      </Message>,
+    );
+    expect(raised.host.querySelector("[data-ouro-message-content]")!.className).not.toContain("group-has-[+[data-continued]]");
+    expect(raised.host.querySelector("article")!.className).not.toContain("group-has-[+[data-continued]]");
+  });
 
   it("adds time, continued runs, a footer and a thread to the default layout too", async () => {
     const { host } = await render(
