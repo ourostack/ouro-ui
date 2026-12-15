@@ -205,7 +205,7 @@ const zoomMediaClass =
 const riseClass =
   "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
   "motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast) " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[grid-template-rows:calc(var(--ouro-card-fv,0)*1fr)] " +
+  "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[grid-template-rows:var(--ouro-card-rise,0fr)] " +
   "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[opacity:var(--ouro-card-fv,0)]";
 // The band a rising title lies on: the card's surface as glass over the media, so the picture reads through it, and
 // solid where the browser cannot blur behind it, the person asks for less transparency or more contrast, or forced
@@ -439,7 +439,7 @@ export function Card(props: CardProps): JSX.Element {
         rootSizes[variant][size],
         linked && linkRoot,
         rise && riseFocusRing,
-        (zoom || reveal) && "group/card has-focus-visible:[--ouro-card-fv:1]",
+        (zoom || reveal) && "group/card has-focus-visible:[--ouro-card-fv:1] has-focus-visible:[--ouro-card-rise:1fr]",
         linked && raiseControlsClass,
         className,
       ),

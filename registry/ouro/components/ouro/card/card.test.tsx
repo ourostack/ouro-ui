@@ -1010,6 +1010,15 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     expect(reveal.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom);
   });
 
+  it("opens a rising description's row from 0px on keyboard focus, with the pointer away", async () => {
+    const { card } = await render(tile({ revealDescription: "rise" }));
+    const reveal = card.querySelector<HTMLElement>('[data-card-reveal="rise"]')!;
+    const rows = () => getComputedStyle(reveal).gridTemplateRows;
+    expect(rows()).toBe("0px");
+    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ focusVisible: true } as FocusOptions);
+    await settled(reveal, () => parseFloat(rows())).toBeGreaterThan(0);
+  });
+
   it("grows a rising card's picture with zoomMedia too", async () => {
     const { card } = await render(tile({ revealDescription: "rise", zoomMedia: true }));
     const picture = card.querySelector<HTMLElement>("[data-picture]")!;
