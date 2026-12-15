@@ -13,7 +13,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import { footerClass, iosBackdrop, sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
-import { dialogSizes, dialogSizeWarning, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
+import { dialogSizes, dialogSizeWarning, guardDialogFocusListeners, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
 export type { DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
@@ -279,6 +279,7 @@ export function DialogPopupUnchecked({
  */
 function useHeldTop(): (popup: HTMLElement) => () => void {
   return useCallback((popup: HTMLElement) => {
+    const unguardFocus = guardDialogFocusListeners(popup);
     const viewport = popup.parentElement!;
     // Where the popup's top is held, from the viewport's top: where the viewport centred it when it opened.
     let held: number | undefined;
@@ -337,6 +338,7 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
       screen.disconnect();
       // Stryker disable next-line CallExpression: as above.
       state.disconnect();
+      unguardFocus();
     };
   },
   // Stryker disable next-line ArrayDeclaration: the callback reads nothing from render, so any dependency list keeps it.
