@@ -1958,9 +1958,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     else pendingTrack = buildNextTrack;
   }
   useLayoutEffect(() => {
-    if (pendingTrack) trackRef.current = pendingTrack();
+    if (pendingTrack) {
+      trackRef.current = pendingTrack();
+      return;
+    }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: const track already prefers stateTrack whenever stateTrack.gen > trackRef.current.gen; syncing trackRef.current here only drops the stale ref.
-    else if (stateTrack.gen > trackRef.current.gen) trackRef.current = stateTrack;
+    if (stateTrack.gen > trackRef.current.gen) trackRef.current = stateTrack;
   });
   const latest = useRef(all);
   useLayoutEffect(() => {
@@ -3708,7 +3711,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const check = (directSlots: boolean) => {
       const currentKeys = viewRef.current.keys;
       const now = messages();
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral,MethodExpression: fast path skips redundant scans on pure windowing slot redraws when keys are unchanged and nothing is busy or waiting; falling through produces the same state and speech.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral,MethodExpression,BlockStatement: fast path skips redundant scans on pure windowing slot redraws when keys are unchanged and nothing is busy or waiting; falling through produces the same state and speech.
       if (directSlots && viewRef.current.windowed && currentKeys === lastKeys && waiting.size === 0 && !now.some(busy)) {
         known = now;
         // Stryker disable next-line ConditionalExpression,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements on direct-slot redraws only skips reading textContent again.
