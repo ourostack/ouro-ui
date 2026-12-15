@@ -427,10 +427,11 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   const root = createRoot(host);
   roots.push(root);
   let insertedDrawn = false;
+  let drawnAt = "";
   const list = (ids: number[]) => (
     <MessageList label="Conversation" style={{ height: 300 }}>
       {ids.map((id) => (
-        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) insertedDrawn = true; } : undefined}>
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) { insertedDrawn = true; drawnAt = `${new Error().stack}`; } } : undefined}>
           {`Message ${id}: ${"step ".repeat(12)}`}
         </Message>
       ))}
@@ -480,7 +481,7 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   }
   flushSync(() => root.render(list(remaining)));
   if (frames !== null) {
-    expect(insertedDrawn).toBe(false);
+    expect(insertedDrawn, `the inserted row drew inside the commit, at:${drawnAt}`).toBe(false);
     frames.release();
     await expect.poll(() => insertedDrawn).toBe(true);
   }
