@@ -52,6 +52,7 @@ import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 
@@ -500,6 +501,7 @@ interface ModelItemsProps {
  * models marked `more` (but the chosen one) wait under a More models row at the end.
  */
 function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onValueChange, searchable, query, searchPlaceholder, emptyLabel, footer }: ModelItemsProps): JSX.Element {
+  const scrollRef = useKeyboardScrollable<HTMLDivElement>(true);
   const row = choice({ "data-ouro-control": "model-picker", "data-ouro-part": "option" });
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
@@ -535,7 +537,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   if (!searchable) {
     return (
       <>
-        <div data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div ref={scrollRef} data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {items}
         </div>
         {footerOf(footer)}
@@ -564,7 +566,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       <BaseMenu.Empty data-slot="model-picker-empty" className={emptyClass}>
         {emptyLabel}
       </BaseMenu.Empty>
-      <BaseMenu.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
+      <BaseMenu.List ref={scrollRef} data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
         {items}
       </BaseMenu.List>
       {footerOf(footer)}
