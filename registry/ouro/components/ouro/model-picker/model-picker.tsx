@@ -537,7 +537,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   if (!searchable) {
     return (
       <>
-        <div ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           {items}
         </div>
         {footerOf(footer)}
@@ -566,7 +566,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       <BaseMenu.Empty data-slot="model-picker-empty" className={emptyClass}>
         {emptyLabel}
       </BaseMenu.Empty>
-      <BaseMenu.List ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border">
+      <BaseMenu.List ref={scrollRef} data-ouro-control="model-picker" data-ouro-part="list" data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 border-t border-solid border-border outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         {items}
       </BaseMenu.List>
       {footerOf(footer)}
