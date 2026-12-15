@@ -197,15 +197,15 @@ const highlightTones = {
 
 /**
  * The marks' looks with `highlightStyle="calm"`: a soft rounded tint and no line, except under
- * forced colours, which have no tints and so draw the underline. `destructive` and `warning` keep
+ * forced colours and increased contrast, which draw the underline. `destructive` and `warning` keep
  * their wavy underline.
  *
  * @internal
  */
 const calmTones = {
-  primary: "rounded-ouro-sm bg-primary/15 forced-colors:underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
-  secondary: "rounded-ouro-sm bg-muted forced-colors:underline decoration-muted-foreground decoration-dotted decoration-2 underline-offset-4",
-  success: "rounded-ouro-sm bg-success/15 forced-colors:underline decoration-success decoration-dotted decoration-2 underline-offset-4",
+  primary: "rounded-ouro-sm bg-primary/15 forced-colors:underline contrast-more:underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
+  secondary: "rounded-ouro-sm bg-muted forced-colors:underline contrast-more:underline decoration-muted-foreground decoration-dotted decoration-2 underline-offset-4",
+  success: "rounded-ouro-sm bg-success/15 forced-colors:underline contrast-more:underline decoration-success decoration-dotted decoration-2 underline-offset-4",
   destructive: highlightTones.destructive,
   warning: highlightTones.warning,
 } as const;

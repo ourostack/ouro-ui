@@ -162,7 +162,8 @@ export interface TextAreaOwnProps {
    * How `primary`, `secondary` and `success` highlights look. `"line"` draws a dotted underline
    * on a faint tint, so colour is not the only sign of a mark. `"calm"` draws a soft rounded tint
    * with no line, for a draft where marks should not compete with the words; forced colours
-   * still draw the underline, and screen readers still hear each label. `destructive` and
+   * and increased contrast draw an underline, and screen readers hear each label. Keep the
+   * labels accessible, and where authors mix, give a cue that is not colour alone, not just a legend. `destructive` and
    * `warning` marks stay wavy in both.
    * @default "line"
    */
@@ -332,6 +333,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
   const variant = Object.hasOwn(textAreaVariants, variantProp) ? (variantProp as keyof typeof textAreaVariants) : "outline";
   const size = Object.hasOwn(textAreaSizes, sizeProp) ? (sizeProp as keyof typeof textAreaSizes) : "md";
 
+  const highlightStyle = highlightStyleProp === "calm" ? "calm" : "line";
   useDevWarnings(
     "TextArea",
     process.env.NODE_ENV !== "production"
@@ -350,7 +352,6 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  const highlightStyle = highlightStyleProp === "calm" ? "calm" : "line";
   const highlighting = highlights !== undefined;
   const marked = useHighlights(textareaRef, highlights, rest.value, rest.defaultValue);
 
