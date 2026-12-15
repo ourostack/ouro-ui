@@ -1470,6 +1470,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
   const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string }>();
+  // A reappearance is held one frame: an overlay that unmounts right after its exit's last frame was leaving, not flickering.
+  let pendingTransient: { element: Element; finding: Finding }[] = [];
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1757,7 +1759,14 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
+  function flushTransient(): void {
+    const held = pendingTransient;
+    pendingTransient = [];
+    for (const { element, finding } of held) if (element.isConnected) record(finding, element);
+  }
+
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
+    flushTransient();
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
       if (state.hidden) return "vanished-hidden";
@@ -1812,17 +1821,20 @@ function createWatch(hooks: Hooks): LayoutWatch {
           }
         }
         if (ancestorReappeared) continue;
-        record({
-          measure: "transientDisappearances",
-          phase,
-          element: describe(item.element),
-          measurement: item.reason,
-          frame,
-          atMs: Math.round(atMs),
-          valuePx: item.beforeBox.height,
-          before: item.beforeBox,
-          after: item.afterBox,
-        }, item.element);
+        pendingTransient.push({
+          element: item.element,
+          finding: {
+            measure: "transientDisappearances",
+            phase,
+            element: describe(item.element),
+            measurement: item.reason,
+            frame,
+            atMs: Math.round(atMs),
+            valuePx: item.beforeBox.height,
+            before: item.beforeBox,
+            after: item.afterBox,
+          },
+        });
       }
     }
   }
@@ -2347,6 +2359,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     },
     stop() {
       active = false;
+      flushTransient();
       for (const event of inputEvents) window.removeEventListener(event, onInput, true);
       for (const event of discreteInputEvents) window.removeEventListener(event, onDiscreteInput, true);
       for (const event of promptEvents) window.removeEventListener(event, onPrompt, true);

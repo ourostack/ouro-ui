@@ -461,6 +461,30 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-collapsed",
         ],
         [
+          "an exit whose last frame shows the element again, then unmounts it",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           await frames(1);
+           cap.remove();`,
+          false,
+          null,
+        ],
+        [
+          "an element that reappears and stays mounted for several frames",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           await frames(3);
+           cap.remove();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "status cap stays visible throughout transition",
           frameHtml(),
           `const editor = document.getElementById("editor");
