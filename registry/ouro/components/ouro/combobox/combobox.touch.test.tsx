@@ -406,6 +406,7 @@ describe("Combobox on a phone", () => {
       const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
       expect(getComputedStyle(body).paddingTop).toBe("0px");
       await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+      expect(footer.style.borderTopStyle).toBe("solid");
       await expect.poll(() => getComputedStyle(footer).borderTopStyle).toBe("solid");
       expect(getComputedStyle(footer).borderTopWidth).toBe("1px");
       await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
