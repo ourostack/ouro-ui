@@ -4,7 +4,6 @@ import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
-  startTransition,
   useCallback,
   useEffect,
   useId,
@@ -1147,15 +1146,15 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     overscanFrame.current = 0;
     if (immediate !== null) setRange(immediate);
     if (deferred !== null) {
-      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once.
+      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once. Each step is a few rows, so
+      // it renders as an ordinary update: in a transition, the syncs a scroll or a resize runs each frame would interrupt it.
       let drawn: readonly [number, number] = immediate ?? was;
       const step = () => {
         overscanFrame.current = 0;
         drawn = stepConversationOverscan(drawn, deferred);
-        const next = drawn;
-        startTransition(() => setRange(next));
+        setRange(drawn);
         // Stryker disable next-line ConditionalExpression,LogicalOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
-        if (next[0] !== deferred[0] || next[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);
+        if (drawn[0] !== deferred[0] || drawn[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);
       };
       overscanFrame.current = requestAnimationFrame(step);
     }
