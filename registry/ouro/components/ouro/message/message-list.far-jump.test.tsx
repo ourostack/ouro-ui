@@ -437,11 +437,12 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
     </MessageList>
   );
   const settle = async (scroller: HTMLElement) => {
-    let last = -1;
+    let last = "";
     await expect.poll(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     }, { interval: 0 }).toBe(true);
     await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 16 }).toBeNull();
