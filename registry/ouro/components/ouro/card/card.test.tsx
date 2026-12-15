@@ -830,7 +830,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     const frame = picture.parentElement!.parentElement!;
     const before = card.getBoundingClientRect();
     expect(warn).not.toHaveBeenCalled();
-    expect(getComputedStyle(picture).scale).toBe("none");
+    expect(getComputedStyle(picture).scale).toBe("1");
     await userEvent.hover(card.querySelector("h3")!);
     await settled(picture, () => getComputedStyle(picture).scale).toBe("1.03");
     expect(card.getBoundingClientRect().height).toBe(before.height);
@@ -839,7 +839,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     const [x, y] = center(share);
     expect(document.elementFromPoint(x, y)?.closest("[data-share]")).toBe(share);
     await commands.parkPointer();
-    await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
+    await settled(picture, () => getComputedStyle(picture).scale).toBe("1");
     const start = document.createElement("button");
     card.parentElement!.prepend(start);
     start.focus();
@@ -848,7 +848,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     start.focus();
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await userEvent.hover(card.querySelector("h3")!);
-    await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
+    await settled(picture, () => getComputedStyle(picture).scale).toBe("1");
   });
 
   it("hides a revealDescription card's description only where the pointer can hover, so a stylus that cannot still sees it", () => {
