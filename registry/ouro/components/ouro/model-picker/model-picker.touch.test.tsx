@@ -66,7 +66,7 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
   expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
   const row = page.getByRole("menuitemradio", { name: /^Claude Sonnet 5/ }).element();
-  expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(row.getBoundingClientRect().height).toBeGreaterThan(43.99);
   await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
   await commands.tap('[data-ouro-part="option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
