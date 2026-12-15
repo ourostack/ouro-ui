@@ -205,8 +205,12 @@ const zoomMediaClass =
 const riseClass =
   "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
   "motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast) " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/card:not-group-has-[:focus-visible]/card:grid-rows-[0fr] " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/card:not-group-has-[:focus-visible]/card:opacity-0";
+  "pointer-fine:[@media(hover:hover)]:grid-rows-[0fr] " +
+  "pointer-fine:[@media(hover:hover)]:opacity-0 " +
+  "pointer-fine:[@media(hover:hover)]:group-hover/card:grid-rows-[1fr] " +
+  "pointer-fine:[@media(hover:hover)]:group-has-[:focus-visible]/card:grid-rows-[1fr] " +
+  "pointer-fine:[@media(hover:hover)]:group-hover/card:opacity-100 " +
+  "pointer-fine:[@media(hover:hover)]:group-has-[:focus-visible]/card:opacity-100";
 // The band a rising title lies on: the card's surface as glass over the media, so the picture reads through it, and
 // solid where the browser cannot blur behind it, the person asks for less transparency or more contrast, or forced
 // colours paint it. A theme with no card color gets the page's background, as the card itself shows. The glass is a
@@ -224,7 +228,9 @@ const riseGlassClass =
   "forced-colors:bg-[Canvas] forced-colors:backdrop-filter-none forced-colors:border-t forced-colors:border-solid";
 const revealClass =
   "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast) " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/card:not-group-has-[:focus-visible]/card:opacity-0";
+  "pointer-fine:[@media(hover:hover)]:opacity-0 " +
+  "pointer-fine:[@media(hover:hover)]:group-hover/card:opacity-100 " +
+  "pointer-fine:[@media(hover:hover)]:group-has-[:focus-visible]/card:opacity-100";
 
 // Below the breakpoint the header's action drops under the title, at the start.
 const headerStacked = { sm: "max-sm:flex-col max-sm:gap-3", md: "max-md:flex-col max-md:gap-3" } as const;
