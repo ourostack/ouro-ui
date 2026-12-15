@@ -85,7 +85,8 @@ let pointerAt: { x: number; y: number } | null = null;
 // and sends pointerover (WebKit, a moment later, pointermove too) where it already was. The page moved, not the person.
 const resting = new WeakSet<Event>();
 // What the pointer last moved onto itself: a row drawn under a pointer that has stayed still is not one it went to.
-let movedOnto: Element | null = null;
+// Held weakly, so a row removed from the page while hovered is not kept alive by it.
+let movedOnto: WeakRef<Element> | null = null;
 const still = (event: PointerEvent) => event.clientX === pointerAt?.x && event.clientY === pointerAt.y;
 /* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
 // Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
@@ -101,7 +102,7 @@ if (typeof document !== "undefined") {
     (event) => {
       // Stryker disable next-line ConditionalExpression,CallExpression: Chromium, where the mutants run, sends no pointermove for a pointer that has not moved; the WebKit runs of the tests hold it.
       if (still(event)) resting.add(event);
-      else movedOnto = event.target instanceof Element ? event.target : null;
+      else movedOnto = event.target instanceof Element ? new WeakRef(event.target) : null;
       // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: a finger leaves nothing resting; no browser test can move a touch pointer without lifting it.
       pointerAt = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
     },
@@ -109,7 +110,7 @@ if (typeof document !== "undefined") {
     { capture: true, passive: true },
   );
   // A press is the person's too: a click on a row drawn under a pointer that stayed still goes to that row.
-  document.addEventListener("pointerdown", (event) => void (movedOnto = event.target as Element | null), {
+  document.addEventListener("pointerdown", (event) => void (movedOnto = event.target instanceof Element ? new WeakRef(event.target) : null), {
     capture: true,
     // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event.
     passive: true,
@@ -294,7 +295,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   else if (pointerAt !== null && root.matches(":hover")) {
     const hit = doc.elementFromPoint(pointerAt.x, pointerAt.y);
     const pointed = hit !== null && hit.matches(":hover") ? rowOf(hit) : null;
-    const under = pointed !== null && pointed.contains(movedOnto) ? pointed : null;
+    const under = pointed !== null && pointed.contains(movedOnto?.deref() ?? null) ? pointed : null;
     // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: a touch's lingering hover is the tap handler's to decide; no browser test can make one before the layer arrives. Forcing the whole condition true calls show(null, "pointer", false) when under is null, which is a no-op: row and via are freshly null at the top of this effect, so show's own (next === row && to === via) guard already returns before anything happens.
     if (under !== null && lastInput() !== "touch") show(under, "pointer", false);
     // A row drawn under the pointer shows on the pointer's first move, as one `over` turned away does.

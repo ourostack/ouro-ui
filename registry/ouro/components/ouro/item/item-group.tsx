@@ -84,6 +84,13 @@ export type ItemGroupProps = Omit<HTMLAttributes<HTMLDivElement>, keyof ItemGrou
 
 // The group sets its Items' frame: no outline of their own, and padding in an outlined group.
 // A row a person chooses keeps its padding and corners in a divided or plain group, so its selected colour has room.
+// Mirrors Item's own test for a row a person chooses from, on the row's props.
+function chooses(row: ReactNode) {
+  if (!isValidElement<{ href?: unknown; onSelect?: unknown; selected?: unknown }>(row)) return false;
+  const { href, onSelect, selected } = row.props;
+  return href === undefined ? onSelect !== undefined : selected !== undefined;
+}
+
 const choosable = "[&_[data-ouro=item][data-choosable]]:rounded-ouro-lg [&_[data-ouro=item][data-choosable]]:px-3";
 const plain =
   "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]]:px-0 [&_[data-ouro=item]:where([data-linked])]:px-2 " + choosable;
@@ -180,6 +187,7 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
   const counts = resolveColumns(columnsProp);
   const gridHairlines = counts !== null && variant !== "plain";
   const rows = Children.toArray(children);
+  const hasChoosable = rows.some(chooses);
   useAppearanceClassNameCheck(
     "ItemGroup",
     className,
@@ -219,7 +227,7 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
     <div {...wrapper} data-ouro="item-group" className={cn("group/item-group flex min-w-0 flex-col gap-2", className)}>
       {label && (
         // Lined up with the rows' text when they keep padding to show a selected row.
-        <div id={labelId} className={cn("text-sm font-medium text-muted-foreground", variant !== "outline" && "group-has-[[data-choosable]]/item-group:px-3")}>
+        <div id={labelId} className={cn("text-sm font-medium text-muted-foreground", variant !== "outline" && hasChoosable && "px-3")}>
           {label}
         </div>
       )}
