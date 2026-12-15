@@ -319,6 +319,18 @@
   initial-value: 0;
 }
 
+@keyframes ouro-fade-scroll {
+  0%, 1% {
+    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+  }
+  2%, 98% {
+    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
+  99%, 100% {
+    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+  }
+}
+
 @keyframes ouro-spin {
   to {
     rotate: 1turn;

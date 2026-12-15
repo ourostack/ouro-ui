@@ -1,0 +1,1 @@
+- Fix: `ouro-fade-scroll` (`ouro-base.css`) falls back to a scroll-driven animation (`animation-timeline: scroll(self inline)`) when `data-before` and `data-more` are absent, so a static server-rendered `FamilyBar` fades cut-off edges without client script.

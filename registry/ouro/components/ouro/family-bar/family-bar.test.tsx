@@ -367,6 +367,33 @@ describe("FamilyBar", () => {
     expect(at.right).toBeLessThanOrEqual(box.right + 1);
   });
 
+  it.each(["ltr", "rtl"] as const)("fades a cut-off row from the server HTML alone without script in %s, and draws no fade when it fits", async (dir) => {
+    if (!CSS.supports("animation-timeline", "scroll(self inline)")) return;
+    await page.viewport(320, 640);
+    const host = document.createElement("div");
+    if (dir === "rtl") host.dir = "rtl";
+    document.body.append(host);
+    mounted.push(host);
+    host.innerHTML = renderToString(<FamilyBar links={sites} />);
+    const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+    expect(row.hasAttribute("data-before")).toBe(false);
+    expect(row.hasAttribute("data-more")).toBe(false);
+    expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+    const mask = () => getComputedStyle(row).maskImage;
+    await expect.poll(mask).toContain(dir === "rtl" ? "to left" : "to right");
+    expect(mask().match(/rgba\(0, 0, 0, 0\)|transparent/g)).toHaveLength(1);
+    const max = row.scrollWidth - row.clientWidth;
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * (max / 2);
+    await expect.poll(() => mask().match(/rgba\(0, 0, 0, 0\)|transparent/g)?.length).toBe(2);
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max;
+    await expect.poll(() => mask().match(/rgba\(0, 0, 0, 0\)|transparent/g)?.length).toBe(1);
+    expect(mask()).toContain(dir === "rtl" ? "to right" : "to left");
+    // A row that fits draws no fade without script either.
+    await page.viewport(1024, 768);
+    await expect.poll(() => row.scrollWidth <= row.clientWidth).toBe(true);
+    await expect.poll(mask).toBe("none");
+  });
+
   it("keeps no scroll bar on a row that fits", async () => {
     const { row } = await render(<FamilyBar links={sites} />);
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
