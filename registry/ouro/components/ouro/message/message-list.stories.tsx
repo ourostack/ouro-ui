@@ -162,30 +162,33 @@ function FloatingComposer() {
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
   };
   return (
-    <textarea
-      ref={grow}
-      data-test-harness=""
-      value={draft}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        grow(event.target);
-      }}
-      placeholder="Message Ouro…"
-      rows={1}
-      className="placeholder:text-muted-foreground"
-      style={{
-        width: "100%",
-        resize: "none",
-        overflow: "hidden",
-        font: "inherit",
-        padding: "10px 14px",
-        borderRadius: "var(--radius)",
-        border: "1px solid var(--border)",
-        background: "var(--background)",
-        color: "var(--foreground)",
-        boxShadow: "var(--shadow-lg)",
-      }}
-    />
+    <div style={{ padding: "0 32px 12px" }}>
+      <textarea
+        ref={grow}
+        data-test-harness=""
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          grow(event.target);
+        }}
+        placeholder="Message Ouro…"
+        rows={1}
+        className="placeholder:text-muted-foreground"
+        style={{
+          display: "block",
+          width: "100%",
+          resize: "none",
+          overflow: "hidden",
+          font: "inherit",
+          padding: "10px 14px",
+          borderRadius: "var(--radius)",
+          border: "1px solid var(--border)",
+          background: "var(--background)",
+          color: "var(--foreground)",
+          boxShadow: "var(--shadow-lg)",
+        }}
+      />
+    </div>
   );
 }
 
@@ -835,6 +838,18 @@ function FindChat() {
 export const Find: Story = {
   args: { label: "Lunch plans", children: null },
   render: () => <FindChat />,
+  play: async ({ canvasElement }) => {
+    await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
+    const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    let still = 0;
+    let last = -1;
+    await frameUntil(() => {
+      still = scroller.scrollTop === last ? still + 1 : 0;
+      last = scroller.scrollTop;
+      return still >= 5;
+    });
+  },
 };
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { memo, useEffect, useRef, useState, type JSX } from "react";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { ChatHeader, type ChatMember } from "@/registry/ouro/components/ouro/chat-header/chat-header";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
@@ -60,7 +60,7 @@ function crewReacts(reactions: readonly Reaction[], key: ReactionKey): Reaction[
  * (radioReply): no network and no AI. Once the plan is done, or you mention the squid, or you send
  * a few messages, someone new calls: the squid, who comes to say hi in Chapter III.
  */
-export function Radio({ planned }: { planned: boolean }): JSX.Element {
+export const Radio = memo(function Radio({ planned }: { planned: boolean }): JSX.Element {
   const [channel, setChannel] = useState<ChannelId>("crew");
   useLiveCode<RadioLive>({ channel });
   const [lines, setLines] = useState<Record<ChannelId, Line[]>>(() => ({ crew: RADIO_START.crew.map((line, index) => ({ ...toLine(line), welcome: index === 0 })), captain: RADIO_START.captain.map(toLine), caller: RADIO_START.caller.map(toLine) }));
@@ -194,4 +194,4 @@ export function Radio({ planned }: { planned: boolean }): JSX.Element {
       </div>
     </div>
   );
-}
+});

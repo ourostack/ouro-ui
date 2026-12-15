@@ -1,4 +1,24 @@
-export { OLDER_CHUNK, isFlingKick, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, isFlingKick, isTailAppend, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+
+type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
+
+/**
+ * Whether `next` only appended children at the end while keeping the same windowing mode and no pending reveal.
+ *
+ * @internal
+ * @claim "Whether `next` only appended children at the end" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::isTailAppend > identifies pure tail appends in both whole and windowed modes and rejects every other change)
+ */
+function isTailAppend(last: ListView | null, next: ListView): boolean {
+  return (
+    last !== null &&
+    last.windowed === next.windowed &&
+    last.reach === null &&
+    next.reach === null &&
+    last.keys.length > 0 &&
+    next.keys.length > last.keys.length &&
+    last.keys.every((key, i) => next.keys[i] === key)
+  );
+}
 
 /**
  * How many older messages go into a list in a frame when a page of them comes at once, to keep each frame short. Shared with
@@ -46,3 +66,48 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  * @internal
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
+
+const COMPLEX_SPEECH_TAGS = new Set(
+  "BR HR TABLE TR TD TH LI UL OL PRE BLOCKQUOTE SCRIPT STYLE TEMPLATE SELECT TEXTAREA OPTION NOSCRIPT SVG".split(" "),
+);
+const BLOCK_SPEECH_TAGS = new Set(
+  "P DIV H1 H2 H3 H4 H5 H6 SECTION ARTICLE HEADER FOOTER ASIDE MAIN NAV FIGURE FIGCAPTION".split(" "),
+);
+// Escape letters inside unused text-transform utility names so Tailwind's source scanner does not emit rules for them.
+const HIDDEN_OR_TRANSFORM_CLASSES = new Set("hidden sr-only invisible uppercase lower\x63ase capita\x6cize".split(" "));
+
+/**
+ * Reads plain spoken text without `.innerText` when `el` is a single-block plain-text subtree, or `null` when `.innerText` is needed.
+ *
+ * @internal
+ */
+function plainTextWithoutLayout(el: Pick<HTMLElement, "textContent" | "children" | "childNodes">): string | null {
+  if (Object.hasOwn(el, "innerText")) return null;
+  const text = el.textContent.trim();
+  if (/[\r\n\t]| {2}/.test(text)) return null;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: fast path skips allocating the stack when el has no child elements; the loop below returns the same text.
+  if (el.children.length === 0) return text;
+  const stack: Element[] = [el as Element];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    let blocks = 0;
+    let inlineText = false;
+    for (const child of cur.childNodes) {
+      if (child.nodeType === 3) {
+        if ((child as Text).data.trim().length > 0) inlineText = true;
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const elem = child as Element;
+      const tag = elem.tagName.toUpperCase();
+      if (COMPLEX_SPEECH_TAGS.has(tag)) return null;
+      if (elem.hasAttribute("hidden") || elem.getAttribute("aria-hidden") === "true" || elem.hasAttribute("style")) return null;
+      for (const cls of elem.classList) if (HIDDEN_OR_TRANSFORM_CLASSES.has(cls)) return null;
+      if (BLOCK_SPEECH_TAGS.has(tag)) blocks++;
+      else if (elem.textContent!.trim().length > 0) inlineText = true;
+      stack.push(elem);
+    }
+    if (blocks > (inlineText ? 0 : 1)) return null;
+  }
+  return text;
+}

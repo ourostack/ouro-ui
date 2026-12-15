@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Dialog, type DialogProps } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { guardDialogFocusListeners } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 import {
   DialogBackdrop,
   DialogClose,
@@ -920,6 +921,121 @@ describe("Dialog's top edge while its content changes", () => {
     expect(height.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(top.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
+  });
+
+  it("reads the viewport's padding once per viewport height, however often its content resizes", async () => {
+    const { rerender } = await render(<KeptSteps open height={80} />);
+    await settled();
+    const viewport = dialogPopup()!.parentElement!;
+    await nextFrame();
+    await nextFrame();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await rerender(<KeptSteps open height={240} />);
+    await expect.poll(() => box().height).toBeGreaterThan(200);
+    await rerender(<KeptSteps open height={120} />);
+    await expect.poll(() => box().height).toBeLessThan(200);
+    await nextFrame();
+    expect(styles.mock.calls.filter(([node]) => node === viewport)).toHaveLength(0);
+    styles.mockRestore();
+  });
+
+  it("places a reopened popup a frame later, forcing no layout read in the reopening itself", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await rerender(<KeptSteps open={false} height={240} />);
+    await expect.poll(() => element.hidden).toBe(true);
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    element.hidden = false;
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    await expect.poll(() => tops.mock.contexts.filter((node) => node === element).length).toBeGreaterThan(0);
+    tops.mockRestore();
+  });
+
+  it("writes the popup's top only when it changes", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const real = element.style;
+    const writes: string[] = [];
+    const spy = new Proxy(real, {
+      set(target, key, value) {
+        if (key === "top") writes.push(value);
+        return Reflect.set(target, key, value);
+      },
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    Object.defineProperty(element, "style", { configurable: true, get: () => spy });
+    const viewport = element.parentElement!;
+    const before = viewport.clientWidth;
+    await page.viewport(window.innerWidth - 40, window.innerHeight);
+    await expect.poll(() => viewport.clientWidth).toBeLessThan(before);
+    await nextFrame();
+    await nextFrame();
+    delete (element as { style?: unknown }).style;
+    expect(writes).toEqual([]);
+  });
+
+  it("does not place a popup whose open state was toggled and restored before its frame, as it never moved", async () => {
+    await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    await act(async () => {
+      element.setAttribute("data-closed", "");
+      element.removeAttribute("data-closed");
+    });
+    await nextFrame();
+    await nextFrame();
+    expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
+    tops.mockRestore();
+  });
+
+  it("hands the popup its own listener methods back when the dialog unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(element, "removeEventListener")).toBe(false);
+  });
+
+  it("cancels the pending placement frame when the popup changes state again and when it unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    await nextFrame();
+    await nextFrame();
+    const requests = vi.spyOn(window, "requestAnimationFrame");
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    const pending = () => requests.mock.results[requests.mock.results.length - 1]!.value as number;
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    const first = pending();
+    element.setAttribute("data-closed", "");
+    element.removeAttribute("data-closed");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cancels).toHaveBeenCalledWith(first);
+    const second = pending();
+    cancels.mockClear();
+    await rerender(<div />);
+    expect(cancels).toHaveBeenCalledWith(second);
+    requests.mockRestore();
+    cancels.mockRestore();
   });
 
   it.each(["full", "reduced", "instant"] as const)("reopens centred before paint without a resize notification, with %s motion", async (motion) => {
@@ -2108,5 +2224,105 @@ describe("DialogContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+});
+
+let guarded: HTMLDivElement;
+const fresh = () => {
+  guarded = document.createElement("div");
+  document.body.append(guarded);
+  return guarded;
+};
+
+describe("guardDialogFocusListeners", () => {
+  afterEach(() => guarded.remove());
+
+  it("never attaches a bubbling focusin listener, and removing it is harmless", () => {
+    const listener = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("keeps capture listeners and other event types", () => {
+    const capture = vi.fn();
+    const click = vi.fn();
+    guardDialogFocusListeners(fresh());
+    const object = vi.fn();
+    guarded.addEventListener("focusin", capture, true);
+    guarded.addEventListener("focusin", object, { capture: true });
+    guarded.addEventListener("click", click);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.click();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(object).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    guarded.removeEventListener("focusin", capture, true);
+    guarded.removeEventListener("click", click);
+    guarded.click();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a focusout listener while open, and skips it once closed or ending", () => {
+    const fn = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusout", fn);
+    guarded.addEventListener("focusout", object);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(object.handleEvent).toHaveBeenCalledTimes(1);
+    guarded.setAttribute("data-closed", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    guarded.removeAttribute("data-closed");
+    guarded.setAttribute("data-ending-style", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    guarded.removeAttribute("data-ending-style");
+    guarded.removeEventListener("focusout", fn);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls a focusout listener on the popup, once for a repeated add, and ignores a null listener", () => {
+    const spy = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(guarded);
+  });
+
+  it("puts the popup's own methods back, whether or not it had its own", () => {
+    const bare = fresh();
+    const undo = guardDialogFocusListeners(bare);
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeDefined();
+    undo();
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(bare, "removeEventListener")).toBeUndefined();
+
+    const own = fresh();
+    const add = vi.fn();
+    const remove = vi.fn();
+    Object.defineProperty(own, "addEventListener", { value: add, configurable: true, writable: true });
+    Object.defineProperty(own, "removeEventListener", { value: remove, configurable: true, writable: true });
+    guardDialogFocusListeners(own)();
+    expect(own.addEventListener).toBe(add);
+    expect(own.removeEventListener).toBe(remove);
   });
 });

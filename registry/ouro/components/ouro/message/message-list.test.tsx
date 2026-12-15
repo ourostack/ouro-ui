@@ -110,14 +110,15 @@ async function wheel(scroller: HTMLElement, deltaY: number) {
   await settle(scroller);
 }
 
-/** Waits until the scroll position reads the same across two frames, no message springs, and no wheel carry is held in a translate. */
+/** Waits until the scroll position, scroll height, and mounted slots read the same across two frames, no message springs, and no wheel carry is held in a translate. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
   await expect
     .poll(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     })
     .toBe(true);
@@ -441,9 +442,11 @@ describe("MessageList", () => {
     const { spoken, stop } = recordAnnouncements(live);
 
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await expect.poll(() => spoken.length).toBe(1);
     // Re-rendering the same messages says nothing new.
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
     await rerender(<Chat label="Chat" items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     stop();
     expect(spoken).toEqual(["Ouro: Preheat the oven."]);
   });
@@ -460,9 +463,22 @@ describe("MessageList", () => {
     expect(layout).not.toHaveBeenCalled();
     await rerender(<Chat items={[...items, { id: 2, role: "user", text: "Thanks" }, { id: 3, role: "assistant", text: "Rest it." }]} />);
     await expect.poll(() => spoken.length).toBe(1);
+    // Plain-text single-block announcements avoid forcing layout via innerText; formatted/multi-line replies still read innerText.
+    expect(layout).not.toHaveBeenCalled();
+    await rerender(
+      <Chat
+        items={[
+          ...items,
+          { id: 2, role: "user", text: "Thanks" },
+          { id: 3, role: "assistant", text: "Rest it." },
+          { id: 4, role: "assistant", text: "Line one\nLine two." },
+        ]}
+      />,
+    );
+    await expect.poll(() => spoken.length).toBe(2);
     expect(layout).toHaveBeenCalled();
     stop();
-    expect(spoken).toEqual(["Ouro: Rest it."]);
+    expect(spoken).toEqual(["Ouro: Rest it.", "Ouro: Line one Line two."]);
   });
 
   it("reads out nothing while it is in a closed panel, without laying out what the panel hides, and reads on once shown", async () => {

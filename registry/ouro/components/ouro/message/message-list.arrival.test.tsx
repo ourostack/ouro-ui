@@ -1,14 +1,18 @@
+import { createRef, memo, Profiler, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await commands.emulateMedia({ reducedMotion: "no-preference" });
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   for (const host of hosts.splice(0)) host.remove();
@@ -39,6 +43,18 @@ async function start(ids: string[], { hidden = false } = {}) {
 
 const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+};
+const settle = async (scroller: HTMLElement) => {
+  let last = "";
+  await expect
+    .poll(async () => {
+      await frames(2);
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
 };
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>("[data-ouro-message-content]")!;
 
@@ -92,5 +108,851 @@ describe("MessageList arrival", () => {
     await render(["u1", "a1", "u2"]);
     expect(document.getElementById("u2")).not.toBeNull();
     expect(document.querySelector("[data-starting-style]")).toBeNull();
+  });
+
+  it("defers aria-setsize rewrites on already-drawn rows during unfocused scrolled-up tail arrivals and flushes on focus, keyboard, prepend, jump, and bottom scroll", async () => {
+    const MemoRow = memo(function MemoRow({ id, text }: { id: string; text: string }) {
+      return (
+        <div className="contents">
+          <Message id={id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {text}
+          </Message>
+        </div>
+      );
+    });
+    const actions = createRef<MessageListActions>();
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Long channel" actionsRef={actions} springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <MemoRow key={item.id} id={item.id} text={item.text} />
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `m-${index}`, text: `Message ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
+    // Scroll well above the bottom with focus outside the list.
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    const existing = new Set<Element>(articles());
+    expect(existing.size).toBeGreaterThanOrEqual(5);
+    const topBefore = scroller.scrollTop;
+    let existingMutations = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if (record.attributeName === "aria-setsize" && existing.has(record.target as Element)) existingMutations++;
+    });
+    observer.observe(content, { subtree: true, attributes: true, attributeFilter: ["aria-setsize"] });
+    try {
+      for (let count = 0; count < 6; count++) {
+        items = [...items, { id: `arrived-${count}`, text: `Incoming ${count}` }];
+        await act(async () => root.render(view(items)));
+        await frames(2);
+      }
+      await expect.poll(() => live.textContent).toContain("Incoming 5");
+      expect(live.children.length).toBe(5);
+      expect(existingMutations).toBe(0);
+      expect(Math.abs(scroller.scrollTop - topBefore)).toBeLessThanOrEqual(1);
+      expect(document.getElementById("arrived-5")).not.toBeNull();
+      // Focusing into the list flushes aria-setsize synchronously to 46 on every rendered article.
+      articles()[0]!.focus();
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
+      items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
+      (document.activeElement as HTMLElement).blur();
+      existingMutations = 0;
+      const beforeKey = new Set<Element>(articles());
+      items = [...items, { id: "arrived-key", text: "Key flush arrival" }];
+      await act(async () => root.render(view(items)));
+      expect([...beforeKey].every((node) => node.getAttribute("aria-setsize") === "47")).toBe(true);
+      articles()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "48")).toBe(true);
+      // Prepending an older message shifts positions and updates aria-setsize immediately even unfocused.
+      items = [...items, { id: "arrived-prepend", text: "Before prepend" }];
+      await act(async () => root.render(view(items)));
+      items = [{ id: "older-1", text: "Older history" }, ...items];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "50")).toBe(true);
+      // Jumping to newest flushes stale aria-setsize synchronously (before any async scroll event or render),
+      // and a second call when clean skips re-walking content.
+      items = [...items, { id: "arrived-jump", text: "Before jump" }];
+      await act(async () => root.render(view(items)));
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("50");
+      actions.current!.jumpToNewest();
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "51")).toBe(true);
+      await act(async () => {});
+      const walkSpy = vi.spyOn(content, "querySelectorAll");
+      actions.current!.jumpToNewest();
+      expect(walkSpy).not.toHaveBeenCalled();
+      walkSpy.mockRestore();
+      // Scrolling back to the bottom via scroll event flushes stale aria-setsize synchronously.
+      scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+      scroller.dispatchEvent(new Event("scroll"));
+      await frames(4);
+      items = [...items, { id: "arrived-bottom", text: "Before bottom scroll" }];
+      await act(async () => root.render(view(items)));
+      expect(articles()[0]!.getAttribute("aria-setsize")).toBe("51");
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "52")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("defers growing endMark writes past keepAnchor and windowSync reads, skips redundant commit moves hold, and shrinks endMark before reading", async () => {
+    const actions = createRef<MessageListActions>();
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Channel" actionsRef={actions} springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `g-${index}`, text: `Row ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const endMark = scroller.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    // Track exact ordering between endMark.style.top writes and scroller.getBoundingClientRect reads.
+    const events: string[] = [];
+    const origRect = scroller.getBoundingClientRect.bind(scroller);
+    const rectSpy = vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(() => {
+      events.push("read");
+      return origRect();
+    });
+    const topBefore = parseFloat(endMark.style.top);
+    Object.defineProperty(endMark.style, "top", {
+      configurable: true,
+      get: () => endMark.style.getPropertyValue("top"),
+      set: (value: string) => {
+        events.push(`write:${value}`);
+        endMark.style.setProperty("top", value);
+      },
+    });
+    try {
+      // 1) Growing tail arrival: endMark write happens AFTER every read in keepAnchor and windowSync,
+      // and the commit MutationObserver microtask skips calling hold() a second time.
+      events.length = 0;
+      items = [...items, { id: "g-40", text: "Row 40" }];
+      flushSync(() => root.render(view(items)));
+      const commitReads = events.filter((event) => event === "read").length;
+      const firstWrite = events.findIndex((event) => event.startsWith("write:"));
+      expect(firstWrite).toBeGreaterThan(0);
+      expect(events.slice(firstWrite + 1)).not.toContain("read");
+      expect(parseFloat(endMark.style.top)).toBeGreaterThan(topBefore);
+      // Drain microtasks (MutationObserver): heldCommit suppresses a redundant moves -> hold() pass.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events.filter((event) => event === "read").length).toBe(commitReads);
+      // 2) Shrinking list: endMark pulls up BEFORE scroller.getBoundingClientRect / farthest() reads.
+      events.length = 0;
+      items = items.slice(0, 30);
+      flushSync(() => root.render(view(items)));
+      const shrinkWrite = events.findIndex((event) => event.startsWith("write:"));
+      const shrinkRead = events.indexOf("read");
+      expect(shrinkWrite).toBeGreaterThanOrEqual(0);
+      expect(shrinkWrite).toBeLessThan(shrinkRead);
+      // 3) Direct holdPlace() (non-deferred keepAnchor) still updates endMark after its geometry reads.
+      const beforeHold = parseFloat(endMark.style.top);
+      const grown = scroller.querySelector<HTMLElement>("article")!;
+      grown.style.minHeight = "220px";
+      events.length = 0;
+      actions.current!.holdPlace();
+      const holdWrite = events.findIndex((event) => event.startsWith("write:"));
+      expect(holdWrite).toBeGreaterThan(0);
+      expect(events.slice(holdWrite + 1)).not.toContain("read");
+      expect(parseFloat(endMark.style.top)).toBeGreaterThan(beforeHold);
+      // 4) With browser scroll anchoring turned on (overflow-anchor: auto), growing content never shows endMark.
+      scroller.style.overflowAnchor = "auto";
+      endMark.style.display = "";
+      grown.style.minHeight = "340px";
+      actions.current!.holdPlace();
+      expect(endMark.style.display).toBe("");
+    } finally {
+      rectSpy.mockRestore();
+      delete (endMark.style as { top?: string }).top;
+    }
+  });
+
+  it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
+    let commits = 0;
+    const labelSpy = vi.fn((author: string, text: string) => `${author}: ${text}`);
+    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[]) => (
+      <Profiler id="arrival-perf" onRender={() => void commits++}>
+        <MessageList label="Channel" newMessageLabel={labelSpy} springy={false} style={{ height: 400, width: 360 }}>
+          {items.map((item) => (
+            <Message key={item.id} id={item.id} role={item.role ?? "assistant"} name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
+              {item.pre ? <span style={{ whiteSpace: "pre" }}>{item.text}</span> : item.text}
+            </Message>
+          ))}
+        </MessageList>
+      </Profiler>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const spoken: string[] = [];
+    const liveObserver = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");
+    });
+    liveObserver.observe(live, { childList: true });
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const innerTextSpy = vi.spyOn(HTMLElement.prototype, "innerText", "get");
+    const flushTasks = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    try {
+      // 1) First scrolled-up arrival raises jumpRoom without reading innerText synchronously; a subsequent single
+      // arrival (with jumpRoom already raised) commits once even after macrotasks (no extra setHeard re-render)
+      // and coalesces into the pending speakFrame.
+      const held = holdFrames();
+      try {
+        innerTextSpy.mockClear();
+        labelSpy.mockClear();
+        items = [...items, { id: "s-40", text: "First deferred" }];
+        flushSync(() => root.render(view(items)));
+        await flushTasks();
+        expect(innerTextSpy).not.toHaveBeenCalled();
+        expect(spoken).toEqual([]);
+        // 2) Second arrival while speakFrame is pending: 1 commit and coalesces into the same scheduled frame.
+        commits = 0;
+        let rafCalls = 0;
+        const heldRaf = window.requestAnimationFrame;
+        window.requestAnimationFrame = (cb) => {
+          rafCalls++;
+          return heldRaf(cb);
+        };
+        try {
+          items = [...items, { id: "s-41", text: "Second deferred" }];
+          flushSync(() => root.render(view(items)));
+          await flushTasks();
+          expect(commits).toBe(1);
+          expect(rafCalls).toBe(0);
+          expect(innerTextSpy).not.toHaveBeenCalled();
+          // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
+          held.step(16);
+          rafCalls = 0;
+          items = [...items, { id: "s-42", author: "Ana\nBot", text: "  Third\ndeferred  ", pre: true }];
+          flushSync(() => root.render(view(items)));
+          await Promise.resolve();
+          expect(rafCalls).toBe(0);
+        } finally {
+          window.requestAnimationFrame = heldRaf;
+        }
+      } finally {
+        held.release();
+      }
+      await expect.poll(() => spoken.length).toBe(3);
+      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ana Bot: Third\ndeferred"]);
+      // Only the formatted multi-line author and reply read innerText; plain replies and plain author names avoid it.
+      expect(innerTextSpy).toHaveBeenCalledTimes(2);
+      // 2b) Multi-message burst on a windowed scrolled-up list drops the intermediate row via setHeard and trims fallback author text.
+      const heldBurst = holdFrames();
+      try {
+        spoken.length = 0;
+        labelSpy.mockClear();
+        items = [
+          ...items,
+          { id: "burst-a", text: "Burst first", author: "  Ouro  " },
+          { id: "burst-b", text: "Burst second" },
+        ];
+        flushSync(() => root.render(view(items)));
+        await flushTasks();
+        expect(document.getElementById("burst-a")).toBeNull();
+        expect(document.getElementById("burst-b")).not.toBeNull();
+      } finally {
+        heldBurst.release();
+      }
+      await expect.poll(() => spoken.length).toBe(2);
+      expect(spoken).toEqual(["Ouro: Burst first", "Ouro: Burst second"]);
+      // 3) Hiding the container before flushSpeech fires drops queued speech without reading innerText.
+      const heldHidden = holdFrames();
+      try {
+        spoken.length = 0;
+        innerTextSpy.mockClear();
+        labelSpy.mockClear();
+        items = [...items, { id: "s-43", text: "Hidden before flush" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        host.hidden = true;
+        heldHidden.step(16);
+      } finally {
+        heldHidden.release();
+      }
+      await flushTasks();
+      expect(spoken).toEqual([]);
+      expect(labelSpy).not.toHaveBeenCalled();
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      host.hidden = false;
+      // 4) Unmounting while speakFrame is pending cancels the frame without announcing or reading innerText.
+      const heldUnmountFrame = holdFrames();
+      try {
+        innerTextSpy.mockClear();
+        labelSpy.mockClear();
+        const rafSpy = vi.spyOn(window, "requestAnimationFrame");
+        items = [...items, { id: "s-44", text: "Cancel frame on unmount" }];
+        flushSync(() => root.render(view(items)));
+        await Promise.resolve();
+        const speakFrameId = rafSpy.mock.results.at(-1)!.value as number;
+        rafSpy.mockRestore();
+        const cancelRafSpy = vi.spyOn(window, "cancelAnimationFrame");
+        flushSync(() => root.unmount());
+        expect(cancelRafSpy).toHaveBeenCalledWith(speakFrameId);
+        cancelRafSpy.mockRestore();
+        heldUnmountFrame.step(16);
+      } finally {
+        heldUnmountFrame.release();
+      }
+      await flushTasks();
+      expect(labelSpy).not.toHaveBeenCalled();
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // 5) Unmounting while speakTimer is pending cancels the timer without announcing or reading innerText.
+      const host2 = document.createElement("div");
+      document.body.append(host2);
+      hosts.push(host2);
+      const root2 = createRoot(host2);
+      roots.push(root2);
+      const short = [
+        { id: "u-0", text: "Short 0" },
+        { id: "u-1", text: "Short 1" },
+      ];
+      await act(async () => root2.render(view(short)));
+      await frames(2);
+      // A user message queues no speech and schedules no requestAnimationFrame for flushSpeech.
+      const userRafSpy = vi.spyOn(window, "requestAnimationFrame");
+      const withUser = [...short, { id: "u-own", text: "Own message", role: "user" as const, author: "Ana" }];
+      flushSync(() => root2.render(view(withUser)));
+      await Promise.resolve();
+      expect(userRafSpy).not.toHaveBeenCalled();
+      userRafSpy.mockRestore();
+      // Also verify an unwindowed 2-message burst triggers only 1 commit even after macrotasks (no wasted setHeard render).
+      const heldUnmountTimer = holdFrames();
+      try {
+        commits = 0;
+        innerTextSpy.mockClear();
+        labelSpy.mockClear();
+        flushSync(() =>
+          root2.render(
+            view([
+              ...withUser,
+              { id: "u-2", text: "Burst A" },
+              { id: "u-3", text: "Burst B" },
+            ]),
+          ),
+        );
+        await flushTasks();
+        expect(commits).toBe(1);
+        const timerSpy = vi.spyOn(window, "setTimeout");
+        heldUnmountTimer.step(16);
+        const speakTimerId = timerSpy.mock.results.at(-1)!.value as ReturnType<typeof setTimeout>;
+        timerSpy.mockRestore();
+        const clearTimerSpy = vi.spyOn(window, "clearTimeout");
+        flushSync(() => root2.unmount());
+        expect(clearTimerSpy).toHaveBeenCalledWith(speakTimerId);
+        clearTimerSpy.mockRestore();
+      } finally {
+        heldUnmountTimer.release();
+      }
+      await flushTasks();
+      expect(labelSpy).not.toHaveBeenCalled();
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // 6) First scrolled-up arrival isolates JumpRoom and Announcements into leaf commits without re-rendering MessageList,
+      // and making the list inert before flushSpeech cancels speech without reading innerText.
+      let listCommits = 0;
+      const trackList = (actions: MessageListActions | null) => {
+        if (actions) listCommits++;
+      };
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      const makeRows = (count: number) => (
+        <MessageList label="Isolated" actionsRef={trackList} springy={false} style={{ height: 300, width: 360 }}>
+          {Array.from({ length: count }, (_, i) => (
+            <Message key={`iso-${i}`} id={`iso-${i}`} role="assistant" name="Ouro" style={{ minHeight: 80 }}>
+              {`Isolated ${i}`}
+            </Message>
+          ))}
+        </MessageList>
+      );
+      await act(async () => root3.render(makeRows(25)));
+      const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      await settle(scroller3);
+      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      scroller3.scrollTop = 0;
+      scroller3.dispatchEvent(new Event("scroll"));
+      await settle(scroller3);
+      expect(host3.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+      expect(host3.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+      innerTextSpy.mockClear();
+      const beforeArrival = listCommits;
+      await act(async () => root3.render(makeRows(26)));
+      await expect.poll(() => host3.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+      await expect.poll(() => live3.textContent ?? "").toContain("Isolated 25");
+      // Only the parent's own render(makeRows(26)) committed MessageList; neither JumpRoom nor Announcements re-rendered it.
+      expect(listCommits).toBe(beforeArrival + 1);
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // Making host3 inert before flushSpeech drops queued speech cleanly.
+      const heldInert = holdFrames();
+      try {
+        flushSync(() => root3.render(makeRows(27)));
+        host3.inert = true;
+      } finally {
+        heldInert.release();
+      }
+      await flushTasks();
+      expect(live3.textContent ?? "").not.toContain("Isolated 26");
+      host3.inert = false;
+    } finally {
+      liveObserver.disconnect();
+    }
+  });
+
+  it("defers received tail-append follow and pinned windowed sync by one microtask so mount-microtask height settles in a single scroll write while keeping user sends and unpinned arrivals synchronous", async () => {
+    const SettlingRow = ({ id, role }: { id: string; role: "assistant" | "user" }) => (
+      // Simulate a row whose mount microtask folds/measures to its final height before paint.
+      <Message id={id} variant="chat" role={role} name={role === "user" ? "Ana" : "Ouro"}>
+        <div
+          ref={(node) => {
+            if (node && node.dataset.settled !== "1") {
+              node.dataset.settled = "1";
+              queueMicrotask(() => {
+                if (node.isConnected) node.style.height = "180px";
+              });
+            }
+          }}
+          style={{ height: 40 }}
+        >
+          {`Message ${id}`}
+        </div>
+      </Message>
+    );
+
+    // 1) Windowed pinned list: a received assistant row that grows in a mount microtask scrolls ONCE straight to its settled height.
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const heightCache = new Map<string, number>();
+    const baseWindowed = Array.from({ length: 25 }, (_, i) => ({ id: `w-${i}`, role: (i % 2 ? "assistant" : "user") as "assistant" | "user" }));
+    const renderWindowed = (rows: Array<{ id: string; role: "assistant" | "user"; settling?: boolean }>, cache?: Map<string, number>) => (
+      <MessageList label="Windowed" heightCache={cache} springy={false} style={{ height: 300, width: 360 }}>
+        {rows.map((row) =>
+          row.settling ? (
+            <SettlingRow key={row.id} id={row.id} role={row.role} />
+          ) : (
+            <Message key={row.id} id={row.id} variant="chat" role={row.role} name={row.role === "user" ? "Ana" : "Ouro"} style={{ height: 50, boxSizing: "border-box" }}>
+              {row.id}
+            </Message>
+          ),
+        )}
+      </MessageList>
+    );
+    await act(async () => root.render(renderWindowed(baseWindowed, heightCache)));
+    await frames(2);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const writes: number[] = [];
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => protoTop.get!.call(scroller),
+      set: (value: number) => {
+        const before = protoTop.get!.call(scroller);
+        protoTop.set!.call(scroller, value);
+        const after = protoTop.get!.call(scroller);
+        if (Math.abs(after - before) > 2) writes.push(after);
+      },
+    });
+    try {
+      flushSync(() => root.render(renderWindowed([...baseWindowed, { id: "w-incoming", role: "assistant", settling: true }], heightCache)));
+      // Drain only microtasks (no animation frame / ResizeObserver yet): deferred windowSync measures the settled height and scrolls once before paint.
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect([...heightCache.keys()].some((key) => key.includes("w-incoming"))).toBe(true);
+      await frames(2);
+      // One scroll write straight to the settled 180 px height (not two writes: provisional 40 px then 180 px).
+      expect(writes).toHaveLength(1);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      delete (scroller as { scrollTop?: number }).scrollTop;
+    }
+
+    // 2) Short non-windowed list: a received row whose mount microtask pushes the list past one screen lands at the end before frame 1.
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    await act(async () =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    expect(scroller2.scrollHeight).toBeLessThanOrEqual(scroller2.clientHeight);
+    flushSync(() =>
+      root2.render(
+        <MessageList label="Short" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+          <Message key="s-0" id="s-0" variant="chat" role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            First
+          </Message>
+          <SettlingRow key="s-1" id="s-1" role="assistant" />
+        </MessageList>,
+      ),
+    );
+    // Drain only microtasks (no animation frame / ResizeObserver yet): deferred moves hold() lands at bottom before frame 1.
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(scroller2.scrollHeight).toBeGreaterThan(scroller2.clientHeight);
+    expect(scroller2.scrollHeight - scroller2.scrollTop - scroller2.clientHeight).toBeLessThanOrEqual(1);
+
+    // 3) User sends stay synchronous in moves (even in a short list), and unpinned windowed arrivals keep windowSync synchronous.
+    const host3 = document.createElement("div");
+    document.body.append(host3);
+    hosts.push(host3);
+    const root3 = createRoot(host3);
+    roots.push(root3);
+    await act(async () =>
+      root3.render(
+        <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+          <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+            Hello
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content3 = scroller3.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    let contentStyleReads = 0;
+    let scrolledInSameMicrotask = false;
+    const afterMoves = new MutationObserver(() => {
+      scrolledInSameMicrotask = scroller3.scrollTop > 0;
+    });
+    afterMoves.observe(content3, { childList: true, subtree: true });
+    const origComputed = window.getComputedStyle.bind(window);
+    const computedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content3) contentStyleReads++;
+      return origComputed(el, pseudo);
+    });
+    try {
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Send" windowing={false} springy={false} style={{ height: 140, width: 360 }}>
+            <Message key="u-0" id="u-0" variant="chat" role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+              Hello
+            </Message>
+            <Message key="u-1" id="u-1" variant="chat" role="user" name="Ana" style={{ height: 120, boxSizing: "border-box" }}>
+              Sent synchronously
+            </Message>
+          </MessageList>,
+        ),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      // A user send runs hold() synchronously inside moves(), before any deferred queueMicrotask.
+      expect(scrolledInSameMicrotask).toBe(true);
+      // On a non-windowed tail append, only moves -> hold() -> keepWhole() runs (no extra deferred windowSync pass).
+      expect(contentStyleReads).toBe(1);
+      expect(scroller3.scrollHeight - scroller3.scrollTop - scroller3.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      afterMoves.disconnect();
+      computedSpy.mockRestore();
+    }
+    // Unmounting mid-microtask after a received tail append skips the deferred windowSync completely.
+    const host4 = document.createElement("div");
+    document.body.append(host4);
+    hosts.push(host4);
+    const root4 = createRoot(host4);
+    roots.push(root4);
+    await act(async () => root4.render(renderWindowed(baseWindowed)));
+    const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    flushSync(() => root4.render(renderWindowed([...baseWindowed, { id: "w-unmount", role: "assistant" }])));
+    flushSync(() => root4.unmount());
+    let detachedReads = 0;
+    const origComputed4 = window.getComputedStyle.bind(window);
+    const detachedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === content4) detachedReads++;
+      return origComputed4(el, pseudo);
+    });
+    try {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect(detachedReads).toBe(0);
+    } finally {
+      detachedSpy.mockRestore();
+    }
+  });
+
+  it("avoids a post-mount setMounted commit and defers open endMark and keepWhole rounding writes past mount layout reads", async () => {
+    const held = holdFrames();
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let commits = 0;
+    try {
+      await act(async () =>
+        root.render(
+          <Profiler id="mount-perf" onRender={() => void commits++}>
+            <MessageList label="Conversation" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              {Array.from({ length: 11 }, (_, i) => (
+                <Message key={i} id={`mp-${i}`} variant={i % 2 ? "post" : "chat"} role={i % 2 ? "assistant" : "user"} name={i % 2 ? "Ouro" : "Ana"} style={{ height: i === 10 ? 40.5 : 40, boxSizing: "border-box" }}>
+                  {`Row ${i}`}
+                </Message>
+              ))}
+            </MessageList>
+          </Profiler>,
+        ),
+      );
+      // mountedRef avoids a redundant post-mount commit when useEffect runs after initial mount (before the painted frame).
+      expect(commits).toBe(1);
+      // Fractional content height was still rounded via keepWhole's deferred write, and endMark landed cleanly.
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      const endMark = scroller.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content).height) % 1).toBe(0);
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThanOrEqual(1);
+    } finally {
+      held.release();
+    }
+    // Windowed mount with fractional row heights defers endMark and keepWhole padding writes past windowSync's entry and slot reads.
+    let sawWindowSync = false;
+    let endDisplayAtWindowSync: string | null = null;
+    let padTopAtWindowSync: string | null = null;
+    const host2 = document.createElement("div");
+    document.body.append(host2);
+    hosts.push(host2);
+    const root2 = createRoot(host2);
+    roots.push(root2);
+    const origClientRects = Element.prototype.getClientRects;
+    const rectsSpy = vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+      if (!sawWindowSync && host2.contains(this) && this.hasAttribute("data-ouro-message-list-content")) {
+        sawWindowSync = true;
+        endDisplayAtWindowSync = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        padTopAtWindowSync = (this as HTMLElement).style.paddingTop;
+      }
+      return origClientRects.call(this);
+    });
+    try {
+      flushSync(() =>
+        root2.render(
+          <MessageList label="Windowed mount" springy={false} style={{ height: 300, width: 360 }}>
+            {Array.from({ length: 30 }, (_, i) => (
+              <Message key={i} id={`wm-${i}`} role="assistant" name="Ouro" style={{ height: i === 29 ? 40.5 : 40, boxSizing: "border-box" }}>
+                {`Windowed ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      expect(sawWindowSync).toBe(true);
+      expect(endDisplayAtWindowSync).toBe("");
+      expect(padTopAtWindowSync).toBe("");
+      const endMark2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      const content2 = host2.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      expect(endMark2.style.display).toBe("block");
+      expect(parseFloat(getComputedStyle(content2).height) % 1).toBe(0);
+      // Also verify initialAnchor mount defers open(true)'s endMark write cleanly.
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      flushSync(() =>
+        root3.render(
+          <MessageList label="Anchored mount" initialAnchor="am-5" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+            {Array.from({ length: 20 }, (_, i) => (
+              <Message key={i} id={`am-${i}`} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+                {`Anchored ${i}`}
+              </Message>
+            ))}
+          </MessageList>,
+        ),
+      );
+      const endMark3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!;
+      expect(endMark3.style.display).toBe("block");
+      // Mounting empty (no messages, only a tall non-message header) still defers its fallback keepAnchor(true) write past windowSync.
+      const host4 = document.createElement("div");
+      document.body.append(host4);
+      hosts.push(host4);
+      const root4 = createRoot(host4);
+      roots.push(root4);
+      let emptyEndDisplayDuringSync: string | null = null;
+      const origStyle4 = window.getComputedStyle.bind(window);
+      const emptySyncSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+        const content4 = host4.querySelector<HTMLElement>("[data-ouro-message-list-content]");
+        if (emptyEndDisplayDuringSync === null && content4 && el === content4) {
+          emptyEndDisplayDuringSync = host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display;
+        }
+        return origStyle4(el, pseudo);
+      });
+      try {
+        flushSync(() =>
+          root4.render(
+            <MessageList label="Empty with header" windowing={false} springy={false} style={{ height: 200, width: 360 }}>
+              <div style={{ height: 400 }} />
+            </MessageList>,
+          ),
+        );
+        expect(emptyEndDisplayDuringSync).toBe("");
+        expect(host4.querySelector<HTMLElement>("[data-ouro-message-list-end-mark]")!.style.display).toBe("block");
+      } finally {
+        emptySyncSpy.mockRestore();
+      }
+    } finally {
+      rectsSpy.mockRestore();
+    }
+  });
+
+  it("updates cold-open row heights in place without a redundant setMeasured re-render when estimateItemHeight covers undrawn slots", async () => {
+    const mountList = async (node: ReactNode) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      await act(async () => root.render(node));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      return { scroller, rerender: (next: ReactNode) => act(async () => root.render(next)) };
+    };
+    const items = Array.from({ length: 60 }, (_, id) => ({ id, text: `Message ${id}` }));
+    let estimateCalls = 0;
+    let skipEstimateFor: string | null = null;
+    const estimateItemHeight = (key: string) => {
+      estimateCalls++;
+      return key === skipEstimateFor ? undefined : 72;
+    };
+    const cache = new Map<string, number>();
+    // Seed a differing bucket entry on a drawn slot (59) so bucketInvariant ignores already-drawn slots.
+    cache.set(`.$59\0${360}`, 200);
+    const makeList = (list: typeof items, width = 360) => (
+      <MessageList label="Cold estimate" style={{ height: 400, width }} heightCache={cache} estimateItemHeight={estimateItemHeight}>
+        {list.map((item) => (
+          <Message
+            key={item.id}
+            id={`cold-${item.id}`}
+            role={item.id % 2 ? "assistant" : "user"}
+            name={item.id % 2 ? "Ouro" : "Ana"}
+            style={{ height: item.id === 60 ? 220 : 110, boxSizing: "border-box" }}
+          >
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const { scroller, rerender } = await mountList(makeList(items));
+    await settle(scroller);
+    // Cold open with estimateItemHeight builds fallbacks once (60 keys) instead of re-running setMeasured after measuring drawn slots.
+    expect(estimateCalls).toBe(60);
+    // Measured heights were stored in place and recorded into heightCache, including the measured average estimate (110, not 96 or 72).
+    expect([...cache.keys()].some((k) => k.startsWith(".$59\0"))).toBe(true);
+    expect(cache.get("\0estimate")).toBeCloseTo(110, 0);
+    const scrollHeightBefore = scroller.scrollHeight;
+    const measuredBefore = new Set([...cache.keys()].filter((k) => k.startsWith(".$")).map((k) => k.split("\0")[0])).size;
+    // Seed a stale old-bucket entry (bucket 0) and drop estimateItemHeight for off-screen key 0 while appending a tall 220 px row:
+    // measured.bucket === 360 and estimated.current === true keep this pass in place (one fallback pass over unmeasured keys, no extra setMeasured render),
+    // key 0 falls back to measured.estimate (110 -> +38 px over 72, not default 96 -> +24 px), and CACHED_ESTIMATE stays fixed at 110.
+    cache.set(`.$0\0${0}`, 222);
+    skipEstimateFor = "0";
+    const extended = [...items, { id: 60, text: "Tall newest reply" }];
+    await rerender(makeList(extended));
+    await settle(scroller);
+    expect(estimateCalls).toBe(60 + (extended.length - measuredBefore));
+    expect(Math.abs(scroller.scrollHeight - scrollHeightBefore - 274)).toBeLessThanOrEqual(4);
+    expect(cache.get("\0estimate")).toBeCloseTo(110, 0);
+    // Scroll to the top so key 0 is measured in measured.heights, return to bottom so key 0 is off-screen, seed a different cache
+    // entry at bucket 480 for key 0, and resize to 480 px: measured.heights already holds key 0, so bucketInvariant stays true.
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    scroller.scrollTop = scroller.scrollHeight;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const callsBeforeResize = estimateCalls;
+    cache.set(`.$0\0${480}`, 300);
+    (scroller.parentElement as HTMLElement).style.width = "480px";
+    await settle(scroller);
+    expect(estimateCalls).toBe(callsBeforeResize);
+    // When a pre-seeded cache has a width-bucket mismatch for an undrawn unmeasured slot (only old bucket or only new bucket),
+    // the fallback setMeasured path still runs.
+    for (const [prefix, seedKey] of [
+      ["bwo", `.$0\0${240}`],
+      ["bwn", `.$0\0${360}`],
+    ] as const) {
+      const widthCache = new Map<string, number>();
+      widthCache.set("\0width", 240);
+      widthCache.set(seedKey, 260);
+      const widthEstimate = vi.fn(() => 72);
+      const bucketed = await mountList(
+        <MessageList label="Bucket switch" style={{ height: 400, width: 360 }} heightCache={widthCache} estimateItemHeight={widthEstimate}>
+          {items.map((item) => (
+            <Message key={item.id} id={`${prefix}-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+              {item.text}
+            </Message>
+          ))}
+        </MessageList>,
+      );
+      await settle(bucketed.scroller);
+      expect(widthEstimate.mock.calls.length).toBeGreaterThan(60);
+    }
+    // When estimateItemHeight falls through for an undrawn key and scalar estimatedItemHeight covers it,
+    // cold-open measurements still stay in place without a redundant setMeasured fallback pass.
+    let scalarCalls = 0;
+    const scalar = await mountList(
+      <MessageList
+        label="Cold scalar fallback"
+        style={{ height: 400, width: 360 }}
+        estimatedItemHeight={72}
+        estimateItemHeight={(key) => {
+          scalarCalls++;
+          return key === "0" ? undefined : 72;
+        }}
+      >
+        {items.map((item) => (
+          <Message key={item.id} id={`cs-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"} style={{ height: 110, boxSizing: "border-box" }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    await settle(scalar.scroller);
+    expect(scalarCalls).toBe(60);
   });
 });

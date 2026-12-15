@@ -191,6 +191,52 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it("stays clear of a message it is anchored to, at each edge and the middle of a wide and a narrow window, and with no room on any side", async () => {
+    function Message({ left, top, width, height }: { left: number; top: number; width: number; height: number }) {
+      const anchor = useRef<HTMLDivElement>(null);
+      const opener = useRef<HTMLButtonElement>(null);
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <div ref={anchor} style={{ position: "fixed", left, top, width, height }}>
+            Message
+            <button ref={opener} onClick={() => setOpen(true)}>React</button>
+          </div>
+          <EmojiPicker label="Add a reaction" categories={categories} presentation="popover" align="end" open={open} onOpenChange={setOpen} anchor={anchor} onSelect={() => {}} />
+        </>
+      );
+    }
+
+    try {
+      for (const [width, height] of [[1440, 912], [390, 800]] as const) {
+        await page.viewport(width, height);
+        // A short message at each edge and in the middle, and a long one that leaves no room on any side.
+        const places = [
+          ...[8, (width - 240) / 2, width - 248].flatMap((left) => [8, (height - 100) / 2, height - 108].map((top) => ({ left, top, wide: 240, tall: 100 }))),
+          { left: 16, top: 120, wide: width - 32, tall: height - 240 },
+        ];
+        for (const { left, top, wide, tall } of places) {
+          {
+            const view = await render(<Message left={left} top={top} width={wide} height={tall} />);
+            const anchor = view.host.querySelector("div")!;
+            const opener = view.host.querySelector("button")!;
+            opener.focus();
+            await userEvent.keyboard("{Enter}");
+            await settled();
+            const a = anchor.getBoundingClientRect();
+            const b = popup()!.getBoundingClientRect();
+            expect(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom, `${width}x${height}, ${wide}x${tall} message at ${left},${top}: ${JSON.stringify({ a, b })}`).toBe(true);
+            await userEvent.keyboard("{Escape}");
+            await closed();
+            expect(document.activeElement).toBe(opener);
+          }
+        }
+      }
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("keeps an empty search result from gaining a one-pixel scrollbar", async () => {
     await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
     await userEvent.fill(search(), "no matching emoji");

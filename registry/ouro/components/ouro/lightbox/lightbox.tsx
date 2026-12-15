@@ -832,6 +832,7 @@ function LightboxViewer({
                   aria-label={previousLabel}
                   data-ouro-control="lightbox"
                   data-ouro-part="previous"
+                  data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === 0}
                   onClick={() => pressCarousel(header.current!, "previous")}
                 >
@@ -845,6 +846,7 @@ function LightboxViewer({
                   aria-label={nextLabel}
                   data-ouro-control="lightbox"
                   data-ouro-part="next"
+                  data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === total - 1}
                   onClick={() => pressCarousel(header.current!, "next")}
                 >

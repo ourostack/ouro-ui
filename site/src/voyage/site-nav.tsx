@@ -24,7 +24,7 @@ export interface NavPlatform {
 }
 
 const four = (name: string, paths: readonly [string, string, string, string]): NavPlatform["pages"] => [
-  { label: "Overview", path: paths[0], hint: `Ouro UI for ${name}` },
+  { label: "Overview", path: paths[0], hint: `Overview — Ouro UI for ${name}` },
   { label: "Ouro HX", path: paths[1], hint: `Ouro HX for ${name}` },
   { label: "Ouro AX", path: paths[2], hint: `Ouro AX for ${name}` },
   { label: "Get started", path: paths[3], hint: `Get started on ${name}` },
@@ -350,6 +350,9 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [warm, setWarm] = useState(false);
+  // Transition height only once the person switches panes, never while the initial pane resolves from its pending fallback (#5850).
+  const [from, setFrom] = useState<string | null>(shown);
+  if (from && from !== shown) setFrom(null);
   // The pane that is not shown mounts after the press's first paint, so opening the menu draws and lays out one pane,
   // not both (#3628); by the time anyone switches it is there to fade in.
   useEffect(() => {
@@ -376,7 +379,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
     <div
       ref={box}
       data-site-crossfade=""
-      style={{ height }}
+      style={{ height, transition: from ? "none" : undefined }}
       className="relative overflow-hidden motion-safe:transition-[height] motion-safe:duration-(--ouro-duration-base) motion-safe:ease-(--ouro-ease-out)"
     >
       {panes.map((pane) => {
