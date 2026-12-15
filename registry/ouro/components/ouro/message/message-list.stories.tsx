@@ -808,6 +808,14 @@ const findLines = [
   "Nothing planned before that.",
   "Café for lunch, or LUNCH at the market. Menu: https://example.com/lunch",
   "Straße 12 is close to both.",
+  "I can be there by half past eleven.",
+  "Then I will book the table now.",
+  "Do you want the terrace or the window?",
+  "The terrace, if it stays dry.",
+  "It should; the forecast is clear until the evening.",
+  "Good, I will tell the others.",
+  "They asked whether to bring anything.",
+  "Just themselves, and an appetite.",
 ];
 
 function FindChat() {
@@ -849,6 +857,8 @@ export const Find: Story = {
       last = scroller.scrollTop;
       return still >= 5;
     });
+    // The list holds more than the matches, so the find opens well away from the newest message and the jump button is always owed.
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]") !== null);
   },
 };
 
