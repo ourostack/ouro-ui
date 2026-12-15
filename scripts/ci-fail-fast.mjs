@@ -48,12 +48,25 @@ export const LAST = "ci-budget";
 export const TOLERATED = ["plan", "fresh-main"];
 /** Jobs that a slow runner can fail with the change sound: their failure is left to a re-run of that job, not a cancelled run. */
 export const RERUN_ALONE = ["latency"];
+/** Failure-level annotation messages GitHub emits only when an external runner shutdown or lost connection aborts a job (#6131). */
+export const RUNNER_SHUTDOWN = /^(?:The operation was canceled\.|The runner has received a shutdown signal\.|The runner has lost communication with the server\.)/;
+/**
+ * Whether a failed job's only failure-level annotations are GitHub's runner-shutdown or
+ * lost-communication notices (with no test or step failure annotation beside them): the hosted
+ * runner was evicted externally (#6131), so fail-fast leaves sibling shards running and lets a
+ * single rerun of that shard recover the run instead of aborting the whole matrix.
+ */
+export function isRunnerShutdown(job) {
+  if (job.conclusion !== "failure") return false;
+  const failures = (job.annotations ?? []).filter((a) => String(a.annotationLevel ?? a.annotation_level ?? "").toUpperCase() === "FAILURE");
+  return failures.length > 0 && failures.every((a) => RUNNER_SHUTDOWN.test(String(a.message ?? "").trim()));
+}
 /** A finished job with one of these conclusions means the run cannot pass. */
 export const FAILED = ["failure", "timed_out", "cancelled"];
 /** It stops watching when the API says fewer requests than this are left this hour, for the required checks. */
 export const RESERVE = 200;
 /**
- * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt }`
+ * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt, annotations }`
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
  * cancel the run (a counted job failed and finished), or wait.
  * @returns {{ kind: "done" } | { kind: "cancel", failed: string[] } | { kind: "wait" }}
@@ -61,7 +74,14 @@ export const RESERVE = 200;
 export function decide(jobs, attempt) {
   const current = jobs.filter((job) => (job.run_attempt === undefined || Number(job.run_attempt) === Number(attempt)));
   if (current.some((job) => job.name === LAST && job.status === "completed")) return { kind: "done" };
-  const failed = current.filter((job) => !TOLERATED.includes(job.name) && !RERUN_ALONE.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) && job.status === "completed" && FAILED.includes(job.conclusion ?? ""));
+  const failed = current.filter(
+    (job) =>
+      !TOLERATED.includes(job.name) &&
+      !RERUN_ALONE.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
+      !isRunnerShutdown(job) &&
+      job.status === "completed" &&
+      FAILED.includes(job.conclusion ?? ""),
+  );
   if (failed.length > 0) return { kind: "cancel", failed: failed.map((job) => job.name).sort() };
   return { kind: "wait" };
 }
@@ -109,7 +129,7 @@ export const QUERY = `query($ids: [ID!]!) {
     ... on WorkflowRun {
       databaseId
       checkSuite {
-        failed: checkRuns(first: 100, filterBy: { checkType: LATEST, status: COMPLETED, conclusions: [FAILURE, TIMED_OUT, CANCELLED] }) { nodes { name conclusion completedAt } }
+        failed: checkRuns(first: 100, filterBy: { checkType: LATEST, status: COMPLETED, conclusions: [FAILURE, TIMED_OUT, CANCELLED] }) { nodes { name conclusion completedAt annotations(first: 10) { nodes { annotationLevel message } } } }
         last: checkRuns(first: 1, filterBy: { checkType: LATEST, checkName: "${LAST}", status: COMPLETED }) { nodes { name conclusion completedAt } }
       }
     }
@@ -127,7 +147,12 @@ export function checksOf(node, started) {
   const checks = [...(suite?.failed?.nodes ?? []), ...(suite?.last?.nodes ?? [])];
   return checks
     .filter((check) => check && Date.parse(check.completedAt) >= since)
-    .map((check) => ({ name: check.name, status: "completed", conclusion: String(check.conclusion).toLowerCase() }));
+    .map((check) => ({
+      name: check.name,
+      status: "completed",
+      conclusion: String(check.conclusion).toLowerCase(),
+      ...(check.annotations?.nodes?.length ? { annotations: check.annotations.nodes } : {}),
+    }));
 }
 
 /** Every open run's GraphQL node, by run id, in one request. */

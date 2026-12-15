@@ -1030,6 +1030,12 @@ describe("Message context", () => {
     );
     const context = message.querySelector<HTMLElement>("[data-ouro-message-context]")!;
     expect(getComputedStyle(context).color).not.toBe(getComputedStyle(bubbleOf(message)).color);
+    const mine = await render(
+      <Message variant="chat" role="user" name="Bo">
+        Mine
+      </Message>,
+    );
+    expect(mine.host.querySelector("[data-ouro-message-content]")!.className).toContain("group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)");
     const raised = await render(
       <Message variant="chat" role="user" bubble="raised" name="Priya Okafor" context="Replied in thread">
         Count me in.
@@ -1796,6 +1802,32 @@ describe("Message statusMark", () => {
 
 describe("Message chat", () => {
 
+  it("joins a standalone message's corner to a continued sibling by its own rule, and leaves that rule to the list inside a list's layer", async () => {
+    const layer = createRowLayer<MessageBarData>();
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Ana">
+          Alone
+        </Message>
+        <RowLayerContext.Provider value={layer as RowLayer<unknown>}>
+          <Message variant="chat" role="user" name="Bo">
+            Listed
+          </Message>
+        </RowLayerContext.Provider>
+      </>,
+    );
+    const [alone, listed] = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")];
+    expect(alone!.className).toContain("group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr)");
+    expect(listed!.className).not.toContain("group-has-[+[data-continued]]");
+    const raised = await render(
+      <Message variant="chat" bubble="raised" role="assistant" name="Ana">
+        Raised
+      </Message>,
+    );
+    expect(raised.host.querySelector("[data-ouro-message-content]")!.className).not.toContain("group-has-[+[data-continued]]");
+    expect(raised.host.querySelector("article")!.className).not.toContain("group-has-[+[data-continued]]");
+  });
+
   it("adds time, continued runs, a footer and a thread to the default layout too", async () => {
     const { host } = await render(
       <>
@@ -2047,6 +2079,40 @@ describe("Message rows", () => {
     // A reply's text is on the page, not in a bubble: it keeps its own width, and its bar stays beside it.
     expect(box(bubbleOf(reply!)).width).toBeLessThan(measure / 2);
     expect(box(barOf(reply!)).left).toBeCloseTo(box(bubbleOf(reply!)).right + 4, 0);
+  });
+
+  it("takes the whole measure from fillsMeasure when passed, and looks for a code block or table itself when left out", async () => {
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Mara Quill" fillsMeasure>
+          Short
+        </Message>
+        <Message variant="chat" role="assistant" name="Mara Quill" fillsMeasure={false}>
+          <CodeBlock code="ls" />
+        </Message>
+        <Message variant="chat" role="assistant" name="Mara Quill">
+          <CodeBlock code="ls" />
+        </Message>
+      </>,
+    );
+    const [passedTrue, passedFalse, omitted] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const measure = box(host).width * 0.85;
+    expect(box(bubbleOf(passedTrue!)).width).toBeCloseTo(measure, 0);
+    expect(box(bubbleOf(passedFalse!)).width).toBeLessThan(measure - 20);
+    expect(box(bubbleOf(omitted!)).width).toBeCloseTo(measure, 0);
+    expect(passedTrue!.querySelector("[data-ouro-message-content]")!.className).not.toContain("has-[[data-ouro=code-block]");
+    expect(omitted!.querySelector("[data-ouro-message-content]")!.className).toContain("has-[[data-ouro=code-block]");
+    const edges = (message: HTMLElement) => message.querySelector("[data-ouro-message-content]")!.className.includes("first-child]:pt-3");
+    expect(edges(passedTrue!)).toBe(true);
+    expect(edges(omitted!)).toBe(true);
+    expect(passedFalse!.querySelector("[data-ouro-message-content]")!.className).not.toMatch(/(^| )has-\[/);
+ 
+    const post = await render(
+      <Message variant="post" role="assistant" name="Mara Quill" fillsMeasure>
+        Short
+      </Message>,
+    );
+    expect(post.message.querySelector("[data-ouro-message-content]")!.className).not.toMatch(/(^| )w-full( |$)/);
   });
 });
 
