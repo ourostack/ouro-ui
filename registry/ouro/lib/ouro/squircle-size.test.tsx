@@ -186,8 +186,35 @@ describe("watchSquircleHosts", () => {
       document.body.append(node);
       return node;
     };
-    const load = () => document.head.dispatchEvent(new Event("load"));
+    const sheet = document.createElement("link");
+    const load = () => {
+      document.head.append(sheet);
+      sheet.dispatchEvent(new Event("load"));
+      sheet.remove();
+    };
     afterEach(() => root.style.removeProperty("--sq-hosts"));
+
+    it("reads the host list on a stylesheet link's load, not on an image's or the page's", async () => {
+      cleanups.push(watchSquircleHosts());
+      const node = host("sq-loaded");
+      root.style.setProperty("--sq-hosts", ".sq-loaded");
+      const readStyle = vi.spyOn(window, "getComputedStyle");
+      const image = document.createElement("img");
+      document.body.append(image);
+      try {
+        image.dispatchEvent(new Event("load"));
+        document.dispatchEvent(new Event("load"));
+        expect(readStyle).not.toHaveBeenCalled();
+      } finally {
+        image.remove();
+        readStyle.mockRestore();
+      }
+      await frame();
+      expect(node.style.getPropertyValue("--sq-m")).toBe("");
+      load();
+      await frame();
+      expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
+    });
 
     it("reads the host list again, until a list is read", async () => {
       cleanups.push(watchSquircleHosts());
@@ -299,14 +326,13 @@ describe("watchSquircleHosts", () => {
     }
   });
 
-  it("leaves head observation off when document.head is absent, and still picks up a stylesheet load", async () => {
+  it("watches the root element's children when document.head is absent, and picks up a stylesheet added there", async () => {
     const root = document.documentElement;
-    cleanups.push(() => root.style.removeProperty("--sq-hosts"));
     const head = vi.spyOn(document, "head", "get").mockReturnValue(null as unknown as HTMLHeadElement);
     const observe = vi.spyOn(MutationObserver.prototype, "observe");
     try {
-      expect(() => cleanups.push(watchSquircleHosts())).not.toThrow();
-      expect(observe).not.toHaveBeenCalled();
+      cleanups.push(watchSquircleHosts());
+      expect(observe.mock.calls).toEqual([[root, { childList: true }]]);
     } finally {
       head.mockRestore();
       observe.mockRestore();
@@ -315,8 +341,10 @@ describe("watchSquircleHosts", () => {
     node.className = "sq-no-head";
     node.style.cssText = "width:60px;height:30px";
     document.body.append(node);
-    root.style.setProperty("--sq-hosts", ".sq-no-head");
-    document.dispatchEvent(new Event("load"));
+    const style = document.createElement("style");
+    style.textContent = ":root { --sq-hosts: .sq-no-head }";
+    root.append(style);
+    cleanups.push(() => style.remove());
     await frame();
     expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
   });

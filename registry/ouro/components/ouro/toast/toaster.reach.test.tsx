@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/registry/ouro/components/ouro/toast/toaster-parts";
 
 afterEach(() => {
@@ -219,5 +219,20 @@ describe("reachModal", () => {
     viewport.remove();
     inside[1]!.focus();
     expect(press(inside[1]!).defaultPrevented).toBe(false);
+  });
+});
+
+describe("keydown scan", () => {
+  it("looks for the toaster only when Tab is pressed and nothing has handled it", () => {
+    build();
+    const scan = vi.spyOn(document, "querySelector");
+    press(document.body, "a");
+    const handled = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.addEventListener("keydown", (event) => event.preventDefault(), { once: true, capture: true });
+    document.body.dispatchEvent(handled);
+    expect(scan).not.toHaveBeenCalled();
+    press(document.body);
+    expect(scan).toHaveBeenCalledWith('[data-ouro="toaster"]');
+    scan.mockRestore();
   });
 });

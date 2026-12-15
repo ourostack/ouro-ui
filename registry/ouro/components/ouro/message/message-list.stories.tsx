@@ -838,6 +838,18 @@ function FindChat() {
 export const Find: Story = {
   args: { label: "Lunch plans", children: null },
   render: () => <FindChat />,
+  play: async ({ canvasElement }) => {
+    await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
+    const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    let still = 0;
+    let last = -1;
+    await frameUntil(() => {
+      still = scroller.scrollTop === last ? still + 1 : 0;
+      last = scroller.scrollTop;
+      return still >= 5;
+    });
+  },
 };
 
 /**
