@@ -689,6 +689,16 @@ describe("ConversationList windowing", () => {
     expect(middle()).toBeLessThan(1);
   });
 
+  it("reads no row heights in a scroll's own event, which only moves the window", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(500)} onSelect={() => {}} />);
+    pane.scrollTop = 120;
+    await frames();
+    const reads = watchLayoutReads();
+    pane.dispatchEvent(new Event("scroll"));
+    reads.stop();
+    expect(reads.reads.filter((read) => read.name === "offsetHeight")).toEqual([]);
+  });
+
   it("measures no rows when the open conversation switches to one in view, or to one not rendered", async () => {
     const { pane, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
     const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;

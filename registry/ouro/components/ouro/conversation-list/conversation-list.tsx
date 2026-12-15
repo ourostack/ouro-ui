@@ -1002,7 +1002,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
-  const sync = useRef<(() => void) | null>(null);
+  const sync = useRef<((fromScroll?: boolean) => void) | null>(null);
   // Stryker disable next-line ArrowFunction,ArrayDeclaration,CallExpression: the cleanup only stops a late frame reading a gone list; no test can observe it.
   useLayoutEffect(() => () => cancelAnimationFrame(selectionFrame.current), []);
   // What the last sync ran for, and the observer that reports a row's change of size once the page is laid out.
@@ -1215,7 +1215,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
         scrolled.current = true;
-        flushSync(() => sync.current!());
+        flushSync(() => sync.current!(true));
       }
     };
     const onResize = () => {
@@ -1312,9 +1312,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         }
       }
     };
-    sync.current = () => {
+    sync.current = (fromScroll = false) => {
       settleOpening();
-      const changed = measure();
+      // A scroll changes no row's height, and the observer measures the rows it draws once the page is laid out, so a
+      // scroll's own sync reads none, unless a row is held in view while the heights around it settle.
+      const changed = fromScroll && !keepInView.current ? false : measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
         keepInView.current = { key: focusNext.current!, block: "nearest" };
