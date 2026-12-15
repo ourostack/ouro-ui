@@ -795,6 +795,30 @@ describe("Tooltip delay group", () => {
   });
 });
 
+describe("Tooltip delay group sweeps", () => {
+  it("shows one tooltip as the pointer sweeps across neighbours, the first gone as the next opens", async () => {
+    await render(
+      <OuroProvider>
+        <Tooltip content="First">
+          <Button>One</Button>
+        </Tooltip>
+        <Tooltip content="Second">
+          <Button>Two</Button>
+        </Tooltip>
+      </OuroProvider>,
+    );
+    const [one, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+    await userEvent.hover(one!);
+    await shown();
+    await userEvent.hover(two!);
+    await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((node) => node.textContent)).toContain("Second");
+    // The first is already closing, with no fade, not left to close after the pointer's delay.
+    const open = [...document.querySelectorAll('[data-ouro="tooltip"][data-open]')].map((node) => node.textContent);
+    expect(open).toEqual(["Second"]);
+    expect(document.querySelector('[data-ouro="tooltip"][data-closed]')?.getAttribute("data-instant")).toBe("delay");
+  });
+});
+
 describe("Tooltip dev messages", () => {
   const essential = (detail: string) =>
     `[ouro-ui] Tooltip: ${detail}; a tooltip never opens on touch, so phone users never see it. Fix: move essential information out of the tooltip, into the page or a <Popover title="…">.`;

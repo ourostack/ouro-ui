@@ -73,6 +73,8 @@ const CLOSE_DELAY = 100;
 // The page's tooltips: how many show, and when the last one went, so a neighbour opens at once inside OuroProvider.
 // Stryker disable next-line ObjectLiteral: equivalent; read once at import, before mutants switch, and each test's tooltips leave the count where they found it.
 const shown = { count: 0, closedAt: Number.NEGATIVE_INFINITY };
+// What closes each tooltip that shows, so one that opens takes the others down at once: a sweep over neighbours never shows two.
+const closers = new Set<() => void>();
 
 // Base UI's Menu and Popover triggers set aria-haspopup and aria-expanded while their popup is open. A disclosure (an
 // accordion's toggle) sets aria-expanded alone, and an expanded one holds nothing a tooltip would cover.
@@ -216,8 +218,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   };
   useEffect(() => {
     if (!open) return;
+    const dismiss = () => {
+      setVia("delay");
+      setOpen(false);
+    };
+    for (const other of closers) other();
+    closers.add(dismiss);
     shown.count += 1;
     return () => {
+      closers.delete(dismiss);
       shown.count -= 1;
       shown.closedAt = performance.now();
     };
