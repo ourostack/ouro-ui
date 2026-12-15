@@ -2456,19 +2456,20 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    const firstChunk = older();
+    expect(firstChunk).toBe(2);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step(0);
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    expect(older()).toBeGreaterThan(firstChunk);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -3290,8 +3291,8 @@ describe("MessageList windowing", () => {
       await rerender(profiled("a", cacheA));
       commits = 0;
       await rerender(profiled("b", cacheB));
-      // The app's own commit, the switch, the view's rows and the bounded 320 px widen slices; none to re-measure cached rows.
-      expect(commits).toBeLessThanOrEqual(7);
+      // The app's own commit, the switch, the view's rows and the bounded 160 px / 2-row widen slices; none to re-measure cached rows.
+      expect(commits).toBeLessThanOrEqual(10);
       expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
     }, 60_000);
 

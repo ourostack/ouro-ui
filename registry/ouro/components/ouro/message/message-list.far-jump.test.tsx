@@ -230,8 +230,8 @@ it("does not ask for another widening frame after the far-jump band widens", asy
   try {
     flushSync(() => jump(scroller, scroller.scrollTop - 4000));
     expect(outsideView(scroller).length).toBe(0);
-    // Drain the bounded 320 px widening slices until the full overscan band has landed.
-    for (let step = 0; step < 10; step++) {
+    // Drain the bounded 160 px / 2-row widening slices until the full overscan band has landed.
+    for (let step = 0; step < 20; step++) {
       const before = requests;
       flushSync(() => {
         frames.step();

@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, isFlingKick, isTailAppend, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -110,4 +110,52 @@ function plainTextWithoutLayout(el: Pick<HTMLElement, "textContent" | "children"
     if (blocks > (inlineText ? 0 : 1)) return null;
   }
   return text;
+}
+
+/**
+ * Bounds an off-screen drip slice to at most `maxRows` and `maxPx` pixels (always at least 1 row when `budget > 0` and `waiting` is non-empty).
+ *
+ * @internal
+ * @claim "Bounds an off-screen drip slice to at most `maxRows` and `maxPx` pixels (always at least 1 row when `budget > 0` and `waiting` is non-empty)." registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::pickDripCount > bounds off-screen slices to maxRows and maxPx while always mounting at least one row when budget allows)
+ */
+function pickDripCount<T>(waiting: readonly T[], budget: number, maxPx: number, maxRows: number, extentOfItem: (item: T) => number): number {
+  const cap = Math.min(budget, waiting.length, Math.max(1, maxRows));
+  let spent = 0;
+  let pixels = 0;
+  while (spent < cap) {
+    const height = extentOfItem(waiting[spent]!);
+    if (spent > 0 && pixels + height > maxPx) break;
+    pixels += height;
+    spent++;
+  }
+  return spent;
+}
+
+/**
+ * Whether an active reader scroll's off-screen overscan band slide can commit via `startTransition` while at least `safePx` of mounted rows cover both viewport edges.
+ *
+ * @internal
+ */
+function canTransitionScrollBand(s: {
+  scrolled: boolean;
+  wide: boolean;
+  farJump: boolean;
+  byCode: boolean;
+  arrivingCount: number;
+  chunked: boolean;
+  drawnFrom: number;
+  drawnTo: number;
+  lastIndex: number;
+  starts: readonly number[];
+  extents: readonly number[];
+  viewTop: number;
+  viewBottom: number;
+  safePx: number;
+}): boolean {
+  if (!s.scrolled || !s.wide || s.farJump || s.byCode || s.arrivingCount > 0 || s.chunked) return false;
+  if (Number.isNaN(s.drawnFrom) || Number.isNaN(s.drawnTo) || s.drawnFrom < 0 || s.drawnTo > s.lastIndex) return false;
+  return (
+    (s.drawnFrom === 0 || s.starts[s.drawnFrom]! <= s.viewTop - s.safePx) &&
+    (s.drawnTo === s.lastIndex || s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + s.safePx)
+  );
 }
