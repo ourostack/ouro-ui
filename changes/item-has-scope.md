@@ -1,1 +1,1 @@
-- Item with revealActions and ItemGroup no longer use `:has()` selectors that Safari re-evaluates on every DOM change: an open menu raises `--ouro-item-exp` on the row, and the group's label aligns from its rows' props, so a row wrapped in another component no longer pads the label.
+- Item with revealActions and ItemGroup drop two `:has()` selectors that Safari re-evaluates on DOM changes: an open menu raises `--ouro-item-exp` on the row, and the group label reads its rows' props.
