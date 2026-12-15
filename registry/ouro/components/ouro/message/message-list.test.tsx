@@ -846,6 +846,64 @@ describe("MessageList", () => {
     expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
   });
 
+  it("keeps row identity and focus inside a message control when history grows from 20 to 30 past the windowing threshold (#5454)", async () => {
+    const WithControl = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={`cross-${item.id}`} role={item.role} name={item.role === "user" ? "Ana" : "Ouro"}>
+            {item.text}
+            <button type="button" id={`cross-btn-${item.id}`}>
+              Action {item.id}
+            </button>
+          </Message>
+        ))}
+      </MessageList>
+    );
+
+    // Prepending 10 older messages across the 20 -> 30 threshold keeps visible rows connected and focus in place.
+    const initial = history(20, 10);
+    const prepend = await render(<WithControl items={initial} />);
+    await settle(prepend.scroller);
+    const view = prepend.scroller.getBoundingClientRect();
+    const visibleBefore = [...prepend.scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter(
+      (row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom,
+    );
+    expect(visibleBefore.length).toBeGreaterThan(0);
+    const targetRow = visibleBefore[0]!;
+    const targetBtn = targetRow.querySelector<HTMLButtonElement>("button")!;
+    targetBtn.focus();
+    expect(document.activeElement).toBe(targetBtn);
+    const range = document.createRange();
+    range.selectNodeContents(targetRow.querySelector("[data-ouro-message-content]")!);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    await prepend.rerender(<WithControl items={[...history(10, 0), ...initial]} />);
+    await settle(prepend.scroller);
+    expect(visibleBefore.filter((row) => !row.isConnected)).toEqual([]);
+    expect(targetRow.isConnected).toBe(true);
+    expect(targetBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(targetBtn);
+    expect(selection.rangeCount).toBe(1);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    selection.removeAllRanges();
+
+    // Appending 10 newer messages across the 20 -> 30 threshold keeps a focused early row and its control mounted and focused.
+    const appendItems = history(20, 100);
+    const append = await render(<WithControl items={appendItems} />);
+    await settle(append.scroller);
+    const earlyRow = document.getElementById("cross-100")!;
+    const earlyBtn = document.getElementById("cross-btn-100") as HTMLButtonElement;
+    earlyBtn.focus();
+    expect(document.activeElement).toBe(earlyBtn);
+    await append.rerender(<WithControl items={[...appendItems, ...history(10, 120)]} />);
+    await settle(append.scroller);
+    expect(earlyRow.isConnected).toBe(true);
+    expect(earlyBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(earlyBtn);
+  });
+
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
   function Found({ items, initialAnchor, windowing }: { items: Item[]; initialAnchor?: string; windowing?: boolean }) {
     return (
