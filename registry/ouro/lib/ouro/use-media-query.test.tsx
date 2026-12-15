@@ -227,6 +227,7 @@ describe("useMediaQuery", () => {
     for (const query of ["(min-width: 651px)", "(min-width: 652px)", "(min-width: 653px)"]) {
       await act(async () => root.render(<Probe query={query} serverDefault={false} />));
       await new Promise((done) => setTimeout(done, 20));
+      window.dispatchEvent(new Event("resize"));
     }
     expect(bound.mock.calls.filter(([type]) => type === "resize").length).toBeLessThanOrEqual(1);
     expect(boundDoc.mock.calls.filter(([type]) => type === "visibilitychange").length).toBeLessThanOrEqual(1);
