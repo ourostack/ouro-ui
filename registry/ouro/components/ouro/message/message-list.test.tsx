@@ -4344,8 +4344,8 @@ describe("MessageList jump pill hover", () => {
           <Message
             key={id}
             id={`t-${id}`}
-            role={id % 2 ? "assistant" : "user"}
-            name={id % 2 ? "Ouro" : "Ana"}
+            role="assistant"
+            name="Ouro"
             style={{ height: tallAbove.has(id) ? 150 : 50, boxSizing: "border-box" }}
           >
             {`Tall message ${id}`}
