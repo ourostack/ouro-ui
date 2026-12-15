@@ -321,12 +321,15 @@
 
 @keyframes ouro-fade-scroll {
   0%, 1% {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
   }
   2%, 98% {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
   99%, 100% {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
   }
 }
@@ -384,8 +387,7 @@
 }
 
 @keyframes ouro-skeleton-breathe {
-  0%,
-  100% {
+  0%, 100% {
     opacity: 1;
   }
   50% {

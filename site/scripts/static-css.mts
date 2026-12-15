@@ -87,7 +87,11 @@ export function splitBase(css: string): { inline: string; utilities: string[]; p
     const name = /@property\s+(--[\w-]+)/.exec(match[0])![1]!;
     return rule(`@property ${name}`, declarations(match[0].slice(match[0].indexOf("{") + 1, -1)), "");
   });
-  const keyframes = [...source.matchAll(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g)].map((match) => match[0]);
+  const rawKeyframes: string[] = [];
+  postcss.parse(css).walkAtRules("keyframes", (at) => {
+    if (at.parent?.type === "root") rawKeyframes.push(at.toString());
+  });
+  const keyframes = rawKeyframes;
   const fontFacePattern = /@font-face\s*\{[^{}]*\}/g;
   const fontFaces = [...source.matchAll(fontFacePattern)].map((match) => rule("@font-face", declarations(match[0].slice(match[0].indexOf("{") + 1, -1)), ""));
   const supportsPattern = /@(?:supports|container)[^{]*\{(?:\s*[^{}]*\{[^{}]*\})*\s*\}/g;
@@ -107,13 +111,20 @@ export function splitBase(css: string): { inline: string; utilities: string[]; p
   return { inline: inline[1]!, utilities, properties, keyframes, supports, fontFaces, classes, blocks: parseBlocks(rest) };
 }
 
-/** A keyframes rule, indented two spaces a level. */
+/** A keyframes rule, indented two spaces a level, keeping fade-ok reasons so the fade check reads them. */
 function formatKeyframes(text: string): string {
-  const name = /@keyframes\s+([\w-]+)/.exec(text)![1]!;
-  const steps = [...text.slice(text.indexOf("{") + 1).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) =>
-    rule(match[1]!.trim(), declarations(match[2]!), "  "),
-  );
-  return `@keyframes ${name} {\n${steps.join("\n")}\n}`;
+  const at = postcss.parse(text).first as postcss.AtRule;
+  const steps: string[] = [];
+  at.each((step) => {
+    if (step.type !== "rule") return;
+    const lines: string[] = [];
+    step.each((node) => {
+      if (node.type === "comment" && /fade-ok:/.test(node.text)) lines.push(`    /* ${node.text.trim()} */`);
+      if (node.type === "decl") lines.push(`    ${node.prop}: ${node.value}${node.important ? " !important" : ""};`);
+    });
+    steps.push(`  ${step.selector.replace(/\s+/g, " ").trim()} {\n${lines.join("\n")}\n  }`);
+  });
+  return `@keyframes ${at.params.trim()} {\n${steps.join("\n")}\n}`;
 }
 
 const header = (lines: readonly string[]) => ["/*", ...lines.map((line) => (line ? ` * ${line}` : " *")), " */"].join("\n");
