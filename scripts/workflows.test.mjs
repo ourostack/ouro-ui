@@ -5065,3 +5065,87 @@ test("Ouro check's Node tests skip at the job when the plan says nothing reaches
   assert.equal(judge("true", ["skipped", "skipped"]), "skipped skipped");
   assert.equal(judge("false", ["failure", "cancelled"]), "failure cancelled");
 });
+
+test("no workflow file repeats a YAML mapping key in the same block (#5760)", () => {
+  const hasScalar = (rawVal) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed || trimmed.startsWith("#")) return false;
+    return !/^&[^\s]+(?:\s+#.*)?$/.test(trimmed);
+  };
+  const duplicates = (text) => {
+    const hits = [];
+    const stack = [];
+    let blockIndent = null;
+    for (const [index, raw] of text.split("\n").entries()) {
+      if (/^\s*(#.*)?$/.test(raw)) continue;
+      const indent = raw.match(/^ */)[0].length;
+      if (blockIndent !== null) {
+        if (indent > blockIndent) continue;
+        blockIndent = null;
+      }
+      const listMatch = raw.match(/^( *)(-\s+)(.*)$/);
+      if (listMatch) {
+        const listIndent = listMatch[1].length;
+        while (stack.length && stack.at(-1).indent >= listIndent) stack.pop();
+        const itemIndent = listIndent + listMatch[2].length;
+        const keys = new Map();
+        stack.push({ indent: itemIndent, keys });
+        const itemKey = listMatch[3].match(/^([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+        if (itemKey) {
+          keys.set(itemKey[1], index + 1);
+          if (hasScalar(itemKey[2] ?? "")) blockIndent = itemIndent;
+        }
+        continue;
+      }
+      const keyMatch = raw.match(/^( *)([A-Za-z0-9_.-]+):(?:\s+(.*)|\s*)$/);
+      if (!keyMatch) continue;
+      const kIndent = keyMatch[1].length;
+      const key = keyMatch[2];
+      while (stack.length && stack.at(-1).indent > kIndent) stack.pop();
+      if (!stack.length || stack.at(-1).indent < kIndent) stack.push({ indent: kIndent, keys: new Map() });
+      const top = stack.at(-1);
+      if (top.keys.has(key)) hits.push(`${key} (lines ${top.keys.get(key)} and ${index + 1})`);
+      else top.keys.set(key, index + 1);
+      if (hasScalar(keyMatch[3] ?? "")) blockIndent = kIndent;
+    }
+    return hits;
+  };
+
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  smoke:",
+        "    steps:",
+        "      - if: steps.install.outcome == 'failure'",
+        "        run: pnpm i --frozen-lockfile",
+        "        if: steps.impact.outputs.run == 'true'",
+      ].join("\n"),
+    ),
+    ["if (lines 4 and 6)"],
+  );
+  assert.deepEqual(
+    duplicates(
+      [
+        "jobs:",
+        "  a:",
+        "    steps:",
+        "      - &step-a",
+        "        if: always()",
+        "        run: |",
+        "          if: not a mapping key",
+        "          if: still shell text",
+        "      - *step-a",
+        "      - if: always()",
+        "        run: echo ok",
+      ].join("\n"),
+    ),
+    [],
+  );
+
+  const problems = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml") || name.endsWith(".yaml")).toSorted()) {
+    for (const hit of duplicates(readFileSync(join(dir, file), "utf8"))) problems.push(`${file}: duplicate key ${hit}`);
+  }
+  assert.deepEqual(problems, []);
+});
