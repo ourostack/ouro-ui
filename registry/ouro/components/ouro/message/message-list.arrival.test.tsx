@@ -1042,6 +1042,17 @@ describe("MessageList arrival", () => {
     await settle(scroller);
     const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
 
+    // At the bottom edge (drawnTo === lastIndex, 150px < 200px safePx below view), a -150px reader scroll past the
+    // 60px hysteresis + 66px row height still transitions via lastIndex === keys.length - 1.
+    const bottomKeys = slotKeys();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -150, bubbles: true }));
+    flushSync(() => {
+      scroller.scrollTop -= 150;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(slotKeys()).toEqual(bottomKeys);
+    await expect.poll(slotKeys).not.toEqual(bottomKeys);
+
     // Jump to the middle and settle so >= 800px overscan covers both viewport edges while rows above stay unmeasured.
     await act(async () => {
       scroller.scrollTop = 3000;
@@ -1139,6 +1150,42 @@ describe("MessageList arrival", () => {
       expect(spoken).toEqual([]);
       expect(querySpy.mock.calls.filter(([sel]) => sel === "[data-ouro-message-content]")).toHaveLength(0);
       querySpy.mockRestore();
+
+      // An aria-busy attribute mutation on a message (target !== content) must refresh cached text (directSlots = false),
+      // so swapping its key to the same finished text afterwards stays silent rather than re-announcing.
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 120)}
+            <Message key="s1" id="s1" role="assistant" name="Ouro" streaming style={{ height: 100, boxSizing: "border-box" }}>
+              Half...
+            </Message>
+          </MessageList>,
+        ),
+      );
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 120)}
+            <Message key="s1" id="s1" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+              Complete answer
+            </Message>
+          </MessageList>,
+        ),
+      );
+      await expect.poll(() => spoken.filter((text) => text.includes("Complete answer"))).toHaveLength(1);
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 120)}
+            <Message key="s2" id="s2" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+              Complete answer
+            </Message>
+          </MessageList>,
+        ),
+      );
+      await settle(scroller);
+      expect(spoken.filter((text) => text.includes("Complete answer"))).toHaveLength(1);
 
       // Scroll up, arrive an assistant reply (mounts JumpRoom as content.lastElementChild), then send a user reply:
       // moves' tail-walk skips trailing JumpRoom to find the new user message and auto-follows to the bottom.

@@ -3802,8 +3802,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const matters = (record: MutationRecord) => record.type === "attributes" || touchesItems(record);
     const observer = new MutationObserver((records) => {
       if (records.some(matters)) {
-        // Stryker disable next-line LogicalOperator,EqualityOperator,StringLiteral,ArrowFunction,MethodExpression: passing false only disables the direct-slot fast path (behaviorally equivalent).
-        const directSlots = records.every((record) => record.type === "childList" && record.target === content);
+        // Only childList mutations happen on content itself; aria-busy lives on descendant messages.
+        // Stryker disable next-line MethodExpression: every vs some only differs on mixed batches combining content slot mounts with nested mutations.
+        const directSlots = records.every((record) => record.target === content);
         check(directSlots);
       }
     });
