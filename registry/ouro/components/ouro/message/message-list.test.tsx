@@ -4321,45 +4321,63 @@ describe("MessageList jump pill hover", () => {
     await wheel(short.scroller, -80);
     expect(distanceFromBottom(short.scroller)).toBeGreaterThan(60);
     expect(distanceFromBottom(short.scroller)).toBeLessThan(120);
-    expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
-    // Growing an older message above does not trigger the pill.
-    const grown = items.map((item) => (item.id === 0 ? { ...item, text: "Expanded older context. ".repeat(20) } : item));
-    await short.rerender(<Chat items={grown} windowing={false} />);
-    await settle(short.scroller);
-    expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
-    // A new message arriving below reveals the pill immediately even when growth above triggers an own scroll write.
-    await short.rerender(
-      <Chat
-        items={[
-          ...grown.map((item) => (item.id === 1 ? { ...item, text: "More older context. ".repeat(20) } : item)),
-          { id: 30, role: "assistant", text: "Just arrived below." },
-        ]}
-        windowing={false}
-      />,
-    );
-    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await wheel(short.scroller, -60);
+    expect(distanceFromBottom(short.scroller)).toBeGreaterThan(120);
+    await expect.poll(() => short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
     // Scrolling back down keeps the pill visible while more than a line (40 px) remains, and hides it within a line.
     const end = short.scroller.scrollHeight - short.scroller.clientHeight;
     await act(async () => {
       short.scroller.scrollTop = end - 70;
       short.scroller.dispatchEvent(new Event("scroll"));
     });
-    expect(page.getByRole("button", { name: "Jump to latest" }).query()).not.toBeNull();
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
     await act(async () => {
       short.scroller.scrollTop = end - 30;
       short.scroller.dispatchEvent(new Event("scroll"));
     });
-    expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     // 2) 600 px viewport -> threshold is max(120, 200) = 200 px.
-    const tall = await render(
+    const makeTall = (count: number, tallAbove: ReadonlySet<number> = new Set()) => (
       <MessageList label="Tall conversation" windowing={false} style={{ height: 600 }}>
-        {items.map((item) => (
-          <Message key={item.id} id={`t-${item.id}`} role={item.role} name={item.role === "user" ? "Ana" : "Ouro"}>
-            {item.text}
+        {Array.from({ length: count }, (_, id) => (
+          <Message
+            key={id}
+            id={`t-${id}`}
+            role={id % 2 ? "assistant" : "user"}
+            name={id % 2 ? "Ouro" : "Ana"}
+            style={{ height: tallAbove.has(id) ? 150 : 50, boxSizing: "border-box" }}
+          >
+            {`Tall message ${id}`}
           </Message>
         ))}
-      </MessageList>,
+      </MessageList>
     );
+    const tall = await render(makeTall(30));
+    await settle(tall.scroller);
+    await wheel(tall.scroller, -80);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(60);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // Growing an older message above does not trigger the pill.
+    await tall.rerender(makeTall(30, new Set([0])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // A new message arriving below reveals the pill immediately even while total distance stays under 200 px
+    // and growth above triggers an own scroll write.
+    const jumpRoomHeight = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-ouro-message-list-jump-room]")?.offsetHeight ?? 0;
+    await tall.rerender(makeTall(31, new Set([0, 1])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeGreaterThan(40);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeLessThan(200);
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Returning to the bottom clears the pill; scrolling up waits for the full 200 px (viewport / 3) threshold.
+    await act(async () => {
+      tall.scroller.scrollTop = tall.scroller.scrollHeight;
+      tall.scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     await settle(tall.scroller);
     await wheel(tall.scroller, -160);
     expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(140);
@@ -4368,10 +4386,10 @@ describe("MessageList jump pill hover", () => {
     await wheel(tall.scroller, -80);
     expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(200);
     await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
-    // 3) Opening or switching conversations at an initialAnchor within the reveal threshold (40..120 px from end)
-    // keeps the pill hidden until a new message arrives below.
+    // 3) Opening or switching conversations at an initialAnchor within the reveal threshold (40..200 px from end)
+    // keeps the pill hidden until a new message arrives below, even when total distance stays under 200 px.
     const makeAnchored = (prefix: string, count: number) => (
-      <MessageList label="Anchored" windowing={false} initialAnchor={`${prefix}-26`} style={{ height: 300 }}>
+      <MessageList label="Anchored" windowing={false} initialAnchor={`${prefix}-24`} style={{ height: 600 }}>
         {Array.from({ length: count }, (_, id) => (
           <Message key={`${prefix}-${id}`} id={`${prefix}-${id}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
             {`${prefix} message ${id}`}
@@ -4382,16 +4400,20 @@ describe("MessageList jump pill hover", () => {
     const anchored = await render(makeAnchored("a", 30));
     await settle(anchored.scroller);
     expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
-    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(120);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
     expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     await anchored.rerender(makeAnchored("a", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
     await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
     await anchored.rerender(makeAnchored("b", 30));
     await settle(anchored.scroller);
     expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
-    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(120);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
     expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     await anchored.rerender(makeAnchored("b", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
     await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
   });
 
