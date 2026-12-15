@@ -2502,14 +2502,18 @@ describe("guardCompositeTouchEnd", () => {
     editable.style.cssText = "width:120px;height:40px";
     cell.append(editable);
 
+    const inputCell = document.createElement("div");
+    inputCell.setAttribute("role", "gridcell");
+    inputCell.style.cssText = "width:120px;height:40px";
     const input = document.createElement("input");
     input.style.cssText = "width:120px;height:36px;display:block";
+    inputCell.append(input);
 
     const plain = document.createElement("div");
     plain.style.cssText = "width:120px;height:36px";
     plain.textContent = "Plain";
 
-    inside.append(option, menuitem, cell, input, plain);
+    inside.append(option, menuitem, cell, inputCell, plain);
 
     const outside = document.createElement("div");
     outside.setAttribute("role", "option");
@@ -2533,9 +2537,9 @@ describe("guardCompositeTouchEnd", () => {
       guardCompositeTouchEnd(fakeTouch({ clientX: -9999, clientY: -9999 }));
       expect(option.getAttribute("tabindex")).toBeNull();
 
-      // Native input, contentEditable inside a gridcell, plain div, and an outside option are left untouched.
+      // Native input inside a composite cell, contentEditable inside a gridcell, plain div, and an outside option are left untouched.
       guardCompositeTouchEnd(fakeTouch(center(input)));
-      expect(input.getAttribute("tabindex")).toBeNull();
+      expect(inputCell.getAttribute("tabindex")).toBeNull();
       guardCompositeTouchEnd(fakeTouch(center(editable)));
       expect(cell.getAttribute("tabindex")).toBeNull();
       guardCompositeTouchEnd(fakeTouch(center(plain)));
@@ -2543,13 +2547,21 @@ describe("guardCompositeTouchEnd", () => {
       guardCompositeTouchEnd(fakeTouch(center(outside)));
       expect(outside.getAttribute("tabindex")).toBeNull();
 
-      // Tapping an SVG child inside a bare [role="option"] sets tabindex="0", and release restores null synchronously.
+      // Tapping an SVG child inside a bare [role="option"] sets tabindex="0", and release restores null synchronously;
+      // a stale microtask does not clobber a tabindex set afterward.
       guardCompositeTouchEnd(fakeTouch(center(svg)));
       expect(option.getAttribute("tabindex")).toBe("0");
       releaseCompositeTouchEnd();
       expect(option.getAttribute("tabindex")).toBeNull();
-      // Subsequent microtask after synchronous release is a no-op.
+      option.setAttribute("tabindex", "0");
       await Promise.resolve();
+      expect(option.getAttribute("tabindex")).toBe("0");
+      option.removeAttribute("tabindex");
+
+      // A subsequent guardCompositeTouchEnd releases the previous item synchronously before checking the new target.
+      guardCompositeTouchEnd(fakeTouch(center(svg)));
+      expect(option.getAttribute("tabindex")).toBe("0");
+      guardCompositeTouchEnd(fakeTouch(center(plain)));
       expect(option.getAttribute("tabindex")).toBeNull();
 
       // A composite item with tabindex="-1" restores to "-1" via microtask when release is not called explicitly.
@@ -2564,14 +2576,13 @@ describe("guardCompositeTouchEnd", () => {
   });
 
   it("forwards consumer onTouchEnd handlers on SheetPortal and SheetPopup while guarding composite touches (#5022)", async () => {
-    const portalEnd = vi.fn();
-    const popupEnd = vi.fn();
+    const seen: string[] = [];
     await render(
       <SheetRoot open onOpenChange={() => {}}>
-        <SheetPortal onTouchEnd={portalEnd}>
+        <SheetPortal onTouchEnd={() => seen.push(`portal:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
           <SheetBackdrop />
           <SheetViewport>
-            <SheetPopup onTouchEnd={popupEnd}>
+            <SheetPopup onTouchEnd={() => seen.push(`popup:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
               <SheetTitle>Touch parts</SheetTitle>
               <SheetContent>
                 <div role="option" aria-selected={false} style={{ height: 40 }}>
@@ -2591,8 +2602,7 @@ describe("guardCompositeTouchEnd", () => {
     await act(async () => {
       choice.dispatchEvent(touchEnd);
     });
-    expect(popupEnd).toHaveBeenCalledTimes(1);
-    expect(portalEnd).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["popup:0", "portal:null"]);
     expect(choice.getAttribute("tabindex")).toBeNull();
   });
 });

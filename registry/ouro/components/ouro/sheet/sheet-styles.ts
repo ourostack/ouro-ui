@@ -181,9 +181,9 @@ function guardCompositeTouchEnd(event: {
   if (!touch) return;
   const root = event.currentTarget.getRootNode() as Document | ShadowRoot;
   const exact = root.elementFromPoint(touch.clientX, touch.clientY);
-  if (!exact || exact.closest(nativeInteractiveSelector) || (exact instanceof HTMLElement && exact.isContentEditable)) return;
+  if (!exact || exact.closest(nativeInteractiveSelector) || (exact as HTMLElement).isContentEditable) return;
   const item = exact.closest(compositeItemSelector);
-  if (!(item instanceof HTMLElement) || !event.currentTarget.contains(item)) return;
+  if (!item || !event.currentTarget.contains(item)) return;
   const previous = item.getAttribute("tabindex");
   item.setAttribute("tabindex", "0");
   const restore = () => {
