@@ -2034,6 +2034,9 @@ describe("MessageList", () => {
     // The first message, focused from the keyboard, so its focus ring shows.
     await pressTab();
     await userEvent.keyboard("{Home}");
+    // Home calls bring(), which reserves JumpRoom in a transition; let it commit before reading scrollHeight.
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await settle(scroller);
     const first = scroller.querySelector<HTMLElement>('[data-ouro="message"]')!;
     expect(document.activeElement).toBe(first);
     expect(scroller.scrollTop).toBe(0);
