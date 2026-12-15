@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, settle, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -579,6 +579,180 @@ describe("Ouro check", () => {
     const merged = await merge({ dirs: [out], out: dir("many-merged"), chromium });
     assert.equal(merged.findings.filter((f) => f.closeUp).length, 40);
     assert.equal(merged.findings.filter((f) => f.box).length, 40);
+  });
+
+  test("UNSETTLED and PAUSE_PAINT_ANIMATIONS ignore CSS scroll-driven animations while handling time-driven ones", async () => {
+    const html = page(
+      `<div class="frame"><div class="scroller"><div style="width:900px;height:20px">wide</div></div></div><div class="spin"></div>`,
+      `<style>
+        @keyframes shade { to { opacity: 1; } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .frame { position: relative; width: 200px; timeline-scope: --x; }
+        .scroller { overflow-x: auto; scroll-timeline: --x x; }
+        .frame::before { content: ""; position: absolute; inset: 0; opacity: 0; animation: shade linear both; animation-timeline: --x; }
+        .spin { width: 12px; height: 12px; animation: spin 60s linear infinite; }
+      </style>`,
+    );
+    const launched = await launchBrowser(chromium);
+    try {
+      const tab = await launched.newPage({ viewport: { width: 400, height: 300 } });
+      await tab.setContent(html);
+      const states = () => tab.evaluate(() => document.getAnimations().map((a) => [(a as CSSAnimation).animationName, a.playState, a.timeline === document.timeline]));
+      assert.deepEqual(await states(), [
+        ["shade", "running", false],
+        ["spin", "running", true],
+      ]);
+      const unsettled = (await tab.evaluate(UNSETTLED)) as string;
+      assert.match(unsettled, /^1 running: spin on div\.spin$/);
+      await tab.evaluate(PAUSE_PAINT_ANIMATIONS);
+      // Scroll-driven animation stays running untouched; infinite time-driven animation is cancelled until resume.
+      assert.deepEqual(await states(), [["shade", "running", false]]);
+      await tab.evaluate(RESUME_PAINT_ANIMATIONS);
+      assert.deepEqual(await states(), [
+        ["shade", "running", false],
+        ["spin", "running", true],
+      ]);
+    } finally {
+      await launched.close();
+    }
+  });
+
+  test("retries a page once in a fresh context when a screenshot freezes with eval=no-frame, rolling back partial findings cleanly", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("froze-shot-once", {
+      "other.html": page(`<p id="other">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+      "frozen.html": page(`<p id="p1">${prose} ${prose}</p><p id="p2">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+    });
+    let frozenShots = 0;
+    let frozenTabs = 0;
+    const freezingChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              let dead = false;
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().startsWith("http://") && tab.url().includes("/frozen.html") && shotOpts?.clip) {
+                  frozenShots++;
+                  // First close-up succeeds (leaving a finding with closeUp in `findings`), second freezes with eval=no-frame.
+                  if (frozenShots === 2) {
+                    dead = true;
+                    throw Object.assign(new Error("page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot"), { name: "TimeoutError" });
+                  }
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                if (dead && typeof fn === "string" && fn.includes("no-frame")) return Promise.resolve("no-frame");
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              const realGoto = tab.goto.bind(tab);
+              tab.goto = (async (url: string, gotoOpts?: Parameters<typeof tab.goto>[1]) => {
+                if (url.startsWith("http://") && url.includes("/frozen.html")) frozenTabs++;
+                return realGoto(url, gotoOpts);
+              }) as typeof tab.goto;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("froze-shot-once-out");
+    const lines: string[] = [];
+    const result = await check({
+      targets: [folder],
+      out,
+      sizes: [[1440, 900]],
+      themes: ["light"],
+      config: { measure: { "/**": "100 chars" }, skipPaint: { "/other.html": "test", "/frozen.html": "test" } },
+      measured: false,
+      chromium: freezingChromium,
+      log: (line) => lines.push(line),
+    });
+    assert.equal(frozenTabs, 2, "frozen page ran once more in a fresh context");
+    assert.ok(lines.some((line) => line.includes("/frozen.html") && line.includes("compositor froze") && line.includes("eval=no-frame")), lines.join("\n"));
+    assert.equal(result.findings.filter((f) => f.rule === "not-ready").length, 0);
+    const frozenFindings = result.findings.filter((f) => f.page === "/frozen.html");
+    assert.equal(frozenFindings.length, 2, "partial attempt-1 findings were rolled back before attempt 2");
+    assert.deepEqual(
+      frozenFindings.map((f) => f.closeUp),
+      ["findings/frozen-1.png", "findings/frozen-2.png"],
+    );
+    for (const f of frozenFindings) {
+      assert.ok(f.box && existsSync(join(out, f.closeUp!)), `close-up ${f.closeUp} exists`);
+    }
+    assert.equal(result.findings.filter((f) => f.page === "/other.html" && f.rule === "long-lines").length, 1, "sibling page's finding stays intact");
+  });
+
+  test("fails a page whose screenshot freezes with eval=no-frame a second time, leaving no dangling closeUp", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("froze-shot-twice", {
+      "stuck.html": page(`<p id="p1">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+    });
+    let stuckTabs = 0;
+    const stuckChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().startsWith("http://") && tab.url().includes("/stuck.html") && shotOpts?.clip) {
+                  throw Object.assign(new Error("page.screenshot: Timeout 30000ms exceeded."), { name: "TimeoutError" });
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                if (typeof fn === "string" && fn.includes("no-frame")) return Promise.resolve("no-frame");
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              const realGoto = tab.goto.bind(tab);
+              tab.goto = (async (url: string, gotoOpts?: Parameters<typeof tab.goto>[1]) => {
+                if (url.startsWith("http://") && url.includes("/stuck.html")) stuckTabs++;
+                return realGoto(url, gotoOpts);
+              }) as typeof tab.goto;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("froze-shot-twice-out");
+    const result = await check({
+      targets: [folder],
+      out,
+      sizes: [[1440, 900]],
+      themes: ["light"],
+      config: { measure: { "/**": "100 chars" }, skipPaint: { "/stuck.html": "test" } },
+      measured: false,
+      chromium: stuckChromium,
+      log: quiet,
+    });
+    assert.equal(stuckTabs, 2, "retried once and stopped on second freeze");
+    const notReady = result.findings.filter((f) => f.rule === "not-ready");
+    assert.equal(notReady.length, 1);
+    assert.equal(notReady[0]!.gated, true);
+    assert.match(notReady[0]!.detail, /stopped in taking a screenshot: .*eval=no-frame/);
+    const longLines = result.findings.filter((f) => f.rule === "long-lines");
+    assert.equal(longLines.length, 1);
+    assert.equal(longLines[0]!.closeUp, undefined, "failed shoot() leaves no dangling closeUp pointing to a missing PNG");
   });
 });
 
