@@ -7,6 +7,7 @@ afterEach(() => hosts.splice(0).forEach((host) => host.remove()));
 
 function button(): { el: HTMLButtonElement; origins: PressOrigin[] } {
   const el = document.body.appendChild(document.createElement("button"));
+  el.textContent = "Go";
   hosts.push(el);
   const origins: PressOrigin[] = [];
   el.addEventListener("click", (event) => origins.push(pressOrigin(event)));
