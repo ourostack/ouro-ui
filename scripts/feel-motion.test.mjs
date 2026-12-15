@@ -490,6 +490,7 @@ test("Feel motion attributes keyboard effects to the target or its controlled el
     });
     assert.equal(result.measures.motionKeyboard, 1);
     assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#panel");
+    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\)/);
   } finally { await page.close(); }
 });
 
