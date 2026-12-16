@@ -1,4 +1,4 @@
-export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, settle, SIZES, summary, transportIssues };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
 import { spawn } from "node:child_process";
@@ -13,6 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
+import { collectAccessibleNames, judgeAccessibleNames } from "./accessible-name-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
@@ -302,6 +303,7 @@ const LABELS: Record<string, string> = {
   "stretched-image": "stretched picture",
   "image-fade": "picture fades",
   axe: "accessibility (axe)",
+  "accessible-name": "accessible name",
   "broken-image": "broken picture",
   "http-error": "page did not load",
   "not-ready": "page not ready",
@@ -356,6 +358,7 @@ const LABELS: Record<string, string> = {
   "off-theme": "off the theme",
   "off-scale": "spacing off the scale",
   "hero-dark-art": "hero without night art",
+  "theme-tree": "tree changes with the theme",
   "disabled-no-reason": "disabled, no reason",
   decision: "decision no longer holds",
   "pointer-not-control": "pointer on no control",
@@ -427,6 +430,7 @@ const HINTS: Record<string, string> = {
   "label-clip": "size the box to its text, or reveal the text on the same transition, so the label is never cut off while the box moves",
   "dropped-frames": "keep a press's handler to a few milliseconds: defer work with startTransition or after the transition, and don't read layout in a loop",
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
+  "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
@@ -441,6 +445,7 @@ const HINTS: Record<string, string> = {
   "off-theme": "take the value from the token the finding names (its var() or its Tailwind class), so a theme change reaches it",
   "off-scale": "take the spacing from the step the finding names (its Tailwind class, or a layout component's gap)",
   "hero-dark-art": "pass picture={{ light, dark }}, the same scene by day and at night",
+  "theme-tree": "pair it with a twin of the same name for the other scheme, or aria-hidden, and keep the order the same in every scheme",
   decision: "restore what the decision names, or, if the person decided otherwise, change the decision in ouro-check.json to say so",
   "disabled-no-reason": "say why beside it and tie the words to it with aria-describedby, or give it a title",
   "pointer-not-control": "make it a Button or a Link if pressing it does something, or take cursor: pointer off it",
@@ -653,7 +658,7 @@ const PAUSE_PAINT_ANIMATIONS = `(() => {
   collect(document);
   const resume = new Set();
   const stop = (a) => {
-    if (!a.effect || a.playbackRate === 0 || resume.has(a)) return;
+    if (!a.effect || a.playbackRate === 0 || a.timeline !== document.timeline || resume.has(a)) return;
     if (Number.isFinite(a.effect.getComputedTiming().endTime)) { try { a.finish(); } catch {} }
     else { try { a.cancel(); resume.add(a); } catch {} }
   };
@@ -839,14 +844,20 @@ const fileName = (text: string) => {
 };
 const caption = (f: Finding) =>
   `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
-/** The animations still running on the page, as a sentence for an error. */
+/**
+ * The time-driven animations still running on the page, as a sentence for an error. Scroll-driven animations stay in
+ * `"running"` at rest and are left out.
+ *
+ * @claim "Scroll-driven animations stay in" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > UNSETTLED and PAUSE_PAINT_ANIMATIONS ignore CSS scroll-driven animations while handling time-driven ones)
+ */
 export const UNSETTLED = `(() => {
-  const running = document.getAnimations().filter((a) => a.playState !== "finished");
+  const running = document.getAnimations().filter((a) => a.playState !== "finished" && a.timeline === document.timeline);
   const name = (a) => (a.transitionProperty ?? a.animationName ?? "animation") + " on " + (a.effect?.pseudoElement ?? (a.effect?.target?.tagName?.toLowerCase() ?? "?") + (a.effect?.target?.className ? "." + String(a.effect.target.className).split(" ")[0] : ""));
   return running.length + " running: " + running.slice(0, 5).map(name).join(", ");
 })()`;
 
 const diagnosing = new WeakSet<object>();
+const compositorFrozen = new WeakSet<object>();
 const stepOf = new WeakMap<object, (step: string) => void>();
 
 /** Photographs the page; a capture that times out names the animations still running and, with `browser`, its freeze diagnosis on the first line. */
@@ -863,7 +874,9 @@ export async function snap(
     diagnosing.add(page);
     try {
       const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
-      const diagnosis = browser ? ` (${await diagnoseFreeze(page, browser)}, ${memoryFree()})` : "";
+      const rawDiagnosis = browser ? await diagnoseFreeze(page, browser) : "";
+      if (rawDiagnosis.startsWith("eval=no-frame")) compositorFrozen.add(error as object);
+      const diagnosis = rawDiagnosis ? ` (${rawDiagnosis}, ${memoryFree()})` : "";
       const message = (error as Error).message;
       const nl = message.indexOf("\n");
       const head = (nl < 0 ? message : message.slice(0, nl)).replace(/\.$/, "");
@@ -1216,12 +1229,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
-    pictured.add(key);
-    closeUps.set(target, closeUps.get(target)! + 1);
+    const next = closeUps.get(target)! + 1;
+    closeUps.set(target, next);
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
-    f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
-    f.box = await shoot(page, join(out, raw(f.closeUp)), box, cdpBrowser);
+    const file = `findings/${target.name}-${next}.png`;
+    f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
+    f.closeUp = file;
+    pictured.add(key);
     await page.evaluate(outline, { ref, on: false });
   };
   // inp: presses each listed control in turn, a few times, and Escape after each press, to close what it opened. A
@@ -1381,26 +1396,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       return null;
     }
   };
-  // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
-  // the page loads, not again under each popup the runner opens.
-  const panelsSeen = new Set<string>();
   // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
-  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string) => {
+  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
     let found = 0;
-    for (const rule of panelRules) {
-      for (const issue of await page.evaluate(rule, {})) {
-        const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-        if (panelsSeen.has(key)) continue;
-        panelsSeen.add(key);
-        found++;
-        await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
-      }
+    const panelIssues = [...judgeAccessibleNames(await page.evaluate(collectAccessibleNames))];
+    for (const rule of panelRules) panelIssues.push(...(await page.evaluate(rule, {})));
+    for (const issue of panelIssues) {
+      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+      if (panelsSeen.has(key)) continue;
+      panelsSeen.add(key);
+      found++;
+      await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
     return found;
   };
   // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
     let found = 0;
     for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
       await page.mouse.move(0, 0);
@@ -1408,13 +1420,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
       await page.waitForTimeout(400);
-      found += await judgePanels(page, target, step.element, width, height, theme);
+      found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>, panelsSeen: Set<string>) => {
     let found = 0;
     const jumped = new Set<string>();
     // At rest first, before anything is hovered or opened.
@@ -1452,7 +1464,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               await record(page, target, issue, width, height, theme);
             }
             // The panel rules on what it opened, once a step.
-            if (n === 0 && !again) found += await judgePanels(page, target, step.element, width, height, theme);
+            if (n === 0 && !again) found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
             await page.keyboard.press("Escape");
           } else if (step.kind === "pan") {
             await page.mouse.move(point.x, point.y);
@@ -1545,6 +1557,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
+    // The panel rules on the panels open now, each finding once a visit: a panel open at rest is judged as
+    // the page loads, not again under each popup the runner opens.
+    const panelsSeen = new Set<string>();
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
@@ -1696,8 +1711,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
-      // hard-corner joins the panel rules, so a popup the walk opens is held to the theme's corners too.
-      for (const issue of [...(await page.evaluate(findPanelIssues, { clip: false })), ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : [])]) {
+      // hard-corner and accessible-name join the panel rules, so a popup the walk opens is judged too.
+      for (const issue of [
+        ...(await page.evaluate(findPanelIssues, { clip: false })),
+        ...judgeAccessibleNames(await page.evaluate(collectAccessibleNames)),
+        ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : []),
+      ]) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
@@ -1751,13 +1770,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
+    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme, panelsSeen);
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
-      const tab = await own.newPage();
-      await reach(tab, target);
-      walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
-      await own.close();
+      try {
+        const tab = await own.newPage();
+        await reach(tab, target);
+        walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)), panelsSeen);
+      } finally {
+        await own.close();
+      }
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
@@ -1814,50 +1836,72 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           try {
             if (after) await after.promise;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
-            const context = await contextFor(width, height, theme);
-            let timer: NodeJS.Timeout | undefined;
-            const hung = Symbol("hung");
-            const clock = pageClock();
-            const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
-            try {
-              const tab = await context.newPage();
-              // What the page was last asked to do, so a page that hangs or throws is named with its step.
-              let doing = "opening the page";
-              stepOf.set(tab, (step) => {
-                doing = step;
-              });
-              const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-              (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
-                return evaluate(fn, arg);
-              };
-              const work = checkPage(tab, target, width, height, theme, clock);
-              void Promise.allSettled([work]);
-              // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
-              // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
-              let stopped: string | undefined;
-              const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
-                if (problem instanceof ConfigError) throw problem;
-                stopped = (problem as Error).message.split("\n")[0];
-                return hung;
-              });
-              const slowness = outcome === hung ? await runnerSlowness() : null;
-              if (slowness) {
-                slowedBy = slowness;
-                log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
-              } else if (outcome === hung) {
-                const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
-                const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
-                const detail = stopped
-                  ? `stopped in ${doing}: ${stopped}`
-                  : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
-                log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
-                findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+            const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
+            // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
+            // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
+            // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
+            for (let attempt = 1; ; attempt++) {
+              const prevCloseUps = closeUps.get(target)!;
+              const context = await contextFor(width, height, theme);
+              let timer: NodeJS.Timeout | undefined;
+              const hung = Symbol("hung");
+              const clock = pageClock();
+              const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
+              try {
+                const tab = await context.newPage();
+                // What the page was last asked to do, so a page that hangs or throws is named with its step.
+                let doing = "opening the page";
+                stepOf.set(tab, (step) => {
+                  doing = step;
+                });
+                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                  return evaluate(fn, arg);
+                };
+                const work = checkPage(tab, target, width, height, theme, clock);
+                void Promise.allSettled([work]);
+                // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
+                // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
+                let stopped: string | undefined;
+                let froze = false;
+                const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+                  if (problem instanceof ConfigError) throw problem;
+                  froze = compositorFrozen.has(problem as object);
+                  stopped = (problem as Error).message.split("\n")[0];
+                  return hung;
+                });
+                if (froze && attempt === 1) {
+                  for (let i = findings.length - 1; i >= 0; i--) {
+                    const f = findings[i]!;
+                    if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
+                      findings.splice(i, 1);
+                      if (f.closeUp) pictured.delete(keyOf(f));
+                    }
+                  }
+                  closeUps.set(target, prevCloseUps);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
+                  continue;
+                }
+                const slowness = outcome === hung ? await runnerSlowness() : null;
+                if (slowness) {
+                  slowedBy = slowness;
+                  log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
+                } else if (outcome === hung) {
+                  const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
+                  const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
+                  const detail = stopped
+                    ? `stopped in ${doing}: ${stopped}`
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
+                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+                }
+                break;
+              } finally {
+                clearTimeout(timer);
+                // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
+                await Promise.allSettled([context.close()]);
               }
-            } finally {
-              clearTimeout(timer);
-              // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
-              await Promise.allSettled([context.close()]);
             }
           } finally {
             finish();

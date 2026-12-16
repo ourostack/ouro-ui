@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Dialog, type DialogProps } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { guardDialogFocusListeners } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 import {
   DialogBackdrop,
   DialogClose,
@@ -998,6 +999,16 @@ describe("Dialog's top edge while its content changes", () => {
     await nextFrame();
     expect(tops.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     tops.mockRestore();
+  });
+
+  it("hands the popup its own listener methods back when the dialog unmounts", async () => {
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(element, "removeEventListener")).toBe(false);
   });
 
   it("cancels the pending placement frame when the popup changes state again and when it unmounts", async () => {
@@ -2213,5 +2224,191 @@ describe("DialogContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+
+  it("matches the popup's bottom squircle corners when no footer follows it, and keeps square edges beside a header or footer", async () => {
+    const native = CSS.supports("corner-shape", "squircle");
+    await render(
+      <Dialog title="Notes" trigger={<Button>Open</Button>}>
+        <div style={{ height: 1200 }}>Body</div>
+      </Dialog>,
+    );
+    await userEvent.click(trigger());
+    await settled();
+    const element = popup()!;
+    const scroller = element.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!;
+    const ring = element.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!;
+    const popupStyle = getComputedStyle(element);
+    const scrollerStyle = getComputedStyle(scroller);
+    const ringStyle = getComputedStyle(ring);
+    expect(popupStyle.boxShadow).not.toBe("none");
+    expect(parseFloat(popupStyle.borderBottomLeftRadius)).toBeGreaterThan(0);
+    expect(scrollerStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+    expect(scrollerStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+    expect(ringStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+    expect(ringStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+    expect(scrollerStyle.borderTopLeftRadius).toBe("0px");
+    expect(scrollerStyle.borderTopRightRadius).toBe("0px");
+    if (native) {
+      expect(scrollerStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+      expect(ringStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+    } else {
+      expect(scrollerStyle.clipPath).toMatch(/^shape\(/);
+    }
+    const box = scroller.getBoundingClientRect();
+    expect(scroller.contains(document.elementFromPoint(box.left + 1, box.bottom - 1))).toBe(false);
+    expect(scroller.contains(document.elementFromPoint(box.right - 1, box.bottom - 1))).toBe(false);
+    // An opaque scroller surface must not spill outside the popup's bottom squircle corners.
+    scroller.style.backgroundColor = "rgb(255, 0, 0)";
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element, animations: "disabled" })}`;
+    await image.decode();
+    const shot = document.createElement("canvas");
+    shot.width = image.naturalWidth;
+    shot.height = image.naturalHeight;
+    const context = shot.getContext("2d", { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0);
+    const cornerPixel = [...context.getImageData(1, shot.height - 2, 1, 1).data.slice(0, 3)];
+    expect(cornerPixel[0]! - cornerPixel[1]!).toBeLessThan(40);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()).toBeNull();
+
+    // With a footer below the body, the normal-flow seam stays square and descendants keep --radius-ouro-xl.
+    await render(
+      <Dialog title="Notes" trigger={<Button>Open with footer</Button>} footer={<Button>Done</Button>}>
+        <div data-inner-card="" className="rounded-ouro-xl">Body</div>
+      </Dialog>,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Open with footer" }));
+    await settled();
+    const withFooter = [...document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')].at(-1)!;
+    const footerScroller = getComputedStyle(withFooter.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!);
+    const footerRing = getComputedStyle(withFooter.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!);
+    expect(footerScroller.borderBottomLeftRadius).toBe("0px");
+    expect(footerScroller.borderBottomRightRadius).toBe("0px");
+    expect(footerRing.borderBottomLeftRadius).toBe("0px");
+    expect(footerRing.borderBottomRightRadius).toBe("0px");
+    expect(parseFloat(getComputedStyle(withFooter.querySelector("[data-inner-card]")!).borderBottomLeftRadius)).toBeGreaterThan(0);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()).toBeNull();
+
+    // In parts without a trailing DialogClose, DialogContent as :last-child still matches the popup's bottom corners.
+    await render(
+      <DialogRoot defaultOpen>
+        <DialogPortal>
+          <DialogViewport>
+            <DialogPopup>
+              <DialogTitle>Parts</DialogTitle>
+              <DialogContent>Body</DialogContent>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>,
+    );
+    await settled();
+    const partsPopup = [...document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')].at(-1)!;
+    const partsScroller = getComputedStyle(partsPopup.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!);
+    expect(partsScroller.borderBottomLeftRadius).toBe(getComputedStyle(partsPopup).borderBottomLeftRadius);
+    expect(partsScroller.borderBottomRightRadius).toBe(getComputedStyle(partsPopup).borderBottomRightRadius);
+  });
+});
+
+let guarded: HTMLDivElement;
+const fresh = () => {
+  guarded = document.createElement("div");
+  document.body.append(guarded);
+  return guarded;
+};
+
+describe("guardDialogFocusListeners", () => {
+  afterEach(() => guarded.remove());
+
+  it("never attaches a bubbling focusin listener, and removing it is harmless", () => {
+    const listener = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("keeps capture listeners and other event types", () => {
+    const capture = vi.fn();
+    const click = vi.fn();
+    guardDialogFocusListeners(fresh());
+    const object = vi.fn();
+    guarded.addEventListener("focusin", capture, true);
+    guarded.addEventListener("focusin", object, { capture: true });
+    guarded.addEventListener("click", click);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.click();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(object).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    guarded.removeEventListener("focusin", capture, true);
+    guarded.removeEventListener("click", click);
+    guarded.click();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a focusout listener while open, and skips it once closed or ending", () => {
+    const fn = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusout", fn);
+    guarded.addEventListener("focusout", object);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(object.handleEvent).toHaveBeenCalledTimes(1);
+    guarded.setAttribute("data-closed", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    guarded.removeAttribute("data-closed");
+    guarded.setAttribute("data-ending-style", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    guarded.removeAttribute("data-ending-style");
+    guarded.removeEventListener("focusout", fn);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls a focusout listener on the popup, once for a repeated add, and ignores a null listener", () => {
+    const spy = vi.fn();
+    guardDialogFocusListeners(fresh());
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(guarded);
+  });
+
+  it("puts the popup's own methods back, whether or not it had its own", () => {
+    const bare = fresh();
+    const undo = guardDialogFocusListeners(bare);
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeDefined();
+    undo();
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(bare, "removeEventListener")).toBeUndefined();
+
+    const own = fresh();
+    const add = vi.fn();
+    const remove = vi.fn();
+    Object.defineProperty(own, "addEventListener", { value: add, configurable: true, writable: true });
+    Object.defineProperty(own, "removeEventListener", { value: remove, configurable: true, writable: true });
+    guardDialogFocusListeners(own)();
+    expect(own.addEventListener).toBe(add);
+    expect(own.removeEventListener).toBe(remove);
   });
 });

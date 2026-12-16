@@ -1,4 +1,4 @@
-import { createRef, memo, Profiler } from "react";
+import { createRef, memo, Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,18 @@ async function start(ids: string[], { hidden = false } = {}) {
 
 const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+};
+const settle = async (scroller: HTMLElement) => {
+  let last = "";
+  await expect
+    .poll(async () => {
+      await frames(2);
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
 };
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>("[data-ouro-message-content]")!;
 
@@ -288,12 +300,12 @@ describe("MessageList arrival", () => {
   it("defers live-region innerText reads past paint, avoids extra heard commits on single or unwindowed arrivals, coalesces speech, and cancels on hidden or unmount", async () => {
     let commits = 0;
     const labelSpy = vi.fn((author: string, text: string) => `${author}: ${text}`);
-    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[]) => (
+    const view = (items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[]) => (
       <Profiler id="arrival-perf" onRender={() => void commits++}>
         <MessageList label="Channel" newMessageLabel={labelSpy} springy={false} style={{ height: 400, width: 360 }}>
           {items.map((item) => (
             <Message key={item.id} id={item.id} role={item.role ?? "assistant"} name={item.author ?? "Ouro"} style={{ minHeight: 88 }}>
-              {item.text}
+              {item.pre ? <span style={{ whiteSpace: "pre" }}>{item.text}</span> : item.text}
             </Message>
           ))}
         </MessageList>
@@ -304,10 +316,10 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items: { id: string; text: string; author?: string; role?: "user" | "assistant" }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
+    let items: { id: string; text: string; author?: string; role?: "user" | "assistant"; pre?: boolean }[] = Array.from({ length: 40 }, (_, index) => ({ id: `s-${index}`, text: `Msg ${index}` }));
     await act(async () => root.render(view(items)));
-    await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
     const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
@@ -316,7 +328,7 @@ describe("MessageList arrival", () => {
     liveObserver.observe(live, { childList: true });
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
     scroller.dispatchEvent(new Event("scroll"));
-    await frames(4);
+    await settle(scroller);
     const innerTextSpy = vi.spyOn(HTMLElement.prototype, "innerText", "get");
     const flushTasks = async () => {
       await new Promise((resolve) => setTimeout(resolve));
@@ -337,28 +349,36 @@ describe("MessageList arrival", () => {
         expect(spoken).toEqual([]);
         // 2) Second arrival while speakFrame is pending: 1 commit and coalesces into the same scheduled frame.
         commits = 0;
-        const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-        items = [...items, { id: "s-41", text: "Second deferred" }];
-        flushSync(() => root.render(view(items)));
-        await flushTasks();
-        expect(commits).toBe(1);
-        expect(rafSpy).not.toHaveBeenCalled();
-        rafSpy.mockRestore();
-        expect(innerTextSpy).not.toHaveBeenCalled();
-        // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
-        held.step(16);
-        const timerRafSpy = vi.spyOn(window, "requestAnimationFrame");
-        items = [...items, { id: "s-42", text: "Third deferred" }];
-        flushSync(() => root.render(view(items)));
-        await Promise.resolve();
-        expect(timerRafSpy).not.toHaveBeenCalled();
-        timerRafSpy.mockRestore();
+        let rafCalls = 0;
+        const heldRaf = window.requestAnimationFrame;
+        window.requestAnimationFrame = (cb) => {
+          rafCalls++;
+          return heldRaf(cb);
+        };
+        try {
+          items = [...items, { id: "s-41", text: "Second deferred" }];
+          flushSync(() => root.render(view(items)));
+          await flushTasks();
+          expect(commits).toBe(1);
+          expect(rafCalls).toBe(0);
+          expect(innerTextSpy).not.toHaveBeenCalled();
+          // Step rAF so speakFrame clears and speakTimer is queued; third arrival while speakTimer is pending coalesces too.
+          held.step(16);
+          rafCalls = 0;
+          items = [...items, { id: "s-42", author: "Ana\nBot", text: "  Third\ndeferred  ", pre: true }];
+          flushSync(() => root.render(view(items)));
+          await Promise.resolve();
+          expect(rafCalls).toBe(0);
+        } finally {
+          window.requestAnimationFrame = heldRaf;
+        }
       } finally {
         held.release();
       }
       await expect.poll(() => spoken.length).toBe(3);
-      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ouro: Third deferred"]);
-      expect(innerTextSpy).toHaveBeenCalled();
+      expect(spoken).toEqual(["Ouro: First deferred", "Ouro: Second deferred", "Ana Bot: Third\ndeferred"]);
+      // Only the formatted multi-line author and reply read innerText; plain replies and plain author names avoid it.
+      expect(innerTextSpy).toHaveBeenCalledTimes(2);
       // 2b) Multi-message burst on a windowed scrolled-up list drops the intermediate row via setHeard and trims fallback author text.
       const heldBurst = holdFrames();
       try {
@@ -469,6 +489,54 @@ describe("MessageList arrival", () => {
       await flushTasks();
       expect(labelSpy).not.toHaveBeenCalled();
       expect(innerTextSpy).not.toHaveBeenCalled();
+      // 6) First scrolled-up arrival isolates JumpRoom and Announcements into leaf commits without re-rendering MessageList,
+      // and making the list inert before flushSpeech cancels speech without reading innerText.
+      let listCommits = 0;
+      const trackList = (actions: MessageListActions | null) => {
+        if (actions) listCommits++;
+      };
+      const host3 = document.createElement("div");
+      document.body.append(host3);
+      hosts.push(host3);
+      const root3 = createRoot(host3);
+      roots.push(root3);
+      const makeRows = (count: number) => (
+        <MessageList label="Isolated" actionsRef={trackList} springy={false} style={{ height: 300, width: 360 }}>
+          {Array.from({ length: count }, (_, i) => (
+            <Message key={`iso-${i}`} id={`iso-${i}`} role="assistant" name="Ouro" style={{ minHeight: 80 }}>
+              {`Isolated ${i}`}
+            </Message>
+          ))}
+        </MessageList>
+      );
+      await act(async () => root3.render(makeRows(25)));
+      const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      await settle(scroller3);
+      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      scroller3.scrollTop = 0;
+      scroller3.dispatchEvent(new Event("scroll"));
+      await settle(scroller3);
+      expect(host3.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+      expect(host3.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+      innerTextSpy.mockClear();
+      const beforeArrival = listCommits;
+      await act(async () => root3.render(makeRows(26)));
+      await expect.poll(() => host3.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+      await expect.poll(() => live3.textContent ?? "").toContain("Isolated 25");
+      // Only the parent's own render(makeRows(26)) committed MessageList; neither JumpRoom nor Announcements re-rendered it.
+      expect(listCommits).toBe(beforeArrival + 1);
+      expect(innerTextSpy).not.toHaveBeenCalled();
+      // Making host3 inert before flushSpeech drops queued speech cleanly.
+      const heldInert = holdFrames();
+      try {
+        flushSync(() => root3.render(makeRows(27)));
+        host3.inert = true;
+      } finally {
+        heldInert.release();
+      }
+      await flushTasks();
+      expect(live3.textContent ?? "").not.toContain("Isolated 26");
+      host3.inert = false;
     } finally {
       liveObserver.disconnect();
     }
@@ -770,6 +838,393 @@ describe("MessageList arrival", () => {
       }
     } finally {
       rectsSpy.mockRestore();
+    }
+  });
+
+  it("updates cold-open row heights in place without a redundant setMeasured re-render when estimateItemHeight covers undrawn slots", async () => {
+    const mountList = async (node: ReactNode) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      await act(async () => root.render(node));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      return { scroller, rerender: (next: ReactNode) => act(async () => root.render(next)) };
+    };
+    const items = Array.from({ length: 60 }, (_, id) => ({ id, text: `Message ${id}` }));
+    let estimateCalls = 0;
+    let skipEstimateFor: string | null = null;
+    const estimateItemHeight = (key: string) => {
+      estimateCalls++;
+      return key === skipEstimateFor ? undefined : 72;
+    };
+    const cache = new Map<string, number>();
+    // Seed a differing bucket entry on a drawn slot (59) so bucketInvariant ignores already-drawn slots.
+    cache.set(`.$59\0${360}`, 200);
+    const makeList = (list: typeof items, width = 360) => (
+      <MessageList label="Cold estimate" style={{ height: 400, width }} heightCache={cache} estimateItemHeight={estimateItemHeight}>
+        {list.map((item) => (
+          <Message
+            key={item.id}
+            id={`cold-${item.id}`}
+            role={item.id % 2 ? "assistant" : "user"}
+            name={item.id % 2 ? "Ouro" : "Ana"}
+            style={{ height: item.id === 60 ? 220 : 110, boxSizing: "border-box" }}
+          >
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const { scroller, rerender } = await mountList(makeList(items));
+    await settle(scroller);
+    // Cold open with estimateItemHeight builds fallbacks once (60 keys) instead of re-running setMeasured after measuring drawn slots.
+    expect(estimateCalls).toBe(60);
+    // Measured heights were stored in place and recorded into heightCache, including the measured average estimate (110, not 96 or 72).
+    expect([...cache.keys()].some((k) => k.startsWith(".$59\0"))).toBe(true);
+    expect(cache.get("\0estimate")).toBeCloseTo(110, 0);
+    const scrollHeightBefore = scroller.scrollHeight;
+    const measuredBefore = new Set([...cache.keys()].filter((k) => k.startsWith(".$")).map((k) => k.split("\0")[0])).size;
+    // Seed a stale old-bucket entry (bucket 0) and drop estimateItemHeight for off-screen key 0 while appending a tall 220 px row:
+    // measured.bucket === 360 and estimated.current === true keep this pass in place (one fallback pass over unmeasured keys, no extra setMeasured render),
+    // key 0 falls back to measured.estimate (110 -> +38 px over 72, not default 96 -> +24 px), and CACHED_ESTIMATE stays fixed at 110.
+    cache.set(`.$0\0${0}`, 222);
+    skipEstimateFor = "0";
+    const extended = [...items, { id: 60, text: "Tall newest reply" }];
+    await rerender(makeList(extended));
+    await settle(scroller);
+    expect(estimateCalls).toBe(60 + (extended.length - measuredBefore));
+    expect(Math.abs(scroller.scrollHeight - scrollHeightBefore - 274)).toBeLessThanOrEqual(4);
+    expect(cache.get("\0estimate")).toBeCloseTo(110, 0);
+    // Scroll to the top so key 0 is measured in measured.heights, return to bottom so key 0 is off-screen, seed a different cache
+    // entry at bucket 480 for key 0, and resize to 480 px: measured.heights already holds key 0, so bucketInvariant stays true.
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    scroller.scrollTop = scroller.scrollHeight;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const callsBeforeResize = estimateCalls;
+    cache.set(`.$0\0${480}`, 300);
+    (scroller.parentElement as HTMLElement).style.width = "480px";
+    await settle(scroller);
+    expect(estimateCalls).toBe(callsBeforeResize);
+    // When a pre-seeded cache has a width-bucket mismatch for an undrawn unmeasured slot (only old bucket or only new bucket),
+    // the fallback setMeasured path still runs.
+    for (const [prefix, seedKey] of [
+      ["bwo", `.$0\0${240}`],
+      ["bwn", `.$0\0${360}`],
+    ] as const) {
+      const widthCache = new Map<string, number>();
+      widthCache.set("\0width", 240);
+      widthCache.set(seedKey, 260);
+      const widthEstimate = vi.fn(() => 72);
+      const bucketed = await mountList(
+        <MessageList label="Bucket switch" style={{ height: 400, width: 360 }} heightCache={widthCache} estimateItemHeight={widthEstimate}>
+          {items.map((item) => (
+            <Message key={item.id} id={`${prefix}-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"}>
+              {item.text}
+            </Message>
+          ))}
+        </MessageList>,
+      );
+      await settle(bucketed.scroller);
+      expect(widthEstimate.mock.calls.length).toBeGreaterThan(60);
+    }
+    // When estimateItemHeight falls through for an undrawn key and scalar estimatedItemHeight covers it,
+    // cold-open measurements still stay in place without a redundant setMeasured fallback pass.
+    let scalarCalls = 0;
+    const scalar = await mountList(
+      <MessageList
+        label="Cold scalar fallback"
+        style={{ height: 400, width: 360 }}
+        estimatedItemHeight={72}
+        estimateItemHeight={(key) => {
+          scalarCalls++;
+          return key === "0" ? undefined : 72;
+        }}
+      >
+        {items.map((item) => (
+          <Message key={item.id} id={`cs-${item.id}`} role={item.id % 2 ? "assistant" : "user"} name={item.id % 2 ? "Ouro" : "Ana"} style={{ height: 110, boxSizing: "border-box" }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    await settle(scalar.scroller);
+    expect(scalarCalls).toBe(60);
+  });
+
+  it("commits same-conversation prepends and appends in a single render pass while keeping switches, re-keys, and cache swaps on state", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const MemoRow = memo(function MemoRow({ id }: { id: string; dateTime?: string | undefined }) {
+      return (
+        <Message id={id} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+          {`Message ${id}`}
+        </Message>
+      );
+    });
+    const renderList = (ids: string[], probeId: string, conversation: string, heightCache?: Map<string, number>) => (
+      <MessageList label="Track" conversation={conversation} heightCache={heightCache} style={{ height: 300, width: 360 }}>
+        {ids.map((id) => (
+          <MemoRow key={id} id={id} dateTime={id === probeId ? "2026-01-01T12:00:00Z" : undefined} />
+        ))}
+      </MessageList>
+    );
+    const cacheA = new Map<string, number>();
+    const cacheB = new Map<string, number>();
+    const idsFor = (prefix: string, from: number, count: number) => Array.from({ length: count }, (_, i) => `${prefix}-${from + i}`);
+    // Empty mount with cacheA -> first windowed messages (40 rows, > overscan above bottom) with cacheB exercises cacheSwapped without opening.
+    await act(async () => root.render(renderList([], "", "a", cacheA)));
+    await act(async () => root.render(renderList(idsFor("a", 10, 40), "a-49", "a", cacheB)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+
+    // Same-conversation prepend above overscan and synchronous tail append each render MessageList once (no render-time setTrack double render).
+    const isoSpy = vi.spyOn(Date.prototype, "toISOString");
+    try {
+      isoSpy.mockClear();
+      await act(async () => root.render(renderList(idsFor("a", 8, 42), "a-49", "a", cacheB)));
+      expect(isoSpy).toHaveBeenCalledTimes(1);
+
+      isoSpy.mockClear();
+      flushSync(() => root.render(renderList(idsFor("a", 8, 43), "a-49", "a", cacheB)));
+      expect(isoSpy).toHaveBeenCalledTimes(1);
+      await settle(scroller);
+
+      // Switching conversations updates stateTrack (reopening at the newest message), and a follow-up append stays in one pass.
+      await act(async () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await act(async () => root.render(renderList(idsFor("b", 0, 40), "b-39", "b", cacheB)));
+      await settle(scroller);
+      expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(2);
+
+      isoSpy.mockClear();
+      flushSync(() => root.render(renderList(idsFor("b", 0, 41), "b-39", "b", cacheB)));
+      expect(isoSpy).toHaveBeenCalledTimes(1);
+      await settle(scroller);
+
+      // Full re-key under the same conversation updates stateTrack cleanly without looping.
+      await act(async () => root.render(renderList(idsFor("r", 0, 41), "r-40", "b", cacheB)));
+      await settle(scroller);
+      expect(scroller.querySelector("#r-40")).not.toBeNull();
+    } finally {
+      isoSpy.mockRestore();
+    }
+  });
+
+  it("transitions a well-buffered reader scroll band slide asynchronously while keeping far jumps synchronous", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 120 }, (_, i) => (
+      <Message key={`m${i}`} id={`m${i}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+        {`Row ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Buffered" style={{ height: 400, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
+
+    // At the bottom edge (drawnTo === lastIndex, 150px < 200px safePx below view), a -150px reader scroll past the
+    // 60px hysteresis + 66px row height still transitions via lastIndex === keys.length - 1.
+    const bottomKeys = slotKeys();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -150, bubbles: true }));
+    flushSync(() => {
+      scroller.scrollTop -= 150;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(slotKeys()).toEqual(bottomKeys);
+    await expect.poll(slotKeys).not.toEqual(bottomKeys);
+
+    // Jump to the middle and settle so >= 800px overscan covers both viewport edges while rows above stay unmeasured.
+    await act(async () => {
+      scroller.scrollTop = 3000;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    const beforeKeys = slotKeys();
+
+    // Reader wheel scroll with >= 200px mounted buffer transitions setBand asynchronously (not committed synchronously inside flushSync).
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -240, bubbles: true }));
+    flushSync(() => {
+      scroller.scrollTop = 2760;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(slotKeys()).toEqual(beforeKeys);
+    await expect.poll(slotKeys).not.toEqual(beforeKeys);
+
+    // A far jump commits its new band synchronously inside flushSync.
+    const midKeys = slotKeys();
+    flushSync(() => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(slotKeys()).not.toEqual(midKeys);
+    await settle(scroller);
+  });
+
+  it("bounds off-screen drip slices to 2 rows / 160 px and keeps announcements accurate across windowing redraws", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const makeRows = (from: number, count: number) =>
+      Array.from({ length: count }, (_, offset) => {
+        const id = from + offset;
+        return (
+          <Message key={`d${id}`} id={`d${id}`} role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+            {`Drip ${id}`}
+          </Message>
+        );
+      });
+    await act(async () =>
+      root.render(
+        <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+          {makeRows(0, 80)}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    // Prepend 40 older 100px rows (extent 116px each; 2 rows = 232px > 160px): each drip frame mounts 1 row (<= 160px).
+    const frames = holdFrames();
+    try {
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 120)}
+          </MessageList>,
+        ),
+      );
+      const olderCount = () => [...scroller.querySelectorAll('[data-ouro="message"]')].filter((el) => Number(el.id.slice(1)) < 0).length;
+      expect(olderCount()).toBe(0);
+      frames.step();
+      frames.step();
+      await expect.poll(olderCount).toBeGreaterThan(0);
+      expect(olderCount()).toBe(1);
+    } finally {
+      frames.release();
+    }
+    await settle(scroller);
+
+    // Pure windowing redraw emits no announcements; a genuinely new message afterwards still announces.
+    const live = host.querySelector<HTMLElement>('[aria-live="polite"]')!;
+    const spoken: string[] = [];
+    const obs = new MutationObserver((records) => {
+      for (const r of records) for (const node of r.addedNodes) if (node.textContent) spoken.push(node.textContent);
+    });
+    obs.observe(live, { childList: true, subtree: true });
+    try {
+      // Scrolling within the same keys uses the direct-slot fast path and skips re-reading content on already-known rows.
+      const keptRow = scroller.querySelector<HTMLElement>("#d79")!;
+      const querySpy = vi.spyOn(keptRow, "querySelector");
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
+      expect(spoken).toEqual([]);
+      expect(querySpy.mock.calls.filter(([sel]) => sel === "[data-ouro-message-content]")).toHaveLength(0);
+      querySpy.mockRestore();
+
+      // An aria-busy attribute mutation on a message (target !== content) must refresh cached text (directSlots = false),
+      // so swapping its key to the same finished text afterwards stays silent rather than re-announcing.
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s1" id="s1" role="assistant" name="Ouro" streaming style={{ height: 100, boxSizing: "border-box" }}>
+                Half...
+              </Message>,
+            ]}
+          </MessageList>,
+        ),
+      );
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s1" id="s1" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+                Complete answer
+              </Message>,
+            ]}
+          </MessageList>,
+        ),
+      );
+      await expect.poll(() => spoken.filter((text) => text.includes("Complete answer"))).toHaveLength(1);
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {[
+              ...makeRows(-40, 120),
+              <Message key="s2" id="s2" role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+                Complete answer
+              </Message>,
+            ]}
+          </MessageList>,
+        ),
+      );
+      await settle(scroller);
+      expect(spoken.filter((text) => text.includes("Complete answer"))).toHaveLength(1);
+
+      // Scroll up, arrive an assistant reply (mounts JumpRoom as content.lastElementChild), then send a user reply:
+      // moves' tail-walk skips trailing JumpRoom to find the new user message and auto-follows to the bottom.
+      await act(async () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {makeRows(-40, 121)}
+          </MessageList>,
+        ),
+      );
+      await expect.poll(() => spoken.join(" ")).toContain("Drip 80");
+      await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+      await act(async () =>
+        root.render(
+          <MessageList label="Drip" style={{ height: 400, width: 360 }}>
+            {[
+              ...makeRows(-40, 121),
+              <Message key="u-send" id="u-send" role="user" name="Ana" style={{ height: 100, boxSizing: "border-box" }}>
+                My reply
+              </Message>,
+            ]}
+          </MessageList>,
+        ),
+      );
+      await settle(scroller);
+      expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(2);
+    } finally {
+      obs.disconnect();
     }
   });
 });

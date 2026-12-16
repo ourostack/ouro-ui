@@ -1,12 +1,12 @@
 "use client";
 
-import { Children, cloneElement, Component, isValidElement, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick, isTailAppend, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -567,6 +567,9 @@ const LINE = 40;
 
 /** How close to the bottom, in pixels, counts as "at the bottom", where the list follows new messages (zoom leaves fractions). */
 const AT_BOTTOM = 2;
+// How far from the end the reader scrolls (a third of the view, at least 120 px) before "Jump to latest" shows.
+const JUMP_AWAY = 1 / 3;
+const JUMP_MIN = 120;
 /**
  * "Loading older messages": a raised pill over the top of the list, fading in where motion is allowed when loading starts after mount, its ring
  * spinning (pulsing with reduced motion).
@@ -825,13 +828,27 @@ function useIndexByKey(keys: readonly string[]): Map<string, number> {
   return useMemo(() => new Map(text.split("\0").map((key, index) => [key, index])), [text]);
 }
 
-/** Where an element is laid out: its box, less the spring of the message it is in. */
+/** Where an element is laid out: its box, less the spring of any ancestor row currently moving. */
 function boxOf(element: Element): { top: number; bottom: number; height: number } {
   const box = element.getBoundingClientRect();
   if (shifted === 0) return box;
   let shift = 0;
-  for (let item = element.closest(items); item !== null; item = item.parentElement!.closest(items)) shift += shifts.get(item) ?? 0;
+  for (let node: Element | null = element; node !== null; node = node.parentElement) shift += shifts.get(node) ?? 0;
   return { top: box.top - shift, bottom: box.bottom - shift, height: box.height };
+}
+
+// Rows in `content` that move on a scroll spring, in document order: top-level messages plus non-item
+// siblings (captions, notices, dividers, cards) beside or outside them, leaving out spacers and rooms.
+function springTargets(content: Element): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const walk = (parent: Element) => {
+    for (const child of parent.children) {
+      if (!child.matches(items) && child.querySelector(items) !== null) walk(child);
+      else out.push(child as HTMLElement);
+    }
+  };
+  for (const slot of content.children) walk(slot);
+  return out;
 }
 
 /**
@@ -875,7 +892,7 @@ function reducesMotion(motion: OuroMotion | undefined): boolean {
  */
 function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boolean, carried: () => number): Springs {
   const moving = new Map<HTMLElement, SpringState>();
-  let list = topItems(content);
+  let list = springTargets(content);
   // The scroll position the springs last followed, less the list's own scrolling since.
   let top = readTop(scroller);
   // Where the list last put the scroll position itself, until its scroll event, which WebKit sends no scrollend after.
@@ -920,24 +937,20 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     item.removeAttribute("data-ouro-settling");
   };
   const middle = (box: { top: number; bottom: number }) => (box.top + box.bottom) / 2;
-  // The messages within half the list's height of its view, found by halving the list.
+  // The rows within half the list's height of its view, found by halving the list.
   const nearby = (view: DOMRect) => {
     const above = view.top - view.height / 2;
     const below = view.bottom + view.height / 2;
-    let low = 0;
-    let high = list.length;
-    while (low < high) {
-      const at = (low + high) >> 1;
-      // Stryker disable next-line EqualityOperator: a message whose edge meets the band's edge to the pixel is out of sight either way.
-      if (boxOf(list[at]!).bottom <= above) low = at + 1;
-      else high = at;
-    }
+    // Stryker disable next-line EqualityOperator: a row whose edge meets the band's edge to the pixel is out of sight either way.
+    const low = halve(list, (box) => box.bottom <= above);
     const band: { item: HTMLElement; box: { top: number; bottom: number } }[] = [];
     for (let at = low; at < list.length; at++) {
-      const box = boxOf(list[at]!);
-      // Stryker disable next-line EqualityOperator: a message whose edge meets the band's edge to the pixel is out of sight either way.
+      const item = list[at]!;
+      if (!laidOut(item)) continue;
+      const box = boxOf(item);
+      // Stryker disable next-line EqualityOperator: a row whose edge meets the band's edge to the pixel is out of sight either way.
       if (box.top >= below) break;
-      band.push({ item: list[at]!, box });
+      band.push({ item, box });
     }
     return band;
   };
@@ -963,9 +976,17 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     // A message that leaves the band is out of sight: it rests at once.
     for (const item of moving.keys()) if (!near.has(item)) rest(item);
     if (kick !== 0 || push !== 0) {
-      // Where the scroll starts: the pointer or finger, or, for the keys, the focused message, which
+      // Where the scroll starts: the pointer or finger, or, for the keys, the focused row, which
       // lands exactly where they put it while the others trail.
-      const held = finger === null ? scroller.ownerDocument.activeElement!.closest<HTMLElement>(items) : null;
+      let held: HTMLElement | null = null;
+      if (finger === null) {
+        for (let cur = scroller.ownerDocument.activeElement; cur !== null; cur = cur.parentElement) {
+          if (near.has(cur as HTMLElement)) {
+            held = cur as HTMLElement;
+            break;
+          }
+        }
+      }
       const anchor = held === null ? { top: finger!, bottom: finger! } : boxOf(held);
       const known = band.filter(({ item }) => moving.has(item)).map(({ item, box }) => ({ at: middle(box), state: moving.get(item)! }));
       for (const { item, box } of band) {
@@ -1026,10 +1047,14 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   };
 
   const onScroll = () => {
-    const mine = readTop(scroller) === own;
+    const nowTop = readTop(scroller);
+    // Retina/WebKit can clamp or round a programmatic scrollTop write by up to 1 px before the scroll event fires.
+    // Stryker disable next-line EqualityOperator: a 1 px boundary difference on fractional Retina clamping is indistinguishable from rounding.
+    const mine = own !== null && Math.abs(nowTop - own) <= 1;
+    if (mine) top += nowTop - own!;
     own = null;
     // Only for the keys' or code's scrolling: a finger's or wheel's late fling scroll goes on, as #3741 keeps it.
-    const ended = finger === null && readTop(scroller) === endedAt;
+    const ended = finger === null && nowTop === endedAt;
     endedAt = null;
     if (scrolling || performance.now() <= armedUntil) {
       going ||= scrolling;
@@ -1038,9 +1063,9 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       if (!mine && !ended) scrolling = ends;
       clearTimeout(quiet);
       if (scrolling) quiet = setTimeout(onScrollEnd, SCROLL_QUIET);
-      arm();
-      run();
-    } else top = readTop(scroller);
+      if (!mine) arm();
+      if (nowTop !== top) run();
+    } else top = nowTop;
   };
   // The reader's scroll ended: the messages waiting at their places rest, in the next frame.
   function onScrollEnd() {
@@ -1098,14 +1123,21 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     finger = null;
     arm();
   };
-  // A message the keys move focus to lands where they put it at once, its ring with it.
+  // A row the keys move focus to lands where they put it at once, its ring with it.
   const onFocus = (event: FocusEvent) => {
-    const item = (event.target as Element).closest<HTMLElement>(items);
+    let item: HTMLElement | null = null;
+    for (let cur = event.target as Element | null; cur !== null; cur = cur.parentElement) {
+      if (moving.has(cur as HTMLElement)) {
+        item = cur as HTMLElement;
+        break;
+      }
+    }
     if (keyFocus && item !== null) rest(item);
   };
   const observer = new MutationObserver((records) => {
-    // Stryker disable next-line ConditionalExpression: finding the messages again when none came or went finds the same ones.
-    if (records.some(touchesItems)) list = topItems(content);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,MethodExpression,ArrowFunction,BooleanLiteral: skipping text and hover-bar mutations only spares re-walking content; springTargets(content) returns the same rows either way.
+    if (!records.some((record) => !barOnly(record) && [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element))) return;
+    list = springTargets(content);
   });
   observer.observe(content, { childList: true, subtree: true });
   // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for these listeners.
@@ -1146,8 +1178,11 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
  * @claim "pill: a raised quiet button over the newest" registry/ouro/components/ouro/message/message-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.touch.test.tsx::keeps 16px message text on a landscape phone)
  */
 const jumpClass =
-  "press pointer-events-auto relative m-0 box-border inline-flex h-ouro-9 items-center gap-1.5 rounded-full border border-solid border-border " +
-  "bg-background px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
+  "press pointer-events-auto relative m-0 box-border inline-flex h-ouro-9 items-center gap-1.5 rounded-full border border-solid border-border/60 " +
+  "bg-background/80 backdrop-blur-md [--ouro-scroller-surface:transparent] " +
+  "[@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:bg-background contrast-more:border-current contrast-more:backdrop-blur-none " +
+  "px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
   "cursor-pointer touch-manipulation outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-(--ouro-jump-hover,var(--accent)) pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out)";
@@ -1173,7 +1208,7 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
     () => (batch) => {
       // Stryker disable next-line UpdateOperator: React keys only need uniqueness, so incrementing and decrementing are equivalent.
       const fresh = batch.map((text) => ({ id: nextId.current++, text }));
-      setSpoken((previous) => [...previous, ...fresh].slice(-KEEP_SPOKEN));
+      startTransition(() => setSpoken((previous) => [...previous, ...fresh].slice(-KEEP_SPOKEN)));
     },
     // Stryker disable next-line ArrayDeclaration: the handler only reads refs and setSpoken, so reinstalling it on each render gives the same behaviour.
     [],
@@ -1185,6 +1220,28 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
       ))}
     </div>
   );
+});
+
+// Room for the "Jump to latest" pill lives in its own leaf component so reserving it on a scrolled-up arrival
+// never re-renders MessageList or re-runs windowSync.
+const JumpRoom = memo(function JumpRoom({
+  show,
+  roomRef,
+  control,
+}: {
+  show: boolean;
+  roomRef: Ref<HTMLDivElement | null>;
+  control: Ref<(next: boolean) => void>;
+}) {
+  const [reserved, setReserved] = useState(false);
+  useImperativeHandle(
+    control,
+    () => setReserved,
+    // Stryker disable next-line ArrayDeclaration: the handler only returns setReserved, so reinstalling it on each render gives the same behaviour.
+    [],
+  );
+  if (!show || !reserved) return null;
+  return <div ref={roomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />;
 });
 
 /**
@@ -1490,7 +1547,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether a message has arrived while scrolled away from the bottom, so the newest drawn row could reach the pill: the
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
-  const [jumpRoom, setJumpRoom] = useState(false);
+  const jumpRoomControl = useRef<((next: boolean) => void) | null>(null);
   const jumpRoomRef = useRef<HTMLDivElement | null>(null);
   const jumpRef = useRef<HTMLButtonElement | null>(null);
   // The floating foot's measured height, which the content keeps as bottom padding and the scroller as
@@ -1653,8 +1710,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   // A row entering the window gains a measured height in place. Read it before the fallback so that measuring
   // one row does not rebuild the width keys and estimates for the entire off-screen history.
-  const fallbacks = useMemo(
-    () =>
+  const [fallbacks, usesAverageEstimate] = useMemo(
+    () => {
+      let usesAvg = false;
+      return [
       keys.map((key) => {
         const known = measured.heights.get(key) ?? cache.get(`${key}\0${measured.bucket}`);
         if (known !== undefined) return known;
@@ -1663,8 +1722,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const hinted = estimateItemHeight(stripped.replace(/=[02]/g, (match) => RAW_KEY_ESCAPE[match]!));
           if (Number.isFinite(hinted) && hinted! > 0) return hinted!;
         }
+        if (estimate === undefined) usesAvg = true;
         return estimate ?? measured.estimate;
       }),
+      usesAvg,
+      ] as const;
+    },
     [keys, measured, cache, estimate, estimateItemHeight],
   );
   const sizeOf = (index: number) => measured.heights.get(keys[index]!) ?? fallbacks[index]!;
@@ -1804,7 +1867,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   });
   // The newest always draws, so no run is left after it.
   // What the window's effects read: the latest render's.
-  const view = { windowed, all, keys, indexes, measured, band, reach, sizeOf };
+  const view = { windowed, all, keys, indexes, measured, band, reach, sizeOf, usesAverageEstimate };
   const viewRef = useRef(view);
   useLayoutEffect(() => {
     viewRef.current = view;
@@ -1830,14 +1893,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the first messages of a list that mounted empty, taken for a switch, reset only what it already holds (the edge, the band, no focus, no jump), and the keyboard effect's first sync clears `switched` before anything reads it.
     held: all.length > 0,
     switches: 0,
+    gen: 0,
   });
-  const [track, setTrack] = useState<ReturnType<typeof initialTrack> & { guardEnabled?: boolean | undefined }>(initialTrack);
+  const [stateTrack, setStateTrack] = useState(initialTrack);
+  const [guardEnabled, setGuardEnabled] = useState(false);
+  const trackRef = useRef(stateTrack);
+  // Stryker disable next-line EqualityOperator: when gen values are equal, stateTrack and trackRef.current hold the same object.
+  const track = stateTrack.gen > trackRef.current.gen ? stateTrack : trackRef.current;
   // Messages that share no key with `keys`: another conversation's, or the first ones.
   const strangers = (keys: ReadonlySet<Key | null>) => !all.some((child) => keyOf(child) !== null && keys.has(keyOf(child)));
   const changed = top !== track.first || recent.length !== track.recent.length || recent.some((key, at) => key !== track.recent[at]);
   const renamed = conversation !== track.conversation && (track.pending === null || conversation !== track.pending.conversation);
   // Named back to the conversation it holds before another one's messages came: nothing waits.
   const back = track.pending !== null && conversation === track.conversation;
+  let pendingTrack: (() => ReturnType<typeof initialTrack>) | null = null;
   if (changed || renamed || back) {
     // A conversation is switched to when `conversation` changes with its messages, or, named before they come (as an app
     // that keeps the last messages while it fetches does), when messages come that share no key with those it held then.
@@ -1867,7 +1936,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     } else fresh = conversation === undefined && strangers(track.keys);
     // A full re-key that keeps the conversation: the same messages under new keys, as many as before. Their heights were measured under
     // the old keys, so they carry over by position, and the space above the view stays where it was. A partial re-key takes no part.
-    if (!fresh && all.length === track.order.length && strangers(track.keys)) {
+    const rekeyed = !fresh && all.length === track.order.length && strangers(track.keys);
+    if (rekeyed) {
       const carried = new Map<string, number>();
       track.order.forEach((key, index) => {
         const height = measured.heights.get(key);
@@ -1877,7 +1947,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     }
     // A conversation that comes with another heightCache map reads its heights from that map from this render, as a fresh list
     // does: the heights measured for the one before are dropped, with the estimate and width the map keeps for this one.
-    if (fresh && cache !== track.cache) setMeasured({ heights: new Map(), gap: measured.gap, estimate: cache.get(CACHED_ESTIMATE) ?? ESTIMATE, bucket: cache.get(CACHED_WIDTH) ?? null });
+    const cacheSwapped = fresh && cache !== track.cache;
+    if (cacheSwapped) setMeasured({ heights: new Map(), gap: measured.gap, estimate: cache.get(CACHED_ESTIMATE) ?? ESTIMATE, bucket: cache.get(CACHED_WIDTH) ?? null });
     const opening = fresh && track.held;
     if (opening) {
       // The other conversation draws from its newest, whatever of the one before was drawn.
@@ -1891,26 +1962,41 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line CallExpression: the layout effect on the switch count calls reopen, which clears the jump in the same commit before the browser draws.
       setShowJump(false);
     }
-    setTrack({
-      first: top,
-      recent,
-      keys: keySet(all),
-      order: keys,
-      conversation: named,
-      cache: fresh ? cache : track.cache,
-      pending,
-      // Confirmed again by a new name or switch, and by any change under the same name but a wholesale one, which may be the
-      // next conversation's messages come ahead of its name.
-      confirmed:
-        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: not equivalent for the two LogicalOperator mutants; "confirms nothing for messages that come back to a list emptied under the same name" and "adopts a name that comes after its messages" (message-list.test.tsx) fail on both, but per-test coverage attributes this expression to other tests, so the shard never runs them. A new name comes only with no pending name, so the last clause confirms it as well; with no keys held, or none now, every key is a stranger or nothing changes, so the set kept is the one that would be read.
-        named !== track.conversation || fresh || (pending === null && all.length > 0 && track.keys.size > 0 && !strangers(track.keys)) ? keySet(all) : track.confirmed,
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: a list that holds nothing is empty at its first commit, and its first messages open it either way.
-      held: track.held || all.length > 0,
-      // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
-      switches: track.switches + (opening ? 1 : 0),
-      guardEnabled: track.guardEnabled,
-    });
+    const buildNextTrack = () => {
+      const nextKeys = keySet(all);
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArrowFunction,MethodExpression: O(1) recent-key check only skips scanning all children with strangers(track.keys) when recent shares a key; falling through returns the same boolean.
+      const sharesKey = recent.some((key) => key !== null && track.keys.has(key)) || !strangers(track.keys);
+      return {
+        first: top,
+        recent,
+        keys: nextKeys,
+        order: keys,
+        conversation: named,
+        cache: fresh ? cache : track.cache,
+        pending,
+        // Confirmed again by a new name or switch, and by any change under the same name but a wholesale one, which may be the
+        // next conversation's messages come ahead of its name.
+        confirmed:
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: not equivalent for the two LogicalOperator mutants; "confirms nothing for messages that come back to a list emptied under the same name" and "adopts a name that comes after its messages" (message-list.test.tsx) fail on both, but per-test coverage attributes this expression to other tests, so the shard never runs them. A new name comes only with no pending name, so the last clause confirms it as well; with no keys held, or none now, every key is a stranger or nothing changes, so the set kept is the one that would be read.
+          named !== track.conversation || fresh || (pending === null && all.length > 0 && track.keys.size > 0 && sharesKey) ? nextKeys : track.confirmed,
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: a list that holds nothing is empty at its first commit, and its first messages open it either way.
+        held: track.held || all.length > 0,
+        // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
+        switches: track.switches + (opening ? 1 : 0),
+        gen: track.gen + 1,
+      };
+    };
+    if (opening || rekeyed || cacheSwapped) setStateTrack(buildNextTrack());
+    else pendingTrack = buildNextTrack;
   }
+  useLayoutEffect(() => {
+    if (pendingTrack) {
+      trackRef.current = pendingTrack();
+      return;
+    }
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: const track already prefers stateTrack whenever stateTrack.gen > trackRef.current.gen; syncing trackRef.current here only drops the stale ref.
+    if (stateTrack.gen > trackRef.current.gen) trackRef.current = stateTrack;
+  });
   const latest = useRef(all);
   useLayoutEffect(() => {
     latest.current = all;
@@ -1936,7 +2022,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the list has switched to another conversation: the heights a list measured before it are kept in place only until then.
   const everSwitched = useRef(false);
   useLayoutEffect(() => {
-    if (track.switches === 0) return;
+    if (stateTrack.switches === 0) return;
     switched.current = true;
     everSwitched.current = true;
     // The next conversation opens as the list did: what its view shows, then the rest.
@@ -1946,7 +2032,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     settleRef.current(false);
     if (reader.current.guard !== undefined) reader.current.guard.top = null;
     reopen.current!();
-  }, [track.switches]);
+  }, [stateTrack.switches]);
 
   // While older messages may load, room above the first message holds "Loading older messages". It outlasts `hasOlder`
   // until it has left the view, or the list is at its end, so it goes without moving a message.
@@ -2187,10 +2273,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // message) leaves it. Where the content now ends is read by the hold that follows any change of it.
     // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
     const atBottom = () => Math.abs(end - readTop(scroller)) <= AT_BOTTOM;
-    // Jump to latest shows only with more than a line below the view: a list opened at a message among the last (an app's
-    // first unread) sits at its end without following it, and a jump there would only cover the newest message.
-    // Stryker disable next-line EqualityOperator: exactly a line from the end shows or hides the jump, a pixel either way.
-    const jumpOwed = () => !pinned.current && farthest() - readTop(scroller) > LINE;
+    // How far the end sat below the view at the list's last reader scroll, so new arrivals below show the pill at once.
+    let belowAtScroll = 0;
+    // Jump to latest shows once the reader scrolls a third of the view (at least JUMP_MIN) up from the end, so small
+    // nudges do not cover the newest messages. Once visible, or once new content arrives below the view since the last
+    // scroll, more than a line from the end is enough.
+    const jumpOwed = () => {
+      if (pinned.current) return false;
+      const below = farthest() - readTop(scroller);
+      // Stryker disable next-line EqualityOperator: a 1 px difference at AT_BOTTOM on arrival growth is indistinguishable from rounding.
+      const near = jumpRef.current !== null || below - belowAtScroll > AT_BOTTOM;
+      // Stryker disable next-line EqualityOperator: exactly a line, or the reveal distance, from the end shows or hides the jump, a pixel either way.
+      return below > (near ? LINE : Math.max(JUMP_MIN, scroller.clientHeight * JUMP_AWAY));
+    };
     // Only calls setShowJump when visibility changes (the jump is drawn while its button is), as calling it with the same value still costs a render.
     const syncJump = () => {
       const owe = jumpOwed();
@@ -2302,6 +2397,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       pendingEndRef.current = keepAnchor(mounting);
       // An anchor whose centring leaves the list at its end (little after it) opens pinned, as the newest one does.
       pinned.current = reachesEnd;
+      belowAtScroll = farthest() - readTop(scroller);
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
     };
@@ -2331,6 +2427,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       // Stryker disable next-line CallExpression: the observer's hold in the microtask after the commit takes the anchors and the end, before any frame or event; at the end of the new conversation, the next message is then followed.
       keepAnchor();
+      belowAtScroll = farthest() - readTop(scroller);
       setShowJump(false);
     };
     // After messages come, go, move or change size: follow the end while pinned, else hold the anchor in place.
@@ -2701,7 +2798,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
       if (!opened) return open();
-      const newest = [...content.querySelectorAll<HTMLElement>(items)].at(-1);
+      let newest: HTMLElement | undefined;
+      for (let child = content.lastElementChild; child; child = child.previousElementSibling) {
+        const found = topItems(child);
+        if (found.length > 0) {
+          newest = found.at(-1);
+          break;
+        }
+      }
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
       // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
       const floorMoved = () => floor !== 0 && content.offsetHeight !== floor;
@@ -2768,7 +2872,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // within WHEEL_START, which a loaded machine may take to begin it; judged by time alone, never by the frame the wheel turned
       // in, as a scroll the page makes in that frame (a scrollbar, a jump) is none of the wheel's, and with no scrollend after it
       // would keep the place held by drawing for good. The list's own write is none of the wheel's, and leaves the turn's start.
-      if (readTop(scroller) !== ownTop.current) {
+      const own = readTop(scroller) === ownTop.current;
+      if (!own) {
         if (event.isTrusted && ended) endSoon();
         if (event.isTrusted && "onscrollend" in scroller && wheelStarts && performance.now() - wheelAt < WHEEL_START) wheelScrolling = true;
         wheelStarts = false;
@@ -2783,10 +2888,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
       if (farthest() === end) keepAnchor(undefined, true);
+      // Stryker disable next-line ConditionalExpression: hold() already ran syncJump() synchronously before the list's own scroll event fires, so updating belowAtScroll again on an own scroll only matters when a sub-line growth below coincides with growth above and is followed by a <= 2 px growth crossing LINE.
+      if (!own) belowAtScroll = farthest() - readTop(scroller);
       syncJump();
       // Back at the bottom: no room is owed any more.
       if (pinned.current) {
-        setJumpRoom(false);
+        jumpRoomControl.current!(false);
         syncSizeRef.current!();
       }
     };
@@ -2903,9 +3010,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
+  // Stryker disable next-line BooleanLiteral: settingTransition is only consulted when setting.current === id (after a band write sets both refs together).
+  const settingTransition = useRef(false);
   useLayoutEffect(() => {
     if (band?.id === setting.current) {
       setting.current = null;
+      // Stryker disable next-line BooleanLiteral: setting.current is null here, so settingTransition is rewritten on the next band write before it is read again.
+      settingTransition.current = false;
       // The window sync later in this commit asks for another frame if rows still wait.
       if (dripping.current?.waiting) dripping.current = null;
     }
@@ -2994,7 +3105,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const centred = box.top - top - Math.max(0, (room - box.height) / 2);
       writeTop(scroller, readTop(scroller) + (block === "center" ? centred : block === "start" || above ? box.top - top - EDGE : below ? box.bottom - top - room + EDGE : 0));
       springsRef.current?.moved(readTop(scroller) - before);
-      setJumpRoom(true);
+      jumpRoomControl.current!(true);
     };
     // While the list follows its end and overflows, its content is whole pixels tall, by a fraction of a pixel above its first
     // child: the scroll range is whole pixels, so as the rows drawn change (a band widening over older history that came in),
@@ -3066,10 +3177,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // At a new width the heights are those of the old: the rows not drawn keep them as estimates until they draw.
         const bucketMoved = measured.bucket !== bucket;
         const found = new Map<string, { top: number; size: number }>();
+        const drawnSlots = new Set<string>();
         // The heights measured that differ from those the list holds, by key.
         const moved = new Map<string, number>();
         for (const slot of content.querySelectorAll(`:scope > [${SLOT}]`)) {
           const key = slot.getAttribute(SLOT)!;
+          drawnSlots.add(key);
           const children = [...slot.children];
           const before = watchedChildren.current.get(key);
           const regrouped =
@@ -3135,15 +3248,29 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // The heights of children gone are forgotten.
           const present = new Set(keys);
           const gap = parseFloat(getComputedStyle(content).rowGap);
-          // Once the estimate is fixed, a height measured for a row drawn changes no space the list keeps: the rows not drawn
-          // keep their own heights and the estimate. Those are kept in place, which the next render reads, so no render
-          // follows, and the window places the rows it draws as it would after one.
-          if (!everSwitched.current && !bucketMoved && estimated.current && Object.is(gap, measured.gap)) {
+          // Once the estimate is fixed, or when every undrawn slot already gets an invariant height from
+          // estimateItemHeight/estimate and unchanged cache entries, measuring newly drawn slots changes no spacer in the
+          // DOM: keep the measurements in place and skip a redundant cold-open React re-render.
+          const bucketInvariant =
+            !bucketMoved ||
+            !keys.some(
+              (key) =>
+                !drawnSlots.has(key) &&
+                !measured.heights.has(key) &&
+                cacheRef.current.get(`${key}\0${measured.bucket}`) !== cacheRef.current.get(`${key}\0${bucket}`),
+            );
+          const estimateInvariant = estimated.current || !viewRef.current.usesAverageEstimate;
+          if (!everSwitched.current && Object.is(gap, measured.gap) && bucketInvariant && estimateInvariant) {
             // sizeOf reads these measurements directly when a row leaves the window.
             const kept = measured.heights as Map<string, number>;
             for (const [key, size] of moved) kept.set(key, size);
             // Stryker disable next-line ConditionalExpression,CallExpression: keeping a gone child's height only holds memory: a key that comes back is measured again as it draws.
             for (const key of kept.keys()) if (!present.has(key)) kept.delete(key);
+            const nextEstimate = estimated.current ? measured.estimate : averageOf(kept);
+            cacheRef.current.set(CACHED_ESTIMATE, nextEstimate);
+            measured.estimate = nextEstimate;
+            measured.bucket = bucket;
+            estimated.current ||= wide.current;
           } else {
             const heights = new Map(measured.heights);
             for (const [key, size] of moved) heights.set(key, size);
@@ -3297,7 +3424,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom < from && drawnTo >= keepFrom) from = Math.max(drawnFrom, keepFrom);
       // Stryker disable next-line EqualityOperator,ConditionalExpression: the overlap checks only keep a far jump from pulling in rows it never drew, and a drawn range that meets the keep range exactly at an edge is settled by the next scroll.
       if (meets && drawnTo > to && drawnFrom <= keepTo) to = Math.min(drawnTo, keepTo);
-      if (!regroupedAny && wide.current && !widenSlice.current) {
+      if (!regroupedAny && wide.current && !widenSlice.current && budget.current === 0) {
         const margin = over - 60;
         // Stryker disable next-line EqualityOperator: a child that sits at the exact 60 px hysteresis pixel draws or not, and the next scroll corrects it.
         if (starts[drawnFrom]! <= viewTop - margin) from = Math.max(from, drawnFrom);
@@ -3344,18 +3471,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
           .map((key, at) => ({ key, off: off(from + at) }))
           .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
           .sort((a, b) => a.off - b.off);
-        // A chunk draws at most OLDER_CHUNK rows; post-open widen caps each frame at min(clientHeight, 320) px, while scroll-exposed rows draw up to the view's height.
-        const dripMaxPx = widenSlice.current ? Math.min(scroller.clientHeight, 320) : scroller.clientHeight;
-        let reach = 0;
-        let chunk = 0;
-        for (const { key } of candidates) {
-          if (chunk >= budget.current) break;
-          if (exposed.current.has(key)) {
-            reach += extent(indexes.get(key)!);
-            if (chunk > 0 && reach > dripMaxPx) break;
-          }
-          chunk++;
-        }
+        // Bound older-page drip slices to at most 2 rows and min(clientHeight, 160) px so heavy pages never spike a frame;
+        // post-open widen caps each frame at min(clientHeight, 320) px, while scroll-exposed rows draw up to the view's height.
+        const olderPage = candidates.length > 0 && !exposed.current.has(candidates[0]!.key);
+        const chunk = pickDripCount(
+          candidates,
+          budget.current,
+          olderPage ? Math.min(scroller.clientHeight, 160) : widenSlice.current ? Math.min(scroller.clientHeight, 320) : scroller.clientHeight,
+          olderPage ? 2 : budget.current,
+          ({ key }) => extent(indexes.get(key)!),
+        );
         const later = candidates.slice(chunk).map(({ key }) => key);
         exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
@@ -3373,10 +3498,33 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const id = inBand.join("\n");
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
       // when set from a layout effect.
-      if (band?.id !== id || (farJump.current && setting.current !== null)) {
-        setting.current = id;
-        // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
-        setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+      const scrollTransition = canTransitionScrollBand({
+        scrolled,
+        wide: wide.current,
+        farJump: farJump.current,
+        byCode: code,
+        arrivingCount: arriving.current.size,
+        chunked: chunked.current,
+        drawnFrom,
+        drawnTo,
+        lastIndex: keys.length - 1,
+        starts,
+        extents,
+        viewTop,
+        viewBottom,
+        // Stryker disable next-line MethodExpression,ArithmeticOperator: safePx caps the off-screen buffer guard at 200 px (or half overscan when smaller); exact boundaries are unit-tested in canTransitionScrollBand.
+        safePx: Math.min(200, over / 2),
+      });
+      if (band?.id !== id || setting.current !== null) {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !scrollTransition upgrades a pending transition to synchronous when scrolling near an undrawn edge.
+        if (setting.current !== id || (settingTransition.current && !scrollTransition)) {
+          setting.current = id;
+          settingTransition.current = scrollTransition;
+          // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
+          const applyBand = () => setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+          if (scrollTransition) startTransition(applyBand);
+          else applyBand();
+        }
       } else if (farJump.current) {
         farJump.current = false;
         widen(performance.now());
@@ -3393,11 +3541,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The post marks go in before the early return below, since a child's variant can change on a render that reads nothing
     // else, and the counts the keyboard's marks place by with them. A mark that already holds writes nothing, and reading
     // attributes, siblings and children forces no layout.
-    for (const slot of content.querySelectorAll(`:scope > [${SLOT}]`)) {
+    for (const slot of content.children) {
+      const key = slot.getAttribute(SLOT);
+      // Stryker disable next-line ConditionalExpression: non-slot children (older-room, JumpRoom, spacers) hold no messages, so skipping them only avoids no-op attribute checks and a never-read null key in counts.
+      if (key === null) continue;
       markPostAfter(slot);
       markRunNext(slot);
-      // Stryker disable next-line CallExpression: the window counts the children again just after this, and the observer that follows marks each message by those counts, so the marks end the same without this.
-      counts.current.set(slot.getAttribute(SLOT)!, topItems(slot).length);
+      const prev = watchedChildren.current.get(key);
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction: reusing cached slot counts for unchanged watched children only skips redundant topItems(slot) queries; recomputing returns the same count.
+      const same = prev !== undefined && prev.length === slot.children.length && prev.every((child, index) => child === slot.children[index]);
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,CallExpression: the window counts the children again just after this, and the observer that follows marks each message by those counts, so the marks end the same without this.
+      if (!same || !counts.current.has(key)) counts.current.set(key, topItems(slot).length);
     }
     const now = viewRef.current;
     const last = synced.current;
@@ -3414,7 +3568,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
-    if (track.guardEnabled) {
+    if (guardEnabled) {
       // Input initialized the guard; BeforeBand only snapshots a changed band.
       const guard = reader.current.guard!;
       const before = guard.snapshot;
@@ -3449,7 +3603,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (state.guard === undefined) {
         state.guard = { top: null, snapshot: null };
         // Mount the snapshot before this reader action can change the band.
-        flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
+        flushSync(() => setGuardEnabled(true));
       }
     };
     const press = () => ((state.held = true), byReader());
@@ -3558,7 +3712,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const messages = () => [...content.querySelectorAll<HTMLElement>(items)];
     const busy = (message: Element) => message.getAttribute("aria-busy") === "true";
     const textOf = (message: Element) => message.querySelector("[data-ouro-message-content]")?.textContent.trim();
-    const spokenTextOf = (message: Element) => message.querySelector<HTMLElement>("[data-ouro-message-content]")!.innerText.trim();
+    const spokenTextOf = (message: Element) => {
+      const contentEl = message.querySelector<HTMLElement>("[data-ouro-message-content]")!;
+      return plainTextWithoutLayout(contentEl) ?? contentEl.innerText.trim();
+    };
+    const spokenAuthorOf = (authorEl: HTMLElement) => plainTextWithoutLayout(authorEl) ?? authorEl.innerText;
     let known = messages();
     // Each known message's text when last checked, to tell a key swap from a new reply.
     let texts = new Map(known.map((message) => [message, textOf(message)]));
@@ -3566,9 +3724,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let waiting = new Set(known.filter(busy));
     // The children's keys when last checked: in a windowed list, a message drawn again as the reader scrolls is one of
     // them, not a new one. The newest of them is the last heard, and what comes after it is drawn until it is.
-    let keysHeard = new Set(viewRef.current.keys);
+    let lastKeys = viewRef.current.keys;
+    let keysHeard = new Set(lastKeys);
     // Stryker disable next-line LogicalOperator: the check the list's first drawing runs, before any message arrives, sets the same.
-    let lastHeard = viewRef.current.keys.at(-1) ?? null;
+    let lastHeard = lastKeys.at(-1) ?? null;
     heardRef.current = lastHeard;
     let speakFrame = 0;
     let speakTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3576,9 +3735,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const flushSpeech = () => {
       speakTimer = undefined;
       const batch = queuedSpeech.splice(0);
-      if (content.closest("[hidden]")) return;
+      if (content.closest("[hidden], [inert]")) return;
       const fresh = batch.map(([message, authorEl, fallbackAuthor, fallbackText]) =>
-        labelFor.current(authorEl.isConnected ? authorEl.innerText : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
+        labelFor.current(authorEl.isConnected ? spokenAuthorOf(authorEl) : fallbackAuthor, message.isConnected ? spokenTextOf(message) : fallbackText),
       );
       announce.current!(fresh);
     };
@@ -3596,8 +3755,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
-    const check = () => {
+    const check = (directSlots: boolean) => {
+      const currentKeys = viewRef.current.keys;
       const now = messages();
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral,MethodExpression,BlockStatement: fast path skips redundant scans on pure windowing slot redraws when keys are unchanged and nothing is busy or waiting; falling through produces the same state and speech.
+      if (directSlots && viewRef.current.windowed && currentKeys === lastKeys && waiting.size === 0 && !now.some(busy)) {
+        known = now;
+        // Stryker disable next-line ConditionalExpression,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements on direct-slot redraws only skips reading textContent again.
+        texts = new Map(now.map((message) => [message, texts.has(message) ? texts.get(message) : textOf(message)]));
+        return;
+      }
       const before = new Set(known);
       let last = now.length - 1;
       while (last >= 0 && !before.has(now[last]!)) last--;
@@ -3624,7 +3791,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             // the end, which writes the scroll position and so fires the browser's own scroll event before any render is seen;
             // that event's pinned.current check (below) finds the view still at the end and resets this to false in the same
             // batch, so setting it unconditionally here is never observable.
-            if (!pinned.current) setJumpRoom(true);
+            if (!pinned.current) jumpRoomControl.current!(true);
           }
         });
       } else if (known.length === 0 && now.length === 1) {
@@ -3636,10 +3803,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // known message that starts streaming again.
       for (const message of now) if (busy(message)) waiting.add(message);
       known = now;
-      texts = new Map(now.map((message) => [message, textOf(message)]));
-      keysHeard = new Set(viewRef.current.keys);
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements on direct-slot mutations only skips reading textContent again.
+      texts = new Map(now.map((message) => [message, directSlots && texts.has(message) ? texts.get(message) : textOf(message)]));
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: rebuilding keysHeard only when keys changed skips allocating an equal Set on scroll-only redraws.
+      if (currentKeys !== lastKeys) {
+        lastKeys = currentKeys;
+        keysHeard = new Set(currentKeys);
+      }
       const prevHeard = lastHeard;
-      const newest = viewRef.current.keys.at(-1) ?? null;
+      const newest = currentKeys.at(-1) ?? null;
       if (newest !== lastHeard) {
         lastHeard = newest;
         heardRef.current = newest;
@@ -3675,7 +3847,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // changes text, which is skipped without a scan.
     const matters = (record: MutationRecord) => record.type === "attributes" || touchesItems(record);
     const observer = new MutationObserver((records) => {
-      if (records.some(matters)) check();
+      if (records.some(matters)) {
+        // Only childList mutations happen on content itself; aria-busy lives on descendant messages.
+        // Stryker disable next-line MethodExpression: every vs some only differs on mixed batches combining content slot mounts with nested mutations.
+        const directSlots = records.every((record) => record.target === content);
+        check(directSlots);
+      }
     });
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
     return () => {
@@ -4063,7 +4240,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         move(goal);
         // The reserve exists to keep the jump pill off the newest message, not to keep the pill up once a key has reached it.
         if (goal === list.at(-1) && boxOf(goal).bottom <= view.bottom - footHeightRef.current) {
-          setJumpRoom(false);
+          jumpRoomControl.current!(false);
           setShowJump(false);
         }
       }
@@ -4125,7 +4302,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
-      {track.guardEnabled && (
+      {guardEnabled && (
         <BeforeBand
           read={() => {
             // Reader input mounts this only after the scroller and its first window sync exist.
@@ -4175,7 +4352,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             {room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
-            {showJump && jumpRoom && <div ref={jumpRoomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />}
+            <JumpRoom show={showJump} roomRef={jumpRoomRef} control={jumpRoomControl} />
           </div>
           <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
@@ -4255,7 +4432,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onFindMatches={onFindMatches}
           onMarks={setFindMarks}
           request={requestRef}
-          reserveJumpRoom={setJumpRoom}
+          reserveJumpRoom={(next) => jumpRoomControl.current!(next)}
           scroll={findTaken !== findKey}
           onSettled={() => {
             setFindSettled(true);

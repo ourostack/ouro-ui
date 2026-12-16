@@ -231,11 +231,11 @@ const mediaWithDescription = {
 } as const;
 
 // revealActions follows the row's hover with a mouse, focus anywhere in it, and a menu of its actions left
-// open. It hides them only where the pointer can hover, since Tailwind also negates group-hover under
+// open (--ouro-item-exp, set on the row, which an opening menu's aria-expanded raises to 1). It hides them only where the pointer can hover, since Tailwind also negates group-hover under
 // not (hover: hover), which would hide them for good from a stylus.
 const revealActionsClass =
   "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast) " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/item:not-group-focus-within/item:not-group-has-[[aria-expanded=true]]/item:opacity-0";
+  "pointer-fine:[@media(hover:hover)]:not-group-hover/item:not-group-focus-within/item:opacity-(--ouro-item-exp)";
 
 // Columns for each layout, and the stacked layout below a breakpoint, where the actions
 // move under the text into the title's column. Literal strings so the app's Tailwind finds them.
@@ -476,7 +476,7 @@ export function Item(props: ItemProps): JSX.Element {
         sizes[size],
         choosable && variant === "plain" && choosableRoot,
         choosable && selected && selectedRoot,
-        reveal && "group/item",
+        reveal && "group/item [--ouro-item-exp:0] has-aria-expanded:[--ouro-item-exp:1]",
         className,
       ),
     },
