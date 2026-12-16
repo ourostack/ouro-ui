@@ -2775,6 +2775,20 @@ describe("TimeGrid", () => {
     expect(host.querySelector<HTMLElement>("[data-scroll-viewport]")!.scrollTop).toBeGreaterThan(100);
   });
 
+  const writesOf = (viewport: HTMLElement) => {
+    const writes: number[] = [];
+    let value = viewport.scrollTop;
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => value,
+      set: (next: number) => {
+        writes.push(next);
+        value = next;
+      },
+    });
+    return writes;
+  };
+
   it("makes no scroll write when it unmounts before the commit's microtask runs", async () => {
     const host = document.createElement("div");
     host.style.cssText = "width: 1000px; height: 400px";
@@ -2783,9 +2797,10 @@ describe("TimeGrid", () => {
     const root = createRoot(host);
     flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" workingHours={{ start: 9, end: 17 }} events={[]} />));
     const viewport = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const writes = writesOf(viewport);
     flushSync(() => root.unmount());
     await Promise.resolve();
-    expect(viewport.scrollTop).toBe(0);
+    expect(writes).toEqual([]);
   });
 
   // The resize observer is held, so only the commit can open the grid; scrollTop writes are counted.
@@ -2808,19 +2823,6 @@ describe("TimeGrid", () => {
       globalThis.ResizeObserver = Real;
     });
     return Held;
-  };
-  const writesOf = (viewport: HTMLElement) => {
-    const writes: number[] = [];
-    let value = viewport.scrollTop;
-    Object.defineProperty(viewport, "scrollTop", {
-      configurable: true,
-      get: () => value,
-      set: (next: number) => {
-        writes.push(next);
-        value = next;
-      },
-    });
-    return writes;
   };
 
   it("opens an empty day scrolled in its commit, with the resize observer held past painted frames", async () => {
@@ -2855,7 +2857,13 @@ describe("TimeGrid", () => {
     expect(writes).toEqual([]);
     host.inert = false;
     await expect.poll(() => writes.length).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Once opened, both the inert observer and the resize observer are disconnected, so later inert toggles and resizes write nothing.
+    host.inert = true;
+    await Promise.resolve();
+    host.inert = false;
+    await Promise.resolve();
+    host.style.width = "800px";
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
     expect(writes).toHaveLength(1);
     expect(viewport.scrollTop).toBeGreaterThan(100);
   });
