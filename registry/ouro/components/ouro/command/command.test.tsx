@@ -1794,19 +1794,20 @@ describe("Command opened as it mounts", () => {
     expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
     flushSync(() => root.render(mount(false)));
     expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
-    // And a palette that mounted closed, opened before its transition committed, and closed in the same task stays mounted too.
-    const secondHost = document.createElement("div");
-    document.body.append(secondHost);
-    mounted.push(secondHost);
-    const secondRoot = createRoot(secondHost);
-    roots.push(secondRoot);
-    const before = document.querySelectorAll("[data-ouro-command-value]").length;
-    flushSync(() => secondRoot.render(mount(false)));
-    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBe(before);
-    flushSync(() => secondRoot.render(mount(true)));
-    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(before);
-    flushSync(() => secondRoot.render(mount(false)));
-    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(before);
+  });
+
+  it("keeps a palette that mounted closed and opened before its transition committed mounted as it closes in the same task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBe(0);
+    flushSync(() => root.render(mount(true)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
   });
 
   it("opens with recents while its first transition is pending, without rendering again and again", async () => {
