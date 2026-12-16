@@ -4062,7 +4062,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration: sync(true) finds them below, before any scroll can read them.
     let tops: HTMLElement[] = [];
     let mounted = false;
-    let placing: number | null = null;
+    let placing = 0;
 
     // The message an element is in, or is, among this list's messages.
     const itemOf = (node: Element, list = topItems(content)): HTMLElement | null => list.find((item) => item.contains(node)) ?? null;
@@ -4237,10 +4237,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!current?.isConnected) {
         // As the list mounts nothing is laid out yet, and reading it here would lay the page out before the browser does: the newest message
         // holds the Tab stop until the frame's own read places it.
-        if (list.length > 0 && !mounted) {
-          mounted = true;
-          setCurrent(list.at(-1)!);
-          placing = requestAnimationFrame(() => ((placing = null), place(tops)));
+        if (!mounted) {
+          if (list.length > 0) {
+            mounted = true;
+            setCurrent(list.at(-1)!);
+            placing = requestAnimationFrame(() => place(tops));
+          }
         } else place(list);
       }
       // A switch has its messages in (an empty commit is not one: "does not switch on an empty commit"), so there is a Tab stop.
@@ -4444,7 +4446,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     doc.addEventListener("keydown", tabKey, true);
     doc.addEventListener("focusin", elsewhere);
     // Stryker disable next-line all: once the list is gone, nothing reads what these listeners would change; removing them frees memory only.
-    return () => (placing !== null && cancelAnimationFrame(placing), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
+    return () => (cancelAnimationFrame(placing), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
   },
   // Stryker disable next-line ArrayDeclaration: both callbacks never change, so any constant list runs this effect once, as this one does.
   [setJumpRoom, setShowJump]);

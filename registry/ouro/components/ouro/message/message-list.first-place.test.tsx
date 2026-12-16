@@ -1,38 +1,102 @@
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) flushSync(() => root.unmount());
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+const mountHost = () => {
   const host = document.createElement("div");
   document.body.append(host);
+  hosts.push(host);
   const root = createRoot(host);
+  roots.push(root);
+  return { host, root };
+};
+
+const listOf = (ids: number[], initialAnchor?: string, height = 200) => (
+  <MessageList label="Conversation" estimatedItemHeight={40} initialAnchor={initialAnchor} style={{ height, width: 360 }}>
+    {ids.map((id) => (
+      <Message key={id} id={`m${id}`} role="assistant" name="Ouro">{`Message ${id}`}</Message>
+    ))}
+  </MessageList>
+);
+
+const spyPlaceReads = () => {
   const placed: string[] = [];
   const read = Element.prototype.getBoundingClientRect;
   const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const stack = new Error().stack ?? "";
-    if (this.hasAttribute("data-ouro-message-list-scroller") && /at place /.test(stack)) placed.push(stack);
+    if (this.hasAttribute("data-ouro-message-list-scroller") && /(?:at place |\bplace@)/.test(stack)) placed.push(stack);
     return read.call(this);
   });
-  flushSync(() =>
-    root.render(
-      <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
-        {Array.from({ length: 5 }, (_, id) => (
-          <Message key={id} id={`m${id}`} role="assistant" name="Ouro">{`Message ${id}`}</Message>
-        ))}
-      </MessageList>,
-    ),
-  );
-  const stops = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-part=item]")].filter((m) => m.tabIndex === 0);
-  expect(placed.map((s) => s.split("\n").slice(0, 5).join(" / "))).toEqual([]);
-  expect(stops()).toHaveLength(1);
-  spy.mockRestore();
-  await frame();
-  await frame();
-  expect(stops()).toHaveLength(1);
-  root.unmount();
-  host.remove();
+  return { placed, restore: () => spy.mockRestore() };
+};
+
+it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
+  const { host, root } = mountHost();
+  const { placed, restore } = spyPlaceReads();
+  const ids = Array.from({ length: 20 }, (_, i) => i);
+  try {
+    flushSync(() => root.render(listOf(ids, "m0")));
+    const stops = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-part=item]")].filter((m) => m.tabIndex === 0);
+    expect(placed).toEqual([]);
+    expect(stops().map((m) => m.id)).toEqual(["m19"]);
+    restore();
+    await frame();
+    await frame();
+    // Once the frame runs place(tops), the Tab stop moves from the newest item to a visible message near initialAnchor.
+    expect(stops()).toHaveLength(1);
+    expect(stops()[0]!.id).not.toBe("m19");
+    // Removing the current Tab stop after mount runs else place(list) via MutationObserver rather than jumping back to the newest item.
+    const currentId = Number(stops()[0]!.id.slice(1));
+    flushSync(() => root.render(listOf(ids.filter((id) => id !== currentId), "m0")));
+    await expect.poll(() => stops().map((m) => m.id)).toHaveLength(1);
+    expect(stops()[0]!.id).not.toBe("m19");
+  } finally {
+    restore();
+  }
+});
+
+it("waits for the first non-empty message commit before marking the list mounted", async () => {
+  const { host, root } = mountHost();
+  const { placed, restore } = spyPlaceReads();
+  try {
+    flushSync(() => root.render(listOf([], undefined, 400)));
+    flushSync(() => root.render(listOf([0, 1, 2], undefined, 400)));
+    // MutationObserver invokes sync() in the microtask after the first non-empty commit, before the next animation frame.
+    await Promise.resolve();
+    const stops = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-part=item]")].filter((m) => m.tabIndex === 0);
+    expect(placed).toEqual([]);
+    expect(stops().map((m) => m.id)).toEqual(["m2"]);
+    // Once the animation frame fires on a non-overflowing list (no scroll event), place(tops) settles the Tab stop.
+    await frame();
+    await frame();
+    expect(placed.length).toBeGreaterThanOrEqual(1);
+  } finally {
+    restore();
+  }
+});
+
+it("cancels the scheduled first-frame placement if unmounted before the frame", async () => {
+  const { root } = mountHost();
+  const { placed, restore } = spyPlaceReads();
+  try {
+    flushSync(() => root.render(listOf([0, 1, 2], undefined, 400)));
+    expect(placed).toEqual([]);
+    flushSync(() => root.unmount());
+    await frame();
+    await frame();
+    expect(placed).toEqual([]);
+  } finally {
+    restore();
+  }
 });
