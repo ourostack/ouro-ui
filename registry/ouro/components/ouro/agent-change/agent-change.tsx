@@ -156,12 +156,12 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const spoken = change === null ? null : [change.summary, change.by, change.reason].filter((part) => part !== undefined && part !== "").join(". ");
   const announced = useRef<string | null>(null);
   useEffect(() => {
-    if (key === null || spoken === null) {
+    if (key === null) {
       announced.current = null;
       return;
     }
     if (announced.current === key) return;
-    return announce(spoken, {
+    return announce(spoken!, {
       delayMs: AFTER_ACTION_MS,
       onWrite: () => {
         announced.current = key;
@@ -170,11 +170,15 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   }, [key, spoken]);
 
   const entries = useRef(new Map<string, Entry>());
-  const register = useCallback((id: string, entry: Entry) => {
-    entries.current.set(id, entry);
-    return () => void entries.current.delete(id);
+  const register = useCallback(
+    (id: string, entry: Entry) => {
+      entries.current.set(id, entry);
+      // Stryker disable next-line ArrowFunction: cleanup only frees unmounted entries from the ref Map; detached elements fail reachable().
+      return () => void entries.current.delete(id);
+    },
     // Stryker disable next-line ArrayDeclaration: constant dep list is equivalent to [] in useCallback.
-  }, []);
+    [],
+  );
   const [pending, setPendingSet] = useState<ReadonlySet<string>>(new Set());
   const setPending = useCallback(
     (id: string, on: boolean) =>
@@ -360,12 +364,16 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   useEffect(() => {
     if (!changed || reduced) return;
     const row = element.current!;
+    let frame: number | undefined;
     let hold: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
-      hold = setTimeout(() => setShown(key), HOLD_MS);
+      // Wait one painted frame after entering view so the reader actually sees `before` for HOLD_MS even after a cold paint stall.
+      frame = requestAnimationFrame(() => {
+        hold = setTimeout(() => setShown(key), HOLD_MS);
+      });
     };
     if (typeof IntersectionObserver === "undefined") {
-      start();
+      hold = setTimeout(() => setShown(key), HOLD_MS);
       return () => clearTimeout(hold);
     }
     const observer = new IntersectionObserver(
@@ -379,6 +387,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
     observer.observe(row);
     return () => {
       observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       clearTimeout(hold);
     };
   }, [changed, key, reduced]);

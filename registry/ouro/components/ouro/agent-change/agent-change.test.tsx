@@ -145,9 +145,16 @@ describe("AgentChange", () => {
       await act(async () => vi.advanceTimersByTime(2000));
       expect(heard.changes.filter((announcement) => announcement.text !== "")).toHaveLength(1);
       // A new receipt is.
-      await view.rerender(<AgentChange change={{ ...change, id: "r2" }} onDismiss={() => {}} />);
+      const second = { ...change, id: "r2" };
+      await view.rerender(<AgentChange change={second} onDismiss={() => {}} />);
       await act(async () => vi.advanceTimersByTime(2000));
       expect(heard.changes.filter((announcement) => announcement.text !== "")).toHaveLength(2);
+      // Clearing resets announced tracking immediately; only the fold LEAVE_MS timer runs (no announce timer).
+      await view.rerender(<AgentChange change={null} onDismiss={() => {}} />);
+      expect(vi.getTimerCount()).toBe(1);
+      await view.rerender(<AgentChange change={second} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(heard.changes.filter((announcement) => announcement.text !== "")).toHaveLength(3);
     } finally {
       heard.stop();
     }
@@ -232,10 +239,10 @@ describe("AgentChange", () => {
         <AgentChangeTarget name="Swapped" before={["Mon", "Tue"]} after={["Mon", "Wed"]}>
           {(value) => <Field label="Swapped" value={value.join()} />}
         </AgentChangeTarget>
-        <AgentChangeTarget name="Mixed" before={["Mon"] as unknown} after={"Mon" as unknown}>
+        <AgentChangeTarget name="Mixed" before={["M"] as unknown} after={"M" as unknown}>
           {(value) => <Field label="Mixed" value={String(value)} />}
         </AgentChangeTarget>
-        <AgentChangeTarget name="Reversed" before={"Mon" as unknown} after={["Mon"] as unknown}>
+        <AgentChangeTarget name="Reversed" before={"M" as unknown} after={["M"] as unknown}>
           {(value) => <Field label="Reversed" value={String(value)} />}
         </AgentChangeTarget>
       </AgentChange>,
@@ -412,16 +419,16 @@ describe("AgentChange", () => {
       expect(vi.getTimerCount()).toBe(1);
 
       await view.rerender(
-        <OuroProvider motion="full">
+        <OuroProvider motion="reduced">
           <AgentChange change={{ summary: "Theme set to Dark", by: "Your agent" }} onDismiss={() => {}} />
         </OuroProvider>,
       );
-      // The leaving timer is cleared immediately, leaving only the new receipt's announce timer.
+      // With reducedMotion=true the else-if branch cannot clear leaving: only `if (change !== null) setLeaving(null)` clears it and its timer.
       expect(vi.getTimerCount()).toBe(1);
       expect(fold()?.getAttribute("data-leaving")).toBeNull();
       expect(inner()?.getAttribute("data-leaving")).toBeNull();
 
-      // If leaving was not cleared when the new receipt arrived, switching to reduced motion + null would still draw the stale leaving receipt.
+      // If leaving was not cleared when the new receipt arrived, clearing under reduced motion would still draw the stale leaving receipt.
       await view.rerender(
         <OuroProvider motion="reduced">
           <AgentChange change={null} onDismiss={() => {}} />
@@ -451,7 +458,7 @@ describe("AgentChange", () => {
         vi.advanceTimersByTime(1000);
       });
       expect(row("Text size").getAttribute("data-highlighted")).toBe("");
-      expect(row("Text size").hasAttribute("data-faded")).toBe(true);
+      expect(row("Text size").getAttribute("data-faded")).toBe("");
 
       await view.rerender(
         <AgentChange change={null} onDismiss={() => {}}>
@@ -548,21 +555,60 @@ describe("AgentChange", () => {
       expect(observes).toHaveLength(1);
       const firstDisconnect = disconnects[0]!;
       expect(firstDisconnect).not.toHaveBeenCalled();
+      // Not intersecting, missing rootBounds with ratio < 0.5, or filling less than rootBounds.height - 1 does not start replay.
       await act(async () => {
-        latestCallback!([{ isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], {} as IntersectionObserver);
+        latestCallback!(
+          [{ isIntersecting: false, intersectionRatio: 1, rootBounds: { height: 100 }, intersectionRect: { height: 100 } } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+        latestCallback!(
+          [{ isIntersecting: true, intersectionRatio: 0.49, rootBounds: null, intersectionRect: { height: 100 } } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+        latestCallback!(
+          [{ isIntersecting: true, intersectionRatio: 0.49, rootBounds: { height: 100 }, intersectionRect: { height: 98 } } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+      expect(firstDisconnect).not.toHaveBeenCalled();
+      // Filling rootBounds.height - 1 starts replay even when intersectionRatio < 0.5 (tall target).
+      await act(async () => {
+        latestCallback!(
+          [{ isIntersecting: true, intersectionRatio: 0.49, rootBounds: { height: 100 }, intersectionRect: { height: 99 } } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
       });
       expect(firstDisconnect).toHaveBeenCalledTimes(1);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const beforeUnmount = vi.getTimerCount();
       // Unmounting only the target cancels its 1000ms hold timer while AgentChange stays mounted.
       await delayed.rerender(<AgentChange change={textSize} onDismiss={() => {}} />);
       expect(vi.getTimerCount()).toBe(beforeUnmount - 1);
 
-      // Unmounting before intersection disconnects the observer cleanly.
+      // Exact 0.5 intersectionRatio triggers replay, and unmounting before its paint frame cancels that frame.
+      const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockReturnValueOnce(7371).mockReturnValueOnce(7373).mockReturnValue(7375);
+      const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+      const halfView = await render(<Pane />);
+      const halfDisconnect = disconnects[1]!;
+      await act(async () => {
+        latestCallback!(
+          [{ isIntersecting: true, intersectionRatio: 0.5, rootBounds: { height: 100 }, intersectionRect: { height: 50 } } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+      expect(halfDisconnect).toHaveBeenCalledTimes(1);
+      expect(rafSpy).toHaveBeenCalledTimes(2);
+      await halfView.rerender(null);
+      expect(cancelSpy).toHaveBeenCalledWith(7373);
+
+      // Unmounting before intersection disconnects the observer cleanly without cancelling an unscheduled frame.
+      cancelSpy.mockClear();
       const unmountedEarly = await render(<Pane />);
-      const secondDisconnect = disconnects[1]!;
-      expect(secondDisconnect).not.toHaveBeenCalled();
+      const thirdDisconnect = disconnects[2]!;
+      expect(thirdDisconnect).not.toHaveBeenCalled();
       await unmountedEarly.rerender(null);
-      expect(secondDisconnect).toHaveBeenCalledTimes(1);
+      expect(thirdDisconnect).toHaveBeenCalledTimes(1);
+      expect(cancelSpy).not.toHaveBeenCalledWith(undefined);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
