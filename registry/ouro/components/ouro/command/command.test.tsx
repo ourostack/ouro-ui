@@ -982,6 +982,21 @@ describe("Command results that stream in", () => {
     expect(region().textContent).toBe("2 results");
   });
 
+  it("cancels the count's pending timer when the palette unmounts, so nothing is said after it", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_654;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 400 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cleared).toHaveBeenCalledWith(id);
+  });
+
   it("reads what is left from the performance clock when the date clock has not moved since the timer was armed", async () => {
     const region = () => document.querySelector("[data-ouro-command-results]")!;
     await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
