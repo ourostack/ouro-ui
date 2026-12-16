@@ -52,11 +52,8 @@ function isPictureKnown(src: string): boolean {
  * @internal
  */
 function forgetPicture(src: string): void {
-  const prev = readyPictures.get(src);
-  if (prev) {
-    release(prev);
-    readyPictures.delete(src);
-  }
+  release(readyPictures.get(src));
+  readyPictures.delete(src);
   knownPictures.delete(src);
 }
 

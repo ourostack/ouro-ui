@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
-import { isPictureKnown, markPicturesReady } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { isPictureKnown, markPicturesReady, trimReadyPictures } from "@/registry/ouro/lib/ouro/avatar-pictures";
 
 // A 2x2 PNG that always loads, and one that never does.
 const photo =
@@ -121,6 +121,33 @@ describe("Avatar whose ready picture later fails", () => {
     expect(avatar.querySelector("img")).toBeNull();
     expect(drawn(avatar)).toBe("AL");
     expect(isPictureKnown(src)).toBe(false);
+  });
+});
+
+describe("Avatar that held its picture", () => {
+  it("keeps drawing a picture the cache dropped, and tries a new picture after one failed", async () => {
+    const src = await freshPicture();
+    markPicturesReady([await settled(src)]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Avatar name="Ana Lind" src={src} />));
+    const avatar = host.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
+    expect(avatar.getAttribute("data-image")).toBe("loaded");
+    trimReadyPictures(new Set());
+    incompleteImages();
+    flushSync(() => root.render(<Avatar name="Ana Lind" src={src} />));
+    expect(avatar.getAttribute("data-image")).toBe("loaded");
+    expect(avatar.querySelector("img")).not.toBeNull();
+    vi.unstubAllGlobals();
+
+    flushSync(() => root.render(<Avatar name="Ana Lind" src={broken} />));
+    await expect.poll(() => avatar.getAttribute("data-image")).toBe("error");
+    const next = await freshPicture();
+    flushSync(() => root.render(<Avatar name="Ana Lind" src={next} />));
+    await expect.poll(() => avatar.getAttribute("data-image")).toBe("loaded");
   });
 });
 

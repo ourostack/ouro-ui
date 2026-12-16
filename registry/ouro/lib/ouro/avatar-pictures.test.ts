@@ -56,4 +56,27 @@ describe("avatar pictures", () => {
     expect(isPictureKnown("forgotten")).toBe(false);
     expect(image.getAttribute("src")).toBeNull();
   });
+
+  it("replacing a picture's image releases the old one, and re-remembering the same image keeps it", async () => {
+    const old = await settledImage();
+    const next = await settledImage();
+    rememberPicture("swap", old);
+    rememberPicture("swap", old);
+    expect(old.getAttribute("src")).not.toBeNull();
+    rememberPicture("swap", next);
+    expect(old.getAttribute("src")).toBeNull();
+    expect(next.getAttribute("src")).not.toBeNull();
+    expect(isPictureReady("swap")).toBe(true);
+  });
+
+  it("re-remembering a picture makes it the newest, so the next eviction takes another", async () => {
+    trimReadyPictures(new Set());
+    const first = await settledImage();
+    rememberPicture("fresh-0", first);
+    for (let index = 1; index < READY_PICTURES; index++) rememberPicture(`fresh-${index}`, await settledImage());
+    rememberPicture("fresh-0", first);
+    rememberPicture("over", await settledImage());
+    expect(isPictureReady("fresh-1")).toBe(false);
+    expect(isPictureReady("fresh-0")).toBe(true);
+  });
 });
