@@ -1,0 +1,5 @@
+ceiling-raise: dashboard-page JavaScript +207 [Icon visibility is read only for changes that can reach a live icon](registry/ouro/lib/ouro/visible-animation.test.ts "verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > ignores transitions unrelated to an icon's visibility)"), as CI measured it over the ceiling of 95,647.[^scope]
+ceiling-raise: list-detail-page JavaScript +197 The same icon-visibility scoping, on the list-detail page, which loads the same module.[^scope]
+ceiling-raise: settings-page JavaScript +192 The same icon-visibility scoping, on the settings page, which loads the same module.[^scope]
+
+[^scope]: https://github.com/ourostack/ouro-ui/pull/6407 verify:fileLine(registry/ouro/lib/ouro/visible-animation.ts, /const affectsLiveIcon/)
