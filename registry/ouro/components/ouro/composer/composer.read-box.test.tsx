@@ -27,7 +27,8 @@ async function box() {
 describe("Composer reading its box", () => {
   it("reads an empty box, a bare run, and one plain paragraph without walking them, and reads the same text as a walk would", async () => {
     const editor = await box();
-    const walk = vi.spyOn(NodeList.prototype, "forEach");
+    // A walk reads each element child's dataset for a picture's Markdown; the quick read checks the attribute instead.
+    const walk = vi.spyOn(HTMLElement.prototype, "dataset", "get");
     const shapes: [string, string][] = [
       ["", ""],
       ["bare", "bare"],
