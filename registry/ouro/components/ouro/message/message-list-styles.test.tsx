@@ -111,54 +111,40 @@ describe("canTransitionScrollBand", () => {
   it("returns true only for well-buffered reader scroll band slides and rejects every guard boundary", () => {
     const starts = Array.from({ length: 30 }, (_, i) => i * 100);
     const extents = Array.from({ length: 30 }, () => 100);
-    const call = (overrides: Partial<{
-      scrolled: boolean;
-      wide: boolean;
-      farJump: boolean;
-      byCode: boolean;
-      arrivingCount: number;
-      chunked: boolean;
-      drawnFrom: number;
-      drawnTo: number;
-      lastIndex: number;
-      viewTop: number;
-      viewBottom: number;
-      safePx: number;
-    }> = {}) =>
-      canTransitionScrollBand(
-        overrides.scrolled ?? true,
-        overrides.wide ?? true,
-        overrides.farJump ?? false,
-        overrides.byCode ?? false,
-        overrides.arrivingCount ?? 0,
-        overrides.chunked ?? false,
-        overrides.drawnFrom ?? 8,
-        overrides.drawnTo ?? 17,
-        overrides.lastIndex ?? 29,
-        starts,
-        extents,
-        overrides.viewTop ?? 1000,
-        overrides.viewBottom ?? 1600,
-        overrides.safePx ?? 200,
-      );
+    const base = {
+      scrolled: true,
+      wide: true,
+      farJump: false,
+      byCode: false,
+      arrivingCount: 0,
+      chunked: false,
+      drawnFrom: 8,
+      drawnTo: 17,
+      lastIndex: 29,
+      starts,
+      extents,
+      viewTop: 1000,
+      viewBottom: 1600,
+      safePx: 200,
+    };
     // Exact boundary: starts[8]=800 === 1000-200 and starts[17]+100=1800 === 1600+200.
-    expect(call()).toBe(true);
-    expect(call({ drawnFrom: 0, viewTop: 50, viewBottom: 650, drawnTo: 10 })).toBe(true);
-    expect(call({ drawnTo: 29, viewTop: 2300, viewBottom: 2950, drawnFrom: 20 })).toBe(true);
+    expect(canTransitionScrollBand(base)).toBe(true);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: 0, viewTop: 50, viewBottom: 650, drawnTo: 10 })).toBe(true);
+    expect(canTransitionScrollBand({ ...base, drawnTo: 29, viewTop: 2300, viewBottom: 2950, drawnFrom: 20 })).toBe(true);
     // Reject one pixel past top or bottom safePx buffer.
-    expect(call({ viewTop: 999 })).toBe(false);
-    expect(call({ viewBottom: 1601 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, viewTop: 999 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, viewBottom: 1601 })).toBe(false);
     // Reject each state flag and index boundary.
-    expect(call({ scrolled: false })).toBe(false);
-    expect(call({ wide: false })).toBe(false);
-    expect(call({ farJump: true })).toBe(false);
-    expect(call({ byCode: true })).toBe(false);
-    expect(call({ arrivingCount: 1 })).toBe(false);
-    expect(call({ chunked: true })).toBe(false);
-    expect(call({ drawnFrom: Number.NaN })).toBe(false);
-    expect(call({ drawnTo: Number.NaN })).toBe(false);
-    expect(call({ drawnFrom: -1 })).toBe(false);
-    expect(call({ drawnTo: 30 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, scrolled: false })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, wide: false })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, farJump: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, byCode: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, arrivingCount: 1 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, chunked: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: Number.NaN })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnTo: Number.NaN })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: -1 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnTo: 30 })).toBe(false);
   });
 });
 

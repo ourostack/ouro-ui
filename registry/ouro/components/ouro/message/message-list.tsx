@@ -2330,7 +2330,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           snapPad = curPad;
         }
       }
-      // Stryker disable next-line ArithmeticOperator: curPad is keepWhole's sub-pixel (<1px) rounding fraction, which cannot move an 800px overscan band boundary.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArrayDeclaration,ArithmeticOperator: scrollSnap only shares keepAnchor's scroll-event geometry with windowSync (which checks scrollEvent !== undefined and event identity); omitting it falls back to identical live scroller reads, and curPad is keepWhole's sub-pixel (<1px) rounding fraction.
       if (scrollEvent !== undefined) scrollSnapRef.current = [scrollEvent, viewTop + curPad, curViewHeight];
       // Finds the anchors among the nodes, in the order they come in the page.
       const find = (nodes: readonly Element[]) => {
@@ -3657,23 +3657,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const id = inBand.join("\n");
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
       // when set from a layout effect.
-      const scrollTransition = canTransitionScrollBand(
+      const scrollTransition = canTransitionScrollBand({
         scrolled,
-        wide.current,
-        farJump.current,
-        code,
-        arriving.current.size,
-        chunked.current,
+        wide: wide.current,
+        farJump: farJump.current,
+        byCode: code,
+        arrivingCount: arriving.current.size,
+        chunked: chunked.current,
         drawnFrom,
         drawnTo,
-        keys.length - 1,
+        lastIndex: keys.length - 1,
         starts,
         extents,
         viewTop,
         viewBottom,
         // Stryker disable next-line MethodExpression,ArithmeticOperator: safePx caps the off-screen buffer guard at 200 px (or half overscan when smaller); exact boundaries are unit-tested in canTransitionScrollBand.
-        Math.min(200, over / 2),
-      );
+        safePx: Math.min(200, over / 2),
+      });
       if (band?.id !== id || setting.current !== null) {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !scrollTransition upgrades a pending transition to synchronous when scrolling near an undrawn edge.
         if (setting.current !== id || (settingTransition.current && !scrollTransition)) {

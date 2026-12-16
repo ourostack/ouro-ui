@@ -136,26 +136,26 @@ function pickDripCount<T>(waiting: readonly T[], budget: number, maxPx: number, 
  *
  * @internal
  */
-function canTransitionScrollBand(
-  scrolled: boolean,
-  wide: boolean,
-  farJump: boolean,
-  byCode: boolean,
-  arrivingCount: number,
-  chunked: boolean,
-  drawnFrom: number,
-  drawnTo: number,
-  lastIndex: number,
-  starts: readonly number[],
-  extents: readonly number[],
-  viewTop: number,
-  viewBottom: number,
-  safePx: number,
-): boolean {
-  if (!scrolled || !wide || farJump || byCode || arrivingCount > 0 || chunked) return false;
+function canTransitionScrollBand(s: {
+  scrolled: boolean;
+  wide: boolean;
+  farJump: boolean;
+  byCode: boolean;
+  arrivingCount: number;
+  chunked: boolean;
+  drawnFrom: number;
+  drawnTo: number;
+  lastIndex: number;
+  starts: readonly number[];
+  extents: readonly number[];
+  viewTop: number;
+  viewBottom: number;
+  safePx: number;
+}): boolean {
+  if (!s.scrolled || !s.wide || s.farJump || s.byCode || s.arrivingCount > 0 || s.chunked) return false;
   return (
-    (drawnFrom === 0 || starts[drawnFrom]! <= viewTop - safePx) &&
-    (drawnTo === lastIndex || starts[drawnTo]! + extents[drawnTo]! >= viewBottom + safePx)
+    (s.drawnFrom === 0 || s.starts[s.drawnFrom]! <= s.viewTop - s.safePx) &&
+    (s.drawnTo === s.lastIndex || s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + s.safePx)
   );
 }
 
