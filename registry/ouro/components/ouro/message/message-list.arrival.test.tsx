@@ -1669,6 +1669,7 @@ describe("MessageList arrival", () => {
         heldFrames.step(16);
       });
       expect(Math.abs(scroller.scrollTop - targetTop)).toBeLessThanOrEqual(2);
+      expect(earlier.getAttribute("aria-setsize")).toBe("63");
     } finally {
       heldFrames.release();
     }
