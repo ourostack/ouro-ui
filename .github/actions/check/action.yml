@@ -104,14 +104,39 @@ runs:
           node "$SCRIPT" $TARGETS "${options[@]}" $ARGS
         fi
         echo "code=$?" >> "$GITHUB_OUTPUT"
-    - if: ${{ !cancelled() }}
+    - id: upload-out
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      continue-on-error: true
+      with:
+        name: ${{ steps.name.outputs.name }}
+        path: ${{ steps.name.outputs.out }}
+        if-no-files-found: ignore
+    - if: ${{ !cancelled() && steps.upload-out.outcome == 'failure' }}
+      shell: bash
+      run: sleep 5
+    - if: ${{ !cancelled() && steps.upload-out.outcome == 'failure' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.name.outputs.name }}
         path: ${{ steps.name.outputs.out }}
         if-no-files-found: ignore
+        overwrite: true
     # The report alone, small enough to read without the pictures.
-    - if: ${{ !cancelled() }}
+    - id: upload-report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      continue-on-error: true
+      with:
+        name: report-${{ steps.name.outputs.name }}
+        path: |
+          ${{ steps.name.outputs.out }}/report.json
+          ${{ steps.name.outputs.out }}/summary.md
+        if-no-files-found: ignore
+    - if: ${{ !cancelled() && steps.upload-report.outcome == 'failure' }}
+      shell: bash
+      run: sleep 5
+    - if: ${{ !cancelled() && steps.upload-report.outcome == 'failure' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: report-${{ steps.name.outputs.name }}
@@ -119,6 +144,7 @@ runs:
           ${{ steps.name.outputs.out }}/report.json
           ${{ steps.name.outputs.out }}/summary.md
         if-no-files-found: ignore
+        overwrite: true
     - shell: bash
       env:
         CODE: ${{ steps.check.outputs.code }}
