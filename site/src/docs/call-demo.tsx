@@ -52,8 +52,8 @@ interface Person {
 }
 
 const ME = "Priya Okafor";
-// The self view's height plus its margins: the band under the tiles has to be this tall to hold it.
-const SELF_ROOM = 124;
+// The self view's height plus its margins: the band under the tiles has to be this tall to hold it, including at 4K root scale.
+const SELF_ROOM = 160;
 
 const everyone: Person[] = [
   { name: "Mara Quill", hue: 200 },

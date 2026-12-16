@@ -1,0 +1,1 @@
+- Fix: `Navbar` gives wrapped phone rows `--ouro-gap-min` (`py-2`) vertical padding instead of `py-1`, and `ouro-check` resets scroll after its paint scan and skips `fixed` or scrolled `sticky` headers paired with scrolling page content in `near-miss`.

@@ -147,10 +147,10 @@ export interface NavbarProps {
 // Class strings are literal so the app's Tailwind finds them when it compiles. Each breakpoint is one of Tailwind's, the
 // media query the script reads, and the classes that show or hide the two forms and wrap the bar below it.
 const breakpoints = {
-  sm: { query: "(min-width: 40rem)", show: "sm:hidden", hide: "max-sm:hidden", wrap: "max-sm:flex-wrap max-sm:py-1" },
-  md: { query: "(min-width: 48rem)", show: "md:hidden", hide: "max-md:hidden", wrap: "max-md:flex-wrap max-md:py-1" },
-  lg: { query: "(min-width: 64rem)", show: "lg:hidden", hide: "max-lg:hidden", wrap: "max-lg:flex-wrap max-lg:py-1" },
-  xl: { query: "(min-width: 80rem)", show: "xl:hidden", hide: "max-xl:hidden", wrap: "max-xl:flex-wrap max-xl:py-1" },
+  sm: { query: "(min-width: 40rem)", show: "sm:hidden", hide: "max-sm:hidden", wrap: "max-sm:flex-wrap max-sm:py-2" },
+  md: { query: "(min-width: 48rem)", show: "md:hidden", hide: "max-md:hidden", wrap: "max-md:flex-wrap max-md:py-2" },
+  lg: { query: "(min-width: 64rem)", show: "lg:hidden", hide: "max-lg:hidden", wrap: "max-lg:flex-wrap max-lg:py-2" },
+  xl: { query: "(min-width: 80rem)", show: "xl:hidden", hide: "max-xl:hidden", wrap: "max-xl:flex-wrap max-xl:py-2" },
 } as const;
 
 // Below the collapse breakpoint the links are always behind the menu button, so a wrap there changes no measure of theirs;
