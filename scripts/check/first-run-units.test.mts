@@ -179,6 +179,7 @@ describe("first-run harness: the judges", () => {
       [2, "AXProgressIndicator", "Please wait", { x: 80, y: 600, w: 440, h: 6 }],
     ]);
     assert.equal(pageIndicator(framed), "a progress indicator (Please wait)");
+    assert.equal(pageIndicator(signIn([[2, "AXBusyIndicator", undefined, { x: 80, y: 600, w: 24, h: 24 }]])), "a busy indicator");
     // No window, no page.
     assert.equal(pageIndicator({ at: 0, windows: [], signedIn: null }), null);
   });

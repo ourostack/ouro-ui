@@ -88,15 +88,15 @@ export interface UpdateSurfaceProps {
    * @default "inline"
    */
   presentation?: "inline" | "prominent" | "window" | (string & { 'Use "inline", "prominent" or "window"': never }) | undefined;
-  /** Runs Check for Updates; it is also the retry after `failed`. */
+  /** Runs Check for updates; it is also the retry after `failed`. */
   onCheck?: (() => void) | undefined;
-  /** Runs Download Update, shown while `updateAvailable`. */
+  /** Runs Download update, shown while `updateAvailable`. */
   onDownload?: (() => void) | undefined;
-  /** Runs Relaunch to Update, shown while `readyToRelaunch`. Leave it out where the app cannot restart. */
+  /** Runs Relaunch to update, shown while `readyToRelaunch`. Leave it out where the app cannot restart. */
   onRelaunch?: (() => void) | undefined;
-  /** Runs Go Back, shown when `back` is given. */
+  /** Runs Go back, shown when `back` is given. */
   onGoBack?: (() => void) | undefined;
-  /** Opens the release notes; adds View Release Notes. */
+  /** Opens the release notes; adds View release notes. */
   onOpenRelease?: (() => void) | undefined;
   /**
    * @deprecated Installed updates need no acknowledgement. Use `announceUpdated({ appName, version })` after restart.
@@ -121,19 +121,19 @@ export interface UpdateSurfaceProps {
   error?: { 'Use <UpdateSurface state="failed" warning="No network">': never };
 }
 
-/** The sentence for a state, as Swift's `ReleaseUpdateViewState` writes it. */
+/** The sentence for a state, in sentence case with a typographic ellipsis while work is in progress. */
 function statusLine(state: UpdateState, appName: string, version: string | undefined): string {
   switch (state) {
     case "notChecked":
       return "Updates have not been checked yet.";
     case "checking":
-      return "Checking for updates...";
+      return "Checking for updates…";
     case "current":
       return `${appName} is up to date.`;
     case "updateAvailable":
       return version ? `Update ${version} is available.` : "An update is available.";
     case "installing":
-      return "Installing update...";
+      return "Installing update…";
     case "readyToRelaunch":
       return version ? `Update ${version} is downloaded and ready to install.` : "The update is downloaded and ready to install.";
     case "installed":
@@ -147,8 +147,8 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
 
 /**
  * Shows where an app's update is, and what the person can do about it. A badge names the state, one line
- * says it, and the buttons that fit it sit beneath: Check for Updates, Download Update, Relaunch to Update,
- * and Try Again after a failure. It is calm when the app is current and asks to be seen when an update is
+ * says it, and the buttons that fit it sit beneath: Check for updates, Download update, Relaunch to update,
+ * and Try again after a failure. It is calm when the app is current and asks to be seen when an update is
  * available or ready. Screen readers hear a change of state politely; `announceUpdated` owns the
  * installed confirmation so it is not announced twice.
  *
@@ -157,7 +157,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  *
  * | State | Label | Tone | Bar | Meaning |
  * |---|---|---|---|---|
- * | `notChecked` | Not Checked | neutral | no | Nothing has been checked yet. |
+ * | `notChecked` | Not checked | neutral | no | Nothing has been checked yet. |
  * | `checking` | Checking | neutral | indeterminate | Looking for a newer version. |
  * | `current` | Current | success | no | Running the latest version. |
  * | `updateAvailable` | Available | warning | no | A newer version exists; `version` names it. |
@@ -165,7 +165,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
  * | `installed` | Installed | success | no | Updated on this launch; an inline About or settings row. |
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
- * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try Again checks again. |
+ * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try again checks again. |
  *
  * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
  * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask
@@ -220,7 +220,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const info = stateInfo[state];
   const line = statusLine(state, appName, version);
   const text = warning ?? message ?? detail;
-  const word = { check: "Check for Updates...", retry: "Try Again", download: "Download Update", relaunch: "Relaunch to Update", goBack: "Go Back", releaseNotes: "View Release Notes", ...labels };
+  const word = { check: "Check for updates", retry: "Try again", download: "Download update", relaunch: "Relaunch to update", goBack: "Go back", releaseNotes: "View release notes", ...labels };
   useAppearanceClassNameCheck(
     // Stryker disable next-line StringLiteral: the name only prefixes a development message
     "UpdateSurface",
@@ -285,7 +285,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         data-ouro-part="check" data-ax-action="check"
         size="sm"
         variant={state === "failed" ? "solid" : "outline"}
-        disabledReason={checking ? "Checking for updates..." : undefined}
+        disabledReason={checking ? "Checking for updates…" : undefined}
         onClick={onCheck}
       >
         {state === "failed" ? word.retry : word.check}
@@ -378,7 +378,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       {checkedAt && <p data-slot="update-surface-checked" className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
       {whatsNew && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
         <div data-slot="update-surface-whats-new" data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
-          <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's New in ${whatsNew.version}` : "What's New"}</p>
+          <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's new in ${whatsNew.version}` : "What's new"}</p>
           <p data-slot="update-surface-whats-new-text" className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
         </div>
       )}

@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from "node:url";
 import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 
-const { AbortController, DOMException, ReadableStream, Response, TextEncoder } = globalThis;
+const { AbortController, AbortSignal, clearTimeout, DOMException, ReadableStream, Response, setTimeout, TextEncoder } = globalThis;
 
 const RAW = "https://raw.githubusercontent.com/ourostack/ouro-ui/v1/registry.json";
 const notFound = () => new Response("gone", { status: 404 });
@@ -113,11 +113,17 @@ test("an aborted request is not tried again", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("the request's options, dispatcher included, reach every try unchanged", async () => {
+test("the request's options, dispatcher included, reach every try unchanged with a per-attempt timeout signal", async () => {
   const dispatcher = { name: "proxy" };
   const { fetch, calls } = harness([dropped, ok]);
   await fetch(RAW, { redirect: "manual", dispatcher });
-  assert.deepEqual(calls.map((call) => call.init), [{ redirect: "manual", dispatcher }, { redirect: "manual", dispatcher }]);
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.init.redirect, "manual");
+    assert.equal(call.init.dispatcher, dispatcher);
+    assert.ok(call.init.signal instanceof AbortSignal);
+  }
+  assert.notEqual(calls[0].init.signal, calls[1].init.signal);
 });
 
 test("a real connection dropped mid-request and a real 503 are both tried again", async () => {
@@ -171,6 +177,42 @@ test("a real response cut off mid-body is tried again", async () => {
   }
 });
 
+test("a stalled raw fetch times out per attempt and succeeds on retry, both before headers and mid-body", { timeout: 2000 }, async () => {
+  const hung = [];
+  let requests = 0;
+  const server = createServer((request, response) => {
+    requests += 1;
+    if (requests === 1) {
+      // Stall before sending headers.
+      hung.push(request.socket);
+      return;
+    }
+    if (requests === 2) {
+      // Send headers, then stall mid-body.
+      response.writeHead(200, { "Content-Length": 1000 });
+      response.write('{"items":');
+      hung.push(request.socket);
+      return;
+    }
+    response.writeHead(200).end("recovered");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/registry.json`;
+    const lines = [];
+    const fetch = withRetry(globalThis.fetch, { hosts: ["127.0.0.1"], timeoutMs: 80, log: (line) => lines.push(line), sleep: async () => {} });
+    const response = await fetch(url);
+    assert.equal(await response.text(), "recovered");
+    assert.equal(requests, 3);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /timeout|TimeoutError/i);
+    assert.match(lines[1], /timeout|TimeoutError/i);
+  } finally {
+    for (const socket of hung) socket.destroy();
+    server.close();
+  }
+});
+
 test("the preload wraps the global fetch in a process that imports it", () => {
   const preload = fileURLToPath(new URL("./raw-fetch-retry-preload.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8" });
@@ -196,7 +238,46 @@ test("a tag whose branch lookup GitHub answers 422 is looked up as a tag, and th
   assert.equal(response.status, 200);
   assert.equal(await response.text(), '{"sha":"6a5b"}');
   assert.deepEqual(calls.map((call) => call.url), [BRANCH_LOOKUP, TAG_LOOKUP]);
-  assert.deepEqual(calls[1].init, { redirect: "manual" });
+  assert.equal(calls[1].init.redirect, "manual");
+  assert.ok(calls[1].init.signal instanceof AbortSignal);
+});
+
+test("a stalled tag lookup times out per attempt and retries while respecting a caller abort", async () => {
+  const calls = [];
+  const stalled = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response("", { status: 422 });
+    if (calls.length === 2) {
+      return await new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+    }
+    return new Response('{"sha":"ok"}', { status: 200 });
+  };
+  const lines = [];
+  const keepAlive = setTimeout(() => {}, 2000);
+  try {
+    const response = await withTagFallback(stalled, { timeoutMs: 40, sleep: async () => {}, log: (line) => lines.push(line) })(BRANCH_LOOKUP);
+    assert.equal(response.status, 200);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+  assert.equal(calls.length, 3);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /timeout|TimeoutError/i);
+
+  // A caller abort still stops immediately without retrying even when timeoutMs is active.
+  const controller = new AbortController();
+  let abortedCalls = 0;
+  const aborting = async (url, init) => {
+    abortedCalls += 1;
+    if (abortedCalls === 1) return new Response("", { status: 422 });
+    controller.abort(new DOMException("caller cancelled", "AbortError"));
+    throw init.signal.reason;
+  };
+  await assert.rejects(
+    withTagFallback(aborting, { timeoutMs: 5000, sleep: async () => {} })(BRANCH_LOOKUP, { signal: controller.signal }),
+    /caller cancelled/,
+  );
+  assert.equal(abortedCalls, 2);
 });
 
 test("a ref that is neither a branch nor a tag still fails with GitHub's 422", async () => {

@@ -220,9 +220,64 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     await expect.poll(() => shots.length).toBeGreaterThan(0);
     shots.length = 0;
   };
+  // Every state the page could paint while the box moves, both ways: what draws the edge changes only with the frame's or
+  // the ring layer's attributes and styles, or with focus coming into the box, so it is read after each task that changes
+  // either (a mutation batch, a focus event). In each, one element paints the border and one the focus ring.
+  const watchEdges = () =>
+    page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>('[data-ouro-part="frame"]')!;
+      const ring = document.querySelector<HTMLElement>('[data-ouro-part="ring"]')!;
+      const drawn = (color: string) => !/^rgba\(.*,\s*0\)$|^transparent$/.test(color);
+      const states: { moving: boolean; focused: boolean; borders: number; rings: number }[] = [];
+      const read = () => {
+        const own = getComputedStyle(frame);
+        const layer = getComputedStyle(ring);
+        const shown = layer.display !== "none";
+        const outline = (style: CSSStyleDeclaration) => style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && drawn(style.outlineColor);
+        states.push({
+          moving: frame.hasAttribute("data-ouro-moving"),
+          focused: frame.contains(document.activeElement),
+          borders: Number(drawn(own.borderTopColor)) + Number(shown && drawn(layer.borderTopColor)),
+          rings: Number(outline(own)) + Number(shown && outline(layer)),
+        });
+      };
+      const observer = new MutationObserver(read);
+      for (const element of [frame, ring]) observer.observe(element, { attributes: true });
+      const focus = () => queueMicrotask(read);
+      document.addEventListener("focusin", focus);
+      document.addEventListener("focusout", focus);
+      read();
+      (window as unknown as { edges: () => typeof states }).edges = () => {
+        observer.disconnect();
+        document.removeEventListener("focusin", focus);
+        document.removeEventListener("focusout", focus);
+        return states;
+      };
+    });
+  const expectOneEdge = async (direction: string) => {
+    const states = await page.evaluate(() => (window as unknown as { edges: () => { moving: boolean; focused: boolean; borders: number; rings: number }[] }).edges());
+    const seen = states.map((state) => `${state.moving ? "M" : "-"}${state.focused ? "f" : ""}${state.borders}${state.rings}`).join(" ");
+    // One border always, and one ring whenever the text has focus (the press on Expand gives it focus as the move starts).
+    const one = (state: (typeof states)[number]) => [state.borders, state.rings, state.focused ? 1 : 0];
+    const first = states.findIndex((state) => state.moving);
+    const last = states.findLastIndex((state) => state.moving);
+    expect(last - first, `${direction}: states seen while it moved: ${seen}`).toBeGreaterThan(0);
+    // The text has focus through the move, so its ring shows in it.
+    expect(one(states[first]!), `${direction}: ${seen}`).toEqual([1, 1, 1]);
+    // The handoff at each end lands in one task: the move's first and last states, and the states either side of them,
+    // paint one border and, with focus in the box, one ring, so no frame has none and none has two; nor does any other state.
+    for (const [name, at, beside] of [["first", first, first - 1], ["last", last, last + 1]] as const) {
+      for (const index of [at, beside].filter((index) => states[index])) {
+        const [borders, rings, focused] = one(states[index]!);
+        expect([borders, rings], `${direction}: ${index === at ? `the ${name} moving state` : `the state beside the ${name} moving one`}: ${seen}`).toEqual([1, focused]);
+      }
+    }
+    expect(states.filter((state) => state.borders !== 1 || state.rings !== (state.focused ? 1 : 0)), `${direction}: every state paints one border, and one ring with focus in the box: ${seen}`).toEqual([]);
+  };
   await prime();
   recording = true;
   try {
+    await watchEdges();
     await expand.click();
     await settle();
     // Stop the screencast the moment settle() sees the DOM static, so no more of this story's own
@@ -232,6 +287,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     // own destination, since a late repaint here can paint a wholly different part of the page
     // near this same sampled column.
     await cdp.send("Page.stopScreencast");
+    await expectOneEdge("collapse");
     const shrinkImages = take();
     const shortBox = (await frame.boundingBox())!;
     const shrinkBorder = await readBorder();
@@ -242,9 +298,11 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     const shortPainted = await painted(shrinkBorder);
     expect(shortBox.height).toBeLessThan(tall);
     await prime();
+    await watchEdges();
     await expand.click();
     await settle();
     await cdp.send("Page.stopScreencast");
+    await expectOneEdge("expand");
     const growImages = take();
     const growBorder = await readBorder();
     const grow = await measure(growImages, box, growBorder, radius);
@@ -287,9 +345,9 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       );
       expect(torn.size + stale.size, "every captured frame but at most one capture glitch paints the box's real, one-outline size").toBeLessThanOrEqual(1);
       const sound = body.filter((_, index) => !torn.has(index) && !stale.has(index));
-      expect(Math.abs(sound[0]!.height - from), "the first painted frame is the old size").toBeLessThanOrEqual(Math.abs(to - from) * 0.4 + 3);
+      expect(Math.abs(sound[0]!.height - from), `the first painted frame is the old size ${from}, of the heights ${rows.map((row) => `${row.height}/${row.runs}`).join(" ")}`).toBeLessThanOrEqual(Math.abs(to - from) * 0.4 + 3);
       for (let index = 1; index < sound.length; index++) expect((sound[index]!.height - sound[index - 1]!.height) * sign, `frame ${index} of the heights ${body.map((row) => `${row.height}/${row.runs}`).join(" ")}`).toBeGreaterThanOrEqual(-3);
-      expect(Math.abs(sound.at(-1)!.height - to)).toBeLessThanOrEqual(3);
+      expect(Math.abs(sound.at(-1)!.height - to), `the last painted frame is the new size ${to}, of the heights ${rows.map((row) => `${row.height}/${row.runs}`).join(" ")}`).toBeLessThanOrEqual(3);
     };
     check(shrink, tall + (shortPainted - shortBox.height), shortPainted);
     check(grow, shortPainted, tallPainted);

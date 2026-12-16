@@ -63,7 +63,13 @@ function isReady(): boolean {
 
 // Waits for every picture to decode, or 3 s, whichever comes first.
 async function decodeImages(): Promise<void> {
-  await Promise.race([Promise.all([...document.images].map((img) => img.decode().catch(() => undefined))), new Promise((done) => setTimeout(done, 3000))]);
+  // Hidden or offscreen loading="lazy" images never start fetching at rest, so img.decode() on them would stall until the 3 s cap.
+  const active = [...document.images].filter((img) => {
+    if (img.complete || img.loading !== "lazy") return true;
+    const rect = img.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
+  });
+  await Promise.race([Promise.all(active.map((img) => img.decode().catch(() => undefined))), new Promise((done) => setTimeout(done, 3000))]);
 }
 
 // Scrolls every scroller back to its start, however far a script or an earlier step left it.

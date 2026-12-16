@@ -71,11 +71,11 @@ export const WHY = {
     check: {
       title: "Check, don't squint.",
       line: claim("X-ray, Ouro check and Feel find what's broken, so your agent fixes it before anyone sees it.", {
-        source: [{ test: "registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing" }, { test: "scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups" }, { evidence: "site/src/apple/evidence/gatefold-8ce5611-fail.txt" }],
+        source: [{ test: "registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing" }, { test: "scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups" }, { evidence: "site/src/apple/evidence/gatefold-before-fail.txt" }],
         verify: [
           { testExists: "registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing" },
           { testExists: "scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups" },
-          { fileLine: "site/src/apple/evidence/gatefold-8ce5611-fail.txt", pattern: "measured: outside=32, poses=3" },
+          { fileLine: "site/src/apple/evidence/gatefold-before-fail.txt", pattern: "measured: outside=32, poses=3" },
         ],
       }),
     },

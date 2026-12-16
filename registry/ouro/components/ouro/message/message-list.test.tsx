@@ -9,6 +9,7 @@ import { MessageList, type MessageListActions } from "@/registry/ouro/components
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -110,14 +111,15 @@ async function wheel(scroller: HTMLElement, deltaY: number) {
   await settle(scroller);
 }
 
-/** Waits until the scroll position reads the same across two frames, no message springs, and no wheel carry is held in a translate. */
+/** Waits until the scroll position, scroll height, and mounted slots read the same across two frames, no message springs, and no wheel carry is held in a translate. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
   await expect
     .poll(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     })
     .toBe(true);
@@ -441,9 +443,11 @@ describe("MessageList", () => {
     const { spoken, stop } = recordAnnouncements(live);
 
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await expect.poll(() => spoken.length).toBe(1);
     // Re-rendering the same messages says nothing new.
     await rerender(<Chat items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
     await rerender(<Chat label="Chat" items={[...items, { id: 6, role: "assistant", text: "Preheat the oven." }]} />);
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     stop();
     expect(spoken).toEqual(["Ouro: Preheat the oven."]);
   });
@@ -460,9 +464,22 @@ describe("MessageList", () => {
     expect(layout).not.toHaveBeenCalled();
     await rerender(<Chat items={[...items, { id: 2, role: "user", text: "Thanks" }, { id: 3, role: "assistant", text: "Rest it." }]} />);
     await expect.poll(() => spoken.length).toBe(1);
+    // Plain-text single-block announcements avoid forcing layout via innerText; formatted/multi-line replies still read innerText.
+    expect(layout).not.toHaveBeenCalled();
+    await rerender(
+      <Chat
+        items={[
+          ...items,
+          { id: 2, role: "user", text: "Thanks" },
+          { id: 3, role: "assistant", text: "Rest it." },
+          { id: 4, role: "assistant", text: "Line one\nLine two." },
+        ]}
+      />,
+    );
+    await expect.poll(() => spoken.length).toBe(2);
     expect(layout).toHaveBeenCalled();
     stop();
-    expect(spoken).toEqual(["Ouro: Rest it."]);
+    expect(spoken).toEqual(["Ouro: Rest it.", "Ouro: Line one Line two."]);
   });
 
   it("reads out nothing while it is in a closed panel, without laying out what the panel hides, and reads on once shown", async () => {
@@ -721,6 +738,34 @@ describe("MessageList", () => {
     expect(firstVisible(scroller).message).toBe(before.message);
   });
 
+  it("keeps the reader's row where a scroll listener registered before the list's writes style on every scroll", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.style.overflowAnchor = "auto";
+    scroller.addEventListener("scroll", () => void (scroller.style.translate = "0 0"));
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    await rerender(<Chat items={[...history(10), ...items]} />);
+    await settle(scroller);
+    expect(before.message.isConnected).toBe(true);
+    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("ignores a scroll of a nested scroller, which a capture listener hears", async () => {
+    const { scroller } = await render(<Chat items={history(20, 10)} />);
+    await wheel(scroller, -400);
+    await settle(scroller);
+    const top = scroller.scrollTop;
+    const inner = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    // The window reads the content's style on every scroll of its own (keeping it whole pixels tall): a nested scroll asks for none.
+    const styles = vi.spyOn(window, "getComputedStyle");
+    inner.dispatchEvent(new Event("scroll"));
+    expect(styles.mock.calls.filter(([element]) => element === inner)).toEqual([]);
+    styles.mockRestore();
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(top);
+  });
+
   it("leaves no room below the last message where an app turned the browser's anchoring on and the conversation then got shorter (#3892)", async () => {
     const { scroller, rerender } = await render(<Chat items={history(30)} />);
     await settle(scroller);
@@ -762,9 +807,102 @@ describe("MessageList", () => {
     const { scroller, rerender } = await render(<Chat items={items} />);
     await wheel(scroller, -400);
     const before = firstVisible(scroller);
+    const text = before.message.textContent;
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
     await rerender(<Chat items={[...history(10), ...items.slice(1), items[0]!]} />);
     await settle(scroller);
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent === text)!;
+    expect(Math.abs(live.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    expect(live).toBe(before.message);
+    // The rows the reader sees stay mounted: none is rebuilt as the page above them arrives.
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
+  });
+
+  it("keeps the rows in view mounted when the first message moves to the end and the first row now was already drawn", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
+    await rerender(<Chat items={[...items.slice(1), items[0]!]} />);
+    await settle(scroller);
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps the reader's place when a list drawn whole grows past the window as its first message moves to the end", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    // The one that arrives is the other's, as a message of the reader's own takes the view to the end. Found by its own number, as a row that follows another of its role no longer shows its name.
+    const number = /Message \d+:/.exec(before.message.textContent!)![0];
+    await rerender(<Chat items={[...items.slice(1), items[0]!, ...history(1, 501)]} />);
+    await settle(scroller);
+    // The window starts at the first row drawn before, which is not the edge's own place further down.
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent!.includes(number));
+    expect(live).toBeDefined();
+    expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps row identity and focus inside a message control when history grows from 20 to 30 past the windowing threshold (#5454)", async () => {
+    const WithControl = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={`cross-${item.id}`} role={item.role} name={item.role === "user" ? "Ana" : "Ouro"}>
+            {item.text}
+            <button type="button" id={`cross-btn-${item.id}`}>
+              Action {item.id}
+            </button>
+          </Message>
+        ))}
+      </MessageList>
+    );
+
+    // Prepending 10 older messages across the 20 -> 30 threshold keeps visible rows connected and focus in place.
+    const initial = history(20, 10);
+    const prepend = await render(<WithControl items={initial} />);
+    await settle(prepend.scroller);
+    const view = prepend.scroller.getBoundingClientRect();
+    const visibleBefore = [...prepend.scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter(
+      (row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom,
+    );
+    expect(visibleBefore.length).toBeGreaterThan(0);
+    const targetRow = visibleBefore[0]!;
+    const targetBtn = targetRow.querySelector<HTMLButtonElement>("button")!;
+    targetBtn.focus();
+    expect(document.activeElement).toBe(targetBtn);
+    const range = document.createRange();
+    range.selectNodeContents(targetRow.querySelector("[data-ouro-message-content]")!);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    await prepend.rerender(<WithControl items={[...history(10, 0), ...initial]} />);
+    await settle(prepend.scroller);
+    expect(visibleBefore.filter((row) => !row.isConnected)).toEqual([]);
+    expect(targetRow.isConnected).toBe(true);
+    expect(targetBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(targetBtn);
+    expect(selection.rangeCount).toBe(1);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    selection.removeAllRanges();
+
+    // Appending 10 newer messages across the 20 -> 30 threshold keeps a focused early row and its control mounted and focused.
+    const appendItems = history(20, 100);
+    const append = await render(<WithControl items={appendItems} />);
+    await settle(append.scroller);
+    const earlyRow = document.getElementById("cross-100")!;
+    const earlyBtn = document.getElementById("cross-btn-100") as HTMLButtonElement;
+    earlyBtn.focus();
+    expect(document.activeElement).toBe(earlyBtn);
+    await append.rerender(<WithControl items={[...appendItems, ...history(10, 120)]} />);
+    await settle(append.scroller);
+    expect(earlyRow.isConnected).toBe(true);
+    expect(earlyBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(earlyBtn);
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
@@ -1955,6 +2093,9 @@ describe("MessageList", () => {
     // The first message, focused from the keyboard, so its focus ring shows.
     await pressTab();
     await userEvent.keyboard("{Home}");
+    // Home calls bring(), which reserves JumpRoom in a transition; let it commit before reading scrollHeight.
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await settle(scroller);
     const first = scroller.querySelector<HTMLElement>('[data-ouro="message"]')!;
     expect(document.activeElement).toBe(first);
     expect(scroller.scrollTop).toBe(0);
@@ -1974,6 +2115,24 @@ describe("MessageList", () => {
     await rerender(<Chat items={items} hasOlder />);
     await expect.element(page.getByText("Loading older messages")).not.toBeInTheDocument();
     expect(tops()).toEqual(before);
+  });
+
+  it("mounts JumpRoom synchronously during a keyboard Home reveal instead of deferring it to a later render (#6388)", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} hasOlder />);
+    await act(async () => void (scroller.scrollTop = 0));
+    await settle(scroller);
+    const last = scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')[19]!;
+    last.focus();
+    // Dispatch Home inside flushSync (without flushing low-priority concurrent transitions) so a deferred
+    // startTransition in JumpRoom has not committed when scrollHeight is read immediately after the reveal.
+    flushSync(() => {
+      last.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    });
+    expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    const heightAfterHome = scroller.scrollHeight;
+    await rerender(<Chat items={items} hasOlder loadingOlder />);
+    expect(scroller.scrollHeight).toBe(heightAfterHome);
   });
 
   it("takes a text node put in a message for no move of the messages, and throws nothing", async () => {
@@ -4228,6 +4387,153 @@ describe("MessageList jump pill hover", () => {
 
       host.style.setProperty("--ouro-jump-hover", "rgb(12, 34, 56)");
       await expect.poll(() => getComputedStyle(element).backgroundColor).toBe("rgb(12, 34, 56)");
+    } finally {
+      probe.remove();
+    }
+  });
+
+  it("waits for max(120px, viewport / 3) on scroll-up, still shows at once on new arrivals below, and keeps the pill until within a line of the end", async () => {
+    // 1) 300 px viewport -> threshold is max(120, 100) = 120 px.
+    const items = history(30);
+    const short = await render(<Chat items={items} windowing={false} />);
+    await settle(short.scroller);
+    await wheel(short.scroller, -80);
+    expect(distanceFromBottom(short.scroller)).toBeGreaterThan(60);
+    expect(distanceFromBottom(short.scroller)).toBeLessThan(120);
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await wheel(short.scroller, -60);
+    expect(distanceFromBottom(short.scroller)).toBeGreaterThan(120);
+    await expect.poll(() => short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Scrolling back down keeps the pill visible while more than a line (40 px) remains, and hides it within a line.
+    const end = short.scroller.scrollHeight - short.scroller.clientHeight;
+    await act(async () => {
+      short.scroller.scrollTop = end - 70;
+      short.scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    await act(async () => {
+      short.scroller.scrollTop = end - 30;
+      short.scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // 2) 600 px viewport -> threshold is max(120, 200) = 200 px.
+    const makeTall = (count: number, tallAbove: ReadonlySet<number> = new Set()) => (
+      <MessageList label="Tall conversation" windowing={false} style={{ height: 600 }}>
+        {Array.from({ length: count }, (_, id) => (
+          <Message
+            key={id}
+            id={`t-${id}`}
+            role="assistant"
+            name="Ouro"
+            style={{ height: tallAbove.has(id) ? 150 : 50, boxSizing: "border-box" }}
+          >
+            {`Tall message ${id}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const tall = await render(makeTall(30));
+    await settle(tall.scroller);
+    await wheel(tall.scroller, -80);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(60);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // Growing an older message above does not trigger the pill.
+    await tall.rerender(makeTall(30, new Set([0])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // A new message arriving below reveals the pill immediately even while total distance stays under 200 px
+    // and growth above triggers an own scroll write.
+    const jumpRoomHeight = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-ouro-message-list-jump-room]")?.offsetHeight ?? 0;
+    await tall.rerender(makeTall(31, new Set([0, 1])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeGreaterThan(40);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeLessThan(200);
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Returning to the bottom clears the pill; scrolling up waits for the full 200 px (viewport / 3) threshold.
+    await act(async () => {
+      tall.scroller.scrollTop = tall.scroller.scrollHeight;
+      tall.scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await settle(tall.scroller);
+    await wheel(tall.scroller, -160);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(140);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await wheel(tall.scroller, -80);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(200);
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // 3) Opening or switching conversations at an initialAnchor within the reveal threshold (40..200 px from end)
+    // keeps the pill hidden until a new message arrives below, even when total distance stays under 200 px.
+    const makeAnchored = (prefix: string, count: number) => (
+      <MessageList label="Anchored" windowing={false} initialAnchor={`${prefix}-24`} style={{ height: 600 }}>
+        {Array.from({ length: count }, (_, id) => (
+          <Message key={`${prefix}-${id}`} id={`${prefix}-${id}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            {`${prefix} message ${id}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const anchored = await render(makeAnchored("a", 30));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
+    expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await anchored.rerender(makeAnchored("a", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
+    await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    await anchored.rerender(makeAnchored("b", 30));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
+    expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await anchored.rerender(makeAnchored("b", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
+    await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+  });
+
+  it("renders Jump to latest as frosted glass and turns solid without blur for reduced transparency and more contrast", async () => {
+    const { host, scroller } = await render(<Chat items={history(20)} />);
+    await wheel(scroller, -400);
+    const pill = host.querySelector<HTMLElement>("[data-ouro-message-list-jump]")!;
+    expect(pill).not.toBeNull();
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const computed = (bg: string) => {
+      probe.style.backgroundColor = bg;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    try {
+      const glass = getComputedStyle(pill);
+      expect(glass.backgroundColor).toBe(computed("color-mix(in oklab, var(--background) 80%, transparent)"));
+      expect(glass.backgroundColor).not.toBe(computed("var(--background)"));
+      expect(glass.backdropFilter).toContain("blur(");
+
+      const reduced = document.createElement("style");
+      reduced.textContent = pageCss().replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+      expect(reduced.textContent).not.toBe(pageCss());
+      document.head.append(reduced);
+      try {
+        const solid = getComputedStyle(pill);
+        expect(solid.backgroundColor).toBe(computed("var(--background)"));
+        expect(solid.backdropFilter).toBe("none");
+      } finally {
+        reduced.remove();
+      }
+
+      await commands.emulateMedia({ contrast: "more" });
+      try {
+        await expect.poll(() => getComputedStyle(pill).backgroundColor).toBe(computed("var(--background)"));
+        await expect.poll(() => getComputedStyle(pill).borderTopColor).toBe(getComputedStyle(pill).color);
+        expect(getComputedStyle(pill).backdropFilter).toBe("none");
+      } finally {
+        await commands.emulateMedia({ contrast: "no-preference" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
     } finally {
       probe.remove();
     }
