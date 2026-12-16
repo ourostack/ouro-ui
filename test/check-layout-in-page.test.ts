@@ -514,8 +514,17 @@ describe("findLayoutIssues: near-miss", () => {
       // Two surfaces inside the stuck header are still judged against each other.
       (host.querySelector("#sticky") as HTMLElement).style.gap = "4px";
       expect(found()).toContainEqual(["div#logo and div#search", "4px"]);
+      // Same across a horizontally scrolled page: a sticky sidebar paired with content scrolled beside it passes.
+      host.innerHTML = `
+        <div style="display:flex;width:2400px">
+          <div id="rail" style="position:sticky;left:0;width:40px;height:60px;background:#cde;flex:none"></div>
+          <div style="width:800px;flex:none"></div>
+          <div id="wide-item" style="width:40px;height:60px;background:#cde;flex:none"></div>
+        </div>`;
+      window.scrollTo({ left: 796, top: 0, behavior: "instant" });
+      expect(found().filter(([el]) => el?.includes("wide-item"))).toEqual([]);
     } finally {
-      window.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
     }
   });
 

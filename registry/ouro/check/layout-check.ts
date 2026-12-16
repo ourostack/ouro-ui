@@ -317,8 +317,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   // picture that scrolls under it, or a fixed/scrolled-sticky bar over a scrolling page): their gap depends on scroll
   // position, not a design gap, like a surface's own scrolling container's edge.
   const pageScrolls = (axis: "x" | "y") => {
-    const root = document.scrollingElement;
-    return Boolean(root) && (axis === "x" ? root!.scrollWidth > root!.clientWidth : root!.scrollHeight > root!.clientHeight);
+    const root = document.scrollingElement!;
+    return axis === "x" ? root.scrollWidth > root.clientWidth : root.scrollHeight > root.clientHeight;
   };
   const pinsToPage = (el: Element, container: Element, axis: "x" | "y") => {
     const scrolled = axis === "x" ? window.scrollX > 0 : window.scrollY > 0;
