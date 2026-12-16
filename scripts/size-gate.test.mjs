@@ -479,4 +479,11 @@ test("fold applies shared ceiling keys once and tightens to measured bytes acros
   assert.match(readFileSync(catalogPath, "utf8"), /voyage: 297_660,/);
   fold({}, root, dir, { measured: { "home initial JavaScript, gzip bytes": 295_000, "nautilus initial JavaScript, gzip bytes": 294_900 } });
   assert.match(readFileSync(catalogPath, "utf8"), /voyage: 295000,/);
+
+  // Precedence: `*` binds tighter than `+` (`100 + 2 * 1024 === 2148`, not `102 * 1024`).
+  writeFileSync(catalogPath, "const MEASURED = { voyage: 295000, docs: 100 + 2 * 1024 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66898, docsPage: 44054, docsShell: 32500 } as const;\n");
+  fold({}, root, dir, { measured: { "docs initial JavaScript, gzip bytes": 2148 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /docs: 100 \+ 2 \* 1024/, "exact match keeps expression untouched");
+  fold({}, root, dir, { measured: { "docs initial JavaScript, gzip bytes": 2100 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /docs: 2100/, "smaller measurement tightens expression");
 });

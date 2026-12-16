@@ -34,15 +34,11 @@ export function badRaise(text) {
   return null;
 }
 
-/** Evaluates an integer literal or `+` / `*` arithmetic run (underscores allowed), matching ceiling-ratchet.mjs. */
+/** Evaluates an integer literal or `+` / `*` arithmetic expression (underscores allowed), with `*` binding tighter than `+`. */
 function evaluateExpr(expr) {
-  const tokens = expr.match(/\d[\d_]*|[*+]/g);
-  let result = Number(tokens[0].replace(/_/g, ""));
-  for (let i = 1; i < tokens.length; i += 2) {
-    const value = Number(tokens[i + 1].replace(/_/g, ""));
-    result = tokens[i] === "*" ? result * value : result + value;
-  }
-  return result;
+  return expr
+    .split("+")
+    .reduce((sum, term) => sum + term.split("*").reduce((prod, factor) => prod * Number(factor.replace(/[_\s]/g, "")), 1), 0);
 }
 
 /** Constant slots grouped by `(file, scope, key)` so shared ceilings fold once and tighten only when every member is measured. */
@@ -102,6 +98,7 @@ export function fold(raises, root = repo, dir = join(root, "ceiling-raises"), { 
     if (allMeasured) {
       const maxMeasured = Math.max(...slot.names.map((name) => measured[name]));
       const margin = slot.margin ?? 0;
+      // Unraised MEASURED.voyage preserves its MARGIN = 512 noise buffer; folded raises strip slack down to maxMeasured.
       const measuredTarget = Math.max(0, maxRaise > 0 ? maxMeasured - margin : maxMeasured);
       const tightened = Math.min(folded, measuredTarget);
       if (tightened < folded) next = tightened === current ? null : String(tightened);
