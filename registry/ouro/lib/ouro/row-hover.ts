@@ -339,7 +339,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("focusin", focusIn);
     root.removeEventListener("focusout", focusOut);
     root.removeEventListener("keydown", key);
-    // Stryker disable next-line StringLiteral,BooleanLiteral: a press listener left on a removed list only sets a local the unmounted handlers never read again, so no test can see it remain.
+    // Stryker disable next-line StringLiteral,BooleanLiteral,CallExpression: a press listener left on a removed list only sets a local the unmounted handlers never read again, so no test can see it remain.
     root.removeEventListener("mousedown", press, true);
     root.removeEventListener("contextmenu", contextMenu);
     root.removeEventListener("scroll", scrolled, { capture: true });
