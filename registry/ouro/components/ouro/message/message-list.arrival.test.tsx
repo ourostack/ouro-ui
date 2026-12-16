@@ -1339,6 +1339,14 @@ describe("MessageList arrival", () => {
     above.style.height = "180px";
     await settle(scroller);
     expect(Math.abs(visible.getBoundingClientRect().top - anchorTopBefore)).toBeLessThanOrEqual(1);
+
+    // Changing inline overflowAnchor invalidates the cached getComputedStyle(scroller) read on the next scroll.
+    const anchorSpy = vi.spyOn(window, "getComputedStyle");
+    scroller.style.overflowAnchor = "auto";
+    scroller.scrollTop = Math.max(0, scroller.scrollTop - 10);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(anchorSpy.mock.calls.filter(([el]) => el === scroller).length).toBeGreaterThanOrEqual(1);
+    anchorSpy.mockRestore();
   });
 
   it("coalesces rapid wheel rest timers onto one deadline timer and still pays carried offset after rest", async () => {

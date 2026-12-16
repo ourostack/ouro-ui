@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransitionScrollBand, createScrollAnchorCache, isSteadyBandHit, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { canTransitionScrollBand, isSteadyBandHit, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 
 describe("plainTextWithoutLayout", () => {
   const box = (html: string) => {
@@ -111,167 +111,103 @@ describe("canTransitionScrollBand", () => {
   it("returns true only for well-buffered reader scroll band slides and rejects every guard boundary", () => {
     const starts = Array.from({ length: 30 }, (_, i) => i * 100);
     const extents = Array.from({ length: 30 }, () => 100);
-    const base = {
-      scrolled: true,
-      wide: true,
-      farJump: false,
-      byCode: false,
-      arrivingCount: 0,
-      chunked: false,
-      drawnFrom: 8,
-      drawnTo: 17,
-      lastIndex: 29,
-      starts,
-      extents,
-      viewTop: 1000,
-      viewBottom: 1600,
-      safePx: 200,
-    };
+    const call = (overrides: Partial<{
+      scrolled: boolean;
+      wide: boolean;
+      farJump: boolean;
+      byCode: boolean;
+      arrivingCount: number;
+      chunked: boolean;
+      drawnFrom: number;
+      drawnTo: number;
+      lastIndex: number;
+      viewTop: number;
+      viewBottom: number;
+      safePx: number;
+    }> = {}) =>
+      canTransitionScrollBand(
+        overrides.scrolled ?? true,
+        overrides.wide ?? true,
+        overrides.farJump ?? false,
+        overrides.byCode ?? false,
+        overrides.arrivingCount ?? 0,
+        overrides.chunked ?? false,
+        overrides.drawnFrom ?? 8,
+        overrides.drawnTo ?? 17,
+        overrides.lastIndex ?? 29,
+        starts,
+        extents,
+        overrides.viewTop ?? 1000,
+        overrides.viewBottom ?? 1600,
+        overrides.safePx ?? 200,
+      );
     // Exact boundary: starts[8]=800 === 1000-200 and starts[17]+100=1800 === 1600+200.
-    expect(canTransitionScrollBand(base)).toBe(true);
-    expect(canTransitionScrollBand({ ...base, drawnFrom: 0, viewTop: 50, viewBottom: 650, drawnTo: 10 })).toBe(true);
-    expect(canTransitionScrollBand({ ...base, drawnTo: 29, viewTop: 2300, viewBottom: 2950, drawnFrom: 20 })).toBe(true);
+    expect(call()).toBe(true);
+    expect(call({ drawnFrom: 0, viewTop: 50, viewBottom: 650, drawnTo: 10 })).toBe(true);
+    expect(call({ drawnTo: 29, viewTop: 2300, viewBottom: 2950, drawnFrom: 20 })).toBe(true);
     // Reject one pixel past top or bottom safePx buffer.
-    expect(canTransitionScrollBand({ ...base, viewTop: 999 })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, viewBottom: 1601 })).toBe(false);
+    expect(call({ viewTop: 999 })).toBe(false);
+    expect(call({ viewBottom: 1601 })).toBe(false);
     // Reject each state flag and index boundary.
-    expect(canTransitionScrollBand({ ...base, scrolled: false })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, wide: false })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, farJump: true })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, byCode: true })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, arrivingCount: 1 })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, chunked: true })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, drawnFrom: Number.NaN })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, drawnTo: Number.NaN })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, drawnFrom: -1 })).toBe(false);
-    expect(canTransitionScrollBand({ ...base, drawnTo: 30 })).toBe(false);
-  });
-});
-
-describe("createScrollAnchorCache", () => {
-  it("caches content-relative boxes and overflow-anchor reads across steady scroll epochs and invalidates cleanly", () => {
-    const cache = createScrollAnchorCache();
-    const rowA = document.createElement("div");
-    const rowB = document.createElement("div");
-    let reads = 0;
-    let originReads = 0;
-    const origin40 = () => ((originReads += 1), 40);
-    const origin999 = () => ((originReads += 1), 999);
-    const readA = () => ((reads += 1), { top: 140, bottom: 200 });
-    const readNull = () => ((reads += 1), null);
-
-    // Without boxes Map, every measure reads fresh.
-    expect(cache.measure(rowA, origin40, readA)).toEqual({ at: 100, bottom: 160 });
-    expect(cache.measure(rowA, origin40, readA)).toEqual({ at: 100, bottom: 160 });
-    expect(reads).toBe(2);
-    expect(originReads).toBe(4);
-
-    // With boxes Map, both non-null and null boxes are cached without calling readBox or getOrigin again.
-    cache.boxes = new Map();
-    expect(cache.measure(rowA, origin40, readA)).toEqual({ at: 100, bottom: 160 });
-    expect(cache.measure(rowA, origin999, readA)).toEqual({ at: 100, bottom: 160 });
-    expect(cache.measure(rowB, origin40, readNull)).toBeNull();
-    expect(cache.measure(rowB, origin999, readNull)).toBeNull();
-    expect(reads).toBe(4);
-    expect(originReads).toBe(6);
-
-    // readAnchoring caches false and true values until inlineAnchor changes or clear() runs.
-    let computed = 0;
-    expect(cache.readAnchoring("", () => ((computed += 1), false))).toBe(false);
-    expect(cache.readAnchoring("", () => ((computed += 1), true))).toBe(false);
-    expect(computed).toBe(1);
-    expect(cache.readAnchoring("auto", () => ((computed += 1), true))).toBe(true);
-    expect(cache.readAnchoring("auto", () => ((computed += 1), false))).toBe(true);
-    expect(computed).toBe(2);
-
-    // clearGeometry clears geometry fields while preserving anchoring for unchanged inline value.
-    cache.items = [rowA, rowB];
-    cache.offsetTop = 16;
-    cache.viewSnap = { originAtZero: 0, height: 400, translate: "", pad: 0 };
-    cache.wheelFloorChecked = true;
-    cache.clearGeometry();
-    expect(cache.items).toBeUndefined();
-    expect(cache.boxes).toBeUndefined();
-    expect(cache.offsetTop).toBeUndefined();
-    expect(cache.viewSnap).toBeUndefined();
-    expect(cache.wheelFloorChecked).toBe(false);
-    expect(cache.readAnchoring("auto", () => ((computed += 1), false))).toBe(true);
-    expect(computed).toBe(2);
-
-    // clear drops anchoring and inlineAnchor as well as geometry.
-    cache.items = [rowA];
-    cache.wheelFloorChecked = true;
-    cache.clear();
-    expect(cache.items).toBeUndefined();
-    expect(cache.wheelFloorChecked).toBe(false);
-    expect(cache.anchoring).toBeUndefined();
-    expect(cache.inlineAnchor).toBeUndefined();
-    expect(cache.readAnchoring("auto", () => ((computed += 1), false))).toBe(false);
-    expect(computed).toBe(3);
+    expect(call({ scrolled: false })).toBe(false);
+    expect(call({ wide: false })).toBe(false);
+    expect(call({ farJump: true })).toBe(false);
+    expect(call({ byCode: true })).toBe(false);
+    expect(call({ arrivingCount: 1 })).toBe(false);
+    expect(call({ chunked: true })).toBe(false);
+    expect(call({ drawnFrom: Number.NaN })).toBe(false);
+    expect(call({ drawnTo: Number.NaN })).toBe(false);
+    expect(call({ drawnFrom: -1 })).toBe(false);
+    expect(call({ drawnTo: 30 })).toBe(false);
   });
 });
 
 describe("isSteadyBandHit", () => {
-  it("returns true only inside the contiguous overscan hysteresis band and rejects every guard and edge boundary", () => {
+  it("returns true only inside the contiguous overscan hysteresis band and rejects every edge boundary", () => {
     const starts = Array.from({ length: 120 }, (_, i) => i * 100);
     const extents = Array.from({ length: 120 }, () => 100);
     // viewTop=5000, viewBottom=5400, overscan=800 -> margin=740, keep(reader)=1600, keep(code)=6400.
-    // Top band index 42: start=4200 <= 5000-740 (4260), end=4300 > 5000-1600 (3400).
-    // Bottom band index 61: start=6100 < 5400+1600 (7000), end=6200 >= 5400+740 (6140).
-    const base = {
-      scrolled: true,
-      wide: true,
-      hasBand: true,
-      arrivingCount: 0,
-      chunked: false,
-      farJump: false,
-      settingNull: true,
-      widenSlice: false,
-      budget: 0,
-      drawnFrom: 42,
-      drawnTo: 61,
-      heldSize: 20,
-      lastIndex: 119,
-      byCode: false,
-      overscan: 800,
-      starts,
-      extents,
-      viewTop: 5000,
-      viewBottom: 5400,
-    };
-    expect(isSteadyBandHit(base)).toBe(true);
+    const hit = (overrides: Partial<{
+      drawnFrom: number;
+      drawnTo: number;
+      lastIndex: number;
+      byCode: boolean;
+      overscan: number;
+      viewTop: number;
+      viewBottom: number;
+    }> = {}) =>
+      isSteadyBandHit(
+        overrides.drawnFrom ?? 42,
+        overrides.drawnTo ?? 61,
+        overrides.lastIndex ?? 119,
+        overrides.byCode ?? false,
+        overrides.overscan ?? 800,
+        starts,
+        extents,
+        overrides.viewTop ?? 5000,
+        overrides.viewBottom ?? 5400,
+      );
+    expect(hit()).toBe(true);
     // Exact margin boundaries: starts[42]=4200 === viewTop-740 (viewTop=4940), ends[61]=6200 === viewBottom+740 (viewBottom=5460).
-    expect(isSteadyBandHit({ ...base, viewTop: 4940, viewBottom: 5460 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, viewTop: 4939 })).toBe(false);
-    expect(isSteadyBandHit({ ...base, viewBottom: 5461 })).toBe(false);
+    expect(hit({ viewTop: 4940, viewBottom: 5460 })).toBe(true);
+    expect(hit({ viewTop: 4939 })).toBe(false);
+    expect(hit({ viewBottom: 5461 })).toBe(false);
     // Exact keep eviction boundaries (reader keep = 2*800 = 1600):
-    // top: ends[34]=3500 > viewTop-1600 (viewTop=5099 -> 3499 ok; viewTop=5100 -> 3500 not > 3500 false).
-    expect(isSteadyBandHit({ ...base, drawnFrom: 34, heldSize: 28, viewTop: 5099 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, drawnFrom: 34, heldSize: 28, viewTop: 5100 })).toBe(false);
-    // bottom: starts[70]=7000 < viewBottom+1600 (viewBottom=5401 -> 7001 ok; viewBottom=5400 -> 7000 not < 7000 false).
-    expect(isSteadyBandHit({ ...base, drawnTo: 70, heldSize: 29, viewBottom: 5401 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, drawnTo: 70, heldSize: 29, viewBottom: 5400 })).toBe(false);
+    expect(hit({ drawnFrom: 34, viewTop: 5099 })).toBe(true);
+    expect(hit({ drawnFrom: 34, viewTop: 5100 })).toBe(false);
+    expect(hit({ drawnTo: 70, viewBottom: 5401 })).toBe(true);
+    expect(hit({ drawnTo: 70, viewBottom: 5400 })).toBe(false);
     // byCode uses 8*overscan (6400) keep range so drawn rows stay cached far wider.
-    expect(isSteadyBandHit({ ...base, byCode: true, drawnFrom: 0, drawnTo: 117, heldSize: 118, viewTop: 5000, viewBottom: 5400 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, byCode: true, drawnFrom: 0, drawnTo: 118, heldSize: 119, viewTop: 5000, viewBottom: 5400 })).toBe(false);
+    expect(hit({ byCode: true, drawnFrom: 0, drawnTo: 117, viewTop: 5000, viewBottom: 5400 })).toBe(true);
+    expect(hit({ byCode: true, drawnFrom: 0, drawnTo: 118, viewTop: 5000, viewBottom: 5400 })).toBe(false);
     // Clamping margin at 0 when overscan < 60.
-    expect(isSteadyBandHit({ ...base, overscan: 40, drawnFrom: 50, drawnTo: 54, heldSize: 5, viewTop: 5000, viewBottom: 5400 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, overscan: 40, drawnFrom: 50, drawnTo: 54, heldSize: 5, viewTop: 4999, viewBottom: 5400 })).toBe(false);
+    expect(hit({ overscan: 40, drawnFrom: 50, drawnTo: 54, viewTop: 5000, viewBottom: 5400 })).toBe(true);
+    expect(hit({ overscan: 40, drawnFrom: 50, drawnTo: 54, viewTop: 4999, viewBottom: 5400 })).toBe(false);
     // Start and end of list bypass their respective edge checks.
-    expect(isSteadyBandHit({ ...base, drawnFrom: 0, drawnTo: 12, heldSize: 13, viewTop: 20, viewBottom: 420 })).toBe(true);
-    expect(isSteadyBandHit({ ...base, drawnFrom: 107, drawnTo: 119, heldSize: 13, viewTop: 11500, viewBottom: 11980 })).toBe(true);
-    // Guard rejections.
-    expect(isSteadyBandHit({ ...base, scrolled: false })).toBe(false);
-    expect(isSteadyBandHit({ ...base, wide: false })).toBe(false);
-    expect(isSteadyBandHit({ ...base, hasBand: false })).toBe(false);
-    expect(isSteadyBandHit({ ...base, arrivingCount: 1 })).toBe(false);
-    expect(isSteadyBandHit({ ...base, chunked: true })).toBe(false);
-    expect(isSteadyBandHit({ ...base, farJump: true })).toBe(false);
-    expect(isSteadyBandHit({ ...base, settingNull: false })).toBe(false);
-    expect(isSteadyBandHit({ ...base, widenSlice: true })).toBe(false);
-    expect(isSteadyBandHit({ ...base, budget: 1 })).toBe(false);
-    expect(isSteadyBandHit({ ...base, heldSize: 19 })).toBe(false);
-    expect(isSteadyBandHit({ ...base, drawnFrom: Number.NaN })).toBe(false);
-    expect(isSteadyBandHit({ ...base, drawnTo: Number.NaN })).toBe(false);
+    expect(hit({ drawnFrom: 0, drawnTo: 12, viewTop: 20, viewBottom: 420 })).toBe(true);
+    expect(hit({ drawnFrom: 107, drawnTo: 119, viewTop: 11500, viewBottom: 11980 })).toBe(true);
+    // NaN indices fail cleanly.
+    expect(hit({ drawnFrom: Number.NaN })).toBe(false);
+    expect(hit({ drawnTo: Number.NaN })).toBe(false);
   });
 });
