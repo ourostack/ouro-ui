@@ -937,7 +937,10 @@ for (const engine of engines) {
                   }
                   if (!unreached) continue;
                 }
-                if (seen.size >= 100 || ancestors.length >= 20) {
+                // The story's first look is a finite set, so each of its controls is visited however many controls the
+                // presses before it revealed (the rows a long conversation draws as its rows are pressed, before its Jump to
+                // latest): the cap ends only the visit of what one press revealed.
+                if (ancestors.length > 0 && (seen.size >= 100 || ancestors.length >= 20)) {
                   attempt.incomplete.push("control discovery limit reached");
                   return;
                 }

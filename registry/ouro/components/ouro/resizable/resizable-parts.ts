@@ -156,6 +156,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
+    // Read the row's places once at the change, while the DOM still holds the last render, instead of after every
+    // settled render in a frame (#5187). A change during a slide out keeps the places from before that slide.
+    // eslint-disable-next-line react-hooks/refs -- snapshot pre-commit sibling positions once on a hidden flip without a post-render layout frame
+    if (!leaving) lefts.current = leftsOf(panel.current!.parentElement!);
     setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
   }
   // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
@@ -215,15 +219,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (!hidden && (wasHidden.current || from)) return slide(element, row, at, lefts.current, false, timing, undefined, from, keep);
   }, [hidden, leaving, panel, duration, ease, travel, instant, onLeft]);
 
-  // Where everything is after each settled render, read after paint, for the next change to slide from.
+  // Remember the settled hidden state after layout effects run, so the next change knows whether it is returning.
   useEffect(() => {
-    const row = panel.current!.parentElement!;
-    if (leaving) return;
-    wasHidden.current = hidden;
-    requestAnimationFrame(() => {
-      lefts.current = leftsOf(row);
-    });
-  });
+    if (!leaving) wasHidden.current = hidden;
+  }, [hidden, leaving]);
 
   // The slide has ended and the group has laid the others out: a return before the next frame must start from where they are now.
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -666,7 +666,9 @@ describe("Reorderable", () => {
         let resetOrder!: () => void;
         function Controlled() {
           const [items, setItems] = useState(steps());
-          resetOrder = () => setItems(steps());
+          useEffect(() => {
+            resetOrder = () => setItems(steps());
+          });
           return (
             <Reorderable
               label="Steps"
@@ -735,7 +737,9 @@ describe("Reorderable", () => {
         let flipOrder!: () => void;
         function Flippable() {
           const [items, setItems] = useState(steps());
-          flipOrder = () => setItems((prev) => [...prev].reverse());
+          useEffect(() => {
+            flipOrder = () => setItems((prev) => [...prev].reverse());
+          });
           return <Reorderable label="Steps" items={items} />;
         }
         await render(<Flippable />);
