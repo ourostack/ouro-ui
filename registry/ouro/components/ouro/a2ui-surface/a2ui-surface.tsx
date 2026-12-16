@@ -130,7 +130,7 @@ export function A2UISurface(props: A2UISurfaceProps): JSX.Element {
   const created = useMemo(() => messages.findLastIndex((m) => isObj(m) && isObj(m.createSurface) && m.createSurface.surfaceId === id), [messages, id]);
   // A press, as the A2UI action message it names: the button is its source component.
   const onComposedPress: ComposedSurfaceProps["onPress"] = (press, button) =>
-    onAction(actionMessage({ surfaceId: id!, sourceComponentId: button.id, button, timestamp: now(), confirmed: press.confirmed === true }) as unknown as A2UIActionMessage);
+    onAction(actionMessage({ surfaceId: id!, sourceComponentId: button.id, button, timestamp: now(), confirmed: press.confirmed === true, origin: press.origin! }) as unknown as A2UIActionMessage);
   useEffect(() => {
     if (problems) onProblems?.(problems);
   }, [problems, onProblems]);

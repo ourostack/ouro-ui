@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransitionScrollBand, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { canTransitionScrollBand, isSteadyBandHit, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 
 describe("plainTextWithoutLayout", () => {
   const box = (html: string) => {
@@ -145,5 +145,55 @@ describe("canTransitionScrollBand", () => {
     expect(canTransitionScrollBand({ ...base, drawnTo: Number.NaN })).toBe(false);
     expect(canTransitionScrollBand({ ...base, drawnFrom: -1 })).toBe(false);
     expect(canTransitionScrollBand({ ...base, drawnTo: 30 })).toBe(false);
+  });
+});
+
+describe("isSteadyBandHit", () => {
+  it("returns true only inside the contiguous overscan hysteresis band and rejects every edge boundary", () => {
+    const starts = Array.from({ length: 120 }, (_, i) => i * 100);
+    const extents = Array.from({ length: 120 }, () => 100);
+    // viewTop=5000, viewBottom=5400, overscan=800 -> margin=740, keep(reader)=1600, keep(code)=6400.
+    const hit = (overrides: Partial<{
+      drawnFrom: number;
+      drawnTo: number;
+      lastIndex: number;
+      byCode: boolean;
+      overscan: number;
+      viewTop: number;
+      viewBottom: number;
+    }> = {}) =>
+      isSteadyBandHit(
+        overrides.drawnFrom ?? 42,
+        overrides.drawnTo ?? 61,
+        overrides.lastIndex ?? 119,
+        overrides.byCode ?? false,
+        overrides.overscan ?? 800,
+        starts,
+        extents,
+        overrides.viewTop ?? 5000,
+        overrides.viewBottom ?? 5400,
+      );
+    expect(hit()).toBe(true);
+    // Exact margin boundaries: starts[42]=4200 === viewTop-740 (viewTop=4940), ends[61]=6200 === viewBottom+740 (viewBottom=5460).
+    expect(hit({ viewTop: 4940, viewBottom: 5460 })).toBe(true);
+    expect(hit({ viewTop: 4939 })).toBe(false);
+    expect(hit({ viewBottom: 5461 })).toBe(false);
+    // Exact keep eviction boundaries (reader keep = 2*800 = 1600):
+    expect(hit({ drawnFrom: 34, viewTop: 5099 })).toBe(true);
+    expect(hit({ drawnFrom: 34, viewTop: 5100 })).toBe(false);
+    expect(hit({ drawnTo: 70, viewBottom: 5401 })).toBe(true);
+    expect(hit({ drawnTo: 70, viewBottom: 5400 })).toBe(false);
+    // byCode uses 8*overscan (6400) keep range so drawn rows stay cached far wider.
+    expect(hit({ byCode: true, drawnFrom: 0, drawnTo: 117, viewTop: 5000, viewBottom: 5400 })).toBe(true);
+    expect(hit({ byCode: true, drawnFrom: 0, drawnTo: 118, viewTop: 5000, viewBottom: 5400 })).toBe(false);
+    // Clamping margin at 0 when overscan < 60.
+    expect(hit({ overscan: 40, drawnFrom: 50, drawnTo: 54, viewTop: 5000, viewBottom: 5400 })).toBe(true);
+    expect(hit({ overscan: 40, drawnFrom: 50, drawnTo: 54, viewTop: 4999, viewBottom: 5400 })).toBe(false);
+    // Start and end of list bypass their respective edge checks.
+    expect(hit({ drawnFrom: 0, drawnTo: 12, viewTop: 20, viewBottom: 420 })).toBe(true);
+    expect(hit({ drawnFrom: 107, drawnTo: 119, viewTop: 11500, viewBottom: 11980 })).toBe(true);
+    // NaN indices fail cleanly.
+    expect(hit({ drawnFrom: Number.NaN })).toBe(false);
+    expect(hit({ drawnTo: Number.NaN })).toBe(false);
   });
 });

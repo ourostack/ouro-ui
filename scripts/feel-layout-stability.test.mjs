@@ -429,6 +429,41 @@ test("transient disappearances: an element that vanishes mid-transition and reap
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
         [
+          "label of a loading control fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           document.getElementById("frame").setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          false,
+          "vanished-opacity",
+        ],
+        [
+          "child of a control that is not loading fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "loading control itself fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.setAttribute("data-ouro", "button");
+           cap.setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "status cap clipped away mid-transition then restored",
           frameHtml(),
           `const frame = document.getElementById("frame");
@@ -521,6 +556,32 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "vanish under an ancestor's transition on its final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
@@ -535,7 +596,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
         assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
         if (expected) {
           assert.equal(found.length, 1, name);
-          assert.match(found[0].element, /#cap:/, name);
+          assert.match(found[0].element, /#cap[:[]/, name);
           assert.equal(found[0].measurement, measurement, name);
           assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
         }
