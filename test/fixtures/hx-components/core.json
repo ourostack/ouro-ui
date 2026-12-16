@@ -1,0 +1,147 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.15.2",
+  "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "test/fixtures/hx-components/avatar.spec.json": {
+      "from": "dist/hx/components/avatar.spec.json",
+      "sha256": "a827c1aa235cc8f8087cb78787a9a3395e24bceec9a5f7fc141b0d6eba114c9a"
+    },
+    "test/fixtures/hx-components/badge.spec.json": {
+      "from": "dist/hx/components/badge.spec.json",
+      "sha256": "a1de0795653717d8620952eb74d295d4ac37845a5651b67ec0f29c30f12775af"
+    },
+    "test/fixtures/hx-components/button.spec.json": {
+      "from": "dist/hx/components/button.spec.json",
+      "sha256": "bca5fba0c95120e9e442f994fe12b13423301e8588672d62aa413ef89c4d5321"
+    },
+    "test/fixtures/hx-components/card.spec.json": {
+      "from": "dist/hx/components/card.spec.json",
+      "sha256": "e6f5b6490491960578f214bbd3665cf6669fc9b2521939492892257b1d64f764"
+    },
+    "test/fixtures/hx-components/checkbox.spec.json": {
+      "from": "dist/hx/components/checkbox.spec.json",
+      "sha256": "47827f0cd218c6af01a5444b50ea8b2aa8d06cee97a01587a71979cb70c4fc8b"
+    },
+    "test/fixtures/hx-components/component.schema.json": {
+      "from": "dist/hx/components/component.schema.json",
+      "sha256": "b390f17721ae8110c35d1366c57c5afb0ebf1713071a04ef3a6b55bc8162a1da"
+    },
+    "test/fixtures/hx-components/composer.spec.json": {
+      "from": "dist/hx/components/composer.spec.json",
+      "sha256": "eafbfb9bb0aa164955b1c144c3ad4bc2f361f61d1863ef70f508cf5d47356eda"
+    },
+    "test/fixtures/hx-components/confirm-dialog.spec.json": {
+      "from": "dist/hx/components/confirm-dialog.spec.json",
+      "sha256": "f4e0143132f8f4a074f8d0f406b19b99b544f476d726526c6342be035100f8ab"
+    },
+    "test/fixtures/hx-components/conversation-list.spec.json": {
+      "from": "dist/hx/components/conversation-list.spec.json",
+      "sha256": "6c4ff124534630c8bd51d7cd3c7a2d9235dd9bb1fee3418543195950f7db2bdb"
+    },
+    "test/fixtures/hx-components/description-list.spec.json": {
+      "from": "dist/hx/components/description-list.spec.json",
+      "sha256": "9569a8a4490ad1730f578ca7248145d890fe5bf251facc080ca8d7d4d763d043"
+    },
+    "test/fixtures/hx-components/dialog.spec.json": {
+      "from": "dist/hx/components/dialog.spec.json",
+      "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+    },
+    "test/fixtures/hx-components/field.spec.json": {
+      "from": "dist/hx/components/field.spec.json",
+      "sha256": "7c8df81aa04eb6e2ec28c9407ef5bc02133f6e1b479763a2fc586225a37d5970"
+    },
+    "test/fixtures/hx-components/immersive-controls.spec.json": {
+      "from": "dist/hx/components/immersive-controls.spec.json",
+      "sha256": "f78e550ec4d9eef87071277103fc73310b5376ac06b3d1db93815d127a904dd5"
+    },
+    "test/fixtures/hx-components/item-group.spec.json": {
+      "from": "dist/hx/components/item-group.spec.json",
+      "sha256": "34e1b85a745dab46976cb2a82ebd3f46ee9815a7d78a145929b67076d75a447d"
+    },
+    "test/fixtures/hx-components/item.spec.json": {
+      "from": "dist/hx/components/item.spec.json",
+      "sha256": "18aec5bf91abb2fe694c25a00d90be0af692839363d976115e981a5d31c0b834"
+    },
+    "test/fixtures/hx-components/message-list.spec.json": {
+      "from": "dist/hx/components/message-list.spec.json",
+      "sha256": "e0bb70eddfa5c4906ff982b7f330ea91a6baa2d9efc5410fe8edfb947627aff0"
+    },
+    "test/fixtures/hx-components/message.spec.json": {
+      "from": "dist/hx/components/message.spec.json",
+      "sha256": "5e6f513113f850ec08bdb3fc0f56e2f6111807b47873ad9dd4e47f5556c4d958"
+    },
+    "test/fixtures/hx-components/page-header.spec.json": {
+      "from": "dist/hx/components/page-header.spec.json",
+      "sha256": "fc16f66d258e6e57446d5ba862543fcc4a242b3cbd84b9d24517b4fa24807a1d"
+    },
+    "test/fixtures/hx-components/progress.spec.json": {
+      "from": "dist/hx/components/progress.spec.json",
+      "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"
+    },
+    "test/fixtures/hx-components/reaction-bar.spec.json": {
+      "from": "dist/hx/components/reaction-bar.spec.json",
+      "sha256": "e9aca94a2ef7b779448fc4a5e7c176de1271e514ee9a05bab892f024a7444b84"
+    },
+    "test/fixtures/hx-components/reorderable.spec.json": {
+      "from": "dist/hx/components/reorderable.spec.json",
+      "sha256": "f3a1b451c12691f1aaffe99e95dcc1a77ec3112a01a378dff8f673caf181d919"
+    },
+    "test/fixtures/hx-components/segmented-control.spec.json": {
+      "from": "dist/hx/components/segmented-control.spec.json",
+      "sha256": "eedd0318dabc68a7d77fa0049d6db87c113a1098e25f5f838baa3d36863a09c0"
+    },
+    "test/fixtures/hx-components/select.spec.json": {
+      "from": "dist/hx/components/select.spec.json",
+      "sha256": "92eaa47ebc3fbe275b77a1e3a8505fdaac346a0e342b4bb18ae59e6775b6742f"
+    },
+    "test/fixtures/hx-components/separator.spec.json": {
+      "from": "dist/hx/components/separator.spec.json",
+      "sha256": "2f79812f8c1e2702839619c4bb0565d2d43695a577bb8ce905bacc5dd9e919e7"
+    },
+    "test/fixtures/hx-components/sheet.spec.json": {
+      "from": "dist/hx/components/sheet.spec.json",
+      "sha256": "83b538dd8417600e429afce56ba695a9b4e1bf8bf02884c4a082805a471f2035"
+    },
+    "test/fixtures/hx-components/sidebar.spec.json": {
+      "from": "dist/hx/components/sidebar.spec.json",
+      "sha256": "3b905a9e22068821372a99b869a282778aecf39114889a60bc7c3958101371e4"
+    },
+    "test/fixtures/hx-components/skeleton.spec.json": {
+      "from": "dist/hx/components/skeleton.spec.json",
+      "sha256": "75f836271f29cd963c7d915acadf4b3840eb9407310e3e931d90f7adda23bcb5"
+    },
+    "test/fixtures/hx-components/spinner.spec.json": {
+      "from": "dist/hx/components/spinner.spec.json",
+      "sha256": "8429802e4f12b0cf53add8536f2e170fe1df04173a3519967992b451924cb405"
+    },
+    "test/fixtures/hx-components/swipe-actions.spec.json": {
+      "from": "dist/hx/components/swipe-actions.spec.json",
+      "sha256": "11513fdc98e23b9317865e3c53905324a13767b90eb01d952cd0fb3a6034993a"
+    },
+    "test/fixtures/hx-components/switch.spec.json": {
+      "from": "dist/hx/components/switch.spec.json",
+      "sha256": "ba87fd5b7dac01fd902b14948b07d7b3445437900ddce65f5195d11d342fef53"
+    },
+    "test/fixtures/hx-components/sync-status.spec.json": {
+      "from": "dist/hx/components/sync-status.spec.json",
+      "sha256": "0ea5e1b9df61580d9d6474204879d759aaa60065d32302ac992f4a05c52f82bf"
+    },
+    "test/fixtures/hx-components/tab-bar.spec.json": {
+      "from": "dist/hx/components/tab-bar.spec.json",
+      "sha256": "afa5424d07772151550fd6ec1bb35e265b6f189d09799d108ce430990760a8bc"
+    },
+    "test/fixtures/hx-components/table.spec.json": {
+      "from": "dist/hx/components/table.spec.json",
+      "sha256": "0b0bc63197052f515b409be7982f74b977a8c60402939d612664fd85a53e0cfa"
+    },
+    "test/fixtures/hx-components/tabs.spec.json": {
+      "from": "dist/hx/components/tabs.spec.json",
+      "sha256": "2d2f8286cadf9509eb3857bdcdfb3af7e4054ab07dd10e3c3d2f7b748a8ed72f"
+    },
+    "test/fixtures/hx-components/text-field.spec.json": {
+      "from": "dist/hx/components/text-field.spec.json",
+      "sha256": "ceeb6ccb642728ad0745ab2d425aee4b479fa654393c4a1bf0f462b59240085b"
+    }
+  }
+}

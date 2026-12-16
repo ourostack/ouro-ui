@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   ConversationList,
   type ConversationListItem,
@@ -413,4 +414,69 @@ export const SectionMenu: Story = {
       check();
     });
   },
+};
+
+/** A 16px line icon, drawn for the stories. */
+const glyph = (d: string) => (
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d={d} />
+  </svg>
+);
+const archiveGlyph = glyph("M2.5 3.5h11v2.5h-11zM3.5 6v6.5h9V6M6.5 8.5h3");
+const deleteGlyph = glyph("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5");
+const flagGlyph = glyph("M4 14V2.5M4 3h7.5L10 5.5 11.5 8H4");
+const readGlyph = glyph("M2.5 4h11v8h-11zM2.5 4.5 8 8.5l5.5-4");
+const flagged = (
+  <svg role="img" aria-label="Flagged" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 14V2.5M4 3h7.5L10 5.5 11.5 8H4" />
+  </svg>
+);
+
+function Triage() {
+  const [mail, setMail] = useState([
+    { id: "jordan", title: "Jordan Lee", context: "Quarterly numbers", preview: "The deck is in the shared folder, with notes.", time: "9:41", unread: true, flagged: false },
+    { id: "alex", title: "Alex Rivera", context: "Lunch on Friday?", preview: "The new place by the river opens at noon.", time: "9:12", unread: false, flagged: true },
+    { id: "sam", title: "Sam Patel", context: "Design review moved", preview: "Thursday at two works better for the team.", time: "Tue", unread: true, flagged: false },
+    { id: "riley", title: "Riley Chen", context: "Trip photos", preview: "Here are the shots from the coast.", time: "Mon", unread: false, flagged: false },
+  ]);
+  const [openId, setOpenId] = useState<string | null>("alex");
+  const change = (id: string, fields: Partial<(typeof mail)[number]>) => setMail((all) => all.map((one) => (one.id === id ? { ...one, ...fields } : one)));
+  const remove = (id: string) => setMail((all) => all.filter((one) => one.id !== id));
+  const action = (label: string, icon: ReactNode, onClick: () => void, pressed?: boolean) => (
+    <Button variant="plain" tone="secondary" size="sm" aria-label={label} aria-pressed={pressed} onClick={onClick}>
+      {icon}
+    </Button>
+  );
+  return (
+    <Surface width={420}>
+      <ConversationList
+        label="Inbox"
+        items={mail.map(({ flagged: isFlagged, ...one }) => ({
+          ...one,
+          timeOnTitle: true,
+          status: isFlagged ? flagged : undefined,
+          actions: (
+            <>
+              {action("Archive", archiveGlyph, () => remove(one.id))}
+              {action("Delete", deleteGlyph, () => remove(one.id))}
+              {action("Flag", flagGlyph, () => change(one.id, { flagged: !isFlagged }), isFlagged)}
+              {action(one.unread ? "Mark as read" : "Mark as unread", readGlyph, () => change(one.id, { unread: !one.unread }))}
+            </>
+          ),
+          menu: [{ label: "Move to Archive", onClick: () => remove(one.id) }],
+        }))}
+        selectedId={openId}
+        onSelect={setOpenId}
+      />
+    </Surface>
+  );
+}
+
+/**
+ * A mail list's quick actions: point at a row, or reach it with the arrow keys, and Archive, Delete, Flag and Mark as
+ * read float at its end over the time, with the row's more button after them. Press Right on a row to reach them,
+ * Left or Escape to go back. Nothing moves as they show, and a press on one leaves the open message as it was.
+ */
+export const QuickActions: Story = {
+  render: () => <Triage />,
 };

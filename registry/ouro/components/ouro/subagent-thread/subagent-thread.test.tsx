@@ -152,10 +152,10 @@ describe("SubagentThread", () => {
       return (
         <div style={{ height: 400 }}>
           <ThreadLayout
-            conversation={<SubagentThread {...run} status="done" open={open} onOpen={() => setOpen(true)} />}
+            conversation={<SubagentThread {...run} status="done" open={open} controls="helper-rail" onOpen={() => setOpen(true)} />}
             thread={
               open ? (
-                <ThreadRail label="Research helper's thread" title="Research helper" onClose={() => setOpen(false)}>
+                <ThreadRail id="helper-rail" label="Research helper's thread" title="Research helper" onClose={() => setOpen(false)}>
                   <p>Read recipes/roast.md</p>
                 </ThreadRail>
               ) : null
@@ -170,11 +170,14 @@ describe("SubagentThread", () => {
     const rail = page.getByRole("complementary", { name: "Research helper", exact: true });
     await expect.element(rail).toBeVisible();
     expect(view.button!.getAttribute("aria-expanded")).toBe("true");
+    expect(view.button!.getAttribute("aria-controls")).toBe("helper-rail");
+    expect(rail.element().id).toBe("helper-rail");
     expect(rail.element().contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{Escape}");
     await expect.element(rail).not.toBeInTheDocument();
     await expect.poll(() => document.activeElement).toBe(view.button);
     expect(view.button!.getAttribute("aria-expanded")).toBe("false");
+    expect(view.button!.hasAttribute("aria-controls")).toBe(false);
   });
 
   it("says nothing in development with only its own props", async () => {
