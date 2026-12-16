@@ -3876,8 +3876,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // removed before a notification already queued for it arrives, so it finds no slot left to mark dirty.
       for (const entry of entries) {
         if (entry.target === scroller) scrollerResized = true;
-        // Stryker disable next-line ConditionalExpression,EqualityOperator: content sits outside every slot so closest([SLOT]) is already null for it; this skips walking up the tree.
-        else if (entry.target !== content) {
+        else {
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: content sits outside every slot so closest([SLOT]) is already null for it; this skips walking up the tree.
+          if (entry.target === content) continue;
           const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
           // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
           if (key) dirty.add(key);
