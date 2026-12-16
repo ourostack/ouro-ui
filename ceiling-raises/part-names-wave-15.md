@@ -1,0 +1,2 @@
+ceiling-raise: dashboard-page JavaScript +3 [data-slot part names on PageHeader](scripts/part-names.test.mjs "verify:testExists(scripts/part-names.test.mjs::every element a named component styles carries a part name, and the other components hold their ratchet)") (#2323)
+ceiling-raise: settings-page JavaScript +11 [data-slot part names on PageHeader](scripts/part-names.test.mjs "verify:testExists(scripts/part-names.test.mjs::every element a named component styles carries a part name, and the other components hold their ratchet)") (#2323)
