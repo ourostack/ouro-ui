@@ -60,6 +60,13 @@ export interface CornerContinuityTarget {
   marginPx?: number | undefined;
   /** Optional border width hint in CSS pixels; auto-probed from straight edges when omitted. */
   borderWidthPx?: number | undefined;
+  /**
+   * Optional per-target same-scene RGBA backdrop with this target's blurred/offset elevation shadows suppressed
+   * (overrides `options.backdrop`). For surfaces styled with zero-blur `box-shadow` hairline rings (such as
+   * Tailwind's `ring-1`: `0 0 0 1px`), use {@link suppressElevationShadows} instead of `box-shadow: none` so the
+   * crisp 1px ring stays intact in the backdrop and is not misread as a shadow step.
+   */
+  backdrop?: Pixels | undefined;
 }
 
 /** Tuning thresholds for {@link measureCornerContinuity}. */
@@ -82,6 +89,25 @@ export interface CornerContinuityOptions {
   minArcCoverageRatio?: number | undefined;
   /** When true, every requested corner of every required target must be measured for completeness. Defaults to `false`. */
   requireAllCorners?: boolean | undefined;
+  /**
+   * Optional RGBA screenshot of the exact same scene with the target's own blurred/offset elevation shadows suppressed.
+   * When supplied, shadow continuity is measured on `|image - backdrop|`, cancelling two-tone tracks, neighboring
+   * surfaces, and busy backgrounds without false positives. Use {@link suppressElevationShadows} when capturing the
+   * backdrop so zero-blur hairline rings (`0 0 0 1px`, e.g. `ring-1`) remain painted in both screenshots.
+   */
+  backdrop?: Pixels | undefined;
+  /**
+   * Minimum outer margin in CSS pixels required to evaluate outer shadow continuity.
+   * Defaults to `5` in single-image mode (`3` when `backdrop` is supplied). Smaller margins report `unmeasured`
+   * instead of a false-clean `0`.
+   */
+  minOuterMarginPx?: number | undefined;
+  /**
+   * Maximum tolerated outer-rim color spread (p95 - p5 max channel delta, 0..255) for single-image uniform-backdrop
+   * analysis (and outer-rim alignment tolerance for `backdrop` mode). Defaults to `10`. Exceeding it in single-image
+   * mode reports `unmeasured` rather than mistaking backdrop contrast for a shadow cutoff.
+   */
+  maxBackdropSpread?: number | undefined;
 }
 
 /** One detected shadow-cutoff or border-arc discontinuity finding. */
@@ -165,11 +191,27 @@ export interface CornerContinuityResult {
 }
 
 type Rgb = [number, number, number];
-type ResolvedOptions = { [K in keyof CornerContinuityOptions]-?: NonNullable<CornerContinuityOptions[K]> };
+type ResolvedNumericOptions = {
+  minRadiusPx: number;
+  minShadowVisibility: number;
+  minBorderVisibility: number;
+  minCutoffStep: number;
+  minRelativeDrop: number;
+  minKinkRatio: number;
+  minMissingArcFraction: number;
+  minArcCoverageRatio: number;
+  requireAllCorners: boolean;
+  minOuterMarginPx: number;
+  maxBackdropSpread: number;
+};
+type ResolvedOptions = Omit<ResolvedNumericOptions, "minOuterMarginPx"> & {
+  minOuterMarginPx: number | undefined;
+  backdrop: Pixels | undefined;
+};
 
 const ALL_CORNERS: readonly CornerName[] = ["tl", "tr", "br", "bl"];
 
-const DEFAULTS: ResolvedOptions = {
+const DEFAULTS: ResolvedNumericOptions = {
   minRadiusPx: 4,
   minShadowVisibility: 8,
   minBorderVisibility: 12,
@@ -179,6 +221,8 @@ const DEFAULTS: ResolvedOptions = {
   minMissingArcFraction: 0.14,
   minArcCoverageRatio: 0.24,
   requireAllCorners: false,
+  minOuterMarginPx: 5,
+  maxBackdropSpread: 10,
 };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -433,29 +477,83 @@ function sampleCornerSurfaces(
   return { cIn: medianRgb(inSamples), cOutLocal: medianRgb(outSamples) };
 }
 
-// Samples the unshadowed outer background along the outer perimeter of the shadow inspection window.
-function sampleOuterBackground(image: Pixels, frame: CornerFrame, marginDev: number): Rgb | null {
+// Samples the full outer perimeter (vertical and horizontal rims) of the shadow inspection window to estimate the
+// unshadowed outer background and measure backdrop uniformity (p95 - p5 max channel spread across the rim).
+function sampleOuterBackground(
+  image: Pixels,
+  frame: CornerFrame,
+  marginDev: number,
+  sideExtendU: number,
+  sideExtendV: number,
+  maxSpread: number,
+): { color: Rgb; spread: number; uniform: boolean } | null {
   const { radiusDev, scale } = frame;
   const maxCoord = radiusDev + marginDev;
   const rim = Math.max(2, Math.round(3 * scale));
   const cornerSamples: Rgb[] = [];
-  const edgeSamples: Rgb[] = [];
+  const rimSamples: Rgb[] = [];
 
   for (let u = Math.round(maxCoord - rim); u <= Math.round(maxCoord); u++) {
     for (let v = Math.round(maxCoord - rim); v <= Math.round(maxCoord); v++) {
-      const px = rgbAt(image, toImageX(frame, u), toImageY(frame, v));
+      const px = rgbAt(image, toImageX(frame, u + 0.5), toImageY(frame, v + 0.5));
       if (px) cornerSamples.push(px);
     }
   }
-  if (cornerSamples.length >= 4) return medianRgb(cornerSamples);
 
-  for (let t = 0; t <= Math.round(maxCoord); t++) {
-    const p1 = rgbAt(image, toImageX(frame, Math.round(maxCoord)), toImageY(frame, t));
-    if (p1) edgeSamples.push(p1);
-    const p2 = rgbAt(image, toImageX(frame, t), toImageY(frame, Math.round(maxCoord)));
-    if (p2) edgeSamples.push(p2);
+  for (let v = -sideExtendV; v <= Math.round(maxCoord); v++) {
+    const px = rgbAt(image, toImageX(frame, Math.round(maxCoord) + 0.5), toImageY(frame, v + 0.5));
+    if (px) rimSamples.push(px);
   }
-  return medianRgb(edgeSamples);
+  for (let u = -sideExtendU; u <= Math.round(maxCoord); u++) {
+    const px = rgbAt(image, toImageX(frame, u + 0.5), toImageY(frame, Math.round(maxCoord) + 0.5));
+    if (px) rimSamples.push(px);
+  }
+
+  const all = rimSamples.length >= 4 ? rimSamples : cornerSamples;
+  const color = medianRgb(cornerSamples.length >= 4 ? cornerSamples : all);
+  if (!color || all.length === 0) return null;
+
+  let spread = 0;
+  for (const channel of [0, 1, 2] as const) {
+    const sorted = all.map((sample) => sample[channel]).sort((a, b) => a - b);
+    const p5 = sorted[Math.floor((sorted.length - 1) * 0.05)]!;
+    const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)]!;
+    if (p95 - p5 > spread) spread = p95 - p5;
+  }
+
+  return { color, spread: round2(spread), uniform: spread <= maxSpread };
+}
+
+// Verifies that `backdrop` matches `image` along the unshadowed outer rim of the corner window (guards against
+// scene shifts, animations, or unrelated screenshots being passed as `options.backdrop`).
+function checkBackdropRimAlignment(
+  image: Pixels,
+  backdrop: Pixels,
+  frame: CornerFrame,
+  marginDev: number,
+  sideExtendU: number,
+  sideExtendV: number,
+  maxMismatch: number,
+): { aligned: boolean; p90Delta: number; samples: number } {
+  const { radiusDev } = frame;
+  const maxCoord = Math.round(radiusDev + marginDev);
+  const deltas: number[] = [];
+
+  for (let v = -sideExtendV; v <= maxCoord; v++) {
+    const a = rgbAt(image, toImageX(frame, maxCoord + 0.5), toImageY(frame, v + 0.5));
+    const b = rgbAt(backdrop, toImageX(frame, maxCoord + 0.5), toImageY(frame, v + 0.5));
+    if (a && b) deltas.push(maxChannelDelta(a, b));
+  }
+  for (let u = -sideExtendU; u <= maxCoord; u++) {
+    const a = rgbAt(image, toImageX(frame, u + 0.5), toImageY(frame, maxCoord + 0.5));
+    const b = rgbAt(backdrop, toImageX(frame, u + 0.5), toImageY(frame, maxCoord + 0.5));
+    if (a && b) deltas.push(maxChannelDelta(a, b));
+  }
+
+  if (deltas.length < 4) return { aligned: false, p90Delta: 255, samples: deltas.length };
+  deltas.sort((a, b) => a - b);
+  const p50 = deltas[Math.floor((deltas.length - 1) * 0.5)]!;
+  return { aligned: p50 <= maxMismatch, p90Delta: round2(p50), samples: deltas.length };
 }
 
 interface DetectedCutoff {
@@ -483,25 +581,30 @@ function detectAxisCutoffs(
   frame: CornerFrame,
   zone: "outer" | "inner",
   options: ResolvedOptions,
-): DetectedCutoff[] {
-  const { scale, radiusCss } = frame;
+  isolatedByBackdrop: boolean,
+): { cutoffs: DetectedCutoff[]; evaluatedLines: number } {
+  const { scale, radiusCss, radiusDev } = frame;
   const gap = Math.max(1, Math.round(scale));
   const minRunCssPx = Math.max(4, Math.min(8, radiusCss * 0.35));
   const minRunDev = Math.max(3, Math.ceil(minRunCssPx * scale));
+  // Total termination straight to zero (lo <= 1, flat after, >= 85% drop) strictly violates Gaussian convexity
+  // (kink <= 1.0) at a lower ratio than partial drops, catching tight 2-3px clips on narrow-blur active thumbs.
+  const totalTerminationKink = Math.min(options.minKinkRatio, 1.35);
 
   const at = (ui: number, vi: number) => grid[vi * uLen + ui]!;
   const ok = (ui: number, vi: number) => ui >= 0 && vi >= 0 && ui < uLen && vi < vLen && valid[vi * uLen + ui] === 1;
 
-  // In the inner zone, a flat solid-filled inner element has zero gradient behind its edge, whereas a clipped shadow
-  // varies smoothly on the shadowed side. Check that the shadowed side spans at least 2 levels over 3 CSS px.
+  // In the inner zone (and in single-image outer mode beyond the immediate box edge), a flat solid-filled neighboring
+  // surface has zero gradient behind its edge, whereas a clipped shadow decays smoothly on the shadowed side.
   const hasShadowTail = (
     axis: CutoffAxis,
     baseU: number,
     baseV: number,
     tailDir: -1 | 1,
     anchorVal: number,
+    localCoord: number,
   ): boolean => {
-    if (zone === "outer") return true;
+    if (isolatedByBackdrop && zone === "outer") return true;
     let lo = anchorVal;
     let hi = anchorVal;
     let seen = 0;
@@ -514,7 +617,10 @@ function detectAxisCutoffs(
       if (value > hi) hi = value;
       seen++;
     }
-    return seen >= 2 && hi - lo >= 2;
+    if (zone === "inner") return seen >= 2 && hi - lo >= 2;
+    // In single-image outer mode, guard against an enclosed flat solid neighboring surface past the immediate edge.
+    if (localCoord > radiusDev + 4 * scale && seen >= 2 && hi - lo < 1.5) return false;
+    return true;
   };
 
   interface CliffSample {
@@ -525,13 +631,22 @@ function detectAxisCutoffs(
     lo: number;
   }
 
+  let evaluatedLines = 0;
+
   const scanAxis = (axis: CutoffAxis, direction: CutoffDirection): DetectedCutoff[] => {
     const primaryLen = axis === "vertical" ? uLen : vLen;
     const secondaryLen = axis === "vertical" ? vLen : uLen;
     const candidates: DetectedCutoff[] = [];
 
     for (let p = gap; p < primaryLen - gap; p++) {
+      const localCoord = (axis === "vertical" ? uMin : vMin) + p + gap / 2;
+      // An outer `inward-cutout` (square shadow wrapper around a rounded card) occurs at the target's own bounding box
+      // spandrel, never far outside where a neighboring card or bubble sits.
+      if (zone === "outer" && direction === "inward-cutout" && localCoord > radiusDev + 2.5 * scale) continue;
+
       const hits: CliffSample[] = [];
+      let validStencils = 0;
+
       for (let s = 0; s < secondaryLen; s++) {
         const aU = axis === "vertical" ? p : s;
         const aV = axis === "vertical" ? s : p;
@@ -543,14 +658,19 @@ function detectAxisCutoffs(
         const bVal = at(bU, bV);
 
         if (direction === "outward-clip") {
+          const preU = axis === "vertical" ? p - gap : s;
+          const preV = axis === "vertical" ? s : p - gap;
+          if (!ok(preU, preV)) continue;
+          validStencils++;
+
           const step = aVal - bVal;
           if (aVal < options.minCutoffStep || step < options.minCutoffStep) continue;
           if (step / aVal < options.minRelativeDrop || bVal > Math.max(3, aVal * 0.45)) continue;
 
-          const preU = axis === "vertical" ? p - gap : s;
-          const preV = axis === "vertical" ? s : p - gap;
-          if (!ok(preU, preV)) continue;
-          const preSlope = Math.abs(at(preU, preV) - aVal);
+          const preVal = at(preU, preV);
+          // An outward shadow cutoff terminates a shadow coming from the target side, not an unrelated bump rising outward.
+          if (zone === "outer" && preVal < aVal - 2) continue;
+          const preSlope = Math.abs(preVal - aVal);
 
           const postU = axis === "vertical" ? p + 2 * gap : s;
           const postV = axis === "vertical" ? s : p + 2 * gap;
@@ -558,18 +678,21 @@ function detectAxisCutoffs(
           if (postSlope > Math.max(2, step * 0.25)) continue;
 
           const kink = step / Math.max(1, preSlope);
-          if (kink < options.minKinkRatio) continue;
-          if (!hasShadowTail(axis, aU, aV, -1, aVal)) continue;
+          const totalTermination = bVal <= 1 && postSlope <= 1 && step / aVal >= 0.85;
+          if (kink < (totalTermination ? totalTerminationKink : options.minKinkRatio)) continue;
+          if (!hasShadowTail(axis, aU, aV, -1, aVal, localCoord)) continue;
 
           hits.push({ pos: s, step, kink, hi: aVal, lo: bVal });
         } else {
+          const postU = axis === "vertical" ? p + 2 * gap : s;
+          const postV = axis === "vertical" ? s : p + 2 * gap;
+          if (!ok(postU, postV)) continue;
+          validStencils++;
+
           const step = bVal - aVal;
           if (bVal < options.minCutoffStep || step < options.minCutoffStep) continue;
           if (step / bVal < options.minRelativeDrop || aVal > Math.max(3, bVal * 0.45)) continue;
 
-          const postU = axis === "vertical" ? p + 2 * gap : s;
-          const postV = axis === "vertical" ? s : p + 2 * gap;
-          if (!ok(postU, postV)) continue;
           const postSlope = Math.abs(bVal - at(postU, postV));
 
           const preU = axis === "vertical" ? p - gap : s;
@@ -578,14 +701,17 @@ function detectAxisCutoffs(
           if (preSlope > Math.max(2, step * 0.25)) continue;
 
           const kink = step / Math.max(1, postSlope);
-          if (kink < options.minKinkRatio) continue;
-          if (!hasShadowTail(axis, bU, bV, 1, bVal)) continue;
+          const totalTermination = aVal <= 1 && preSlope <= 1 && step / bVal >= 0.85;
+          if (kink < (totalTermination ? totalTerminationKink : options.minKinkRatio)) continue;
+          if (!hasShadowTail(axis, bU, bV, 1, bVal, localCoord)) continue;
 
           hits.push({ pos: s, step, kink, hi: bVal, lo: aVal });
         }
       }
 
-      // Group contiguous runs along the secondary axis (allowing up to 1 device px single-sample jitter).
+      if (direction === "outward-clip" && validStencils >= minRunDev) evaluatedLines++;
+
+      // Group contiguous runs along the secondary axis (allowing up to 1 CSS px single-sample jitter).
       let start = 0;
       while (start < hits.length) {
         let end = start;
@@ -594,7 +720,6 @@ function detectAxisCutoffs(
         const count = end - start + 1;
         if (runSpan >= minRunDev && count >= Math.ceil(minRunDev * 0.75)) {
           const slice = hits.slice(start, end + 1);
-          const localCoord = (axis === "vertical" ? uMin : vMin) + p + gap / 2;
           const imageCoordPx = axis === "vertical" ? toImageX(frame, localCoord) : toImageY(frame, localCoord);
           const maxStepDelta = Math.max(...slice.map((item) => item.step));
           const maxKinkRatio = Math.max(...slice.map((item) => item.kink));
@@ -632,12 +757,15 @@ function detectAxisCutoffs(
     return deduped;
   };
 
-  return [
-    ...scanAxis("vertical", "outward-clip"),
-    ...scanAxis("vertical", "inward-cutout"),
-    ...scanAxis("horizontal", "outward-clip"),
-    ...scanAxis("horizontal", "inward-cutout"),
-  ];
+  return {
+    cutoffs: [
+      ...scanAxis("vertical", "outward-clip"),
+      ...scanAxis("vertical", "inward-cutout"),
+      ...scanAxis("horizontal", "outward-clip"),
+      ...scanAxis("horizontal", "inward-cutout"),
+    ],
+    evaluatedLines,
+  };
 }
 
 // Inspects shadow continuity around (outer + spandrel) and/or inside one rounded corner.
@@ -657,11 +785,16 @@ function inspectCornerShadow(
   const { radiusDev, radiusCss, scale, bw, bh } = frame;
   const shape = target.shape ?? "round";
   const shadowZone = target.shadowZone ?? "both";
+  const backdrop = target.backdrop ?? options.backdrop;
+  const hasBackdrop = backdrop !== undefined;
+  const minOuterMarginPx = options.minOuterMarginPx ?? (hasBackdrop ? 3 : DEFAULTS.minOuterMarginPx);
   const marginCss = target.marginPx ?? defaultMarginPx(radiusCss);
   const marginDev = Math.round(marginCss * scale);
   const borderHintDev = (target.borderWidthPx ?? 2) * scale;
-  const edgeGuard = Math.max(1, scale);
-  const innerGuard = Math.max(2, Math.ceil(borderHintDev + 2 * scale));
+  // With a same-backdrop reference, the target's own antialiased edge cancels between `image` and `backdrop`,
+  // allowing tight 2-3px clips to be observed from the first pixel outside the boundary.
+  const edgeGuard = hasBackdrop ? 0 : Math.max(1, scale);
+  const innerGuard = hasBackdrop ? Math.max(1, Math.ceil(borderHintDev + scale)) : Math.max(2, Math.ceil(borderHintDev + 2 * scale));
   const sideExtendU = Math.round(Math.min(radiusDev, Math.max(0, bw / 2 - radiusDev)));
   const sideExtendV = Math.round(Math.min(radiusDev, Math.max(0, bh / 2 - radiusDev)));
 
@@ -670,10 +803,43 @@ function inspectCornerShadow(
   const findings: CornerContinuityFinding[] = [];
   let outerChecked = false;
   let innerChecked = false;
+  let outerReason: string | undefined;
+
+  if (hasBackdrop && (backdrop.width !== image.width || backdrop.height !== image.height || backdrop.data.length < backdrop.width * backdrop.height * 4)) {
+    return {
+      outerShadowDelta: 0,
+      innerShadowDelta: 0,
+      measured: false,
+      reason: "backdrop pixel buffer dimensions do not match image",
+      findings,
+    };
+  }
+
+  if (hasBackdrop && marginCss >= minOuterMarginPx) {
+    const alignment = checkBackdropRimAlignment(
+      image,
+      backdrop,
+      frame,
+      marginDev,
+      sideExtendU,
+      sideExtendV,
+      options.maxBackdropSpread,
+    );
+    if (!alignment.aligned) {
+      return {
+        outerShadowDelta: 0,
+        innerShadowDelta: 0,
+        measured: false,
+        reason: `backdrop image does not align with target image on outer rim (p50 delta ${alignment.p90Delta} > ${options.maxBackdropSpread})`,
+        findings,
+      };
+    }
+  }
 
   if (shadowZone === "outer" || shadowZone === "both") {
-    const cBg = sampleOuterBackground(image, frame, marginDev);
-    if (cBg) {
+    if (marginCss < minOuterMarginPx) {
+      outerReason = `outer shadow margin ${round2(marginCss)}px is below minimum ${minOuterMarginPx}px required to sample shadow continuity`;
+    } else if (hasBackdrop) {
       const uMin = -sideExtendU;
       const uMax = Math.round(radiusDev + marginDev);
       const vMin = -sideExtendV;
@@ -690,14 +856,14 @@ function inspectCornerShadow(
           const u = uMin + ui + 0.5;
           const dist = signedDistFromBoundary(u, v, radiusDev, shape);
           if (dist <= edgeGuard) continue;
-          // Exclude pixels that could belong to a squircle curve when shape is `"auto"`.
           if (shape === "auto" && u > 0 && v > 0) {
             const sqDist = signedDistFromBoundary(u, v, radiusDev, "squircle");
             if (sqDist <= edgeGuard) continue;
           }
           const px = rgbAt(image, toImageX(frame, u), toImageY(frame, v));
-          if (!px) continue;
-          const delta = maxChannelDelta(px, cBg);
+          const ref = rgbAt(backdrop, toImageX(frame, u), toImageY(frame, v));
+          if (!px || !ref) continue;
+          const delta = maxChannelDelta(px, ref);
           const idx = vi * uLen + ui;
           grid[idx] = delta;
           valid[idx] = 1;
@@ -707,28 +873,104 @@ function inspectCornerShadow(
       }
 
       if (validCount > 0 && outerShadowDelta >= options.minShadowVisibility) {
-        outerChecked = true;
-        const cutoffs = detectAxisCutoffs(grid, valid, uMin, vMin, uLen, vLen, frame, "outer", options);
-        for (const cut of cutoffs) {
-          findings.push({
-            measure: "cornerShadowCutoff",
-            target: target.id,
-            corner: frame.corner,
-            zone: "outer",
-            axis: cut.axis,
-            cutDirection: cut.direction,
-            cutCoordPx: cut.imageCoordPx,
-            cutCoordCssPx: cut.imageCoordCssPx,
-            measurements: {
-              runLengthCssPx: cut.runLengthCssPx,
-              maxStepDelta: cut.maxStepDelta,
-              maxKinkRatio: cut.maxKinkRatio,
-              meanShadowBefore: cut.meanShadowBefore,
-              meanShadowAfter: cut.meanShadowAfter,
-              outerShadowDelta: round2(outerShadowDelta),
-              scale,
-            },
-          });
+        const { cutoffs, evaluatedLines } = detectAxisCutoffs(grid, valid, uMin, vMin, uLen, vLen, frame, "outer", options, true);
+        if (evaluatedLines === 0) {
+          outerReason = "insufficient valid outer shadow stencil samples; increase marginPx";
+        } else {
+          outerChecked = true;
+          for (const cut of cutoffs) {
+            findings.push({
+              measure: "cornerShadowCutoff",
+              target: target.id,
+              corner: frame.corner,
+              zone: "outer",
+              axis: cut.axis,
+              cutDirection: cut.direction,
+              cutCoordPx: cut.imageCoordPx,
+              cutCoordCssPx: cut.imageCoordCssPx,
+              measurements: {
+                runLengthCssPx: cut.runLengthCssPx,
+                maxStepDelta: cut.maxStepDelta,
+                maxKinkRatio: cut.maxKinkRatio,
+                meanShadowBefore: cut.meanShadowBefore,
+                meanShadowAfter: cut.meanShadowAfter,
+                outerShadowDelta: round2(outerShadowDelta),
+                backdropIsolated: 1,
+                scale,
+              },
+            });
+          }
+        }
+      }
+    } else {
+      const bg = sampleOuterBackground(image, frame, marginDev, sideExtendU, sideExtendV, options.maxBackdropSpread);
+      if (!bg) {
+        outerReason = "could not sample outer background around corner";
+      } else if (!bg.uniform) {
+        outerReason = `non-uniform or busy backdrop around corner (outer rim spread ${bg.spread} > ${options.maxBackdropSpread}); pass options.backdrop (same scene without target shadow) to isolate shadow continuity`;
+      } else {
+        const cBg = bg.color;
+        const uMin = -sideExtendU;
+        const uMax = Math.round(radiusDev + marginDev);
+        const vMin = -sideExtendV;
+        const vMax = Math.round(radiusDev + marginDev);
+        const uLen = uMax - uMin + 1;
+        const vLen = vMax - vMin + 1;
+        const grid = new Float32Array(uLen * vLen);
+        const valid = new Uint8Array(uLen * vLen);
+        let validCount = 0;
+
+        for (let vi = 0; vi < vLen; vi++) {
+          const v = vMin + vi + 0.5;
+          for (let ui = 0; ui < uLen; ui++) {
+            const u = uMin + ui + 0.5;
+            const dist = signedDistFromBoundary(u, v, radiusDev, shape);
+            if (dist <= edgeGuard) continue;
+            // Exclude pixels that could belong to a squircle curve when shape is `"auto"`.
+            if (shape === "auto" && u > 0 && v > 0) {
+              const sqDist = signedDistFromBoundary(u, v, radiusDev, "squircle");
+              if (sqDist <= edgeGuard) continue;
+            }
+            const px = rgbAt(image, toImageX(frame, u), toImageY(frame, v));
+            if (!px) continue;
+            const delta = maxChannelDelta(px, cBg);
+            const idx = vi * uLen + ui;
+            grid[idx] = delta;
+            valid[idx] = 1;
+            validCount++;
+            if (delta > outerShadowDelta) outerShadowDelta = delta;
+          }
+        }
+
+        if (validCount > 0 && outerShadowDelta >= options.minShadowVisibility) {
+          const { cutoffs, evaluatedLines } = detectAxisCutoffs(grid, valid, uMin, vMin, uLen, vLen, frame, "outer", options, false);
+          if (evaluatedLines === 0) {
+            outerReason = "insufficient valid outer shadow stencil samples; increase marginPx";
+          } else {
+            outerChecked = true;
+            for (const cut of cutoffs) {
+              findings.push({
+                measure: "cornerShadowCutoff",
+                target: target.id,
+                corner: frame.corner,
+                zone: "outer",
+                axis: cut.axis,
+                cutDirection: cut.direction,
+                cutCoordPx: cut.imageCoordPx,
+                cutCoordCssPx: cut.imageCoordCssPx,
+                measurements: {
+                  runLengthCssPx: cut.runLengthCssPx,
+                  maxStepDelta: cut.maxStepDelta,
+                  maxKinkRatio: cut.maxKinkRatio,
+                  meanShadowBefore: cut.meanShadowBefore,
+                  meanShadowAfter: cut.meanShadowAfter,
+                  outerShadowDelta: round2(outerShadowDelta),
+                  backdropIsolated: 0,
+                  scale,
+                },
+              });
+            }
+          }
         }
       }
     }
@@ -750,7 +992,7 @@ function inspectCornerShadow(
       }
     }
     const innerRef = medianRgb(deepSamples) ?? cIn;
-    if (innerRef) {
+    if (hasBackdrop || innerRef) {
       const uMin = -innerPadU;
       const uMax = Math.round(radiusDev);
       const vMin = -innerPadV;
@@ -762,14 +1004,16 @@ function inspectCornerShadow(
       let validCount = 0;
 
       for (let vi = 0; vi < vLen; vi++) {
-        const v = vMin + vi;
+        const v = vMin + vi + 0.5;
         for (let ui = 0; ui < uLen; ui++) {
-          const u = uMin + ui;
+          const u = uMin + ui + 0.5;
           const dist = signedDistFromBoundary(u, v, radiusDev, shape);
           if (dist >= -innerGuard) continue;
           const px = rgbAt(image, toImageX(frame, u), toImageY(frame, v));
           if (!px) continue;
-          const delta = maxChannelDelta(px, innerRef);
+          const ref = hasBackdrop ? rgbAt(backdrop, toImageX(frame, u), toImageY(frame, v)) : innerRef;
+          if (!ref) continue;
+          const delta = maxChannelDelta(px, ref);
           const idx = vi * uLen + ui;
           grid[idx] = delta;
           valid[idx] = 1;
@@ -779,28 +1023,31 @@ function inspectCornerShadow(
       }
 
       if (validCount > 0 && innerShadowDelta >= options.minShadowVisibility) {
-        innerChecked = true;
-        const cutoffs = detectAxisCutoffs(grid, valid, uMin, vMin, uLen, vLen, frame, "inner", options);
-        for (const cut of cutoffs) {
-          findings.push({
-            measure: "cornerShadowCutoff",
-            target: target.id,
-            corner: frame.corner,
-            zone: "inner",
-            axis: cut.axis,
-            cutDirection: cut.direction,
-            cutCoordPx: cut.imageCoordPx,
-            cutCoordCssPx: cut.imageCoordCssPx,
-            measurements: {
-              runLengthCssPx: cut.runLengthCssPx,
-              maxStepDelta: cut.maxStepDelta,
-              maxKinkRatio: cut.maxKinkRatio,
-              meanShadowBefore: cut.meanShadowBefore,
-              meanShadowAfter: cut.meanShadowAfter,
-              innerShadowDelta: round2(innerShadowDelta),
-              scale,
-            },
-          });
+        const { cutoffs, evaluatedLines } = detectAxisCutoffs(grid, valid, uMin, vMin, uLen, vLen, frame, "inner", options, hasBackdrop);
+        if (evaluatedLines > 0) {
+          innerChecked = true;
+          for (const cut of cutoffs) {
+            findings.push({
+              measure: "cornerShadowCutoff",
+              target: target.id,
+              corner: frame.corner,
+              zone: "inner",
+              axis: cut.axis,
+              cutDirection: cut.direction,
+              cutCoordPx: cut.imageCoordPx,
+              cutCoordCssPx: cut.imageCoordCssPx,
+              measurements: {
+                runLengthCssPx: cut.runLengthCssPx,
+                maxStepDelta: cut.maxStepDelta,
+                maxKinkRatio: cut.maxKinkRatio,
+                meanShadowBefore: cut.meanShadowBefore,
+                meanShadowAfter: cut.meanShadowAfter,
+                innerShadowDelta: round2(innerShadowDelta),
+                backdropIsolated: hasBackdrop ? 1 : 0,
+                scale,
+              },
+            });
+          }
         }
       }
     }
@@ -811,7 +1058,9 @@ function inspectCornerShadow(
     outerShadowDelta: round2(outerShadowDelta),
     innerShadowDelta: round2(innerShadowDelta),
     measured,
-    ...(!measured ? { reason: `no visible shadow ink >= ${options.minShadowVisibility} detected in ${shadowZone} corner zone` } : {}),
+    ...(!measured
+      ? { reason: outerReason ?? `no visible shadow ink >= ${options.minShadowVisibility} detected in ${shadowZone} corner zone` }
+      : {}),
     findings,
   };
 }
@@ -988,6 +1237,9 @@ export function measureCornerContinuity(
     minMissingArcFraction: userOptions.minMissingArcFraction ?? DEFAULTS.minMissingArcFraction,
     minArcCoverageRatio: userOptions.minArcCoverageRatio ?? DEFAULTS.minArcCoverageRatio,
     requireAllCorners: userOptions.requireAllCorners ?? DEFAULTS.requireAllCorners,
+    minOuterMarginPx: userOptions.minOuterMarginPx,
+    maxBackdropSpread: userOptions.maxBackdropSpread ?? DEFAULTS.maxBackdropSpread,
+    backdrop: userOptions.backdrop,
   };
 
   const findings: CornerContinuityFinding[] = [];
@@ -1025,6 +1277,24 @@ export function measureCornerContinuity(
     image.data.length < image.width * image.height * 4
   ) {
     const reason = "invalid or truncated pixel buffer";
+    return {
+      measures: {},
+      unmeasured: { cornerShadowCutoff: reason, cornerBorderGap: reason },
+      findings,
+      visibility,
+      measuredCorners,
+      completeness: { cornerShadowCutoff: emptyCompleteness(reason), cornerBorderGap: emptyCompleteness(reason) },
+      skipped,
+    };
+  }
+
+  if (
+    options.backdrop &&
+    (options.backdrop.width !== image.width ||
+      options.backdrop.height !== image.height ||
+      options.backdrop.data.length < options.backdrop.width * options.backdrop.height * 4)
+  ) {
+    const reason = "backdrop pixel buffer dimensions do not match image";
     return {
       measures: {},
       unmeasured: { cornerShadowCutoff: reason, cornerBorderGap: reason },
@@ -1351,3 +1621,58 @@ export function collectCornerContinuityTargets(
 
   return targets;
 }
+
+/**
+ * Strips blurred or offset elevation shadow layers (`x !== 0 || y !== 0 || blur !== 0`) from a computed CSS
+ * `box-shadow` string while preserving zero-blur hairline spread rings (`0px 0px 0px Npx`, such as Tailwind's
+ * `ring-1`). Returns `"none"` when no hairline ring layers remain.
+ *
+ * Use this when capturing a same-scene `backdrop` screenshot for {@link measureCornerContinuity} so crisp
+ * `box-shadow` rings stay identical between `image` and `backdrop` and only real elevation shadows appear in
+ * `|image - backdrop|`.
+ */
+export function suppressElevationShadows(boxShadow: string): string {
+  const trimmed = boxShadow.trim();
+  if (trimmed === "" || trimmed === "none") return "none";
+
+  // Split comma-separated shadow layers without splitting inside color functions like rgba(...) or oklch(...).
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      const part = trimmed.slice(start, i).trim();
+      if (part) layers.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = trimmed.slice(start).trim();
+  if (tail) layers.push(tail);
+
+  const kept: string[] = [];
+  for (const layer of layers) {
+    // Strip parenthesized color functions and named color/keyword tokens so only the 2..4 CSS length values remain.
+    let withoutParens = "";
+    let d = 0;
+    for (let i = 0; i < layer.length; i++) {
+      const ch = layer[i];
+      if (ch === "(") d++;
+      else if (ch === ")") d = Math.max(0, d - 1);
+      else if (d === 0) withoutParens += ch;
+    }
+    const tokens = withoutParens
+      .split(/\s+/)
+      .filter((token) => /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%)?$/.test(token));
+    if (tokens.length < 2) continue;
+    const x = Number.parseFloat(tokens[0]!) || 0;
+    const y = Number.parseFloat(tokens[1]!) || 0;
+    const blur = tokens.length >= 3 ? Number.parseFloat(tokens[2]!) || 0 : 0;
+    if (x === 0 && y === 0 && blur === 0) kept.push(layer);
+  }
+
+  return kept.length > 0 ? kept.join(", ") : "none";
+}
+
