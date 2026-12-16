@@ -1,4 +1,4 @@
-export { caretRect, filterItems, findMatch, matchAt };
+export { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt };
 export type { AutocompleteMatch };
 
 // The caret arithmetic and DOM edits Autocomplete uses, apart from the component so its file
@@ -31,20 +31,32 @@ interface AutocompleteMatch {
 function findMatch(
   text: string,
   caret: number,
-  triggers: ReadonlyArray<{ char: string; allowSpaces?: boolean | undefined; minQueryLength?: number | undefined }>,
+  triggers: ReadonlyArray<{ char: string; allowSpaces?: boolean | undefined; minQueryLength?: number | undefined; queryPattern?: RegExp | undefined }>,
 ): AutocompleteMatch | null {
   for (let start = caret - 1; start >= 0; start -= 1) {
     const character = text[start]!;
     if (character === "\n") return null;
     const trigger = triggers.findIndex((candidate) => candidate.char === character);
     if (trigger !== -1 && (start === 0 || /[\s([{"'“‘]/.test(text[start - 1]!))) {
-      const { allowSpaces, minQueryLength = 0 } = triggers[trigger]!;
+      const { allowSpaces, minQueryLength = 0, queryPattern } = triggers[trigger]!;
       const query = text.slice(start + 1, caret);
       if (/^\s/.test(query) || (!allowSpaces && /\s/.test(query)) || query.length < minQueryLength) return null;
+      if (queryPattern && query !== "" && !queryPattern.test(query)) return null;
       return { trigger, start, query };
     }
   }
   return null;
+}
+
+/**
+ * Whether `text` holds any trigger's character. Text without one has no match, so plain typing
+ * skips the search for a match and the caret read it needs, and Autocomplete mounts no list for it.
+ *
+ * @internal
+ * @claim "Text without one has no match" registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete plain typing > reads no caret and mounts no list while the text holds no trigger character)
+ */
+function hasAutocompleteTrigger(text: string, triggers: ReadonlyArray<{ char: string }>): boolean {
+  return triggers.some((trigger) => text.includes(trigger.char));
 }
 
 /**
@@ -140,4 +152,9 @@ function caretRect(control: HTMLTextAreaElement | HTMLInputElement, index: numbe
   const height = marker.offsetHeight;
   mirror.remove();
   return new DOMRect(left, top, 0, height);
+}
+
+/** Whether matches a and b name the same place in the text: both absent, or the same trigger, start and query. */
+export function sameAutocompleteMatch(a: AutocompleteMatch | null, b: AutocompleteMatch | null) {
+  return a === b || (a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query);
 }

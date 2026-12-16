@@ -8,6 +8,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { EditSheet, type EditSheetProps } from "@/registry/ouro/components/ouro/form/edit-sheet";
 import { Form, type FormErrors } from "@/registry/ouro/components/ouro/form/form";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -402,6 +403,8 @@ describe("EditSheet", () => {
 
   it("is a bottom sheet on a phone, through Dialog", async () => {
     await page.viewport(390, 844);
+    // An overlay opened before the sheet's code is here keeps its wide form until it closes (sheet-loader.ts): load it first.
+    await loadSheet();
     await open();
     expect(popup()!.getAttribute("data-ouro-presentation")).toBe("sheet");
     expect(popup()!.querySelector("form")).not.toBeNull();
@@ -639,6 +642,7 @@ describe("EditSheet with unsaved edits (review fix round 1, rulings 4 and 5)", (
 
   it.skipIf(server.browser !== "chromium")("asks before a swipe down on the phone sheet discards edits, and stays open", async () => {
     await page.viewport(390, 844);
+    await loadSheet();
     await open();
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Soup");
     (document.activeElement as HTMLElement).blur();

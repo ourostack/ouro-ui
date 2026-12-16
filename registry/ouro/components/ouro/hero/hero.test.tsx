@@ -788,6 +788,186 @@ describe("Hero", () => {
     expect(plain.map((twin) => twin.loading)).toEqual(["lazy", "lazy"]);
   });
 
+  it("copies the other twin's addresses when the scheme changes on server HTML that never hydrates", async () => {
+    const serve = (node: ReactNode, className?: string) => {
+      const host = document.createElement("div");
+      if (className) host.className = className;
+      document.body.append(host);
+      mounted.push(host);
+      host.append(document.createRange().createContextualFragment(renderToString(node)));
+      return {
+        host,
+        images: [...host.querySelectorAll("img")],
+        sources: [...host.querySelectorAll("source")],
+      };
+    };
+    const daySource = svg(768, 288);
+    const nightSource = `${svg(768, 288)}%3C!--night-source--%3E`;
+    const daySrcSet = `${wide.src} 1536w`;
+    const nightSrcSet = `${night.src} 1536w`;
+    const twins: HeroPictures = {
+      light: { ...wide, srcSet: daySrcSet, priority: true, sources: [{ srcSet: daySource, type: "image/svg+xml" }] },
+      dark: { ...night, srcSet: nightSrcSet, priority: true, sources: [{ srcSet: nightSource, type: "image/svg+xml" }] },
+    };
+
+    // Light to dark via the .dark class on <html>.
+    const lightStart = serve(<Hero title="Day to night" picture={twins} />);
+    const [lightImg1, darkImg1] = lightStart.images;
+    const [lightSrc1, darkSrc1] = lightStart.sources;
+    expect(lightImg1!.getAttribute("src")).toBe(wide.src);
+    expect(lightImg1!.getAttribute("srcset")).toBe(daySrcSet);
+    expect(lightSrc1!.getAttribute("srcset")).toBe(daySource);
+    expect(darkImg1!.hasAttribute("src")).toBe(false);
+    expect(darkImg1!.hasAttribute("srcset")).toBe(false);
+    expect(darkSrc1!.hasAttribute("srcset")).toBe(false);
+
+    // An unrelated attribute change on <html> leaves the hidden twin empty.
+    document.documentElement.setAttribute("data-unrelated", "1");
+    await Promise.resolve();
+    expect(darkImg1!.hasAttribute("src")).toBe(false);
+    expect(darkSrc1!.hasAttribute("srcset")).toBe(false);
+    document.documentElement.removeAttribute("data-unrelated");
+
+    document.documentElement.classList.add("dark");
+    await expect.poll(() => darkImg1!.getAttribute("src")).toBe(night.src);
+    expect(darkImg1!.getAttribute("srcset")).toBe(nightSrcSet);
+    expect(darkSrc1!.getAttribute("srcset")).toBe(nightSource);
+    await expect.poll(() => darkImg1!.complete && darkImg1!.naturalWidth > 0).toBe(true);
+
+    // Dark to light via removing the .dark class on <html>.
+    const darkStart = serve(<Hero title="Night to day" picture={twins} />);
+    const [lightImg2, darkImg2] = darkStart.images;
+    const [lightSrc2, darkSrc2] = darkStart.sources;
+    expect(darkImg2!.getAttribute("src")).toBe(night.src);
+    expect(darkSrc2!.getAttribute("srcset")).toBe(nightSource);
+    expect(lightImg2!.hasAttribute("src")).toBe(false);
+    expect(lightImg2!.hasAttribute("srcset")).toBe(false);
+    expect(lightSrc2!.hasAttribute("srcset")).toBe(false);
+
+    document.documentElement.classList.remove("dark");
+    await expect.poll(() => lightImg2!.getAttribute("src")).toBe(wide.src);
+    expect(lightImg2!.getAttribute("srcset")).toBe(daySrcSet);
+    expect(lightSrc2!.getAttribute("srcset")).toBe(daySource);
+    await expect.poll(() => lightImg2!.complete && lightImg2!.naturalWidth > 0).toBe(true);
+
+    // Custom dark variant via data-theme and system prefers-color-scheme, with no .dark class.
+    const style = document.createElement("style");
+    style.textContent = String.raw`
+      [data-theme="dark"] .hero-custom-scheme .dark\:hidden { display: none; }
+      [data-theme="dark"] .hero-custom-scheme .dark\:block { display: block; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .hero-custom-scheme .dark\:hidden { display: none; }
+        :root:not([data-theme="light"]) .hero-custom-scheme .dark\:block { display: block; }
+      }
+    `;
+    document.head.append(style);
+    try {
+      await commands.emulateMedia({ colorScheme: "light" });
+      const attrHero = serve(<Hero title="Data theme" picture={twins} />, "hero-custom-scheme");
+      expect(attrHero.images[1]!.hasAttribute("src")).toBe(false);
+      document.documentElement.setAttribute("data-theme", "dark");
+      await expect.poll(() => attrHero.images[1]!.getAttribute("src")).toBe(night.src);
+      expect(attrHero.sources[1]!.getAttribute("srcset")).toBe(nightSource);
+      await expect.poll(() => attrHero.images[1]!.complete && attrHero.images[1]!.naturalWidth > 0).toBe(true);
+      document.documentElement.removeAttribute("data-theme");
+
+      // System prefers-color-scheme: light to dark, then dark to light.
+      const mediaDayToNight = serve(<Hero title="Media day to night" picture={twins} />, "hero-custom-scheme");
+      expect(mediaDayToNight.images[1]!.hasAttribute("src")).toBe(false);
+      await commands.emulateMedia({ colorScheme: "dark" });
+      await expect.poll(() => mediaDayToNight.images[1]!.getAttribute("src")).toBe(night.src);
+      await expect.poll(() => mediaDayToNight.images[1]!.complete && mediaDayToNight.images[1]!.naturalWidth > 0).toBe(true);
+
+      const mediaNightToDay = serve(<Hero title="Media night to day" picture={twins} />, "hero-custom-scheme");
+      expect(mediaNightToDay.images[0]!.hasAttribute("src")).toBe(false);
+      await commands.emulateMedia({ colorScheme: "light" });
+      await expect.poll(() => mediaNightToDay.images[0]!.getAttribute("src")).toBe(wide.src);
+      await expect.poll(() => mediaNightToDay.images[0]!.complete && mediaNightToDay.images[0]!.naturalWidth > 0).toBe(true);
+    } finally {
+      style.remove();
+      document.documentElement.removeAttribute("data-theme");
+      await commands.emulateMedia({ colorScheme: "light" });
+    }
+  });
+
+  it("disconnects its scheme observers once both twins have addresses or after hydration", async () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const mqls: MediaQueryList[] = [];
+    const realMatchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+      const mql = realMatchMedia(query);
+      mqls.push(mql);
+      return mql;
+    });
+
+    const twins: HeroPictures = { light: { ...wide, priority: true }, dark: { ...night, priority: true } };
+    const serve = (node: ReactNode) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      host.append(document.createRange().createContextualFragment(renderToString(node)));
+      return host;
+    };
+
+    // After a theme switch populates the hidden twin, both observer and media listener detach.
+    serve(<Hero title="Cleanup switch" picture={twins} />);
+    const switchMql = mqls.at(-1)!;
+    expect(switchMql.onchange).toBeTypeOf("function");
+    const disconnectsBefore = disconnect.mock.calls.length;
+    document.documentElement.classList.add("dark");
+    await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(disconnectsBefore);
+    expect(switchMql.onchange).toBeNull();
+    document.documentElement.classList.remove("dark");
+
+    // After React hydrates, the observer and media listener detach without a theme switch.
+    const node = <Hero title="Cleanup hydrate" picture={twins} />;
+    const host = serve(node);
+    const hydrateMql = mqls.at(-1)!;
+    expect(hydrateMql.onchange).toBeTypeOf("function");
+    const disconnectsBeforeHydrate = disconnect.mock.calls.length;
+    const root = hydrateRoot(host, node);
+    roots.push(root);
+    await act(async () => {});
+    await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(disconnectsBeforeHydrate);
+    expect(hydrateMql.onchange).toBeNull();
+
+    // When a non-hydrated hero leaves the DOM, the observer and media listener detach immediately.
+    const removable = serve(<Hero title="Cleanup remove" picture={twins} />);
+    const removeMql = mqls.at(-1)!;
+    expect(removeMql.onchange).toBeTypeOf("function");
+    const disconnectsBeforeRemove = disconnect.mock.calls.length;
+    removable.remove();
+    await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(disconnectsBeforeRemove);
+    expect(removeMql.onchange).toBeNull();
+  });
+
+  it("marks data-loaded only for the currently shown twin after a mid-load scheme switch on static HTML", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const missingTwins: HeroPictures = {
+      light: { ...wide, src: "/hero-mid-switch-day-missing.avif", priority: true },
+      dark: { ...night, src: "/hero-mid-switch-night-missing.avif", priority: true },
+    };
+    host.append(document.createRange().createContextualFragment(renderToString(<Hero title="Mid-load switch" picture={missingTwins} />)));
+    const media = host.querySelector<HTMLElement>('[data-slot="media"]')!;
+    const [lightImg, darkImg] = [...media.querySelectorAll("img")];
+    expect(lightImg!.getAttribute("src")).toBe(missingTwins.light.src);
+    expect(darkImg!.hasAttribute("src")).toBe(false);
+    expect(media.hasAttribute("data-loaded")).toBe(false);
+
+    document.documentElement.classList.add("dark");
+    await expect.poll(() => darkImg!.getAttribute("src")).toBe(missingTwins.dark.src);
+
+    // A late load event from the now-hidden light twin must not mark the frame loaded.
+    lightImg!.dispatchEvent(new Event("load"));
+    expect(media.hasAttribute("data-loaded")).toBe(false);
+
+    // The newly shown dark twin's load event marks the frame loaded.
+    darkImg!.dispatchEvent(new Event("load"));
+    expect(media.getAttribute("data-loaded")).toBe("");
+  });
+
   it("holds neither twin's address in the HTML of a pair both priority, until the script copies the shown one's", () => {
     const twins = { light: { ...wide, priority: true }, dark: { ...night, priority: true } };
     // A template's content is inert: nothing in it loads, and its scripts do not run.
