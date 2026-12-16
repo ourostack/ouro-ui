@@ -1359,6 +1359,7 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
   useEffect(() => {
     const state = debounce.current;
     if (loading || query === "") {
+      // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
       if (state.timer !== null) clearTimeout(state.timer);
       state.timer = null;
       return;
@@ -1389,11 +1390,11 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
     };
     arm(400);
   }, [loading, query, count, label]);
-  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
   useEffect(() => () => {
     // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
     if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
     debounce.current.timer = null;
+    // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
   }, []);
   return (
     <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
