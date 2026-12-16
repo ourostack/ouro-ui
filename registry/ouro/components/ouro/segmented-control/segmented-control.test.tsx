@@ -153,6 +153,7 @@ describe("SegmentedControl", () => {
     expect(segments.map((segment) => segment.getAttribute("role"))).toEqual(["radio", "radio", "radio"]);
     expect(segments.map((segment) => segment.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(segments.some((segment) => segment.hasAttribute("aria-pressed"))).toBe(false);
+    expect(segments.map((segment) => segment.getAttribute("data-pressed"))).toEqual(["", null, null]);
     await expect.element(page.getByRole("radio", { name: "List" })).toBeChecked();
     await expect.element(page.getByText("View", { exact: true })).toBeVisible();
   });
@@ -826,6 +827,33 @@ describe("SegmentedControl development messages", () => {
     expect(warn.mock.calls[0]![0]).toBe(
       `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
     );
+  });
+
+  it.each([
+    ["enough room", 640, false],
+    ["too little room", 150, true],
+  ])("waits out a root that is 0px wide, then judges the room it gets: %s", async (_name, width, spills) => {
+    const theme = [{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }];
+    const ui = (room: number) => (
+      <div style={{ width: room }}>
+        <SegmentedControl label="Theme" hideLabel fullWidth items={theme} />
+      </div>
+    );
+    const r = await render(ui(0));
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // The root has no width yet, though its labels do: nothing spills from a control that has not been laid out.
+    expect(r.root.clientWidth).toBe(0);
+    expect(group.offsetWidth).toBeGreaterThan(0);
+    expect(warn).not.toHaveBeenCalled();
+    await r.rerender(ui(width));
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (spills) {
+      await expect.poll(() => warn.mock.calls.length).toBe(1);
+      expect(warn.mock.calls[0]![0]).toBe(
+        `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
+      );
+    } else expect(warn).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -193,6 +193,16 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
+  it("keeps a streaming code block's code where it is when the copy button arrives", async () => {
+    const view = await render(<Markdown streaming>{"```sh\nrecipes"}</Markdown>);
+    const code = () => view.parts("code")[0]!.querySelector("pre")!;
+    const open = code().getBoundingClientRect().top;
+    expect(view.parts("code")[0]!.querySelector("button")).toBeNull();
+    await view.rerender(<Markdown streaming>{"```sh\nrecipes\n```\n"}</Markdown>);
+    expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
+    expect(code().getBoundingClientRect().top).toBe(open);
+  });
+
   it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
     const reply = "Three dinners:\n\n| Dinner | Time | Oven |\n|:--|--:|:-:|\n| Roast squash with feta and thyme | 35 min | 200°C |\n| Dal | 30 min | no |\n\nDone.";
     const from = reply.indexOf("| Roast");
@@ -382,8 +392,10 @@ describe("Markdown", () => {
     await render(<Markdown source="hi">{""}</Markdown>);
     // @ts-expect-error allowHtml is not a prop.
     await render(<Markdown allowHtml>{""}</Markdown>);
+    // oxlint-disable react/no-danger-with-children -- the guessed prop is the point of this test
     // @ts-expect-error dangerouslySetInnerHTML is not a prop.
     await render(<Markdown dangerouslySetInnerHTML={{ __html: "<b>hi</b>" }}>{""}</Markdown>);
+    // oxlint-enable react/no-danger-with-children
     // @ts-expect-error children must be a string.
     const view = await render(<Markdown><b>hi</b></Markdown>);
     expect(view.root.childElementCount).toBe(0);

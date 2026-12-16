@@ -108,15 +108,11 @@ export const mismatchedShapes = (maps, labels) => {
 const mapKeys = ["statementMap", "fnMap", "branchMap"];
 const hitKeyOf = { statementMap: "s", fnMap: "f", branchMap: "b" };
 
-/** The total of a hit count, which is a plain number for a statement or function and an array of per-path counts for a branch. */
-const hitTotal = (hit) => (Array.isArray(hit) ? hit.reduce((sum, one) => sum + one, 0) : (hit ?? 0));
-
 /**
  * `fc`, with every map and hit-count entry trimmed to the ids `majorityFc` itself has, when `fc`'s
  * statement, function and branch maps repeat `majorityFc`'s own ids at `majorityFc`'s own locations
- * exactly and every id beyond them has zero hits everywhere; `null` when any of that isn't so (an id
- * `majorityFc` has at a different location, an id `majorityFc` lacks, or an extra id with even one
- * hit), which leaves the file to `mismatchedShapes`.
+ * exactly, however many hits the ids beyond them hold; `null` when that isn't so (an id `majorityFc`
+ * has at a different location, or an id `majorityFc` lacks), which leaves the file to `mismatchedShapes`.
  */
 const reconcileOne = (majorityFc, fc) => {
   for (const mapKey of mapKeys) {
@@ -125,8 +121,6 @@ const reconcileOne = (majorityFc, fc) => {
     const majorityIds = Object.keys(majorityMap);
     if (Object.keys(map).length <= majorityIds.length) return null;
     for (const id of majorityIds) if (!(id in map) || locationKey(map[id]) !== locationKey(majorityMap[id])) return null;
-    const hits = fc[hitKeyOf[mapKey]] ?? {};
-    for (const id of Object.keys(map)) if (!majorityIds.includes(id) && hitTotal(hits[id]) !== 0) return null;
   }
   const trimmed = { ...fc };
   for (const mapKey of mapKeys) {
@@ -140,19 +134,20 @@ const reconcileOne = (majorityFc, fc) => {
 
 /**
  * `maps`, with every shard's file that `mismatchedShapes` would flag reconciled to the majority
- * shape where that's safe (`reconcileOne`), so merging never runs on a file still in dispute. A
- * reconciled file's extra entries carry zero hits throughout, so trimming them cannot turn a
- * genuinely covered line, function or branch short: the shard's real measurement, whatever it is,
- * lives entirely in the entries the majority shape already accounts for. `@vitest/coverage-istanbul`
+ * shape where that's safe (`reconcileOne`), so merging never runs on a file still in dispute.
+ * Trimming a reconciled file's extra entries cannot make a line, function or branch look covered
+ * that no shard reached. `@vitest/coverage-istanbul`
  * instruments a file its browser projects never execute through its own "uncovered files" pass
  * (`getCoverageMapForUncoveredFiles`, which keeps its coverage in one instrumenter shared by every
  * project, admittedly "cannot be run parallel"), once per project that finds the file uncovered;
  * when two of a shard's projects race to do that for the same file, the second's instrumentation
  * lands at different (but equally unexecuted) locations in the one shard's map, inflating its shape
  * with a tail of zero-hit entries (flake log #2469, issues #3082 and #3171's earlier recurrences,
- * this one's root cause). A file whose extra entries disagree with the majority on a shared id, or
- * carry even one hit, is left for `mismatchedShapes` to fail loudly: a genuinely different
- * measurement, not a race's harmless duplicate.
+ * this one's root cause). A file whose extra entries disagree with the majority on a shared id is left for
+ * `mismatchedShapes` to fail loudly: a genuinely different measurement, not a race's duplicate. The
+ * second copy can also be executed, so its extra entries may hold hits (issue #6130); trimming them
+ * only discards hits, so the merged coverage of the file can fall but never rise, and a line only
+ * that copy reached shows up as short rather than passing.
  */
 export const reconcileDuplicateTails = (maps, labels) => {
   const byFile = new Map();
