@@ -22,7 +22,7 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
   const out = `feel-stability-test-output-${process.pid}`;
   const work = `feel-stability-test-work-${process.pid}`;
   try {
-    const run = await sweep(["--all", "--fixtures", "--out", out], work);
+    const run = await sweep(["--all", "--fixtures", "--workers", "2", "--out", out], work);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.equal(report.selected, 34);
@@ -59,6 +59,14 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
         assert.ok(found.length, `${engine} ${story} ${measure}`);
         assert.ok(found.every((f) => f.element && f.measurement && f.valuePx > 0 && f.frame > 0 && f.before && f.after));
       }
+      // A boot records when it mounted, when the observer first reported and which frame judged each finding, to read a flake against.
+      const shifted = report.runs.find((r) => r.engine === engine && r.story === "feel-fixture/BootShift" && r.phase === "boot");
+      assert.ok(shifted.trace.mountMs > 0, `${engine} mount time`);
+      assert.equal(typeof shifted.trace.sampledBeforeObserver, "boolean");
+      assert.ok(shifted.trace.frames.length > 0 && shifted.trace.frames.every((f) => f.sampleMs >= f.rafMs), `${engine} frames`);
+      assert.equal(shifted.trace.findings.length, shifted.result.details.filter((d) => d.phase === "boot").length);
+      assert.ok(shifted.trace.findings.every((f) => f.rafMs !== undefined && f.sampleMs >= f.rafMs), `${engine} finding frames`);
+      assert.ok(report.runs.filter((r) => r.engine === engine && r.phase !== "boot").every((r) => r.trace === undefined));
       // StreamStable's words arrive at its end and grow the page downward only: the page filling in, not a jump.
       assert.deepEqual(report.findings.filter((f) => f.engine === engine && /Stable$/.test(f.story)), []);
       assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/StreamStable" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));
@@ -78,11 +86,15 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
 
 test("layout stability shards the selected stories and rejects malformed shard specifications", async () => {
   const out = `feel-stability-shard-output-${process.pid}`;
+  const out2 = `feel-stability-shard-w2-output-${process.pid}`;
   const work = `feel-stability-shard-work-${process.pid}`;
   try {
     const invalid = await sweep(["--shard", "1/2junk"], work);
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.output, /--shard takes/);
+    const badWorkers = await sweep(["--workers", "0"], work);
+    assert.notEqual(badWorkers.status, 0);
+    assert.match(badWorkers.output, /--workers must be an integer from 1 to 8/);
     const run = await sweep(["--all", "--fixtures", "--engine", "chromium", "--shard", "2/2", "--out", out], work);
     // RingCut, the cut focus ring's fixture, falls in this shard, and an ungated sweep fails on its findings.
     assert.equal(run.status, 1, run.output);
@@ -90,8 +102,17 @@ test("layout stability shards the selected stories and rejects malformed shard s
     assert.deepEqual(report.errors, []);
     assert.equal(report.selected, 8);
     assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenShown", "feel-fixture/TallEndHidden"]);
+    // Parallel workers report the exact same stories, phases and findings in deterministic order.
+    const parallel = await sweep(["--all", "--fixtures", "--engine", "chromium", "--shard", "2/2", "--workers", "2", "--reuse-build", "--out", out2], work);
+    assert.equal(parallel.status, 1, parallel.output);
+    const report2 = JSON.parse(readFileSync(join(out2, "stability-report.json"), "utf8"));
+    assert.deepEqual(report2.errors, []);
+    assert.equal(report2.selected, report.selected);
+    assert.deepEqual(report2.runs.map((r) => [r.story, r.phase, r.target]), report.runs.map((r) => [r.story, r.phase, r.target]));
+    assert.deepEqual(report2.findings.map((f) => [f.story, f.phase, f.measure, f.element]), report.findings.map((f) => [f.story, f.phase, f.measure, f.element]));
   } finally {
     rmSync(out, { recursive: true, force: true });
+    rmSync(out2, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
   }
 });

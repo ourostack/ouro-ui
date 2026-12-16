@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { Badge } from "../registry/ouro/components/ouro/badge/badge";
+import { Button } from "../registry/ouro/components/ouro/button/button";
+import { PaneHeader } from "../registry/ouro/components/ouro/pane-header/pane-header";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
+import { Toolbar } from "../registry/ouro/components/ouro/toolbar/toolbar";
 import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
@@ -11,7 +14,7 @@ import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-g
 import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, pressOpener, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
 
 const waitOptions = { timeout: 10_000, interval: 20 };
 
@@ -46,6 +49,7 @@ async function scrollSettled(): Promise<void> {
 async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
   const panes = readingPanes(scope, pagePanes);
   const positions = panes.map((pane) => pane.scrollTop);
+  let restored = false;
   try {
     for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
       for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
@@ -53,8 +57,14 @@ async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number)
       capture(fraction);
     }
   } finally {
-    panes.forEach((pane, index) => { pane.scrollTop = positions[index]!; });
+    panes.forEach((pane, index) => {
+      if (pane.scrollTop !== positions[index]!) {
+        pane.scrollTop = positions[index]!;
+        restored = true;
+      }
+    });
   }
+  if (restored) await scrollSettled();
 }
 
 async function closeReadingOverlay(popup: HTMLElement): Promise<void> {
@@ -93,11 +103,7 @@ function finishPortalTransitions(portal: HTMLElement): void {
 }
 
 async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
-  const popup = openPopup()!;
+  const popup = await pressOpener(opener);
   await finishOverlayTransitions(popup);
   const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
   // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an
@@ -356,9 +362,68 @@ describe("chrome check fixtures", () => {
     ["labelGrouping", "label-outside-active-item"],
     ["agentPresence", "agent-with-presence"],
     ["agentPresence", "agent-heavy-backing"],
+    ["opaqueScrollShelf", "shelf-opaque-cliff"],
+    ["opaqueScrollShelf", "shelf-pushed-floating-pills"],
+    ["opaqueScrollShelf", "shelf-unexplained-allow"],
+    ["opaqueScrollShelf", "shelf-bottom-cliff"],
+    ["opaqueScrollShelf", "veil-composer-backing"],
+    ["opaqueScrollShelf", "veil-sticky-strip"],
+    ["opaqueScrollShelf", "veil-fade-bottom"],
+    ["opaqueScrollShelf", "veil-fade-top"],
+    ["ghostAvatarGutter", "ghost-gutter-avatarless"],
+    ["floatingPlaneTangent", "floating-composer-tangent"],
+    ["floatingPlaneTangent", "floating-composer-asymmetric"],
+    ["floatingPlaneTangent", "floating-composer-incoming-only-tangent"],
   ] as const)("%s identifies %s", async (measure, fixtureName) => {
     await fixture(fixtureName);
     expect(chromeChecks[measure]().length).toBeGreaterThan(0);
+  });
+
+  it("tells a ghost avatar gutter apart from an avatar-bearing list and catches floating composer edge tangents and asymmetry", async () => {
+    await fixture("ghost-gutter-avatarless");
+    const ghost = chromeChecks.ghostAvatarGutter();
+    expect(ghost).toHaveLength(1);
+    expect(ghost[0]!.measurements).toMatchObject({ gutterWidthPx: 32, visibleAvatars: 0, asymmetryPx: 40 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-tangent");
+    const tangent = chromeChecks.floatingPlaneTangent();
+    expect(tangent).toHaveLength(1);
+    expect(tangent[0]!.measurements).toMatchObject({ leftOverhangPx: 0, rightOverhangPx: 0, tangentOrWider: 1, asymmetric: 0 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-asymmetric");
+    const asymmetric = chromeChecks.floatingPlaneTangent();
+    expect(asymmetric).toHaveLength(1);
+    expect(asymmetric[0]!.measurements).toMatchObject({ leftOverhangPx: 32, rightOverhangPx: 12, asymmetryPx: 20, tangentOrWider: 0, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-incoming-only-tangent");
+    const columnTangent = chromeChecks.floatingPlaneTangent();
+    expect(columnTangent).toHaveLength(1);
+    expect(columnTangent[0]!.measurements).toMatchObject({ leftOverhangPx: 16, rightOverhangPx: 0, asymmetryPx: 16, columnEdge: 1, tangentOrWider: 1, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+  });
+
+  it("tells a bottom shelf, a solid backing over content and a fade over content apart", async () => {
+    for (const [name, expected] of [
+      ["shelf-bottom-cliff", { opaqueShelf: 1, bottomEdge: 1 }],
+      ["veil-composer-backing", { opaqueVeil: 1, fadeVeil: 0, backsControl: 1, bottomEdge: 1 }],
+      ["veil-sticky-strip", { opaqueVeil: 1, fadeVeil: 0, backsControl: 0, bottomEdge: 0 }],
+      ["veil-fade-bottom", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 1 }],
+      ["veil-fade-top", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 0 }],
+    ] as const) {
+      await fixture(name);
+      const findings = chromeChecks.opaqueScrollShelf();
+      expect(findings, name).toHaveLength(1);
+      expect(findings[0]!.measurements, name).toMatchObject(expected);
+      await act(async () => roots.pop()!.unmount());
+      hosts.pop()!.remove();
+    }
   });
 
   it("reports zero for every clean chrome fixture", async () => {
@@ -373,6 +438,22 @@ describe("chrome check fixtures", () => {
       ["elevationMismatch", "elevation-clean"],
       ["textOffCenter", "text-clean"],
       ["agentPresence", "agent-clean"],
+      ["opaqueScrollShelf", "shelf-bordered-toolbar"],
+      ["opaqueScrollShelf", "shelf-shadowed-bar"],
+      ["opaqueScrollShelf", "shelf-glass-blur"],
+      ["opaqueScrollShelf", "shelf-mask-fade"],
+      ["opaqueScrollShelf", "shelf-floating-over-scrollport"],
+      ["opaqueScrollShelf", "shelf-allowed"],
+      ["opaqueScrollShelf", "shelf-bottom-bordered"],
+      ["opaqueScrollShelf", "veil-floating-card"],
+      ["opaqueScrollShelf", "veil-glass-bar"],
+      ["opaqueScrollShelf", "veil-allowed"],
+      ["ghostAvatarGutter", "ghost-gutter-clean-pair"],
+      ["ghostAvatarGutter", "ghost-gutter-with-avatars"],
+      ["ghostAvatarGutter", "ghost-gutter-allowed"],
+      ["floatingPlaneTangent", "floating-composer-clean"],
+      ["floatingPlaneTangent", "floating-composer-incoming-only-clean"],
+      ["floatingPlaneTangent", "floating-composer-allowed"],
     ] as const) {
       await fixture(fixtureName);
       expect(chromeChecks[measure]()).toEqual([]);
@@ -487,7 +568,7 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
-  it("reports all six counts and the element-level evidence", async () => {
+  it("reports all seven counts and the element-level evidence", async () => {
     await fixture("text-high");
     const report = measureChrome();
     expect(Object.keys(report.measures)).toEqual([
@@ -497,6 +578,9 @@ describe("chrome check fixtures", () => {
       "elevationMismatch",
       "textOffCenter",
       "agentPresence",
+      "opaqueScrollShelf",
+      "ghostAvatarGutter",
+      "floatingPlaneTangent",
     ]);
     for (const [name, findings] of Object.entries(report.evidence)) {
       expect(report.measures[name]).toBe(findings.length);
@@ -506,6 +590,122 @@ describe("chrome check fixtures", () => {
         expect(entry.bounds.width).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it("passes Ouro PaneHeader floating/flush and bordered Toolbar while catching a shelf pushing PaneHeader floating", async () => {
+    const mount = async (node: Parameters<Root["render"]>[0]) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      await act(async () => root.render(node));
+      await settle();
+    };
+
+    // Clean: PaneHeader floating overlaid directly over a full-bleed scrollport
+    await mount(
+      <div style={{ position: "relative", width: 420, height: 320, background: "var(--background)" }}>
+        <PaneHeader floating title="Design review" actions={<Button size="sm">Share</Button>} className="absolute inset-x-0 top-0 z-10" />
+        <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: "72px 16px 16px" }}>Thread messages</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: PaneHeader flush scrolled above a scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 320, background: "var(--background)" }}>
+        <PaneHeader flush scrolled title="Calendar" actions={<Button size="sm">New event</Button>} />
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: 16 }}>Event schedule</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: bordered Toolbar above a scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 320, background: "var(--background)" }}>
+        <div style={{ borderBottom: "1px solid var(--border)", background: "var(--background)", padding: "6px 12px" }}>
+          <Toolbar label="Formatting" items={[{ label: "Bold", onClick: () => {} }]} />
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: 16 }}>Document body</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Fail: 48px opaque shelf above a pane that already has PaneHeader floating
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 360, background: "var(--background)" }}>
+        <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+          <Button size="sm" variant="plain">Sidebar</Button>
+        </div>
+        <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+          <PaneHeader floating title="Design review" actions={<Button size="sm">Share</Button>} className="absolute inset-x-0 top-0 z-10" />
+          <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+            <div style={{ height: 640, padding: "72px 16px 16px" }}>Thread messages</div>
+          </div>
+        </div>
+      </div>,
+    );
+    const findings = chromeChecks.opaqueScrollShelf();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.measurements.opaqueShelf).toBe(1);
+    expect(findings[0]!.measurements.pushedFloatingPills).toBe(1);
+    expect(findings[0]!.measurements.shelfHeight).toBe(48);
+
+    // Clean: unscrolled PaneHeader flush sticky inside its scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ width: 420, height: 320, overflowY: "auto", background: "var(--background)" }}>
+        <PaneHeader flush title="Calendar" className="sticky top-0 z-1" />
+        <div style={{ height: 640, padding: 16 }}>Event schedule</div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: transparent header on a shared container (as in Dialog/Sheet) and contrasting surface tint (as in Sidebar)
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", width: 300, height: 300, background: "var(--popover)" }}>
+          <div style={{ height: 48, flexShrink: 0, padding: "12px 16px" }}>Dialog title</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}><div style={{ height: 600 }}>Body</div></div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", width: 300, height: 300, background: "var(--accent)" }}>
+          <div style={{ height: 56, flexShrink: 0, padding: "12px 16px", background: "var(--background)" }}>Workspace</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--accent)" }}><div style={{ height: 600 }}>Links</div></div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Fail: dark oklch opaque shelf matching the scrollport's dark oklch background
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "oklch(0.145 0 0)" }}>
+        <div style={{ height: 48, flexShrink: 0, padding: "0 12px", background: "oklch(0.145 0 0)", color: "#fff" }}>Dark shelf</div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "oklch(0.145 0 0)", color: "#fff" }}>
+          <div style={{ height: 600 }}>Dark thread</div>
+        </div>
+      </div>,
+    );
+    const darkFindings = chromeChecks.opaqueScrollShelf();
+    expect(darkFindings).toHaveLength(1);
+    expect(darkFindings[0]!.measurements.opaqueShelf).toBe(1);
   });
 
   it("keeps the count exact when evidence is capped", () => {

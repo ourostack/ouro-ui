@@ -819,6 +819,51 @@ describe("NavigationRail fit", () => {
     }
   });
 
+  it("fits its overflow right after its first commit, before any resize observer report", async () => {
+    let report = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          report = () => this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const rail = await render(null, tight);
+      const reads = watchLayoutReads();
+      rail.renderNow(<NavigationRail label="Main" items={many} currentPath="/chat" />);
+      reads.stop();
+      expect(reads.names()).toEqual([]);
+      expect(rail.more).toBeNull();
+      await Promise.resolve();
+      expect(rail.shown.map(labelOf)).toEqual(["Activity", "Chat", "Calendar", "More"]);
+      report();
+      expect(rail.shown.map(labelOf)).toEqual(["Activity", "Chat", "Calendar", "More"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves nothing to measure when it unmounts before its first fit", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = `height:${tight}px;display:flex;`;
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<NavigationRail label="Main" items={many} currentPath="/chat" />));
+    flushSync(() => root.unmount());
+    await Promise.resolve();
+    expect(host.querySelector('[data-ouro="navigation-rail"]')).toBeNull();
+  });
+
   it("fits again before paint when a label changes", async () => {
     const rail = await render(<NavigationRail label="Main" items={many} />, tight);
     // A label on two lines makes its row 68px tall, so Calendar no longer fits. No frame has passed, so no resize observer has run.
@@ -935,12 +980,14 @@ describe("NavigationRail fit", () => {
       document.fonts.dispatchEvent(new Event("loading"));
       await document.fonts.ready;
     });
-    // The first report reads the widths the rail keeps; a later one that finds them the same reads nothing more.
-    await report();
     const spy = vi.spyOn(HTMLElement.prototype, "getClientRects");
     try {
       await report();
       await report();
+      for (const count of [0, 10]) {
+        rail.renderNow(<NavigationRail label="Main" items={items.map((entry) => (entry.type !== "separator" && entry.label === "Activity" ? { ...entry, count } : entry))} />);
+        await report();
+      }
       expect(spy.mock.contexts.filter((element) => element === list)).toHaveLength(0);
     } finally {
       spy.mockRestore();
