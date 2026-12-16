@@ -1466,6 +1466,20 @@ describe("toast()", () => {
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps saying a toast waits while others still wait, and names its event ouro:toast-pending", async () => {
+    const heard = vi.fn();
+    window.addEventListener("ouro:toast-pending", heard);
+    onTestFinished(() => window.removeEventListener("ouro:toast-pending", heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    toast("First", { id: "first", duration: 0 });
+    toast("Second", { id: "second", duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
+    toast.dismiss("first");
+    expect(flag()).toBe(true);
+    toast.dismiss("second");
+    expect(flag()).toBeUndefined();
+  });
+
   it("warns when no Toaster mounts", async () => {
     // real clock: with no Toaster, no toast shows or counts down; the check for one runs a little later.
     for (const message of ["Nobody sees this", "Nor this"]) toast(message);
