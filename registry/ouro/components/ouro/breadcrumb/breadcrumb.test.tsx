@@ -25,7 +25,9 @@ async function render(node: ReactNode) {
     },
     /** The visible trail: each crumb's text, and "⋯" for the menu button. */
     get trail() {
-      return [...host.querySelectorAll<HTMLElement>("[data-ouro-breadcrumb-item]")].map((item) => item.textContent);
+      return [...host.querySelectorAll<HTMLElement>("[data-ouro-breadcrumb-item]")].map((item) =>
+        item.querySelector('[data-ouro-part="more"]') ? "⋯" : item.textContent,
+      );
     },
   };
 }
@@ -128,6 +130,14 @@ describe("Breadcrumb", () => {
     const { nav } = await render(<Breadcrumb items={long} label="Brotkrumen" moreLabel="Mehr" closeLabel="Schließen" />);
     expect(nav.getAttribute("aria-label")).toBe("Brotkrumen");
     await expect.element(page.getByRole("button", { name: "Mehr" })).toBeVisible();
+  });
+
+  it("draws the collapsed steps button as a centred three-dot icon rather than text", async () => {
+    const { nav } = await render(<Breadcrumb items={long} />);
+    const button = nav.querySelector<HTMLButtonElement>('[data-ouro-part="more"]')!;
+    expect(button.textContent).toBe("");
+    const dots = [...button.querySelectorAll("svg circle")].map((dot) => [dot.getAttribute("cx"), dot.getAttribute("cy")]);
+    expect(dots).toEqual([["2", "6"], ["6", "6"], ["10", "6"]]);
   });
 
   it("routes internal links through OuroProvider's linkComponent", async () => {
