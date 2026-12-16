@@ -2327,6 +2327,12 @@ test("a fragment name can carry the version with dashes for dots (ourostack/gate
   const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(result.state, "pr");
   assert.equal(repo.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0.md"), "---\ntitle: New parts\n---\nUses Ouro UI for Apple v0.9.0.\n");
+  // Ouro UI core and Ouro UI for Apple both released v1.13.0: the second update rewrote the first one's fragment
+  // instead of adding its own, and gatefold's changelog check failed it (ourostack/gatefold#1207).
+  const taken = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": JSON.stringify(rules), "changelog.d/ouro-ui-0-9-0.md": "Earlier.\n" });
+  await keepRepo(taken.gh, "o/r", RELEASES, {});
+  assert.equal(taken.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0.md"), "Earlier.\n");
+  assert.equal(taken.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0-2.md"), "---\ntitle: New parts\n---\nUses Ouro UI for Apple v0.9.0.\n");
 });
 
 test("the versions of ouro-ui-apple a Swift manifest takes, as SwiftPM reads them", () => {
