@@ -276,6 +276,24 @@ describe("Tooltip", () => {
     await expect.poll(() => tooltip()).toBeNull();
   });
 
+  it("lets Escape go on to the focused control when a hovered tooltip closes", async () => {
+    const seen: boolean[] = [];
+    await render(
+      <div onKeyDown={(event) => event.key === "Escape" && seen.push(event.defaultPrevented)}>
+        <input aria-label="Notes" />
+        <Tooltip content="Add to cookbook">
+          <Button>Save</Button>
+        </Tooltip>
+      </div>,
+    );
+    await userEvent.hover(trigger());
+    await shown();
+    document.querySelector<HTMLInputElement>("input")!.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => tooltip()).toBeNull();
+    expect(seen).toEqual([false]);
+  });
+
   it("takes the first Escape itself, so what holds the trigger sees only the next", async () => {
     const onKeyDown = vi.fn();
     await render(
