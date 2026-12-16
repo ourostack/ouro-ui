@@ -481,7 +481,7 @@ describe("ModelPicker search", () => {
     expect(positioner.dataset.align).toBe("start");
   });
   it("puts focus in the search of the Model list after a press on its row, and not after the pointer only passed over it", async () => {
-    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
     await open(trigger());
     await openRow("model");
     await expect.poll(() => document.activeElement).toBe(search());
