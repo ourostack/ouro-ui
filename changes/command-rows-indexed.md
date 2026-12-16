@@ -1,0 +1,1 @@
+- Command: its rows carry their position across the groups and its recents row watches its chips from a ref callback, so opening the palette draws one fewer render.

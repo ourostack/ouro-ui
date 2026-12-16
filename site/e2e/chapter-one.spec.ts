@@ -23,7 +23,9 @@ test.afterEach(() => stopWatching());
 async function open(page: Page): Promise<void> {
   await page.goto("nautilus/");
   await expect(page.locator("html[data-site-ready]")).toBeAttached();
-  await page.locator("#chapter-one").scrollIntoViewIfNeeded();
+  // Start at the chapter's top: scrollIntoViewIfNeeded centers the tall section, pushing the blueprint above the
+  // viewport and pulling Chapter II into its near-screen hydration margin.
+  await page.locator("#chapter-one").evaluate((element) => element.scrollIntoView({ block: "start", behavior: "instant" }));
   await expect(page.locator("#chapter-one[data-chapter-ready]")).toBeAttached();
   await scrollSettled(page);
 }
@@ -718,6 +720,10 @@ test("without reduced motion, each part is lowered into place and the launched s
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
+  // The plan starts whole in view and Chapter II stays unhydrated: centering the tall chapter pushed the blueprint
+  // above the viewport and pulled Chapter II into its near-screen hydration margin, stalling WebKit's hull transition.
+  await expect(plan(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#chapter-two[data-chapter-ready]")).toHaveCount(0);
   const offset = (part: string) => plan(page).locator(`[data-part='${part}']`).evaluate((group) => getComputedStyle(group).translate);
   expect(await offset("hull")).toBe("0px -6px");
   await job(page, "hull").click();

@@ -363,6 +363,11 @@ describe("drawScrollThumbs", () => {
     expect(box(y).height).toBeCloseTo(24, 0);
   });
 
+  it("draws a thumb whose length is whole pixels where the share in view is not", async () => {
+    const { y } = await scroller({ width: 100, height: 333 });
+    expect(box(y).height).toBe(Math.round(box(y).height));
+  });
+
   it("sits on the inline-end edge and runs from the inline start, right to left too", async () => {
     const { element, y, x } = await scroller({ width: 800, height: 400 }, "direction: rtl");
     const at = box(element);
