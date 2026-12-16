@@ -61,6 +61,19 @@ test("the motion sweep hovers a card of a stack again where it rests when the st
   }
 });
 
+test("the motion sweep hovers and presses a card that moves itself only once its own slide has ended, not once its easing's tail holds still (#6267)", { timeout: 300_000 }, async () => {
+  const { run, report } = await sweepStories(["LandsLate"]);
+  for (const motion of ["normal", "reduced"]) {
+    const lands = report.attempts.find((a) => a.story === "feel-reach-fixture/LandsLate" && a.interaction === "exercise" && a.motion === motion);
+    assert.ok(lands, run.output);
+    // The card lets presses through until its slide ends, long after its box stops moving a pixel a frame: both hovers and,
+    // in normal motion, all three presses reach it only when they wait for the slide's end.
+    const card = Object.entries(lands.controls).filter(([name]) => />button:0$/.test(name));
+    assert.deepEqual(card.map(([, counts]) => counts.hover), [2], JSON.stringify(lands));
+    if (motion === "normal") assert.deepEqual(card.map(([, counts]) => counts.click), [3], JSON.stringify(lands));
+  }
+});
+
 test("the motion sweep hovers and presses every link in a hover-opened panel without leaving the menu to close it", { timeout: 300_000 }, async () => {
   const { run, report } = await sweepStories(["HoverPanel"]);
   for (const motion of ["normal", "reduced"]) {
