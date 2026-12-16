@@ -516,6 +516,61 @@ describe("ConversationList windowing", () => {
     expectBand(pane, ["c0"]);
   });
 
+  it("keeps each overscan commit to four rows when two animation frames fire before React commits the first", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
+    const commits: { inView: number; outside: number }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node): node is HTMLElement => node instanceof HTMLElement)
+        .flatMap((node) => (node.matches('[data-ouro-part="row"]') ? [node] : [...node.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]));
+      if (added.length === 0) return;
+      const view = pane.getBoundingClientRect();
+      const reaches = (row: HTMLElement) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > Math.max(view.top, 0) && box.top < Math.min(view.bottom, innerHeight);
+      };
+      commits.push({ inView: added.filter(reaches).length, outside: added.filter((row) => !reaches(row)).length });
+    });
+    observer.observe(list, { childList: true, subtree: true });
+    const queued = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    const realRaf = window.requestAnimationFrame;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = ++nextId;
+      queued.set(id, cb);
+      return id;
+    });
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      queued.delete(id);
+    });
+    const take = () => {
+      const entry = queued.entries().next();
+      if (entry.done) return undefined;
+      queued.delete(entry.value[0]);
+      return entry.value[1];
+    };
+    try {
+      pane.scrollTop = 5000;
+      pane.dispatchEvent(new Event("scroll"));
+      const first = take();
+      expect(first).toBeTypeOf("function");
+      first!(16);
+      const second = take();
+      expect(second).toBeTypeOf("function");
+      second!(32);
+    } finally {
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+      for (const cb of queued.values()) realRaf.call(window, cb);
+    }
+    await expect.poll(() => (bandHolds(pane) ? "filled" : "filling")).toBe("filled");
+    observer.disconnect();
+    expect(Math.max(...commits.map((commit) => commit.outside))).toBeLessThanOrEqual(4);
+    expectBand(pane, ["c0"]);
+  });
+
   it("follows the scrolling pane, not a clipping box between it and the list", async () => {
     const { pane, ids } = await render(
       <div style={{ overflow: "hidden" }}>

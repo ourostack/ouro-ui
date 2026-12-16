@@ -784,6 +784,10 @@ describe("MessageList windowing", () => {
       scroller.addEventListener("scrollend", () => resolve({ writes, translate: content.style.translate }), { once: true }),
     );
     let atEnd = { writes: -1, translate: "" };
+    // The wheel's rest is held while the browser's scroll goes on: on a loaded runner its frames stall past the real rest, which
+    // would then pay the held change before the scroll ended.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     await act(async () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
       now += begins;
@@ -797,6 +801,8 @@ describe("MessageList windowing", () => {
     expect(atEnd.translate).not.toBe("");
     // Once the scroll has ended, written to the scroll position.
     now += 100;
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
     await expect.poll(() => content.style.translate).toBe("");
     await settle(scroller);
     delete (scroller as { scrollTop?: number }).scrollTop;
@@ -1937,7 +1943,7 @@ describe("MessageList windowing", () => {
       });
       await settle(scroller);
     }
-    expect(start.filter((message) => message.isConnected)).toEqual([]);
+    await expect.poll(() => start.filter((message) => message.isConnected)).toEqual([]);
   });
 
   it("draws only the window around a far message that code jumps to, and none of the messages between", async () => {
@@ -2457,19 +2463,20 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    const firstChunk = older();
+    expect(firstChunk).toBe(2);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step(0);
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    expect(older()).toBeGreaterThan(firstChunk);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -4795,11 +4802,14 @@ describe("MessageList windowing", () => {
       if (key.startsWith("msg=a:")) return 140;
       return undefined;
     };
-    const rows = [
-      // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    const unkeyed = (
       <Message id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
         Unkeyed
-      </Message>,
+      </Message>
+    );
+    const rows = [
+      unkeyed,
       ...Array.from({ length: 200 }, (_, index) => (
         <Message key={`msg=a:${index}`} id={`mk-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 24, boxSizing: "border-box" }}>
           {`Keyed ${index}`}

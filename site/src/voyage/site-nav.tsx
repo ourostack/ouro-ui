@@ -218,6 +218,7 @@ export function Head({ page, title, hint, current, end }: { page?: NavPage; titl
  * long before a person can open one: a page nobody ever points at the header on never pays for them. */
 let navPanels: typeof import("./nav-panels") | undefined;
 export const loadNavPanels = () => import("./nav-panels").then((module) => (navPanels = module));
+export const navPanelsLoaded = () => navPanels !== undefined;
 const LazyPlatformsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PlatformsPanel })));
 const LazyPartsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PartsPanel })));
 const LazyProofPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.ProofPanel })));
