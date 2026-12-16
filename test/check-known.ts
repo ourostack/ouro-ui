@@ -93,14 +93,6 @@ export const knownFindings: KnownFinding[] = [
       "BuildChip's trigger names the running build with its branch and short commit hash (a1b2c3d); it stays until #5444 decides how BuildChip keeps machine ids out of its accessible name.",
   },
   {
-    story: "EditSheet/DiscardPrompt",
-    rule: "unbidden-ring",
-    issue: 5008,
-    reason:
-      "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
-    sometimes: true,
-  },
-  {
     story: "Emoji/Placeholder",
     rule: "broken-image",
     issue: 1959,
