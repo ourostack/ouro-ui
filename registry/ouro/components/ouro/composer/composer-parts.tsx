@@ -1671,7 +1671,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
-            className="flex w-72 max-w-full flex-col gap-2"
+            className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               if (linkHref) endLinking(linkHref, linking.label !== linking.original ? linking.label.trim() || undefined : undefined);
