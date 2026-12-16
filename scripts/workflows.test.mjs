@@ -218,7 +218,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   const bin = join(work, "bin");
   const calls = join(work, "calls");
   mkdirSync(scripts);
-  mkdirSync(join(app, "src/components/ouro"), { recursive: true });
+  mkdirSync(join(app, "src/components/ouro/message"), { recursive: true });
   mkdirSync(join(app, "e2e/ouro"), { recursive: true });
   mkdirSync(join(work, "registry/ouro/components/ouro/message"), { recursive: true });
   mkdirSync(join(work, "registry/ouro/e2e/ouro"), { recursive: true });
@@ -233,7 +233,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   writeFileSync(join(work, "registry.json"), JSON.stringify({ items: [{ type: "registry:ui", name: "message" }] }));
   writeFileSync(join(work, "registry/ouro/components/ouro/message/component.json"), JSON.stringify({ components: ["message"] }));
   writeFileSync(join(work, "registry/ouro/e2e/ouro/message.spec.ts"), "");
-  writeFileSync(join(app, "src/components/ouro/message.test.tsx"), "");
+  writeFileSync(join(app, "src/components/ouro/message/message.test.tsx"), "");
   writeFileSync(join(app, "e2e/ouro/message.spec.ts"), "");
   writeFileSync(join(bin, "git"), '#!/usr/bin/env bash\nprintf "git %s\\n" "$*" >> "$CALLS"\nexit 1\n', { mode: 0o755 });
   writeFileSync(join(bin, "npx"), '#!/usr/bin/env bash\nprintf "npx %s\\n" "$*" >> "$CALLS"\n', { mode: 0o755 });
@@ -247,7 +247,7 @@ test("install shards run the prepared app's tests without reading the commit by 
       assert.equal(result.status, 0, `${variant}, reduced=${reduced}: ${result.stdout}\n${result.stderr}`);
       const ran = readFileSync(calls, "utf8");
       assert.doesNotMatch(ran, /^git /m);
-      assert.match(ran, reduced ? /^npx vitest run .*components\/ouro\/message\//m : /^npx vitest run .*src\/components\/ouro\/message\.test\.tsx/m);
+      assert.match(ran, /^npx vitest run .*src\/components\/ouro\/message\/message\.test\.tsx/m);
       assert.match(ran, /^npx playwright test .*e2e\/ouro\/message\.spec\.ts/m);
     }
   }
@@ -2923,10 +2923,37 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   assert.equal(watched.status, 0, watched.stderr);
   assert.match(watched.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --reporter=default --reporter=${escaped([join(root, "scripts/stall-reporter-default.mts")])} --reporter=${escaped([join(root, "scripts/quarantine-reporter.mts")])} ${escaped(mine)}$`, "m"));
   assert.doesNotMatch(all.stdout + shard.stdout, /stall-reporter/);
-  const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
-  assert.equal(some.status, 0, some.stderr);
-  assert.match(some.stdout, /^npx vitest run --maxWorkers=1 --passWithNoTests --shard=1\/3 components\/ouro\/checkbox\/$/m);
-  assert.match(some.stdout, /^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests --shard=1\/3 e2e\/ouro\/checkbox\.spec\.ts e2e\/ouro\/checkbox-group\.spec\.ts$/m);
+  const reducedFiles = ["src/components/ouro/checkbox/checkbox.test.tsx", "src/components/ouro/checkbox/checkbox.touch.test.tsx", "src/components/ouro/button/button.test.tsx"];
+  const reducedSpecs = ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/checkbox-group.spec.ts", "e2e/ouro/button.spec.ts"];
+  const selectedFiles = reducedFiles.slice(0, 2);
+  const selectedSpecs = reducedSpecs.slice(0, 2);
+  const seenFiles = [];
+  const seenSpecs = [];
+  for (let i = 1; i <= 3; i++) {
+    const share = installShare(selectedFiles, selectedSpecs, { index: i, count: 3 });
+    const some = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: `${i}/3` }, [...reducedFiles, ...reducedSpecs]);
+    assert.equal(some.status, 0, some.stderr);
+    assert.doesNotMatch(some.stdout, /--shard=/);
+    if (share.files.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --passWithNoTests ${escaped(share.files)}$`, "m"));
+      seenFiles.push(...share.files);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx vitest run/m);
+    }
+    if (share.specs.length > 0) {
+      assert.match(some.stdout, new RegExp(`^npx playwright test --fully-parallel --reporter=list --pass-with-no-tests ${escaped(share.specs)}$`, "m"));
+      seenSpecs.push(...share.specs);
+    } else {
+      assert.doesNotMatch(some.stdout, /^npx playwright test/m);
+    }
+  }
+  assert.deepEqual(seenFiles.sort(), [...selectedFiles].sort());
+  assert.deepEqual(seenSpecs.sort(), [...selectedSpecs].sort());
+  // A reduced shard whose selected components have no files in the shard skips both runners cleanly.
+  const emptyReduced = run({ OURO_COMPONENTS: "checkbox,checkbox-group", OURO_SHARD: "1/3" });
+  assert.equal(emptyReduced.status, 0, emptyReduced.stderr);
+  assert.doesNotMatch(emptyReduced.stdout, /npx vitest|npx playwright/);
+  assert.match(emptyReduced.stdout, /has no selected test or spec to run/);
 });
 
 test("install-test.sh ties the shipped tests' stall budgets to what is actually left of the job's own OURO_CI_JOB_BUDGET_MS", async () => {
@@ -4198,12 +4225,16 @@ test("Docs pin points main's docs at the newest release through one pull request
   const pin = docsPin.split("\n  pin:\n")[1];
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
-  const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
+  const pushToken = "${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}";
   assert.ok(
     pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
     "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
   );
-  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token");
+  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token, so the person opens it: the queue's squash commit takes the opener as its author, and the attribution job fails a bot's (#5998)");
+  for (const file of ["core-pin.yml", "kit-pin.yml"]) {
+    const env = workflow(file).split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
+    assert.match(env, /GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \|\| steps\.app\.outputs\.token \|\| github\.token \}\}/, `${file} opens its pull request as the person`);
+  }
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-release\n/);
   assert.deepEqual(
     stepScript(pin, "Point the docs at the release").split("\n").filter((line) => /^(node|pnpm) /.test(line)),

@@ -1109,6 +1109,43 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           null,
         ],
         [
+          "a box that announces its own move with data-ouro-moving is not snapping after settle",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           await frames(3);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "a box that jumps after its data-ouro-moving clears is still a post-settle snap",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           box.style.height = "112px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");

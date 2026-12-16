@@ -28,6 +28,9 @@ app=${2:?$usage}
 case "$arm" in shadcn | shadcn-skill | ouro) ;; *) echo "$usage"; exit 1 ;; esac
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
+export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+export PATH="$root/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$(mktemp)}"
 shadcn=(npx --yes shadcn@4.21.1)
 skills=(npx --yes skills@1.7.0)
 skill_ref=${SHADCN_SKILL_REF:-993eb2c3151997ce08a49635c10fd8c8ef3713c7}
