@@ -504,6 +504,28 @@ describe("ScrollArea", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
+  it("keeps measuring while only one side of its box is collapsed", async () => {
+    const { viewport, area } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    const content = viewport.firstElementChild as HTMLElement;
+    const end = () => viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const tallEnd = end();
+    area.style.height = "100px";
+    await expect.poll(end).not.toBe(tallEnd);
+    const shortEnd = end();
+    area.style.height = "0px";
+    await expect.poll(end).not.toBe(shortEnd);
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    content.style.display = "none";
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+    content.style.display = "";
+    area.style.height = "160px";
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    area.style.width = "0px";
+    content.style.display = "none";
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+  });
+
   it("writes no overflow property again when an Activity hides its area and shows it again at the same size", async () => {
     const area = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
