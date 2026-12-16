@@ -10,7 +10,7 @@ export default function TypingIndicatorDemo(): JSX.Element {
   const [count, setCount] = useState("1");
   return (
     <div className="grid w-full gap-4">
-      <SegmentedControl label="Who is writing" value={count} onValueChange={setCount} items={[{ value: "0", label: "Nobody" }, { value: "1", label: "One" }, { value: "2", label: "Two" }, { value: "3", label: "Three" }]} />
+      <SegmentedControl label="Who is writing" value={count} onValueChange={setCount} items={[{ value: "0", label: "None" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }]} />
       <TypingIndicator people={crew.slice(0, Number(count))} />
     </div>
   );

@@ -2157,26 +2157,27 @@ describe("Resizable slide", () => {
     });
 
     it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {
-      const screen = await render(settling(false));
+      const screen = await render(settling(false, "24px", undefined, "10s"));
       await hideFirst(screen);
       const middle = screen.panels[1]!;
-      await screen.rerender(settling(false));
-      await settle();
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
+      // Wait for the Web Animation to leave pending/t=0 rather than assuming two rAFs advance it on a loaded runner.
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeGreaterThan(0);
       const drawn = getComputedStyle(middle);
       const opacity = Number(drawn.opacity);
       expect(opacity).toBeGreaterThan(0);
       expect(opacity).toBeLessThan(1);
       const transform = drawn.transform;
-      await screen.rerender(settling(true));
+      await screen.rerender(settling(true, "24px", undefined, "10s"));
       const out = frames(middle);
       expect(Number(out[0]!.opacity)).toBeCloseTo(opacity, 1);
       const x = (value: unknown) => new DOMMatrixReadOnly(String(value)).m41;
       expect(x(out[0]!.transform)).toBeCloseTo(x(transform), 0);
       expect(out[1]!.transform).toBe(out[0]!.transform);
       expect(out[1]!.opacity).toBe("0");
-      await settle();
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeLessThan(opacity);
       const fading = Number(getComputedStyle(middle).opacity);
-      await screen.rerender(settling(false));
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
       const back = frames(middle);
       expect(Number(back[0]!.opacity)).toBeCloseTo(fading, 1);
       expect([back[1]!.transform, back[1]!.opacity]).toEqual(["none", "1"]);
