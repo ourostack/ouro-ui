@@ -12,7 +12,7 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function render(invalid?: boolean) {
+async function render(invalid?: boolean | "true") {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -43,6 +43,9 @@ describe("Composer frame focus", () => {
     await act(async () => invalid.box.focus());
     expect(invalid.frame.hasAttribute("data-ouro-composer-invalid")).toBe(true);
     expect(invalid.frame.hasAttribute("data-ouro-composer-focused")).toBe(true);
+    // The string form too, as an app passing a form library's aria-invalid does.
+    const written = await render("true");
+    expect(written.frame.hasAttribute("data-ouro-composer-invalid")).toBe(true);
   });
 });
 

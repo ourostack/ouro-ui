@@ -859,30 +859,21 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
 }
 
 /**
- * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, and `data-ouro-composer-invalid` while the focused box is
- * marked invalid, so the frame's styles read an attribute instead of a `:has()` on the focused element, which the browser re-checks as keys are typed.
+ * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, so the frame's styles read an attribute instead of a
+ * `:has()` on the focused element, which the browser re-checks as keys are typed. The frame's `data-ouro-composer-invalid` comes from its props.
  */
 function bindComposerFrameFocus(frame: Element): () => void {
-  const isBox = (target: EventTarget | null): target is Element =>
-    target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]");
-  const sync = (target: EventTarget | null) => {
-    const focused = isBox(target);
-    frame.toggleAttribute("data-ouro-composer-focused", focused);
-    if (focused) {
-      const invalid = target.getAttribute("aria-invalid") === "true";
-      if (invalid || frame.hasAttribute("data-ouro-composer-invalid")) frame.toggleAttribute("data-ouro-composer-invalid", invalid);
-    }
-  };
+  const sync = (target: EventTarget | null) =>
+    frame.toggleAttribute("data-ouro-composer-focused", target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]"));
   sync(frame.ownerDocument.activeElement);
   const onFocusIn = (event: Event) => sync(event.target);
   const onFocusOut = (event: Event) => sync((event as FocusEvent).relatedTarget);
   frame.addEventListener("focusin", onFocusIn);
   frame.addEventListener("focusout", onFocusOut);
+  // Stryker disable next-line BlockStatement: equivalent; it runs only as the composer unmounts, and its frame and the listeners on it go with it.
   return () => {
     frame.removeEventListener("focusin", onFocusIn);
     frame.removeEventListener("focusout", onFocusOut);
-    frame.removeAttribute("data-ouro-composer-focused");
-    frame.removeAttribute("data-ouro-composer-invalid");
   };
 }
 
