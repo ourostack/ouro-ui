@@ -596,7 +596,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
         assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
         if (expected) {
           assert.equal(found.length, 1, name);
-          assert.match(found[0].element, /#cap[:\[]/, name);
+          assert.match(found[0].element, /#cap[:[]/, name);
           assert.equal(found[0].measurement, measurement, name);
           assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
         }
