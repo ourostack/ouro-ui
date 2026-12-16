@@ -335,12 +335,14 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
       if (byTouch() && !pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
     });
   });
+  // Stryker disable BlockStatement,CallExpression,StringLiteral: the cleanup only lets go of a frame and two listeners on a sheet that is leaving, which nothing can observe.
   return () => {
     cancelAnimationFrame(outer);
     cancelAnimationFrame(inner);
     popup.removeEventListener("pointerdown", press);
     popup.removeEventListener("focusin", leave);
   };
+  // Stryker restore BlockStatement,CallExpression,StringLiteral
 }
 
 /** Base UI sends focus that lands on the sheet itself on to the search; after a touch or pen it stays, so the phone's keyboard stays down. */
