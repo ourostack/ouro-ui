@@ -553,7 +553,7 @@ describe("ModelPicker more models", () => {
 describe("ModelPicker marks", () => {
   it("names the button by its label, model and effort, leaving out what it has none of, and shrinks to the mark only when the model has one", async () => {
     const withMark: ModelPickerModels = [
-      { value: "a", name: "Alpha", provider: "Anthropic", efforts: ["low", "high"], defaultEffort: "high" },
+      { value: "a", name: "Alpha", mark: "A", efforts: ["low", "high"], defaultEffort: "high" },
       { value: "b", name: "Beta" },
     ];
     const { trigger, rerender, picker } = await render(<ModelPicker label="Model" models={withMark} defaultValue="a" />);
