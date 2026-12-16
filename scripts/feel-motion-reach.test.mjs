@@ -622,6 +622,22 @@ test("the motion sweep says which alike rows it found between two of its looks a
   assert.equal(named.length, 14, JSON.stringify(attempt.incomplete));
 });
 
+test("the motion sweep stops pressing when a control's second press removes it, leaving what lies underneath alone (#6449)", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/ClosesOnSecondPress", "secondpress");
+  assert.deepEqual(attempt.incomplete, [], output);
+  const keys = Object.keys(attempt.controls);
+  const firstList = Object.entries(attempt.controls).find(([name]) => /button\[fixture-second:trigger\]:0⇢div$/.test(name));
+  const secondTrigger = keys.findIndex((name) => /button\[fixture-second:trigger\]:1$/.test(name));
+  const secondList = keys.findIndex((name) => /button\[fixture-second:trigger\]:1⇢div$/.test(name));
+  assert.ok(firstList && firstList[1].click === 2 && firstList[1].reversal === 1, JSON.stringify(attempt.controls));
+  assert.ok(secondTrigger >= 0 && secondList > secondTrigger, JSON.stringify(keys));
+  assert.ok((attempt.skipped ?? []).some((entry) => /button\[fixture-second:trigger\]:0⇢div: gone after its second press, so it was not pressed again$/.test(entry)), JSON.stringify(attempt.skipped));
+  assert.ok(!(attempt.skipped ?? []).some((entry) => entry.includes("again, the control already visited")), JSON.stringify(attempt.skipped));
+  const options = Object.entries(attempt.controls).filter(([name]) => name.includes("[fixture-second:option]"));
+  assert.equal(options.length, 2, JSON.stringify(attempt.controls));
+  assert.ok(options.every(([, counts]) => counts.click === 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(options));
+});
+
 test("the motion sweep visits every control of a story's first look after its presses have revealed 100 controls", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/RevealsPastCap", "revealspastcap");
   // The rows' presses drew rows up to 120, each pressed in turn, before the sweep came to Latest, which its first look
