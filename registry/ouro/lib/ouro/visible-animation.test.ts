@@ -287,6 +287,15 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it.each(["input", "change"])("refreshes visibility on a %s that no element sent", async (type) => {
+    const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
+    await frames();
+    host.querySelector("input")!.checked = true;
+    document.dispatchEvent(new Event(type));
+    await frames();
+    expect(running(icon!)).toBe(false);
+  });
+
   describe("a change away from every live icon", () => {
     const away = async () => {
       const [icon] = render('<div class="near"><svg></svg></div><div class="away"><button id="one"></button><button id="two"></button><input></div>');
