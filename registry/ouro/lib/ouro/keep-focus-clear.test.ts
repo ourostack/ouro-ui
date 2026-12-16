@@ -1205,15 +1205,42 @@ describe("keepFocusClear", () => {
 
     it("measures a window resize after the page has laid out, not inside the listener, once for a burst", async () => {
       setup();
-      await frames();
+      await frames(4);
       const toastReads = countToastReads();
+      await frames(2);
+      expect(toastReads.count).toBe(0);
       window.dispatchEvent(new Event("resize"));
       window.dispatchEvent(new Event("resize"));
       expect(toastReads.count).toBe(0);
-      await expect.poll(() => toastReads.count).toBeGreaterThan(0);
-      const once = toastReads.count;
-      await frames();
-      expect(toastReads.count).toBe(once);
+      await expect.poll(() => toastReads.count).toBe(2);
+      await frames(2);
+      expect(toastReads.count).toBe(2);
+      // Once the one-shot observer fires it disconnects, so later document resizes without a window resize do not refresh.
+      const prevMinHeight = document.documentElement.style.minHeight;
+      document.documentElement.style.minHeight = "2000px";
+      try {
+        await frames(2);
+        expect(toastReads.count).toBe(2);
+      } finally {
+        document.documentElement.style.minHeight = prevMinHeight;
+      }
+      // A subsequent window resize arms a fresh one-shot observation.
+      window.dispatchEvent(new Event("resize"));
+      expect(toastReads.count).toBe(2);
+      await expect.poll(() => toastReads.count).toBe(4);
+    });
+
+    it("cancels a pending resize observation when it is released", async () => {
+      setup();
+      await frames(4);
+      const toastReads = countToastReads();
+      window.dispatchEvent(new Event("resize"));
+      handle!.release();
+      await frames(3);
+      expect(toastReads.count).toBe(0);
+      window.dispatchEvent(new Event("resize"));
+      await frames(3);
+      expect(toastReads.count).toBe(0);
     });
 
     it("measures a window resize inside the listener where there is no ResizeObserver", () => {
@@ -1231,6 +1258,7 @@ describe("keepFocusClear", () => {
       handle!.release();
       window.dispatchEvent(new Event("resize"));
       bar.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName: "opacity" }));
+      await frames(2);
       expect(padding()).toBe("7px");
       control("covered", COVERED);
       await tab("covered");

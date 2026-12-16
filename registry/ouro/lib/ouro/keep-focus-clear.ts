@@ -356,12 +356,13 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   const onResize = () => {
     if (typeof ResizeObserver === "undefined") return refresh();
     if (afterLayout) return;
-    afterLayout = new ResizeObserver(() => {
-      afterLayout?.disconnect();
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
       afterLayout = undefined;
       refresh();
     });
-    afterLayout.observe(document.documentElement);
+    afterLayout = observer;
+    observer.observe(document.documentElement);
   };
   addEventListener("resize", onResize);
   viewport.addEventListener("transitionend", refresh);
