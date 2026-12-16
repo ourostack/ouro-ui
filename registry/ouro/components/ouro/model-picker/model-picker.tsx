@@ -319,10 +319,13 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
 
 /** After a press opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
+  // Stryker disable next-line ConditionalExpression: only a phone's sheet takes focus, and the mutation run has no phone.
   if (!popup) return undefined;
+  // Stryker disable next-line ConditionalExpression,StringLiteral: only a phone's sheet takes focus, and the mutation run has no phone.
   const byTouch = () => lastInput() !== "keyboard";
   let pressed = false;
   const press = (event: PointerEvent) => {
+    // Stryker disable next-line ConditionalExpression: only a phone's sheet takes focus, and the mutation run has no phone.
     if ((event.target as Element).closest("[data-ouro-part=search]")) pressed = true;
   };
   popup.addEventListener("pointerdown", press);
@@ -465,7 +468,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         // A mouse's press that lands after its hover has opened the list would close it again in WebKit: a press opens it.
         onClick={() => {
           onPress?.();
-          // Stryker disable next-line BooleanLiteral: the hover has opened the list by the time a mouse presses in Chromium; the press matters in WebKit, which the mutation run does not use.
+          // Stryker disable next-line BooleanLiteral,CallExpression: the hover has opened the list by the time a mouse presses in Chromium; the press matters in WebKit, which the mutation run does not use.
           setOpen(true);
         }}
       >
@@ -614,6 +617,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
 /** The context window a model runs with until the person picks one: its `defaultContextWindow` when it offers it, else its first. */
 const defaultContextOf = (model: ModelPickerModel | undefined) => {
   const windows = contextWindowsOf(model);
+  // Stryker disable next-line OptionalChaining: windows is empty without a model, so the find never reads it.
   return windows.find((entry) => entry.value === model?.defaultContextWindow) ?? windows[0];
 };
 

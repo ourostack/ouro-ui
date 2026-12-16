@@ -248,9 +248,20 @@ describe("ModelPicker", () => {
     await expect.element(trigger()).toHaveAccessibleName("Model, Claude Sonnet 5, High");
     await open(trigger());
     await openRow("context-window");
+    expect([...popup()!.querySelectorAll('[data-ouro-part="context-window-option"]')].map((row) => [row.textContent, row.getAttribute("data-ouro-control")])).toEqual([["200K", "model-picker"], ["1M", "model-picker"]]);
     await userEvent.click(page.getByRole("menuitemradio", { name: "1M" }).element());
     await closed();
     expect(contextChanged).toHaveBeenCalledWith("1m");
+    await open(trigger());
+    expect(rowFor("context-window")!.textContent).toBe("Context window1M");
+  });
+
+  it("chooses a context window with no handler to tell", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
+    await open(trigger());
+    await openRow("context-window");
+    await userEvent.click(page.getByRole("menuitemradio", { name: "1M" }).element());
+    await closed();
     await open(trigger());
     expect(rowFor("context-window")!.textContent).toBe("Context window1M");
   });
@@ -290,6 +301,7 @@ describe("ModelPicker", () => {
       { value: "b", name: "B", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"], defaultContextWindow: "64K" },
       { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
       { value: "d", name: "D" },
+      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
     ];
     const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
     await open(trigger());
@@ -297,6 +309,15 @@ describe("ModelPicker", () => {
     await userEvent.click(option(/^B/).element());
     await closed();
     expect(picked).toHaveBeenLastCalledWith("b", "low", "64K");
+    await open(trigger());
+    await openRow("model");
+    await userEvent.click(option(/^E/).element());
+    await closed();
+    expect(picked).toHaveBeenLastCalledWith("e", null, "64K");
+    await open(trigger());
+    await openRow("model");
+    await userEvent.click(option(/^B/).element());
+    await closed();
     await open(trigger());
     await openRow("model");
     await userEvent.click(option(/^C/).element());
@@ -467,6 +488,7 @@ describe("ModelPicker search", () => {
     const opened = getComputedStyle(popup()!).height;
     await userEvent.type(search()!, "zzzz");
     expect(popup()!.style.minHeight).toBe(opened);
+    expect(popup()!.querySelector("[data-highlighted]")).not.toBeNull();
   });
 
   it("shows the search from the searchFrom it is given, and never with Infinity", async () => {
