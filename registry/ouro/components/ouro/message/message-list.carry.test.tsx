@@ -587,10 +587,9 @@ describe("MessageList carry and reach", () => {
     expect(carriedPx()).toBeCloseTo(200, 0);
     // Drain the remaining 200 px at scrollTop 0: windowSync drops bottom rows now past keepTo.
     const countBefore = ids(scroller).length;
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
-    await frame();
+    await act(async () => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true })));
     expect(content.style.translate).toBe("");
-    expect(ids(scroller).length).toBeLessThan(countBefore);
+    await expect.poll(() => ids(scroller).length).toBeLessThan(countBefore);
     // Partial drain followed by rest pays the remaining carry into scrollTop without moving the visible anchor.
     await scrollTo(scroller, 145);
     clock.now += 10_000;
