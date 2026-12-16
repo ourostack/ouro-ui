@@ -420,6 +420,39 @@ describe("useRowHover", () => {
     getSelection()!.removeAllRanges();
   });
 
+  it("a right-click opens the row menu even where the browser selects the word under the pointer first: only a selection held at the press keeps the browser's menu", async () => {
+    const menu = vi.fn(() => true);
+    await render(<List count={2} menu={menu} />);
+    const text = row("r0").querySelector("[data-text]")!;
+    const press = (init: MouseEventInit) => text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, ...init }));
+    const right = () => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 });
+      text.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // Selected by the press itself, after it went down.
+    press({ button: 2 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    // Already selected when it went down, by a secondary button or a control-click.
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    press({ button: 0, ctrlKey: true });
+    expect(right()).toBe(false);
+    // A selection in another row, or a plain left press, does not hold this row's menu.
+    getSelection()!.selectAllChildren(row("r1").querySelector("[data-text]")!);
+    press({ button: 2 });
+    expect(right()).toBe(true);
+    getSelection()!.selectAllChildren(text);
+    press({ button: 0 });
+    expect(right()).toBe(false);
+    // The press is spent by the event it belongs to.
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    getSelection()!.removeAllRanges();
+    expect(right()).toBe(true);
+  });
+
   it("a key that finds the row already shown leaves how it got there alone: a pointer's hover is not retagged as a keyboard focus", async () => {
     await render(<List count={2} />);
     await userEvent.hover(row("r0").querySelector("[data-text]")!);
