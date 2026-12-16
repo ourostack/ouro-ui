@@ -271,17 +271,10 @@ describe("MessageList bar fade", () => {
         </MessageList>,
       ),
     );
-    const seen: string[] = [];
-    const watch = new MutationObserver(() => {
-      const first = bar();
-      if (first !== null && seen.length === 0) seen.push(...first.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty));
-    });
-    watch.observe(document.body, { childList: true, subtree: true });
-    try {
-      await shown("m0");
-    } finally {
-      watch.disconnect();
-    }
+    await shown("m0");
+    // The fade starts a frame after the bar mounts, once its entrance attribute is taken off.
+    await expect.poll(() => bar()!.getAnimations().length).toBeGreaterThan(0);
+    const seen = bar()!.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty);
     expect(bar()!.closest("[data-ouro-message-actions-room]")).not.toBeNull();
     expect(seen).toEqual(["opacity"]);
     for (const animation of bar()!.getAnimations()) animation.finish();
