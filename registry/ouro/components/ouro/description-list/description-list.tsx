@@ -53,28 +53,28 @@ export type DescriptionListProps = Omit<HTMLAttributes<HTMLDListElement>, keyof 
 
 // The list is a size container, so its own width, not the window's, decides the layout. Its
 // columns read a variable, so an app's grid column class still wins; stacked, each term and its
-// details span both columns with a line above each term. Side by side, row space separates the
-// pairs without hairlines between them.
+// details span both columns with a line above each term. Side by side, space on the cells
+// (which query the list's own container width) separates the pairs without hairlines.
 const layouts = {
   never: {
-    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] gap-x-4 gap-y-3",
-    term: "col-span-1",
-    details: "col-span-1",
+    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] gap-x-4",
+    term: "col-span-1 mt-3 first:mt-0",
+    details: "col-span-1 mt-3 nth-2:mt-0",
   },
   xs: {
-    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] @2xs:gap-x-4 @2xs:gap-y-3",
-    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @2xs:col-span-1 @2xs:border-t-0 @2xs:py-0",
-    details: "col-span-full pb-3 @2xs:col-span-1 @2xs:py-0",
+    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] gap-x-4",
+    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @2xs:col-span-1 @2xs:mt-3 @2xs:border-t-0 @2xs:py-0 @2xs:first:mt-0",
+    details: "col-span-full pb-3 @2xs:col-span-1 @2xs:mt-3 @2xs:py-0 @2xs:nth-2:mt-0",
   },
   sm: {
-    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] @md:gap-x-4 @md:gap-y-3",
-    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @md:col-span-1 @md:border-t-0 @md:py-0",
-    details: "col-span-full pb-3 @md:col-span-1 @md:py-0",
+    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] gap-x-4",
+    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @md:col-span-1 @md:mt-3 @md:border-t-0 @md:py-0 @md:first:mt-0",
+    details: "col-span-full pb-3 @md:col-span-1 @md:mt-3 @md:py-0 @md:nth-2:mt-0",
   },
   md: {
-    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] @lg:gap-x-4 @lg:gap-y-3",
-    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @lg:col-span-1 @lg:border-t-0 @lg:py-0",
-    details: "col-span-full pb-3 @lg:col-span-1 @lg:py-0",
+    root: "@container grid-cols-(--ouro-dl-cols) [--ouro-dl-cols:min(40%,14rem)_minmax(0,1fr)] gap-x-4",
+    term: "col-span-full border-t border-border pt-3 pb-1 first:border-t-0 first:pt-0 @lg:col-span-1 @lg:mt-3 @lg:border-t-0 @lg:py-0 @lg:first:mt-0",
+    details: "col-span-full pb-3 @lg:col-span-1 @lg:mt-3 @lg:py-0 @lg:nth-2:mt-0",
   },
 } as const;
 

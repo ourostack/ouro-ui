@@ -61,10 +61,10 @@ describe("DescriptionList", () => {
     const { list } = await render(<DescriptionList items={items} />, 448);
     const [dt1, dd1, dt2, dd2] = boxes(list);
     expect(dd1!.rect.top).toBe(dt1!.rect.top);
-    expect(dd1!.rect.left).toBeGreaterThan(dt1!.rect.right);
+    expect(dd1!.rect.left - dt1!.rect.right).toBeGreaterThanOrEqual(15);
     expect(dd2!.rect.left).toBe(dd1!.rect.left);
-    expect(dt2!.rect.top).toBeGreaterThan(dd1!.rect.bottom);
-    // Side by side, row gap alone separates pairs — no hairlines between them.
+    expect(dt2!.rect.top - dd1!.rect.bottom).toBeGreaterThanOrEqual(11);
+    // Side by side, row space alone separates pairs — no hairlines between them.
     for (const cell of list.children) expect(getComputedStyle(cell).borderTopWidth).toBe("0px");
     // Each term's text lines up with its details' text.
     expect(getComputedStyle(list.children[0]!).paddingTop).toBe(getComputedStyle(list.children[1]!).paddingTop);
@@ -138,7 +138,7 @@ describe("DescriptionList", () => {
     const { list: wide } = await render(<DescriptionList items={items} stackBelow="md" />, 512);
     const [wideDt, wideDd, wideDt2] = boxes(wide);
     expect(wideDd!.rect.top).toBe(wideDt!.rect.top);
-    expect(wideDt2!.rect.top).toBeGreaterThan(wideDd!.rect.bottom);
+    expect(wideDt2!.rect.top - wideDd!.rect.bottom).toBeGreaterThanOrEqual(11);
     for (const cell of wide.children) expect(getComputedStyle(cell).borderTopWidth).toBe("0px");
   });
 
@@ -151,9 +151,9 @@ describe("DescriptionList", () => {
     const { list: card } = await render(<DescriptionList items={approval} stackBelow="xs" />, 384);
     const [dt1, dd1, dt2, dd2] = boxes(card);
     expect(dd1!.rect.top).toBe(dt1!.rect.top);
-    expect(dd1!.rect.left).toBeGreaterThan(dt1!.rect.right);
+    expect(dd1!.rect.left - dt1!.rect.right).toBeGreaterThanOrEqual(15);
     expect(dd2!.rect.left).toBe(dd1!.rect.left);
-    expect(dt2!.rect.top).toBeGreaterThan(dd1!.rect.bottom);
+    expect(dt2!.rect.top - dd1!.rect.bottom).toBeGreaterThanOrEqual(11);
     for (const cell of card.children) expect(getComputedStyle(cell).borderTopWidth).toBe("0px");
 
     const { list: edge } = await render(<DescriptionList items={approval} stackBelow="xs" />, 288);
@@ -172,9 +172,9 @@ describe("DescriptionList", () => {
     const { list } = await render(<DescriptionList items={items} stackBelow="never" />, 240);
     const [dt1, dd1, dt2, dd2] = boxes(list);
     expect(dd1!.rect.top).toBe(dt1!.rect.top);
-    expect(dd1!.rect.left).toBeGreaterThan(dt1!.rect.right);
+    expect(dd1!.rect.left - dt1!.rect.right).toBeGreaterThanOrEqual(15);
     expect(dd2!.rect.left).toBe(dd1!.rect.left);
-    expect(dt2!.rect.top).toBeGreaterThan(dd1!.rect.bottom);
+    expect(dt2!.rect.top - dd1!.rect.bottom).toBeGreaterThanOrEqual(11);
     for (const cell of list.children) expect(getComputedStyle(cell).borderTopWidth).toBe("0px");
   });
 
