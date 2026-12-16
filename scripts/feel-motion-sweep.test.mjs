@@ -1,23 +1,33 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { test } from "node:test";
+import { after, test } from "node:test";
 // The sweep starts Playwright in a child process; route this test to scripts-browser.
 import {} from "playwright";
 import { scratchDir } from "./scratch.mjs";
+
+let sharedWork;
+const workDir = () => (sharedWork ??= scratchDir("feel-motion-sweep-work-"));
+after(() => {
+  if (sharedWork) rmSync(sharedWork, { recursive: true, force: true });
+});
+
+function runMotion(args, out) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--reuse-build", "--workers", "2", ...args, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: workDir() } });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, output }));
+  });
+}
 
 test("motion sweep accounts for each story and never treats unobserved measures as a pass", async () => {
   const out = scratchDir("feel-motion-test-");
   try {
     writeFileSync(`${out}/keep.txt`, "keep");
-    const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-motion-work-") } });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status, output }));
-    });
+    const run = await runMotion([], out);
     assert.equal(run.status, 1, run.output);
     assert.equal(readFileSync(`${out}/keep.txt`, "utf8"), "keep");
     assert.ok(existsSync(`${out}/motion-report.json`), `The sweep did not write its report:\n${run.output}`);
@@ -79,15 +89,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
 
 test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-gate-");
-  const work = scratchDir("feel-motion-gate-work-");
-  const sweep = (args) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...args, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("error", reject);
-    child.on("close", (status) => resolve({ status, output }));
-  });
+  const sweep = (args) => runMotion(args, out);
   const read = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
   try {
     // Width animates a property a motion must not, which an ungated sweep fails on; the gate leaves it alone.
@@ -116,22 +118,13 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     assert.match(stalled.output, /\| chromium \| feel-timeout-fixture \| 1 \| 1 \|/);
   } finally {
     rmSync(out, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
   }
 });
 
 test("the motion sweep reaches what is hidden until focus, moved by an earlier control, shown after a delay or set up by a play function, and still reports what is covered or never rests", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-");
-  const work = scratchDir("feel-motion-reach-work-");
   try {
-    const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status, output }));
-    });
+    const run = await runMotion(["--story", "feel-reach-fixture/HiddenUntilFocus", "--story", "feel-reach-fixture/Covered", "--story", "feel-reach-fixture/Dismissed", "--story", "feel-reach-fixture/Guarded", "--story", "feel-reach-fixture/GuardedCovered", "--story", "feel-reach-fixture/DelayedOpen", "--story", "feel-reach-fixture/Trickle", "--story", "feel-reach-fixture/TrickleHeld", "--story", "feel-reach-fixture/Played", "--story", "feel-reach-fixture/PlayFails"], out);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.selected.length, 10, run.output);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
@@ -152,12 +145,14 @@ test("the motion sweep reaches what is hidden until focus, moved by an earlier c
       // A control an earlier one took away is reached on a fresh render.
       const dismissed = attempt("Dismissed", "exercise", motion);
       assert.ok(clean(dismissed), JSON.stringify(dismissed));
-      assert.ok(dismissed.actions.reset >= 1 && dismissed.actions.click >= 6, JSON.stringify(dismissed.actions));
+      // Dismiss is pressed once, since the press took it away, and Keep three times.
+      assert.ok(dismissed.actions.reset >= 1 && dismissed.actions.click === 4, JSON.stringify(dismissed.actions));
       // A focus guard beside an open menu's trigger does not rename it; a menu that covers its trigger still stops the loop.
       const guarded = attempt("Guarded", "frequent", motion);
       assert.ok(clean(guarded), JSON.stringify(guarded));
       assert.equal(guarded.actions.menu, 4, JSON.stringify(guarded.actions));
-      assert.ok(attempt("GuardedCovered", "frequent", motion).incomplete.some((reason) => /button:0: menu trigger not reachable for repeated open and close: \d+x\d+ at \d+,\d+; its middle hits /.test(reason)), run.output);
+      // A menu that covers its own trigger is pressed through, as a person presses its backdrop to close it.
+      assert.equal(attempt("GuardedCovered", "frequent", motion).actions.menu, 4, run.output);
       // A label that opens 600ms after the pointer rests comes to rest; a bar that steps forward forever does not, unless the story holds its intervals.
       assert.ok(clean(attempt("DelayedOpen", "exercise", motion)), JSON.stringify(attempt("DelayedOpen", "exercise", motion)));
       assert.ok(clean(attempt("DelayedOpen", "frequent", motion)), JSON.stringify(attempt("DelayedOpen", "frequent", motion)));
@@ -174,6 +169,5 @@ test("the motion sweep reaches what is hidden until focus, moved by an earlier c
     assert.match(readFileSync(`${out}/motion-report.md`, "utf8"), /feel-reach-fixture\/Trickle normal exercise: still animating at the end of observation: transition transform on /);
   } finally {
     rmSync(out, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
   }
 });

@@ -94,6 +94,7 @@ export const WithAction: Story = {
 
 /** A banner across a wide window: one compact row, with the action at its end. */
 export const Banner: Story = {
+  parameters: { screenshot: { name: "alert-banner" } },
   args: { tone: "secondary", title: "You're signed out of Teams", description: "Sign in to see your meetings and messages." },
   render: (args) => (
     <Surface>

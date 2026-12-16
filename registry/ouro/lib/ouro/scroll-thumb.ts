@@ -1,4 +1,4 @@
-export { drawScrollThumbs, scrollThumbsRef };
+export { drawScrollThumbs, scrollThumbsRef, scrollOwed };
 
 /** The thumb's look: the muted foreground at half strength, as a capsule, and the system's text colour in forced colours. */
 const scrollThumbClass = "pointer-events-none absolute rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
@@ -7,6 +7,24 @@ const scrollThumbClass = "pointer-events-none absolute rounded-full bg-muted-for
 const thickness = 4;
 const inset = 2;
 const shortest = 24;
+// The longest a thumb waits for its surface to settle before it first shows, in ms, so a list streaming from the start
+// still shows one.
+const settleLimit = 500;
+// The longest a thumb waits for a scroll its surface says is still to come, in ms, so one that never comes still shows it.
+const owedLimit = 2000;
+
+/**
+ * The attribute a scroller carries while its first scroll is still to come, as a MessageList whose find opens at its
+ * match does while the find's code loads and until the match is in view. Its scroll thumbs don't first show until the
+ * attribute goes, or two seconds pass, so a thumb is never drawn at the place the surface is about to leave.
+ *
+ * @example
+ * scroller.setAttribute(scrollOwed, "");
+ * @claim "Its scroll thumbs don't first show until the attribute goes" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > waits for a scroll its surface says is still to come before its thumb first shows)
+ * @claim "or two seconds pass" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > still shows its thumb when a scroll its surface said was to come never does)
+ * @internal
+ */
+const scrollOwed = "data-ouro-scroll-owed";
 
 /**
  * Draws Ouro's scroll thumbs beside an Ouro scroll surface, so a person can see that it scrolls, how much it hides and
@@ -23,9 +41,11 @@ const shortest = 24;
  * only when the browser reports a resize, after its layout, never while React commits; a scroll reads only how far
  * the content is scrolled and moves each thumb with a translation, with no layout, written once every scroll listener
  * has run and before that frame is drawn, which the thumb folds into its place when the scroll ends, so nothing at rest
- * holds a compositing layer. A thumb first shows in the frame after the scroller is first measured, placed from the
- * scroll as that frame is drawn, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never
- * shows its thumb at the top first. Returns the function that stops them and takes them away.
+ * holds a compositing layer. A thumb first shows once a whole frame has passed with no resize or new child, or after
+ * half a second of them, placed from the scroll then, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows
+ * its thumb at the top first, and one whose content settles over its first frames (as MessageList lays out its rows) never
+ * shows it on the way. A surface whose first scroll is still to come marks itself with `scrollOwed`, and its thumbs wait
+ * for that too. Returns the function that stops them and takes them away.
  *
  * Internal: Ouro UI's scroll surfaces call it; apps don't need to.
  *
@@ -37,6 +57,7 @@ const shortest = 24;
  * @claim "Each is `aria-hidden` and marked `data-ouro-scroll-affordance`." registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "written once every scroll listener has run and before that frame is drawn" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > writes nothing in a scroll listener, so a surface's own listener after it reads the scroll position with no style to recompute)
  * @claim "They measure only when the browser reports a resize" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > moves the thumb of a thousand-row list in the frame it scrolls in, reading only how far it is scrolled)
+ * @claim "and one whose content settles over its first frames (as MessageList lays out its rows) never shows it on the way" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > never draws a thumb on the way while the surface's content settles over its first frames)
  * @claim "so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows its thumb at the top first" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > never draws a thumb where the scroll isn't, when the surface scrolls itself before its first frame is drawn)
  * @claim "no shorter than 24px" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps a long scroll's thumb at least 24px long)
  * @claim "right to left too" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > sits on the inline-end edge and runs from the inline start, right to left too)
@@ -93,12 +114,37 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       thumbs[axis].style.translate = "";
     }
   };
-  // A surface can scroll itself after the first measure and before its first frame is drawn (TimeGrid opens at now in its
-  // own resize report, which comes after the thumbs'), and its scroll event comes only in the next frame. So each thumb
-  // shows first in the frame after the first measure, from that frame's callbacks, which come after every report of the
-  // one before and before the frame is drawn: placed from the scroll as it is then, it is never drawn where the scroll isn't.
+  // A surface settles over its first frames: it can scroll itself after the first measure and before its first frame is
+  // drawn (TimeGrid opens at now in its own resize report, which comes after the thumbs', and its scroll event comes only
+  // in the next frame), and its content can keep changing size as it lays out (MessageList's window of rows). So the
+  // thumbs show first once a whole frame has passed with no resize report or new child, or once `settleLimit` has passed
+  // for a list that streams from the start: placed then, from the scroll as it is by that frame, they are never drawn
+  // where the surface was still on its way from.
   let placed = false;
   let placing = 0;
+  let stirred: boolean | undefined;
+  let since = 0;
+  const settle = (now: number) => {
+    // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.
+    const owed = scroller.hasAttribute(scrollOwed) && now - since < owedLimit;
+    // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.
+    if (owed || (stirred && now - since < settleLimit)) {
+      stirred = false;
+      placing = requestAnimationFrame(settle);
+      return;
+    }
+    placed = true;
+    for (const axis of axes) thumbs[axis].hidden = !shows[axis];
+    rest();
+  };
+  // Something moved on the surface: until its thumbs first show, they wait for a frame with nothing more. The wait is
+  // asked for once, and `placing` keeps its frame after, so once they show a stir asks for nothing.
+  const stir = () => {
+    stirred = true;
+    if (placing) return;
+    since = performance.now();
+    placing = requestAnimationFrame(settle);
+  };
   // Whether each axis shows a thumb, as the last measure found: written by every measure before the frame that reads it.
   const shows = {} as Record<(typeof axes)[number], boolean>;
   // Sizes each thumb and sets where it rests at the start of the scroll. Called only from the resize observer, after layout.
@@ -131,35 +177,34 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       if (!shows[axis]) continue;
       const end = Math.max(inset, Math.min(corner || 0, client / 4));
       const track = client - end * 2;
-      const length = Math.min(track, Math.max(track * (client / (client + hidden)), shortest));
+      // Whole pixels, so content that grows under the thumb moves it a pixel at a time, never by a fraction.
+      const length = Math.round(Math.min(track, Math.max(track * (client / (client + hidden)), shortest)));
       const x = down ? (rtl ? left + inset : left + scroller.clientWidth - inset - thickness) : left + end;
       const y = down ? top + end : top + scroller.clientHeight - inset - thickness;
       travel[axis] = [hidden, track - length, !down && rtl, down ? y : x, 0];
       element.style.cssText = `left:${x}px;top:${y}px;width:${down ? thickness : length}px;height:${down ? length : thickness}px`;
     }
     rest();
-    // Asked for once, by the first measure: the frame is never let go of, so no later measure asks again.
-    placing ||= requestAnimationFrame(() => {
-      placed = true;
-      for (const axis of axes) thumbs[axis].hidden = !shows[axis];
-      rest();
-    });
+    stir();
   };
   // The scroller resizes with its parent, its content changes size as children grow or come and go, and its place in
   // the containing block moves with its parent. A resize report comes after the browser's layout and before it paints,
   // so the thumbs are measured from a layout already done, in the frame that shows the change. Content that streams into
   // a child reports through that child's size, so nothing below the scroller's own children is watched. A child can
   // come from another observer's callback, mid-delivery, where a box observed afresh at or above the depth being
-  // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst.
+  // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst. The scroller's
+  // own padding changes its content box, and a child's padding only its border box (MessageList's room for a floating
+  // foot), so the scroller is watched by its content box and the rest by their border boxes (#5815).
   const resize = new ResizeObserver(measure);
   let frame = 0;
   const observe = () => {
     frame = 0;
     // Stryker disable next-line CallExpression: observing the same boxes again only adds the new children; a child taken away and left observed reports for a box no thumb reads.
     resize.disconnect();
-    for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
+    for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box, box === scroller ? {} : { box: "border-box" });
   };
   const children = new MutationObserver(() => {
+    stir();
     frame ||= requestAnimationFrame(observe);
   });
   observe();

@@ -72,6 +72,12 @@ async function shownTooltip() {
   return tooltip()!;
 }
 
+/** A child's width with its margins, as the row lays it out. */
+const outer = (child: Element) => {
+  const style = getComputedStyle(child);
+  return child.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
+};
+
 const names = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent);
 
 const formatting: ToolbarEntry[] = [
@@ -485,7 +491,7 @@ describe("Toolbar overflow", () => {
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} />, 900);
     const style = getComputedStyle(view.toolbar);
     const gap = parseFloat(style.columnGap);
-    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const children = [...view.toolbar.children].map(outer);
     const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
     const around = view.host.offsetWidth - view.toolbar.clientWidth;
     const whole = Math.ceil(children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around);
@@ -527,7 +533,7 @@ describe("Toolbar overflow", () => {
     await frames();
     expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
     expect(slot().textContent).toBe("Leave");
-    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right);
+    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right + 0.5);
     expect(view.toolbar.scrollWidth).toBeLessThanOrEqual(view.toolbar.clientWidth);
     const stops = [...view.toolbar.querySelectorAll<HTMLElement>("button")].filter((button) => button.tabIndex === 0);
     expect(stops).toHaveLength(2);
@@ -542,7 +548,7 @@ describe("Toolbar overflow", () => {
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={<button type="button">Leave</button>} />, 900);
     const style = getComputedStyle(view.toolbar);
     const gap = parseFloat(style.columnGap);
-    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const children = [...view.toolbar.children].map(outer);
     const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
     const around = view.host.offsetWidth - view.toolbar.clientWidth;
     const whole = children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around;
@@ -639,6 +645,24 @@ describe("Toolbar overflow", () => {
     }
     // The first measure's observer, and the one that fits the row to later resizes.
     expect(atCommit).toBe(2);
+  });
+
+  it("cancels the frame that would watch its entries when it unmounts before the frame", async () => {
+    const asked = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      await act(async () => root.render(<Toolbar label="Formatting" items={formatting} />));
+      const ids = asked.mock.results.map((result) => result.value as number);
+      await act(async () => root.unmount());
+      expect(ids.some((id) => cancelled.mock.calls.some(([cancel]) => cancel === id))).toBe(true);
+    } finally {
+      asked.mockRestore();
+      cancelled.mockRestore();
+    }
   });
 
   it("lays nothing out as it mounts, and shows the row it settles on before the first paint", async () => {
@@ -752,6 +776,8 @@ describe("Toolbar overflow", () => {
     expect(reads.names()).toEqual([]);
   });
 
+  // An app's stylesheet may set its own font on buttons; the toolbar's labels must take the row's face here.
+  const inheritFont = <style>{'[data-ouro="toolbar"] :is(button, [role="button"]) { font-family: inherit !important; }'}</style>;
   const fontFace = (name: string, adjust: string) =>
     new FontFace(name, 'local("DejaVu Sans"), local("Helvetica"), local("Arial"), local("Liberation Sans")', { sizeAdjust: adjust } as FontFaceDescriptors);
 
@@ -760,6 +786,7 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const view = await render(
       <div lang="zxx" style={{ fontFamily: "OuroToolbarWide, sans-serif" }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>,
       560,
@@ -783,6 +810,7 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const row = (family: string) => (
       <div lang="zxx" style={{ fontFamily: `${family}, sans-serif` }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>
     );
@@ -851,12 +879,68 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("does not fit the row again when only its height changes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 260);
+    await frames();
+    const taller = await measuredWhile(() => void (view.toolbar.style.minHeight = "80px"));
+    // The observer reads the room once to see it is the same; a refit reads the row's style again.
+    expect(taller).toBe(1);
+  });
+
+  it("keeps its fit while an ancestor is undisplayed, and shows every entry again when it is shown", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 600);
+    await frames();
+    expect(view.more).toBeNull();
+    view.host.style.display = "none";
+    await frames();
+    view.host.style.display = "";
+    // A frame's animation callbacks run before its resize observers, so they see the row as it was left while hidden.
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(view.buttons.length)));
+    expect(first).toBe(items.length);
+    expect(view.more).toBeNull();
+  });
+
+  it("measures a row that mounts undisplayed once it is shown, and does not collapse it first", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const host = document.createElement("div");
+    host.style.width = "600px";
+    host.style.display = "none";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={items} />));
+    await frames();
+    host.style.display = "";
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(host.querySelectorAll('[data-ouro="toolbar"] button').length)));
+    expect(first).toBe(items.length);
+    await frames();
+    expect(host.querySelector('[data-ouro-part="more"]')).toBeNull();
+  });
+
+  it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
+    const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const entries = () => observe.mock.calls.filter(([target]) => (target as Element).hasAttribute("data-ouro-toolbar-entry")).length;
+    try {
+      view.commit(<Toolbar label="Formatting" items={[{ label: "Bold" }, { label: "Italic" }]} />);
+      expect(entries()).toBe(0);
+      await frames();
+      expect(entries()).toBeGreaterThan(0);
+    } finally {
+      observe.mockRestore();
+    }
+  });
+
   it("measures again for each face that changes the widths of labels no button shows, so a menu entry's room follows the font", async () => {
     const wide = fontFace("OuroToolbarLabelWide", "300%");
     const narrow = fontFace("OuroToolbarLabelNarrow", "50%");
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label, icon: Icon, hideLabel: true }));
     await render(
       <div lang="zxx" style={{ fontFamily: "OuroToolbarLabelNarrow, OuroToolbarLabelWide, sans-serif" }}>
+        {inheritFont}
         <Toolbar label="Formatting" size="sm" items={items} />
       </div>,
       560,
@@ -998,6 +1082,87 @@ describe("Toolbar overflow", () => {
     expect(menu.element()).toBe(menuElement);
     expect(itemElement.isConnected).toBe(true);
     await expect.element(menu).toBeVisible();
+  });
+
+  it("keeps the More menu open on the same button and items when the toolbar is resized while it is open", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    for (const width of ["600px", "120px"]) {
+      const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+      await userEvent.click(more!);
+      const menu = page.getByRole("menu");
+      await expect.element(menu).toBeVisible();
+      const menuElement = menu.element();
+      const itemElement = page.getByRole("menuitem").last().element();
+      // Room for every control, or less than before: either would move entries in or out of More under the person's pointer.
+      host.style.width = width;
+      await frames();
+      await frames();
+      expect(menu.element(), width).toBe(menuElement);
+      expect(itemElement.isConnected, width).toBe(true);
+      expect(host.querySelector("[data-ouro-toolbar-more]"), width).toBe(more);
+      await expect.element(menu).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    }
+  });
+
+  it("re-fits a row it held for the menu once, when the menu closes, and not again the next time it closes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more, toolbar } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    // A fit draws every entry in the row for a moment to read More's width, so the row gains children each time it runs.
+    const added = async (change: () => Promise<void>) => {
+      let count = 0;
+      const watch = new MutationObserver((records) => (count += records.reduce((sum, record) => sum + record.addedNodes.length, 0)));
+      watch.observe(toolbar, { childList: true });
+      try {
+        await change();
+        await frames();
+        return count;
+      } finally {
+        watch.disconnect();
+      }
+    };
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "150px";
+    await frames();
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBeGreaterThan(0);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBe(0);
+  });
+
+  it("fits the row it held once the menu closes, with focus on a control in the toolbar", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "600px";
+    await frames();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    // Every control fits now, so More goes, and focus, which the menu gave back to More, stays in the toolbar.
+    await expect.poll(() => host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    await frames();
+    expect(document.activeElement?.closest('[data-ouro="toolbar"]')).toBe(host.querySelector('[data-ouro="toolbar"]'));
+    expect(document.activeElement?.getAttribute("data-ouro-control")).toBe("toolbar");
+  });
+
+  it("hands focus to the toolbar once for a row it held, and leaves a later focus on the page alone", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more, rerender } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "600px";
+    await frames();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement?.getAttribute("data-ouro-control")).toBe("toolbar");
+    (document.activeElement as HTMLElement).blur();
+    // A later render of the toolbar is no reason to take focus from the page.
+    await rerender(<Toolbar label="Formatting" size="sm" items={[...items]} />);
+    await frames();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("gives focus back to More when the menu closes with Escape after a font's loading asked for a measure while it was open", async () => {
@@ -1454,6 +1619,25 @@ describe("Toolbar overflow", () => {
   it("keeps everything in the menu when nothing fits", async () => {
     const { buttons, more } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 40);
     expect(buttons).toEqual([more]);
+  });
+});
+
+describe("Toolbar fit with separators", () => {
+  const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  it("never draws a control past its own right edge at any width, a separator's margins counted", async () => {
+    const { host, toolbar, buttons } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 600);
+    const past: string[] = [];
+    for (let width = 600; width >= 60; width -= 3) {
+      host.style.width = `${width}px`;
+      await frames();
+      const edge = toolbar.getBoundingClientRect().right - parseFloat(getComputedStyle(toolbar).paddingRight);
+      for (const button of host.querySelectorAll<HTMLElement>('[data-ouro="toolbar"] button:not([data-ouro-part="more"])')) {
+        const over = button.getBoundingClientRect().right - edge;
+        if (over > 0.5) past.push(`${width}px: ${button.getAttribute("aria-label") ?? button.textContent} ends ${over.toFixed(1)} past`);
+      }
+    }
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(past).toEqual([]);
   });
 });
 

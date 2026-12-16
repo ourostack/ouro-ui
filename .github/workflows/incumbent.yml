@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -18,7 +19,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +40,7 @@ jobs:
           node-version: 24
           cache: ""
       - id: install
+        if: steps.impact.outputs.run == 'true'
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
@@ -44,7 +49,6 @@ jobs:
         run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
-        if: steps.impact.outputs.run == 'true'
       - name: Source rule over the fixture, against its baseline
         if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
@@ -53,6 +57,15 @@ jobs:
         if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: node ../../scripts/ouro-actions/ouro-actions.mts check billing.actions.mts src/generated --targets web,mcp,webmcp,actions
+      - name: npm resolves packages as published a day ago
+        if: steps.impact.outputs.run == 'true'
+        run: |
+          echo "npm_config_fetch_retries=5" >> "$GITHUB_ENV"
+          echo "npm_config_fetch_retry_mintimeout=2000" >> "$GITHUB_ENV"
+          echo "npm_config_fetch_retry_maxtimeout=60000" >> "$GITHUB_ENV"
+          echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "OURO_NPM_BEFORE_FILE=$RUNNER_TEMP/npm-before" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/scripts/npm-cutoff" >> "$GITHUB_PATH"
       - name: Install and build the fixture
         if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture

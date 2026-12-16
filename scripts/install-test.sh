@@ -877,22 +877,36 @@ if [ -n "${OURO_COMPONENTS+set}" ]; then
 fi
 shard=()
 [ -z "${OURO_SHARD:-}" ] || shard=(--shard="$OURO_SHARD")
-# A full run's shard takes the shipped Vitest files and specs whose times here add up to its share
-# (scripts/shard.mjs install and install-e2e): Vitest's own --shard counts files, and Playwright's
-# gave one shard the Chromium tests and the other the slower WebKit ones. Playwright runs a shard's
-# tests one by one across its workers (--fully-parallel). A reduced run keeps their own --shard.
+# A sharded run (full or reduced) takes the shipped Vitest files and specs whose times here add up to
+# its share (scripts/shard.mjs install and install-e2e): Vitest's own --shard counts files
+# alphabetically, and Playwright's gave one shard the Chromium tests and the other the slower WebKit
+# ones. Playwright runs a shard's tests one by one across its workers (--fully-parallel).
 vitest_shard=(${shard[@]+"${shard[@]}"})
 spec_shard=(${shard[@]+"${shard[@]}"})
-if [ -n "${OURO_SHARD:-}" ] && [ -z "${OURO_COMPONENTS+set}" ]; then
-  # shellcheck disable=SC2207 # the app's test paths have no spaces
-  vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" .))
-  # shellcheck disable=SC2207
-  spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" .))
-  [ "${#vitest_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped test file to run."; exit 1; }
-  [ "${#spec_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped spec to run."; exit 1; }
+if [ -n "${OURO_SHARD:-}" ]; then
+  if [ -z "${OURO_COMPONENTS+set}" ]; then
+    # shellcheck disable=SC2207 # the app's test paths have no spaces
+    vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" .))
+    # shellcheck disable=SC2207
+    spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" .))
+    [ "${#vitest_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped test file to run."; exit 1; }
+    [ "${#spec_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped spec to run."; exit 1; }
+  else
+    selected_vitest=(${vitest_filters[@]+"${vitest_filters[@]}"})
+    selected_specs=(${spec_filters[@]+"${spec_filters[@]}"})
+    filter_args=(--files ${selected_vitest[@]+"${selected_vitest[@]}"} --specs ${selected_specs[@]+"${selected_specs[@]}"})
+    # shellcheck disable=SC2207 # the app's test paths have no spaces
+    vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" . "${filter_args[@]}"))
+    # shellcheck disable=SC2207
+    spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" . "${filter_args[@]}"))
+  fi
   vitest_shard=()
   spec_shard=()
   echo "Shard $OURO_SHARD: ${#vitest_filters[@]} shipped Vitest files and ${#spec_filters[@]} specs, balanced by their measured times."
+fi
+if [ -n "${OURO_COMPONENTS+set}" ] && [ "${#vitest_filters[@]}" -eq 0 ] && [ "${#spec_filters[@]}" -eq 0 ]; then
+  echo "Shard ${OURO_SHARD:-1/1} has no selected test or spec to run."
+  exit 0
 fi
 
 # CI installs the browsers' system packages in the background while it builds the app
@@ -956,7 +970,24 @@ if [ -n "${OURO_TIMINGS_DIR:-}" ] && [ -n "${OURO_SHARD:-}" ]; then
   timings+=(--reporter=json "--outputFile.json=$OURO_TIMINGS_DIR/install-vitest.json")
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$OURO_TIMINGS_DIR/install-playwright.json"
 fi
-npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
+# A shard whose run failed only on quarantined tests passes, as a browser shard does (scripts/quarantine.mjs shard): the
+# reporter writes the run's failures under this app's .tmp/quarantine, and the judge maps the installed copy's path
+# (src/<path>) back to the registry path an entry names. Anything that failed unnamed, or unquarantined, still fails.
+judge=()
+if [ -n "${CI:-}" ] && [ -n "${OURO_SHARD:-}" ] && [ -f "$root/scripts/quarantine-reporter.mts" ]; then
+  [ "${#stall[@]}" -gt 0 ] || [ "${#timings[@]}" -gt 0 ] || judge+=(--reporter=default)
+  judge+=("--reporter=$root/scripts/quarantine-reporter.mts")
+fi
+if [ "${#vitest_filters[@]}" -gt 0 ] || [ -z "${OURO_COMPONENTS+set}" ]; then
+  vitest_status=0
+  npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${judge[@]+"${judge[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"} || vitest_status=$?
+  if [ "$vitest_status" -ne 0 ]; then
+    [ "${#judge[@]}" -gt 0 ] || exit "$vitest_status"
+    node "$root/scripts/quarantine.mjs" shard || exit "$vitest_status"
+  fi
+else
+  echo "No selected Vitest file in this shard."
+fi
 echo "::endgroup::"
 
 echo "::group::Shipped Playwright specs"

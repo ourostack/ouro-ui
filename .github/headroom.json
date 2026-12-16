@@ -30,11 +30,6 @@
     "owner": "drain-3"
   },
   {
-    "test": "* test/stories.test.tsx > at * px > * > TimeGrid/BackgroundEvents has no axe violations, closed and with each overlay open",
-    "reason": "Ran past half its timeout in main CI. Make it faster or give it a larger timeout, then remove this entry.",
-    "owner": "drain-3"
-  },
-  {
     "test": "* site/src/gallery.test.tsx > an open Sheet demo at 1280 px > has no overflow or axe violations in dark",
     "reason": "Ran past half its timeout in main CI. Make it faster or give it a larger timeout, then remove this entry.",
     "owner": "drain-3"
@@ -57,11 +52,6 @@
   {
     "test": "* test/stories.test.tsx > at * px > * > Reorderable/ScrollsInPlace has no axe violations, closed and with each overlay open",
     "reason": "Ran past half its timeout in a pull request run. Make it faster or give it a larger timeout, then remove this entry.",
-    "owner": "drain-3"
-  },
-  {
-    "test": "* test/message-list-windowing.bench.test.tsx > MessageList windowing benchmark > draws a conversation of 2000 messages in a fraction of the elements and time it takes drawn whole",
-    "reason": "The benchmark draws a long conversation whole to compare it with the windowed list, and a shard measured it past half its timeout. Draw the whole list from fewer messages or time the comparison from a smaller one, then remove this entry.",
     "owner": "drain-3"
   },
   {
