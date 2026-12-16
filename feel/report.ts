@@ -126,6 +126,7 @@ export const LABELS: Record<string, string> = {
   motionKeyboard: "Observed animations following keyboard input, including typing",
   motionGesture: "Sampled pointer movements not followed 1:1",
   motionInterruption: "Sampled interruptions that did not stop in place",
+  motionSettleJumps: "Settles that jumped instead of moving: most of the way in one frame, or a jump onto the release",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",
@@ -161,6 +162,11 @@ export const LABELS: Record<string, string> = {
   elevationMismatch: "Surface elevation differs from its level",
   textOffCenter: "Text ink is not vertically centred",
   agentPresence: "Presence indicator on an agent identity",
+  opaqueScrollShelf: "Opaque shelf with no separator above or below a scrollport, an opaque layer or fade over scrolling content, or a strip pushing floating glass pills",
+  ghostAvatarGutter: "Empty avatar gutter reserves dead space in an avatarless message list",
+  floatingPlaneTangent: "Floating composer shares a zero-pixel tangent with, sits wider than, or sits asymmetric against the painted message stream behind it",
+  cornerShadowCutoff: "Rounded corner shadow terminates in a hard straight horizontal or vertical cutoff instead of fading smoothly",
+  cornerBorderGap: "Rounded corner border stroke visible on both adjacent straight edges drops out along the corner arc",
 };
 
 function chromeLines(entry: ReportEntry): string[] {

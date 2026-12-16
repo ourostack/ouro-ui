@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type JSX, type MouseEvent } from "react";
+import { createContext, memo, use, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type JSX, type MouseEvent } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command } from "@/registry/ouro/components/ouro/command/command";
@@ -37,7 +37,7 @@ function Painting({ scene, sizes, alt = false, className }: { scene: SceneName; 
             <source type="image/webp" srcSet={wide("webp")} sizes={sizes} />
             <img
               src={header}
-              alt={alt ? ((night ? SCENES[scene].night.alt : undefined) ?? SCENES[scene].alt) : ""}
+              alt={alt ? SCENES[scene].alt : ""}
               width={1536}
               height={1024}
               loading="lazy"
@@ -75,6 +75,7 @@ function createFight() {
   return {
     get: () => state,
     set(next: Partial<Fight>) {
+      if ((Object.keys(next) as (keyof Fight)[]).every((key) => Object.is(state[key], next[key]))) return;
       state = { ...state, ...next };
       for (const listener of listeners) listener();
     },
@@ -87,10 +88,24 @@ function createFight() {
 type FightStore = ReturnType<typeof createFight>;
 const FightContext = createContext<FightStore | null>(null);
 const useFightStore = () => use(FightContext)!;
-const useFight = () => {
+/** Subscribes to a selected slice of the fight store, skipping re-renders when none of its fields changed. */
+function useFightSlice<T extends Record<string, unknown>>(select: (fight: Fight) => T): T {
   const store = useFightStore();
-  return useSyncExternalStore(store.subscribe, store.get, store.get);
-};
+  const last = useRef<T | null>(null);
+  return useSyncExternalStore(
+    store.subscribe,
+    () => {
+      const next = select(store.get());
+      if (last.current && Object.keys(next).every((key) => Object.is(last.current![key], next[key]))) return last.current;
+      return (last.current = next);
+    },
+    () => select(store.get()),
+  );
+}
+function useFightValue<T>(select: (fight: Fight) => T): T {
+  const store = useFightStore();
+  return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
+}
 
 /**
  * Runs an order on the fight: what changes and what the crew says. When the squid lets go, the
@@ -176,7 +191,7 @@ export default function ChapterThree(): JSX.Element {
 }
 
 function useBattle(): Step[] {
-  const { surfaced, feathers, played } = useFight();
+  const { surfaced, feathers, played } = useFightSlice(({ surfaced, feathers, played }) => ({ surfaced, feathers, played }));
   return [
     { label: BATTLE.surface, done: surfaced, status: surfaced ? BATTLE.surfaceDone : BATTLE.surfaceNot },
     { label: BATTLE.feathers, done: feathers, status: feathers ? BATTLE.feathersDone : BATTLE.feathersNot },
@@ -196,10 +211,10 @@ function Battle(): JSX.Element {
 }
 
 /** The squid at the saloon's window, until it lets go: then the window shows open sea, faded in, until the organ calls it back. */
-function SaloonPicture({ className }: { className?: string }): JSX.Element {
-  const { won, played } = useFight();
-  return <ChapterPicture scene="nautilus-squid" state={{ scene: "nautilus-squid-free", shown: won && !played }} {...(className ? { className } : {})} />;
-}
+const SaloonPicture = memo(function SaloonPicture({ className }: { className?: string }): JSX.Element {
+  const shown = useFightValue((fight) => fight.won && !fight.played);
+  return <ChapterPicture scene="nautilus-squid" state={{ scene: "nautilus-squid-free", shown }} {...(className ? { className } : {})} />;
+});
 
 function BattleMarker(): JSX.Element {
   return <PhoneMarker chapter={CHAPTER_THREE.number} title={CHAPTER_THREE.title} steps={useBattle()} />;
@@ -211,7 +226,7 @@ function BattleMarker(): JSX.Element {
  * listen, faded in over it; then, on the lullaby, the squid asleep at the glass with its eye closed, faded in over
  * that. Only their opacity changes, so under reduced motion nothing moves.
  */
-function OrganArt({ played, asleep, label }: { played: boolean; asleep: boolean; label: string }): JSX.Element {
+const OrganArt = memo(function OrganArt({ played, asleep, label }: { played: boolean; asleep: boolean; label: string }): JSX.Element {
   return (
     <div
       className="site-organ relative aspect-[3/2] overflow-hidden rounded-ouro-xl border border-border bg-muted"
@@ -230,7 +245,7 @@ function OrganArt({ played, asleep, label }: { played: boolean; asleep: boolean;
       </div>
     </div>
   );
-}
+});
 
 /** How wide the organ's picture draws: half the window's body beside the log on a wide screen, the column below it. */
 const ORGAN_SIZES = "(min-width: 64rem) 22rem, (min-width: 40rem) 40vw, 92vw";
@@ -268,10 +283,10 @@ const PORTHOLE_SIZES = "(min-width: 40rem) 33rem, 130vw";
  * light from the surface when we are up, the floodlights, the glass and its brass ring. The ring and its bolts carry
  * their colours in the server HTML; the rest comes with the island (chapter-three.css).
  */
-function Porthole(): JSX.Element {
-  const fight = useFight();
+const Porthole = memo(function Porthole(): JSX.Element {
+  const visual = useFightSlice(({ surfaced, lights, won, played }) => ({ surfaced, lights, won, played }));
   // The picture follows the order once its press has painted: the menu closing, the dialog going.
-  const { surfaced, lights, won, played } = useAfterPaint(useMemo(() => ({ surfaced: fight.surfaced, lights: fight.lights, won: fight.won, played: fight.played }), [fight.surfaced, fight.lights, fight.won, fight.played]));
+  const { surfaced, lights, won, played } = useAfterPaint(visual);
   return (
     <div
       className="site-porthole"
@@ -343,114 +358,37 @@ function Porthole(): JSX.Element {
       </svg>
     </div>
   );
+});
+
+/** Feeds the live Code sheet without making the rest of Encounter re-render when its fields change. */
+function EncounterLiveCode(): null {
+  const { won, lights } = useFightSlice(({ won, lights }) => ({ won, lights }));
+  useLiveCode<EncounterLive>({ free: won, lights });
+  return null;
 }
 
-/**
- * The encounter: the porthole with the squid at the glass, and the ways to give an order. The
- * alarm opens a Dialog with two choices; the Menu and the Command palette list every order. Each
- * runs the same rule (giveOrder), so whichever way you choose, the squid answers the same.
- */
-function Encounter(): JSX.Element {
+/** The alarm button and its Dialog, isolated so opening or closing the Dialog does not re-render Menu, Command, Porthole or Badges. */
+const AlarmControl = memo(function AlarmControl(): JSX.Element {
   const store = useFightStore();
-  const { surfaced, lights, feathers, won, line } = useFight();
-  useLiveCode<EncounterLive>({ free: won, lights });
-  // Once you have signed on in Chapter I, the crew know you: Ned's line at the win names you, and you cheer with them.
-  const you = useLogbook((log) => log.you);
-  const said = line === FIGHT.win && you ? FIGHT.winWith(firstName(you.name)) : line;
   const [alarm, setAlarm] = useState(false);
-  // The order changes the fight at once (the store renders in the press's frame, so its badges
-  // and the crew's line answer with it); the porthole and the organ redraw after that frame has
-  // painted (useAfterPaint), so no press waits on a drawing.
-  const order = (which: Order) => giveOrder(store, which);
   const choose = (which: Order) => {
     setAlarm(false);
-    order(which);
+    giveOrder(store, which);
   };
-  // Dive and the organ wait for the squid to let go: listed, but off, in the menu and the palette alike.
-  const held = { disabled: !won, ...(won ? {} : { description: ENCOUNTER.heldOrder }) };
-  const orders = [
-    { label: ORDERS.surface, onSelect: () => order("surface"), keywords: ["up", "rise"] },
-    { label: ORDERS.dive, onSelect: () => order("dive"), keywords: ["down", "sink"], ...held },
-    { label: ORDERS.lights, onSelect: () => order("lights"), keywords: ["lamp", "light"] },
-    { label: ORDERS.feathers, onSelect: () => order("feathers"), keywords: ["coax", "squid", "lantern"] },
-    { label: ORDERS.organ, onSelect: () => order("organ"), keywords: ["music"], ...held },
-  ];
   return (
-    <div className="site-split grid gap-6 py-4 sm:items-center sm:py-6">
-      <figure className="m-0">
-        <Porthole />
-      </figure>
-      <div className="grid content-start gap-5">
-        <div className="flex flex-wrap gap-3">
-          <span data-chapter-control="alarm">
-            <Button
-              tone="destructive"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setAlarm(true);
-                store.set({ line: FIGHT.alarm });
-              }}
-            >
-              {ENCOUNTER.alarm}
-            </Button>
-          </span>
-          <span data-chapter-control="orders">
-            <Menu
-              // Not holding the page spares WebKit a layout and repaint of the whole voyage on each open and close.
-              modal={false}
-              trigger={
-                <Button variant="outline" tone="secondary">
-                  {ENCOUNTER.orders}
-                </Button>
-              }
-            >
-              <MenuItem onClick={() => order("surface")}>{ORDERS.surface}</MenuItem>
-              <MenuItem disabled={!won} onClick={() => order("dive")}>
-                {ORDERS.dive}
-              </MenuItem>
-              <MenuCheckboxItem checked={lights} onCheckedChange={() => order("lights")}>
-                {ORDERS.lights}
-              </MenuCheckboxItem>
-              <MenuItem onClick={() => order("feathers")}>{ORDERS.feathers}</MenuItem>
-              <MenuSeparator />
-              <MenuItem disabled={!won} onClick={() => order("organ")}>
-                {ORDERS.organ}
-              </MenuItem>
-            </Menu>
-          </span>
-          <span data-chapter-control="palette">
-            <Command
-              title={ENCOUNTER.paletteTitle}
-              searchLabel={ENCOUNTER.paletteSearch}
-              placeholder={ENCOUNTER.palettePlaceholder}
-              trigger={
-                <Button variant="outline" tone="secondary">
-                  {ENCOUNTER.palette}
-                </Button>
-              }
-              items={orders}
-            />
-          </span>
-        </div>
-        <div className="grid gap-2">
-          <p className="site-eyebrow">{ENCOUNTER.status}</p>
-          <p className="m-0 flex flex-wrap gap-1.5" data-chapter-status="">
-            <Badge tone={won ? "success" : "destructive"} variant="soft">
-              {won ? ENCOUNTER.free : ENCOUNTER.held}
-            </Badge>
-            <Badge tone={surfaced ? "primary" : "secondary"} variant={surfaced ? "soft" : "outline"}>
-              {surfaced ? ENCOUNTER.surfaced : ENCOUNTER.deep}
-            </Badge>
-            <Badge tone={lights ? "primary" : "secondary"} variant={lights ? "soft" : "outline"}>
-              {lights ? ENCOUNTER.lightsOn : ENCOUNTER.lightsOff}
-            </Badge>
-            <Badge tone={feathers ? "primary" : "secondary"} variant={feathers ? "soft" : "outline"}>
-              {feathers ? ENCOUNTER.feathersReady : ENCOUNTER.feathersStowed}
-            </Badge>
-          </p>
-        </div>
-        <Crew line={said} cheer={won} you={you?.name} />
-      </div>
+    <>
+      <span data-chapter-control="alarm">
+        <Button
+          tone="destructive"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setAlarm(true);
+            store.set({ line: FIGHT.alarm });
+          }}
+        >
+          {ENCOUNTER.alarm}
+        </Button>
+      </span>
       <Dialog
         title={ENCOUNTER.dialog}
         description={ENCOUNTER.dialogText}
@@ -471,6 +409,126 @@ function Encounter(): JSX.Element {
       >
         <p className="m-0 text-sm">{ENCOUNTER.dialogBody}</p>
       </Dialog>
+    </>
+  );
+});
+
+const OrdersMenu = memo(function OrdersMenu(): JSX.Element {
+  const store = useFightStore();
+  const { won, lights } = useFightSlice(({ won, lights }) => ({ won, lights }));
+  const order = (which: Order) => giveOrder(store, which);
+  return (
+    <span data-chapter-control="orders">
+      <Menu
+        // Not holding the page spares WebKit a layout and repaint of the whole voyage on each open and close.
+        modal={false}
+        trigger={
+          <Button variant="outline" tone="secondary">
+            {ENCOUNTER.orders}
+          </Button>
+        }
+      >
+        <MenuItem onClick={() => order("surface")}>{ORDERS.surface}</MenuItem>
+        <MenuItem disabled={!won} onClick={() => order("dive")}>
+          {ORDERS.dive}
+        </MenuItem>
+        <MenuCheckboxItem checked={lights} onCheckedChange={() => order("lights")}>
+          {ORDERS.lights}
+        </MenuCheckboxItem>
+        <MenuItem onClick={() => order("feathers")}>{ORDERS.feathers}</MenuItem>
+        <MenuSeparator />
+        <MenuItem disabled={!won} onClick={() => order("organ")}>
+          {ORDERS.organ}
+        </MenuItem>
+      </Menu>
+    </span>
+  );
+});
+
+const OrdersPalette = memo(function OrdersPalette(): JSX.Element {
+  const store = useFightStore();
+  const won = useFightValue((fight) => fight.won);
+  // Dive and the organ wait for the squid to let go: listed, but off, in the menu and the palette alike.
+  const orders = useMemo(() => {
+    const order = (which: Order) => giveOrder(store, which);
+    const held = { disabled: !won, ...(won ? {} : { description: ENCOUNTER.heldOrder }) };
+    return [
+      { label: ORDERS.surface, onSelect: () => order("surface"), keywords: ["up", "rise"] },
+      { label: ORDERS.dive, onSelect: () => order("dive"), keywords: ["down", "sink"], ...held },
+      { label: ORDERS.lights, onSelect: () => order("lights"), keywords: ["lamp", "light"] },
+      { label: ORDERS.feathers, onSelect: () => order("feathers"), keywords: ["coax", "squid", "lantern"] },
+      { label: ORDERS.organ, onSelect: () => order("organ"), keywords: ["music"], ...held },
+    ];
+  }, [store, won]);
+  return (
+    <span data-chapter-control="palette">
+      <Command
+        title={ENCOUNTER.paletteTitle}
+        searchLabel={ENCOUNTER.paletteSearch}
+        placeholder={ENCOUNTER.palettePlaceholder}
+        trigger={
+          <Button variant="outline" tone="secondary">
+            {ENCOUNTER.palette}
+          </Button>
+        }
+        items={orders}
+      />
+    </span>
+  );
+});
+
+const EncounterStatus = memo(function EncounterStatus(): JSX.Element {
+  const { surfaced, lights, feathers, won } = useFightSlice(({ surfaced, lights, feathers, won }) => ({ surfaced, lights, feathers, won }));
+  return (
+    <div className="grid gap-2">
+      <p className="site-eyebrow">{ENCOUNTER.status}</p>
+      <p className="m-0 flex flex-wrap gap-2" data-chapter-status="">
+        <Badge tone={won ? "success" : "destructive"} variant="soft">
+          {won ? ENCOUNTER.free : ENCOUNTER.held}
+        </Badge>
+        <Badge tone={surfaced ? "primary" : "secondary"} variant={surfaced ? "soft" : "outline"}>
+          {surfaced ? ENCOUNTER.surfaced : ENCOUNTER.deep}
+        </Badge>
+        <Badge tone={lights ? "primary" : "secondary"} variant={lights ? "soft" : "outline"}>
+          {lights ? ENCOUNTER.lightsOn : ENCOUNTER.lightsOff}
+        </Badge>
+        <Badge tone={feathers ? "primary" : "secondary"} variant={feathers ? "soft" : "outline"}>
+          {feathers ? ENCOUNTER.feathersReady : ENCOUNTER.feathersStowed}
+        </Badge>
+      </p>
+    </div>
+  );
+});
+
+const EncounterCrew = memo(function EncounterCrew(): JSX.Element {
+  const { won, line } = useFightSlice(({ won, line }) => ({ won, line }));
+  // Once you have signed on in Chapter I, the crew know you: Ned's line at the win names you, and you cheer with them.
+  const you = useLogbook((log) => log.you);
+  const said = line === FIGHT.win && you ? FIGHT.winWith(firstName(you.name)) : line;
+  return <Crew line={said} cheer={won} you={you?.name} />;
+});
+
+/**
+ * The encounter: the porthole with the squid at the glass, and the ways to give an order. The
+ * alarm opens a Dialog with two choices; the Menu and the Command palette list every order. Each
+ * runs the same rule (giveOrder), so whichever way you choose, the squid answers the same.
+ */
+function Encounter(): JSX.Element {
+  return (
+    <div className="site-split grid gap-6 py-4 sm:items-center sm:py-6">
+      <EncounterLiveCode />
+      <figure className="m-0">
+        <Porthole />
+      </figure>
+      <div className="grid content-start gap-5">
+        <div className="flex flex-wrap gap-3">
+          <AlarmControl />
+          <OrdersMenu />
+          <OrdersPalette />
+        </div>
+        <EncounterStatus />
+        <EncounterCrew />
+      </div>
     </div>
   );
 }
@@ -485,7 +543,7 @@ function Encounter(): JSX.Element {
  */
 function Saloon(): JSX.Element {
   const store = useFightStore();
-  const { won, played, plays } = useFight();
+  const { won, played, plays } = useFightSlice(({ won, played, plays }) => ({ won, played, plays }));
   useLiveCode<SaloonLive>({ free: won, played });
   // The hint beside Play says why it is off, and Play is described by it, so a screen reader says why too.
   const hint = useId();

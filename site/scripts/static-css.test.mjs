@@ -108,8 +108,10 @@ test("a preset's fonts load from site/public/fonts, by a path that holds on Page
     const file = `themes/${preset.name}.css`;
     const urls = [...outputs[file].matchAll(/url\("([^"]+)"\)/g)].map((match) => match[1]);
     const families = [...outputs[file].matchAll(/font-family: "([^"]+)";/g)].map((match) => match[1]);
-    assert.ok(families.includes(preset.heading), `${file} names ${preset.heading}`);
-    assert.equal(urls.length, families.length, file);
+    const webFamilies = families.filter((name) => !name.endsWith(" Fallback"));
+    assert.ok(webFamilies.includes(preset.heading), `${file} names ${preset.heading}`);
+    assert.ok(families.includes("Geist Fallback"), `${file} carries Geist Fallback`);
+    assert.equal(urls.length, webFamilies.length, file);
     for (const url of urls) {
       assert.match(url, /^\.\.\/\.\.\/fonts\/[\w.-]+\.woff2$/);
       assert.ok(existsSync(resolve(dirname(join(outDir, file)), url)), `${file}: ${url}`);

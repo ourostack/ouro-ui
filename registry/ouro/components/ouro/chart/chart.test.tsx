@@ -494,6 +494,7 @@ describe("Chart", () => {
     const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" config={{ cooked: { label: "Cooked" } }} />);
     await drawn(chart);
     expect(chart.querySelector("[data-ouro-chart-legend]")).toBeNull();
+    expect(chart.querySelector('[data-slot="chart-description"]')).toBeNull();
   });
 
   it("draws lines with a different point shape per series", async () => {

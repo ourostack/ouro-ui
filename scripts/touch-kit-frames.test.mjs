@@ -47,9 +47,11 @@ const pointOf = (call) => JSON.parse(/\)\("\w+", (\{[^}]*\})\)$/.exec(call)[1]);
  * issued there, as a late reply does, and that later watch is what the frame has armed in the meantime.
  * `goOnPage()` makes the point on the test's page the one the touch lands on.
  */
-function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage = false, delays = {}, stuck, hitTestableAfter = 0, routedAfter = hitTestableAfter, reembed = false, sessionAfter = 0, busyUntil = 0, lost = false, busyOnceSent = false, sessionEarly = 0, hitTestHangs = 0, ackHangs = false, ackAfter = 0, holds = false } = {}) {
+function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage = false, delays = {}, stuck, hitTestableAfter = 0, routedAfter = hitTestableAfter, reembed = false, sessionAfter = 0, busyUntil = 0, lost = false, busyOnceSent = false, sessionEarly = 0, hitTestHangs = 0, ackHangs = false, ackAfter = 0, holds = false, moveDelay = 0, swallowWithin = 0 } = {}) {
   const page = new EventEmitter();
   const sent = [];
+  const delivered = [];
+  let gestureStart;
   const frame = (name, frameUrl, parent, id) => {
     const self = {
       name,
@@ -57,6 +59,8 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
       armed: false,
       drew: false,
       sees: undefined,
+      active: false,
+      moved: false,
       waiting: [],
       url: () => frameUrl,
       parentFrame: () => parent,
@@ -75,6 +79,7 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
           self.armed = true;
           self.expected = pointOf(call);
           self.seq = self.expected.seq;
+          self.sees = undefined;
           if (self.holdNext) {
             self.holdNext = false;
             return new Promise((resolve) => (self.releaseHeld = () => resolve(null)));
@@ -85,7 +90,12 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
           return null;
         }
         if (action === "wait") {
-          if (self.sees) return { seen: true, active: true, moved: false, saw: [self.sees] };
+          if (self.sees) return { seen: true, active: self.active, moved: self.moved, saw: [self.sees] };
+          // Mirror TOUCH_WATCH's slop short-circuit: if TOUCH_WATCH checks state.expected.slop, honour it; otherwise any !moved touchmove returns immediately.
+          if (self.expected?.type === "touchmove" && !self.moved && (swallowWithin > 0 || moveDelay > 0)) {
+            const guarded = call.includes("state.expected.slop");
+            if (!guarded || self.expected.slop) return { seen: false, active: self.active, moved: false, saw: [] };
+          }
           return new Promise((resolve) => self.waiting.push(resolve));
         }
         if (action === "settle") {
@@ -94,7 +104,7 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
           if (point.seq !== undefined && self.seq !== undefined && point.seq < self.seq) return null;
           self.armed = false;
           self.expected = undefined;
-          for (const resolve of self.waiting.splice(0)) resolve({ seen: false, active: false, moved: false, saw: [] });
+          for (const resolve of self.waiting.splice(0)) resolve({ seen: false, active: self.active, moved: self.moved, saw: [] });
           return null;
         }
         return { href: frameUrl, readyState: "complete", watching: self.armed };
@@ -148,10 +158,30 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
       }
       if (onPage && method === "Input.dispatchTouchEvent") {
         sent.push({ type: params.type, at: Date.now() });
-        if (tests.armed) {
-          tests.sees = params.type.toLowerCase();
-          for (const resolve of tests.waiting.splice(0)) resolve({ seen: true, active: params.type === "touchStart", moved: false, saw: [tests.sees] });
+        const pt = params.touchPoints?.[0];
+        if (params.type === "touchStart" && pt) gestureStart = { x: pt.x, y: pt.y };
+        const deliver = () => {
+          if (params.type === "touchStart") {
+            tests.active = true;
+            tests.moved = false;
+          }
+          if (params.type === "touchEnd") tests.active = false;
+          if (params.type === "touchMove") tests.moved = true;
+          delivered.push(pt ? `${params.type.toLowerCase()} ${pt.x}` : params.type.toLowerCase());
+          if (tests.armed) {
+            tests.sees = params.type.toLowerCase();
+            for (const resolve of tests.waiting.splice(0)) resolve({ seen: true, active: tests.active, moved: tests.moved, saw: [tests.sees] });
+          }
+        };
+        const dist = pt && gestureStart ? Math.hypot(pt.x - gestureStart.x, pt.y - gestureStart.y) : Infinity;
+        if (params.type === "touchMove" && swallowWithin > 0 && dist <= swallowWithin) {
+          return {};
         }
+        if (params.type === "touchMove" && moveDelay > 0) {
+          setTimeout(deliver, moveDelay);
+          return {};
+        }
+        deliver();
         return {};
       }
       if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { pageX: 0, pageY: 0 } };
@@ -241,6 +271,7 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
   return {
     ctx,
     sent,
+    delivered,
     target,
     tests,
     start,
@@ -878,5 +909,22 @@ test("a mouse drag that finishes in time logs nothing, even with OURO_TOUCH_TRAC
     restore();
     info.mock.restore();
     warn.mock.restore();
+  }
+});
+
+test("a first touchMove beyond touch slop waits for the page even when CDP replies before the page handles it (#3946, #3947)", async () => {
+  const { ctx, delivered, stop } = stage({ onPage: true, listAfter: 60_000, swallowWithin: 15, moveDelay: 40 });
+  try {
+    await touchStep(ctx, { type: "touchStart", x: 260, y: 100 });
+    // Within Chromium's touch slop: swallowed by Chromium and still resolves cleanly.
+    await touchStep(ctx, { type: "touchMove", x: 256, y: 100 });
+    assert.deepEqual(delivered, ["touchstart 260"]);
+    // Beyond touch slop: CDP replies immediately while the page handles the scroll-starting move 40ms later.
+    await touchStep(ctx, { type: "touchMove", x: 200, y: 100 });
+    assert.equal(delivered.at(-1), "touchmove 200");
+    await touchStep(ctx, { type: "touchEnd" });
+    assert.equal(delivered.at(-1), "touchend");
+  } finally {
+    stop();
   }
 });
