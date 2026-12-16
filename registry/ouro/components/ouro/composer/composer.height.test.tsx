@@ -302,6 +302,10 @@ describe("Composer height", () => {
       host.style.width = "160px";
       flushSync(() => root.render(<Composer label="Reply" value={"One\nTwo\nThree\nFour"} onValueChange={() => {}} onSend={() => {}} />));
       expect(frame.hasAttribute("data-growing")).toBe(false);
+      // A follow-up growth in the same tick, before ResizeObserver delivers, uses the recorded size and eases as a grow.
+      flushSync(() => root.render(<Composer label="Reply" value={"One\nTwo\nThree\nFour\nFive"} onValueChange={() => {}} onSend={() => {}} />));
+      expect(frame.getAttribute("data-growing")).toBe("grow");
+      await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       // A text change while the box is mid-expand/collapse (data-ouro-moving) also skips easing.
       frame.setAttribute("data-ouro-moving", "grow");
