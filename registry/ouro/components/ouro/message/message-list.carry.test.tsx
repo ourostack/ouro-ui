@@ -228,9 +228,12 @@ describe("MessageList carry and reach", () => {
     });
     expect(content.style.translate).not.toBe("");
     expect(writes).toBe(0);
+    // Advance past the wheel's frame while the clock still says the wheel is turning, so grown(6)'s ResizeObserver
+    // settles without paying the carry before the next change above arrives (#6517).
+    await frame();
+    expect(writes).toBe(0);
     // The wheel has rested, but what it carried is not paid yet: the next change above joins it.
     now += 10_000;
-    await frame();
     await act(async () => root.render(<Chat items={grown(12)} />));
     expect(content.style.translate).toBe("");
     expect(writes).toBe(1);
