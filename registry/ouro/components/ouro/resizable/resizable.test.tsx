@@ -2598,14 +2598,20 @@ describe("Resizable holdFirst", () => {
     screen.host.style.width = "300px";
     await settle();
     expect(widths(screen.panels)[0]).toBeCloseTo(first, -1);
-    // Shrink maxSize to 60 and resize in the same commit: useLayoutEffect syncs held.current.panels before ResizeObserver fires.
-    await act(async () => {
-      await screen.rerender(view(60));
-      screen.host.style.width = "320px";
-    });
+    // Shrink maxSize to 60 and resize right after the commit: useLayoutEffect syncs held.current.panels before ResizeObserver fires.
+    await screen.rerender(view(60));
+    screen.host.style.width = "320px";
     await settle();
     expect(widths(screen.panels)[0]).toBeCloseTo(320 * 0.6, -1);
     // Widening back to 900px restores the original 270px anchor rather than re-anchoring to 60% of 300px.
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
+    // Narrow past maxSize=60 again, then raise maxSize to 80 before widening back: anchor must still match Math.min(60, 80).
+    screen.host.style.width = "400px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(240, -1);
+    await screen.rerender(view(80));
     screen.host.style.width = "900px";
     await settle();
     expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
