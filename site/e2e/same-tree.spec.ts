@@ -43,8 +43,8 @@ test.describe("theme.same-tree", () => {
       await expect(page.locator("main, body").first()).toBeVisible();
       await page.waitForLoadState("networkidle");
       await expect.poll(async () => settled(page), { message: "the page's tree stops changing once it has hydrated" }).toBe(true);
-      // The site's own look switchers show which look is on, so their pressed state follows the theme by design.
-      await page.evaluate(() => document.querySelectorAll('[data-ouro="theme-picker"], [data-site-demo-looks]').forEach((node) => node.remove()));
+      // The site's own look switchers and their readout of the look chosen follow the theme by design.
+      await page.evaluate(() => document.querySelectorAll('[data-ouro="theme-picker"], [data-site-demo-looks], [data-site-theme-readout]').forEach((node) => node.remove()));
       const readings: Record<string, readonly TreeNode[]> = {};
       for (const name of SAME_TREE_SETTINGS) {
         await setting(page, name);
