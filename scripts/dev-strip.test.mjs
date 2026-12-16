@@ -16,7 +16,9 @@ const external = [/^react($|\/)/, /^react-dom($|\/)/, /^@base-ui\/react($|\/)/, 
 // Vite in app mode statically replaces process.env.NODE_ENV, as a consumer's build does.
 // `input` is either the helper probe (the dev helpers themselves) or the app probe (the
 // components, imported from the registry source as an app that installed them would).
-async function bundle(mode, input = probe) {
+// With `chunks`, the code of every chunk the build writes, joined: the app probe's components load
+// some of their parts lazily (Sheet, Menu), and an app ships those chunks too.
+async function bundle(mode, input = probe, { chunks = false } = {}) {
   // Vite builds always set NODE_ENV=production, whatever the mode; the control sets it explicitly.
   const define = mode === "development" ? { "process.env.NODE_ENV": '"development"' } : {};
   const result = await build({
@@ -33,6 +35,7 @@ async function bundle(mode, input = probe) {
     },
   });
   const output = (Array.isArray(result) ? result[0] : result).output;
+  if (chunks) return output.filter((chunk) => chunk.type === "chunk").map((chunk) => chunk.code).join("\n");
   return output.find((chunk) => chunk.type === "chunk" && chunk.isEntry).code;
 }
 
@@ -91,12 +94,12 @@ const APP_DEV_STRINGS = [
 ];
 
 test("a Vite development bundle of the components keeps their dev messages (control)", async () => {
-  const code = await bundle("development", appProbe);
+  const code = await bundle("development", appProbe, { chunks: true });
   for (const text of APP_DEV_STRINGS) assert.ok(code.includes(text), `missing ${text}`);
 });
 
 test("a Vite production bundle of the components (Button with a bad className) has no dev message text", async () => {
-  const code = await bundle("production", appProbe);
+  const code = await bundle("production", appProbe, { chunks: true });
   assert.ok(code.includes("bg-red-500"), "the probe's className should survive");
   for (const text of APP_DEV_STRINGS) assert.ok(!code.includes(text), `still contains ${text}`);
 });

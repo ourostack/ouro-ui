@@ -65,6 +65,7 @@ const noComponent = [
   [/^[^/]+\.md$/, "prose"],
   [/^docs\//, "the generated docs and the guides"],
   [/^changes\/[^/]+\.md$/, "a change fragment"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise"],
   [/^registry\.json$/, "the generated registry"],
   [/^site\//, "the site, whose tests every run includes"],
   [/^feel\//, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -280,6 +281,31 @@ export function conformanceShards(rendered, root = repoRoot) {
   return foldersFor(rendered, root).length * 3 > total ? "[1,2,3]" : "[1]";
 }
 
+/**
+ * The install shards a reduced run needs, as the matrix's JSON list and its count: one per two shipped test files or specs
+ * the install test runs for `components` (scripts/install-test.sh), at least one (its marker is what the gate counts) and
+ * at most ten, a full run's. Shards past the files only boot a container to run nothing.
+ */
+export function installShards(components, root = repoRoot) {
+  const files = foldersFor(components, root).reduce((total, folder) => {
+    const dir = join(root, "registry/ouro/components/ouro", folder);
+    return total + (existsSync(dir) ? readdirSync(dir).filter((name) => /\.test\.tsx?$/.test(name)).length : 0);
+  }, 0) + e2eArgs(components, root).filter((path) => path.startsWith(e2eDir)).length;
+  const count = Math.min(10, Math.max(1, Math.ceil(files / 2)));
+  return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
+}
+
+/**
+ * The browser shards a reduced run plans, as the matrix's JSON list and its count: twelve while it renders the stories of a
+ * third of the component folders or fewer, else the eighteen a full run has. Every shard runs a slice of the same shared
+ * suites whatever it selected (vitestArgs), so a smaller share of folders means less to slice, and fewer containers boot.
+ */
+export function browserShards(rendered, root = repoRoot) {
+  const total = new Set(readFolders(root).keys()).size;
+  const count = foldersFor(rendered, root).length * 3 > total ? 18 : 12;
+  return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
+}
+
 /** The Vitest projects every run has (vitest.config.ts; scripts/workflows.test.mjs checks the list). */
 const projects = ["ouro-chromium", "ouro-webkit", "ouro-touch", "site"];
 
@@ -448,7 +474,7 @@ async function main([command, ...args]) {
       : testImpact(diff.stdout.split("\n").filter(Boolean));
     console.log(impact.full ? "Everything runs:" : `Reduced run: the tests of ${impact.components.join(", ") || "no component"}; the stories of ${impact.rendered.join(", ") || "no component"}`);
     for (const reason of impact.reasons) console.log(`- ${reason}`);
-    if (process.env["GITHUB_OUTPUT"]) appendFileSync(process.env["GITHUB_OUTPUT"], `full=${impact.full}\ncomponents=${impact.full ? "" : impact.components.join(",")}\nrendered=${impact.full ? "" : impact.rendered.join(",")}\nconformance_shards=${impact.full ? "" : conformanceShards(impact.rendered)}\n`);
+    if (process.env["GITHUB_OUTPUT"]) appendFileSync(process.env["GITHUB_OUTPUT"], `full=${impact.full}\ncomponents=${impact.full ? "" : impact.components.join(",")}\nrendered=${impact.full ? "" : impact.rendered.join(",")}\nconformance_shards=${impact.full ? "" : conformanceShards(impact.rendered)}\nbrowser_shards=${impact.full ? "" : browserShards(impact.rendered).list}\nbrowser_shard_count=${impact.full ? "" : browserShards(impact.rendered).count}\ninstall_shards=${impact.full ? "" : installShards(impact.components).list}\ninstall_shard_count=${impact.full ? "" : installShards(impact.components).count}\n`);
     return 0;
   }
   if (command === "vitest") {

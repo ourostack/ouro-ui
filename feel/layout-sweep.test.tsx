@@ -9,7 +9,7 @@ import { parkPointer } from "../test/story-axe.ts";
 // Run with: corepack pnpm exec vitest run --config feel/layout-sweep.config.ts
 // OURO_FEEL_STORY selects an exact Component/Story or a Component; OURO_FEEL_LAYOUT_OUT
 // selects a new report file (absolute or relative). OURO_FEEL_CHROMIUM_PATH optionally selects a
-// system Chromium. The JSONL report is written as each phase ends.
+// system Chromium. OURO_FEEL_BROWSER=webkit runs the sweep in WebKit (the default is Chromium). The JSONL report is written as each phase ends.
 declare module "vitest" {
   interface ProvidedContext {
     feelStory: string | null;

@@ -1,0 +1,1 @@
+- Sidebar's collapse button now names the sidebar it resizes with `aria-controls`, so the width change it causes is read as that sidebar's own change.

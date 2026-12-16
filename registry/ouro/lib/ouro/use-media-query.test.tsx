@@ -190,6 +190,41 @@ describe("useMediaQuery", () => {
     await act(async () => again.unmount());
   });
 
+  it("keeps a query's list across a microtask within one task, and asks again after a resize", async () => {
+    await page.viewport(1000, 800);
+    const query = "(min-width: 643px)";
+    const real = window.matchMedia.bind(window);
+    let calls = 0;
+    vi.stubGlobal("matchMedia", (asked: string) => {
+      if (asked === query) calls++;
+      return real(asked);
+    });
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    flushSync(() => root.render(<Probe query={query} serverDefault={false} />));
+    await Promise.resolve();
+    flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
+    expect(calls).toBe(1);
+    window.dispatchEvent(new Event("resize"));
+    flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
+    expect(calls).toBe(2);
+    await act(async () => root.unmount());
+  });
+
+  it("binds its resize listener once, however many tasks make lists", async () => {
+    await page.viewport(1000, 800);
+    const bound = vi.spyOn(window, "addEventListener");
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    for (const query of ["(min-width: 651px)", "(min-width: 652px)", "(min-width: 653px)"]) {
+      await act(async () => root.render(<Probe query={query} serverDefault={false} />));
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    expect(bound.mock.calls.filter(([type]) => type === "resize").length).toBeLessThanOrEqual(1);
+    await act(async () => root.unmount());
+    bound.mockRestore();
+  });
+
   it("reads a matchMedia swapped in after the real one made a list for the same query, as a test's stub is", async () => {
     await page.viewport(1000, 800);
     const query = "(min-width: 642px)";
