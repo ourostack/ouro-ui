@@ -446,21 +446,34 @@ function gh(args, { allowFail = false } = {}) {
   return result.status === 0 ? result.stdout : undefined;
 }
 
+function ghWithError(args) {
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (result.status === 0) return { text: result.stdout };
+  const detail = (result.stderr || result.error?.message || `exit ${result.status}`).trim().split("\n")[0];
+  return { text: undefined, error: detail };
+}
+
 /**
  * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
  * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
- * the judge never forgives. So an unreadable log is read again, each try logged, and still unreadable
- * after the last one is said so, never taken for a log with nothing in it.
+ * the judge never forgives. So an unreadable log is read again, each try logged (with gh's stderr when
+ * the call failed), and still unreadable after the last one is said so, never taken for a log with nothing in it.
  */
 export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
+  let lastError = "";
   for (let attempt = 1; attempt <= tries; attempt++) {
-    const text = read(job);
+    const raw = read(job);
+    const text = typeof raw === "object" && raw !== null ? raw.text : raw;
+    const error = typeof raw === "object" && raw !== null ? raw.error : undefined;
+    if (error) lastError = error;
     const seen = failedTests(text ?? "");
     if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0 || RUNNER_SHUTDOWN_LOG.test(text))) return text;
-    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
+    const why = error ? ` (${error})` : "";
+    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}${why}.`);
     if (attempt < tries) await sleep(delayMs);
   }
-  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable, so its failures cannot be judged.`);
+  const why = lastError ? ` (${lastError})` : "";
+  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable${why}, so its failures cannot be judged.`);
   return "";
 }
 
@@ -474,7 +487,7 @@ async function buildRun(repo, id) {
   for (const job of jobs) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
-    if (job.conclusion === "failure") job.log = await readJobLog(job, () => gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }));
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -587,6 +600,11 @@ async function judge(id, ids) {
   const problems = entryProblems(entries);
   if (problems.length > 0) {
     console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
+    return 1;
+  }
+  for (const entry of entries) if (isExpired(entry)) console.log(expiredWarning(entry));
+  if (!entries.some((entry) => !isExpired(entry))) {
+    console.log("Not forgiven: .github/quarantine.json has no live unexpired entry.");
     return 1;
   }
   const run = await buildRun(repo, id);
