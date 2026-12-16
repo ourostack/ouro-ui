@@ -61,7 +61,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const hoverOrFocusAffectsLiveIcon = (target: Node | null, related: Node | null) =>
       liveIcons().some((icon) => {
         const parent = beside(icon);
-        if (related === null || parent?.contains(target) || parent?.contains(related)) return true;
+        if (related === null || parent?.contains(target)) return true;
         for (let ancestor: Element | null = icon; ancestor; ancestor = ancestor.parentElement) {
           const hasTarget = ancestor.contains(target);
           const hasRelated = ancestor.contains(related);

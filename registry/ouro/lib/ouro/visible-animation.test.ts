@@ -324,6 +324,56 @@ describe("visibleAnimation", () => {
       expect(read).not.toHaveBeenCalled();
     });
 
+    it("reads when the pointer leaves the page, whatever it left", async () => {
+      const { read, one } = await away();
+      one.dispatchEvent(new FocusEvent("pointerout", { bubbles: true, relatedTarget: null }));
+      await frames();
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads when the pointer moves between two elements beside it, and when it leaves a branch of an ancestor", async () => {
+      const [icon] = render('<section><div><svg></svg><b id="a"></b><i id="b"></i></div><p id="far"></p></section><u id="out"></u>');
+      await frames();
+      const read = vi.spyOn(icon!, "checkVisibility");
+      host.querySelector("#a")!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: host.querySelector("#b") }));
+      await frames();
+      expect(read).toHaveBeenCalledTimes(1);
+      host.querySelector("#far")!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: host.querySelector("#out") }));
+      await frames();
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads nothing between two elements beside an icon that sits directly in the body or the root", async () => {
+      render('<button id="one"></button><button id="two"></button>');
+      const stop = [document.body, document.documentElement].map((parent) => {
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("data-ouro-spinner", "");
+        icon.style.cssText = "width:20px;height:20px;animation:ouro-spin .8s linear infinite";
+        parent.append(icon);
+        cleanups.push(visibleAnimation(icon));
+        return icon;
+      });
+      await frames();
+      const reads = stop.map((icon) => vi.spyOn(icon, "checkVisibility"));
+      host.querySelector("#one")!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: host.querySelector("#two") }));
+      await frames();
+      const counts = reads.map((read) => read.mock.calls.length);
+      stop.forEach((icon) => icon.remove());
+      expect(counts).toEqual([0, 0]);
+    });
+
+    it("asks for no frame on an input or a finished animation while every icon is inert", async () => {
+      const [icon] = render("<div><svg></svg></div>");
+      await frames();
+      icon!.parentElement!.inert = true;
+      await frames();
+      const ask = vi.spyOn(window, "requestAnimationFrame");
+      document.body.dispatchEvent(new Event("input", { bubbles: true }));
+      document.dispatchEvent(new Event("change"));
+      document.body.dispatchEvent(new Event("animationend", { bubbles: true }));
+      expect(ask).not.toHaveBeenCalled();
+    });
+
     it("still reads when the pointer moves into the element that holds it", async () => {
       const [icon] = render('<div class="near"><svg></svg></div><div class="away"><button id="one"></button></div>');
       await frames();
