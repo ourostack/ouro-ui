@@ -537,7 +537,7 @@ describe("FluidSurface", () => {
     const add = host.querySelector<HTMLButtonElement>('button[data-action="add_recipe_to_shopping_list"]')!;
     expect(add.textContent).toBe("Add ingredients to list");
     await userEvent.click(add);
-    expect(onPress.mock.calls[0]![0]).toEqual({ action: "add_recipe_to_shopping_list", input: { recipe: "rcp_lemon_orzo", servings: 4 }, consent: "write", label: "Add ingredients to list", by: "person" });
+    expect(onPress.mock.calls[0]![0]).toEqual({ action: "add_recipe_to_shopping_list", input: { recipe: "rcp_lemon_orzo", servings: 4 }, consent: "write", label: "Add ingredients to list", by: "person", origin: "pointer" });
   });
 
   it("takes a new program at once and keeps the step, the search and the running timer", async () => {
@@ -555,7 +555,7 @@ describe("FluidSurface", () => {
 
   it("resumes where a kept run left the person, and keeps their answers in the app's data", async () => {
     const answers: FluidProgram = { fluid: 1, start: "v", views: { v: [{ field: "Servings", bind: "/recipe/servings", number: true }, { text: "For {/recipe/servings}", id: "for" }] } };
-    const { host } = await render(<FluidSurface {...props({ program: answers })} />);
+    const { host } = await render(<FluidSurface {...props({ program: answers, now: undefined })} />);
     await userEvent.fill(page.getByRole("textbox", { name: "Servings" }), "6");
     await expect.poll(() => host.textContent).toContain("For 6");
     const kept: FluidRun = { values: { step: 2, timer: { endsAt: 604000 }, query: "", picked: null }, stack: [{ view: "cook" }] };

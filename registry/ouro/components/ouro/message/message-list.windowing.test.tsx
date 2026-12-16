@@ -191,7 +191,8 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
-      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
+      const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot")).join(",");
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
       const same = now === last;
       last = now;
       return same;
@@ -2456,19 +2457,20 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    const firstChunk = older();
+    expect(firstChunk).toBe(2);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step(0);
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    expect(older()).toBeGreaterThan(firstChunk);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -2525,6 +2527,8 @@ describe("MessageList windowing", () => {
     try {
       const { root, scroller } = await render(list(0, 200));
       await scrollTo(scroller, 0);
+      await expect.poll(() => scroller.querySelectorAll("[data-ouro-message-list-item]").length).toBeGreaterThan(25);
+      await settle(scroller);
       expect(childObservers).toBe(2);
       const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
       const frames = holdFrames();
@@ -4792,11 +4796,14 @@ describe("MessageList windowing", () => {
       if (key.startsWith("msg=a:")) return 140;
       return undefined;
     };
-    const rows = [
-      // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    const unkeyed = (
       <Message id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
         Unkeyed
-      </Message>,
+      </Message>
+    );
+    const rows = [
+      unkeyed,
       ...Array.from({ length: 200 }, (_, index) => (
         <Message key={`msg=a:${index}`} id={`mk-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 24, boxSizing: "border-box" }}>
           {`Keyed ${index}`}

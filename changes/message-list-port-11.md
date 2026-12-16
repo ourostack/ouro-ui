@@ -1,0 +1,1 @@
+- Perf: `MessageList` isolates "Jump to latest" and its spacer into memoized leaf components, reuses scroll-epoch geometry across `keepAnchor` and `windowSync` with a constant-time steady-scroll fast path, coalesces wheel rest timers onto one deadline timer, guards redundant `willChange` writes, and lifts focused message rows to `z-1`.

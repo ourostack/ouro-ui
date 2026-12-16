@@ -96,3 +96,18 @@ describe("Ouro Fluid conformance", () => {
     expect(got).toEqual(c.expect);
   });
 });
+
+describe("A2UI catalog accessible names", () => {
+  it("refuses a catalog whose action or field label breaks Ouro HX's accessible-name rule", () => {
+    const recipe = json("test/fixtures/a2ui/recipe.catalog.json") as {
+      metadata: { extensions: { bot_ouroboros_hx: { actions: Record<string, { label: string; input?: Record<string, { label: string }> }> } } };
+    };
+    const badAction = structuredClone(recipe);
+    badAction.metadata.extensions.bot_ouroboros_hx.actions["share_recipe"]!.label = "×";
+    expect(() => loadCatalog(badAction)).toThrow(/share_recipe's label holds no letter or number/);
+
+    const badField = structuredClone(recipe);
+    badField.metadata.extensions.bot_ouroboros_hx.actions["share_recipe"]!.input!["with"]!.label = "Recipient 9fceb02";
+    expect(() => loadCatalog(badField)).toThrow(/share_recipe's input with's label holds a hex id/);
+  });
+});

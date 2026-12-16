@@ -907,10 +907,10 @@ describe("ShowMore with maxHeight", () => {
 describe("ShowMore toggle semantics", () => {
   it("names the list, the text or the fold it opens and says whether it is open, in every mode that folds", async () => {
     const cases: [ReactElement, string][] = [
-      [<ShowMore items={recipes} />, "ul"],
-      [<ShowMore lines={2}>{longText}</ShowMore>, "[data-ouro-show-more-text]"],
+      [<ShowMore key="k0" items={recipes} />, "ul"],
+      [<ShowMore key="k0" lines={2}>{longText}</ShowMore>, "[data-ouro-show-more-text]"],
       [
-        <ShowMore maxHeight={120}>
+        <ShowMore key="k1" maxHeight={120}>
           <div style={{ height: 400 }} />
         </ShowMore>,
         "[data-ouro-show-more-fold]",
@@ -1147,13 +1147,13 @@ describe("ShowMore in its first frame", () => {
   const textOf = (host: Element) => host.querySelector<HTMLElement>("[data-ouro-show-more-text]")!;
 
   it.each([
-    ["long text", <ShowMore lines={2}>{longText}</ShowMore>],
-    ["short text", <ShowMore lines={4}>Hi</ShowMore>],
-    ["tall content", <ShowMore maxHeight={120}><Opaque /></ShowMore>],
-    ["short content", <ShowMore maxHeight={120}><Opaque height={20} /></ShowMore>],
-    ["content an estimate calls short", <ShowMore maxHeight={120} estimate={{ text: "Hi" }}><Opaque /></ShowMore>],
-    ["text an estimate calls long", <ShowMore lines={4} estimate={{ text: "word ".repeat(100) }}>Hi</ShowMore>],
-    ["text shown whole from the start", <ShowMore lines={2} open>{longText}</ShowMore>],
+    ["long text", <ShowMore key="k2" lines={2}>{longText}</ShowMore>],
+    ["short text", <ShowMore key="k3" lines={4}>Hi</ShowMore>],
+    ["tall content", <ShowMore key="k4" maxHeight={120}><Opaque /></ShowMore>],
+    ["short content", <ShowMore key="k5" maxHeight={120}><Opaque height={20} /></ShowMore>],
+    ["content an estimate calls short", <ShowMore key="k6" maxHeight={120} estimate={{ text: "Hi" }}><Opaque /></ShowMore>],
+    ["text an estimate calls long", <ShowMore key="k7" lines={4} estimate={{ text: "word ".repeat(100) }}>Hi</ShowMore>],
+    ["text shown whole from the start", <ShowMore key="k8" lines={2} open>{longText}</ShowMore>],
   ])("with %s, has no button as React commits it, because it guesses nothing about overflow", (_, node) => {
     expect(toggle(committed(node))).toBeNull();
   });
@@ -1171,10 +1171,10 @@ describe("ShowMore in its first frame", () => {
   it("does not move short content or the box of long content when the browser has measured it", async () => {
     const boxes = (host: Element) => [...host.querySelectorAll("[data-ouro-show-more-text],[data-ouro-show-more-fold]")].map((box) => box.getBoundingClientRect().toJSON());
     for (const node of [
-      <ShowMore lines={4}>{"Lunch at noon?"}</ShowMore>,
-      <ShowMore lines={2}>{longText}</ShowMore>,
-      <ShowMore maxHeight={120}><Opaque height={20} /></ShowMore>,
-      <ShowMore maxHeight={120}><Opaque /></ShowMore>,
+      <ShowMore key="k9" lines={4}>{"Lunch at noon?"}</ShowMore>,
+      <ShowMore key="k10" lines={2}>{longText}</ShowMore>,
+      <ShowMore key="k11" maxHeight={120}><Opaque height={20} /></ShowMore>,
+      <ShowMore key="k12" maxHeight={120}><Opaque /></ShowMore>,
     ]) {
       const host = committed(node);
       const before = boxes(host);
@@ -1522,6 +1522,27 @@ describe("ShowMore as a row mounts again", () => {
     expect((await writesAfterMount(<ShowMore lines={2}>{longText}</ShowMore>)).writes).toBeGreaterThan(0);
     const other = await writesAfterMount(<ShowMore maxHeight={120} measureKey="never-seen">{body}</ShowMore>);
     expect(other.writes).toBeGreaterThan(0);
+  });
+
+  it("leaves an unkeyed height fold unmeasured inside a pending region, and measures it once a key arrives", async () => {
+    const host = document.createElement("div");
+    host.style.width = "360px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const tree = (measureKey: string | undefined) => (
+      <div data-ouro-fold-pending="">
+        <ShowMore maxHeight={120} measureKey={measureKey}>
+          <div style={{ height: 300 }} />
+        </ShowMore>
+      </div>
+    );
+    flushSync(() => root.render(tree(undefined)));
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(host.querySelector("[data-ouro-show-more-toggle]")).toBeNull();
+    flushSync(() => root.render(tree("pending-region")));
+    await expect.poll(() => host.querySelector("[data-ouro-show-more-toggle]")).not.toBeNull();
   });
 
   it("corrects a remembered answer that is wrong now, with the new width", async () => {

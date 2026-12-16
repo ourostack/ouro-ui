@@ -107,7 +107,8 @@ function useClock(now: () => number): [number, () => number] {
     [read],
   );
   // Stryker disable next-line ArrowFunction: only a server render and hydration read the server snapshot, and these tests run in a browser
-  const server = /* istanbul ignore next @preserve -- only a server render and hydration read it */ () => 0;
+  /* istanbul ignore next @preserve -- only a server render and hydration read it */
+  const server = () => 0;
   return [useSyncExternalStore(subscribe, () => store.current.value, server), read];
 }
 

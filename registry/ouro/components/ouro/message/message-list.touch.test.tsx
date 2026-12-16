@@ -192,7 +192,7 @@ it("keeps a scrolled-up reader's place while the keyboard opens and closes and m
 it("keeps the message a scrolled-up reader is on in place when older history loads above it", async () => {
   const items = make(10, 20);
   const { scroller, rerender } = await render(<PhoneChat items={items} height={800} />);
-  await swipe(scroller, 250);
+  await swipe(scroller, 320);
   const viewTop = scroller.getBoundingClientRect().top;
   const first = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.getBoundingClientRect().top >= viewTop)!;
   const before = first.getBoundingClientRect().top;
