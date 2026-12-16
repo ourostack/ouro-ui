@@ -321,6 +321,7 @@ function SubmenuIcon({ back }: { back?: boolean }): JSX.Element {
 /** After a press opens a sheet, focus is moved off the search once Base UI has placed it there, so focus rests on the sheet and the phone's keyboard stays down; a press on the search keeps it. */
 function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   // Stryker disable next-line ConditionalExpression: only a phone's sheet takes focus, and the mutation run has no phone.
+  /* istanbul ignore next @preserve -- the ref callback is called with null only when its cleanup is unused */
   if (!popup) return undefined;
   // Stryker disable next-line ConditionalExpression,StringLiteral: only a phone's sheet takes focus, and the mutation run has no phone.
   const byTouch = () => lastInput() !== "keyboard";
@@ -409,6 +410,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
 /** Hides from screen readers the focus guards Base UI gives a role in this holder, now and as they come. */
 function hideGuardRoles(holder: HTMLSpanElement | null): (() => void) | undefined {
   // Stryker disable next-line ConditionalExpression,BlockStatement: React calls the ref with null only when its cleanup is not used, so the holder is always there.
+  /* istanbul ignore next @preserve -- the ref callback is called with null only when its cleanup is unused */
   if (!holder) return undefined;
   const hide = () => {
     for (const guard of holder.querySelectorAll("[data-base-ui-focus-guard][role]")) {
