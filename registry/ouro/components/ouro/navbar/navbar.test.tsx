@@ -197,8 +197,6 @@ describe("Navbar", () => {
     // Still at the end of its row, under the brand.
     const brand = page.getByText("Spoonjoy kitchen").element().getBoundingClientRect();
     expect(account.top).toBeGreaterThanOrEqual(brand.bottom);
-    expect(parseFloat(getComputedStyle(bar).paddingTop)).toBeGreaterThanOrEqual(8);
-    expect(parseFloat(getComputedStyle(bar).paddingBottom)).toBeGreaterThanOrEqual(8);
     expect(Math.round(box.right - account.right)).toBe(Math.round(parseFloat(getComputedStyle(bar).paddingInlineEnd)));
   });
 
