@@ -1561,6 +1561,25 @@ describe("Combobox looks", () => {
     expect(reads).toBe(1);
   });
 
+  it("reads the text size for the popup's gap again when the page's density changes", async () => {
+    const style = document.createElement("style");
+    style.textContent = 'html[data-density="roomy"] { font-size: 30px; }';
+    document.head.append(style);
+    onTestFinished(() => {
+      style.remove();
+      document.documentElement.removeAttribute("data-density");
+    });
+    const { input, group } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(popup).not.toBeNull();
+    const gap = () => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    await expect.poll(gap).toBeLessThan(10);
+    document.documentElement.setAttribute("data-density", "roomy");
+    window.dispatchEvent(new Event("resize"));
+    await expect.poll(gap).toBeGreaterThanOrEqual(14);
+  });
+
   it("closes with only a fade when reduced motion is on", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
