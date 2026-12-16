@@ -200,7 +200,7 @@ describe("FamilyBar", () => {
 
   it("marks a row as measured once script runs, so the stylesheet's scroll-driven fade stands down", async () => {
     const { row } = await render(<FamilyBar links={sites} />);
-    expect(row.hasAttribute("data-ouro-measured")).toBe(true);
+    expect(row.getAttribute("data-ouro-measured")).toBe("");
   });
 
   it.each(["ltr", "rtl"] as const)("fades the start as well as the end when links are cut off in %s", async (dir) => {
