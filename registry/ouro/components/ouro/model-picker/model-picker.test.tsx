@@ -254,6 +254,18 @@ describe("ModelPicker", () => {
     expect(rowFor("context-window")!.textContent).toBe("Context window1M");
   });
 
+  it("sizes a menu with only an effort row as a menu, and names every effort level", async () => {
+    const only: ModelPickerModels = [{ value: "e", name: "E", efforts: ["low", "medium", "high", "xhigh", "max"] }];
+    const { trigger } = await render(<ModelPicker label="Model" models={only} defaultValue="e" />);
+    await open(trigger());
+    expect(rowFor("context-window")).toBeNull();
+    expect(popup()!.className).toContain("min-w-60");
+    await openRow("effort");
+    const options = [...popup()!.querySelectorAll('[data-ouro-part="effort-option"]')];
+    expect(options.map((row) => row.textContent)).toEqual(["Low", "Medium", "High", "Extra High", "Max"]);
+    expect(options.map((row) => row.getAttribute("data-ouro-control"))).toEqual(Array(5).fill("model-picker"));
+  });
+
   it("names the effort and context window rows with effortLabel and contextWindowLabel", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" effortLabel="Thinking" contextWindowLabel="Memory" />);
     await open(trigger());
