@@ -98,6 +98,7 @@ describe("PageHeader", () => {
   it("heads a section as an h2 with level={2}", async () => {
     await render(<PageHeader level={2} title="Members" />);
     await expect.element(page.getByRole("heading", { level: 2, name: "Members" })).toBeVisible();
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("sets a larger title with size lg", async () => {
