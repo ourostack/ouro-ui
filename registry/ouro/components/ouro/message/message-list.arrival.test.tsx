@@ -1496,7 +1496,7 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items: { id: string; role?: "user" | "assistant"; variant?: "chat" | "post"; continued?: boolean }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}`, variant: i === 99 ? "post" : undefined }));
+    let items: { id: string; role?: "user" | "assistant" | undefined; variant?: "chat" | "post" | undefined; continued?: boolean | undefined }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}`, variant: i === 99 ? "post" : undefined }));
     const view = (list: typeof items) => (
       <MessageList label="Pinned tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
         {list.map((item) => (
