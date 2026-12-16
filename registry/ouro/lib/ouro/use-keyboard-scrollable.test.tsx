@@ -291,6 +291,47 @@ it("observes afresh when typing and other text change in the same batch", async 
   expect(observe).toHaveBeenCalledTimes(2);
 });
 
+function Nested({ marker, self = false }: { marker: "data-scroll-viewport" | "data-ouro-message-list-scroller"; self?: boolean }) {
+  const ref = useKeyboardScrollable<HTMLDivElement>(true);
+  return (
+    <div ref={ref} data-scroller="" {...(self ? { [marker]: "" } : {})} style={{ height: 100, overflowY: "auto" }}>
+      <p data-plain="">plain</p>
+      <div {...{ [marker]: "" }} data-inner="" style={{ height: 60, overflowY: "auto" }}>
+        <p data-inner-text="">inside</p>
+      </div>
+    </div>
+  );
+}
+
+it.each(["data-scroll-viewport", "data-ouro-message-list-scroller"] as const)("does not observe afresh for changes inside a scroller of its own (%s), but does for its own content", async (marker) => {
+  expect(await textChange(<Nested marker={marker} />, (host) => {
+    host.querySelector("[data-inner]")!.append(document.createElement("p"));
+    firstText(host, "[data-inner-text]").data = "inside, changed";
+  })).toBe(0);
+  expect(await textChange(<Nested marker={marker} />, (host) => {
+    firstText(host, "[data-plain]").data = "plain, changed";
+  })).toBeGreaterThan(0);
+  // A container inside a scroller around it still follows its own content.
+  expect(await textChange(<div {...{ [marker]: "" }}><Nested marker={marker} /></div>, (host) => {
+    firstText(host, "[data-plain]").data = "plain, changed";
+  })).toBeGreaterThan(0);
+  // The container that is itself the scroller still follows its content.
+  expect(await textChange(<Nested marker={marker} self />, (host) => {
+    host.querySelector("[data-scroller]")!.append(document.createElement("p"));
+  })).toBeGreaterThan(0);
+});
+
+it("still follows a scroller of its own whose growth makes the container overflow", async () => {
+  const { host } = await render(<Nested marker="data-scroll-viewport" />);
+  await frames();
+  expect(scroller(host).getAttribute("tabindex")).toBeNull();
+  await act(async () => {
+    (host.querySelector("[data-inner]") as HTMLElement).style.height = "300px";
+  });
+  await frames();
+  expect(scroller(host).getAttribute("tabindex")).toBe("0");
+});
+
 function Controls({ outer = false, self = false }: { outer?: boolean; self?: boolean }) {
   const ref = useKeyboardScrollable<HTMLDivElement>(true);
   const inner = (

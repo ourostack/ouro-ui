@@ -429,6 +429,38 @@ const fixtures: Record<string, ReactNode> = {
       </div>
     </div>
   ),
+  "floating-composer-incoming-only-tangent": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ maxWidth: "85%", padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Only incoming bubbles in view</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 32, right: 16, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
+  "floating-composer-incoming-only-clean": (
+    <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
+      <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>
+        <div data-ouro-message-list-scroller="" style={{ height: "100%", overflowY: "auto" }}>
+          <div data-ouro-message-list-content="" style={{ padding: "16px 16px 88px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <article data-ouro="message" data-role="assistant" data-variant="chat" style={{ display: "flex" }}>
+              <div data-ouro-message-content="" style={{ maxWidth: "85%", padding: "8px 12px", borderRadius: 12, background: "var(--muted)" }}>Only incoming bubbles in view</div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 32, right: 32, bottom: 12 }}>
+        <div data-ouro-composer-frame="" style={{ height: 44, borderRadius: 16, border: "1px solid var(--border)", background: "var(--background)", boxShadow: "var(--shadow-lg)" }} />
+      </div>
+    </div>
+  ),
   "floating-composer-allowed": (
     <div style={{ position: "relative", width: 520, height: 320, background: "var(--background)" }}>
       <div data-ouro="message-list" style={{ height: "100%", position: "relative" }}>

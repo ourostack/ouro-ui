@@ -175,8 +175,9 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, verti
     // Content can gain or lose focusable elements with no resize (a disabled button turning
     // enabled), which changes whether the viewport itself still needs the tab stop.
     // A burst of changes (a list mounting its rows) reads sizes once, in the next frame, not after each commit.
+    // A tabindex move that leaves its element focusable (a roving tabindex) changes nothing an update reads, so it schedules none.
     const content = new MutationObserver((records) => {
-      if (records.some((r) => r.target !== viewport || r.attributeName !== "tabindex")) schedule();
+      if (!records.every((r) => r.attributeName === "tabindex" && (r.target === viewport || (hasFocusable && (r.target as Element).matches(focusable))))) schedule();
     });
     content.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["tabindex", "disabled", "href"] });
     const stopThumbs = drawScrollThumbs(viewport);

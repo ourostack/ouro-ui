@@ -419,6 +419,11 @@ export interface MessageOwnProps {
   retryLabel?: string | undefined;
   /** The name of a `failed` message's delete button, for other languages. @default "Delete" */
   deleteLabel?: string | undefined;
+  /**
+   * Whether a chat bubble holds a code block or table, which takes the whole measure. Pass it when your data already knows, and the
+   * bubble skips the CSS `:has()` check for one; leave it out and the bubble looks for itself.
+   */
+  fillsMeasure?: boolean | undefined;
   /** Layout only: margins (`mt-4`). Appearance classes warn in development; the colors follow `role`. */
   className?: string | undefined;
   ref?: Ref<HTMLElement> | undefined;
@@ -570,8 +575,8 @@ const mutedInk = {
 // Markdown reply in it, sits as far from the bubble's top or bottom edge as from its sides, where text keeps a shorter inset. A
 // status mark is the bubble's last element when it has one, so the bottom rule never meets it.
 const framedEdgeClass =
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child,>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:pt-3 " +
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child,>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:pb-3";
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child]:mt-1 [&>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:mt-1 " +
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child]:mb-1 [&>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:mb-1";
 
 // A bubble that holds code or a table takes the whole measure, so a short line of text never squeezes the block. The bubble,
 // the box around it and the message's body widen together.
@@ -582,12 +587,12 @@ const wideBubbleClass = "has-[[data-ouro=code-block],[data-ouro=table]]:w-full";
 const layouts = {
   filled: {
     // A transparent border, which forced colours draw, so a bubble that is only a fill keeps its edge there.
-    user: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) border border-solid border-transparent px-3 pt-2 pb-2 ${framedEdgeClass} ${wideBubbleClass} ${filledInk}`,
-    assistant: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) border border-solid border-transparent bg-(--ouro-bubble-other-fill) px-3 py-2 text-(--ouro-bubble-other-ink) ${framedEdgeClass} ${wideBubbleClass}`,
+    user: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) border border-solid border-transparent px-3 pt-2 pb-2 ${filledInk}`,
+    assistant: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) border border-solid border-transparent bg-(--ouro-bubble-other-fill) px-3 py-2 text-(--ouro-bubble-other-ink)`,
   },
   raised: {
-    user: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] px-3 pt-2 pb-2 text-foreground ${framedEdgeClass} ${wideBubbleClass}`,
-    assistant: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] px-3 py-2 ${framedEdgeClass} ${wideBubbleClass} ${raised}`,
+    user: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] px-3 pt-2 pb-2 text-foreground`,
+    assistant: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] px-3 py-2 ${raised}`,
   },
 } as const;
 
@@ -722,6 +727,7 @@ export function Message(props: MessageProps): JSX.Element {
     sentLabel = "Sent",
     retryLabel = "Retry",
     deleteLabel = "Delete",
+    fillsMeasure,
     className,
     // Guard props (hint types), dropped here so they never reach the DOM.
     from,
@@ -1111,6 +1117,7 @@ export function Message(props: MessageProps): JSX.Element {
   );
   // A chat's bubble; a post's and a reply's text sits on the page, unboxed.
   const surface = shape === "chat" ? layouts[bubble][mine ? "user" : "assistant"] : undefined;
+  const measureClass = fillsMeasure === undefined ? wideBubbleClass : fillsMeasure ? "w-full" : undefined;
   // A filled bubble's colors, as inline custom properties: the message sets them, and the bubble re-points the theme's.
   const filled = shape === "chat" && bubble === "filled";
   const ownColors = filled ? (mine ? bubbleColors : mutedColors) : undefined;
@@ -1136,6 +1143,8 @@ export function Message(props: MessageProps): JSX.Element {
         shape !== "chat" && "max-w-[min(100%,var(--ouro-post-measure,100%))]",
         richBlockGap,
         surface,
+        shape === "chat" && measureClass,
+        shape === "chat" && fillsMeasure !== false && framedEdgeClass,
         filled && layer === null && standaloneRunNext[mine ? "user" : "assistant"],
         marked && "pb-6",
       )}
@@ -1207,7 +1216,7 @@ export function Message(props: MessageProps): JSX.Element {
           "relative flex min-w-0 gap-2",
           // A post's rows wrap in a row, so an unanswered post's Reply ends its name line and the rest take a line each.
           post ? "flex-row flex-wrap items-center gap-x-2 gap-y-1" : "flex-col",
-          shape === "chat" ? `max-w-[min(85%,var(--ouro-message-measure,36rem))] ${wideBubbleClass}` : "flex-1",
+          shape === "chat" ? ["max-w-[min(85%,var(--ouro-message-measure,36rem))]", measureClass] : "flex-1",
           !post && (end ? "items-end" : "items-start"),
           post && postHairline,
         )}
@@ -1240,7 +1249,7 @@ export function Message(props: MessageProps): JSX.Element {
               "relative box-border flex max-w-full min-w-0 flex-col",
               end ? "items-end" : "items-start",
               post && postRow,
-              shape === "chat" && wideBubbleClass,
+              shape === "chat" && measureClass,
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
