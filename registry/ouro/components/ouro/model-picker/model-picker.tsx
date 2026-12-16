@@ -741,13 +741,13 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const name = chosen?.name ?? label;
   // The steps the button takes as the picker narrows, each as its texts: the effort goes first, then the name shortens,
   // then, for a model with its own mark, the name goes and the mark stays.
+  // Stryker disable next-line ArrayDeclaration,LogicalOperator: the later steps only change how narrow the button can go, which the mutation run's window does not measure.
+  const shortest = [short ?? name];
   const steps: string[][] = effortShown
-    // Stryker disable next-line ArrayDeclaration,LogicalOperator: the later steps only change how narrow the button can go, which the mutation run's window does not measure.
-    ? [[name, effortShown.name], [name], [short ?? name]]
+    ? [[name, effortShown.name], [name], shortest]
     : // As many steps either way, so the button keeps its place in the tree, and focus, as a model's efforts come and go.
-      // Stryker disable next-line ArrayDeclaration,LogicalOperator: without an effort only the later steps' widths are read; the first keeps the tree's depth.
-      [[name], [name], [short ?? name]];
-  const least = chosen?.mark ? [] : [short ?? name];
+      [[name], [name], shortest];
+  const least = chosen?.mark ? [] : shortest;
 
   useAppearanceClassNameCheck(
     "ModelPicker",
