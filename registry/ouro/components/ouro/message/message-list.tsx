@@ -2764,9 +2764,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
-      // A new wheel turn supersedes any prior scroll's pending scrollend grace timer, so the new scroll is not cut short after WHEEL_REST if a frame stalls before its own scrollend arrives.
+      // A new wheel turn supersedes any prior scroll's pending scrollend grace timer and scroll state; a scroll that follows sets wheelScrolling again via wheelStarts, while a wheel turn at an edge with no scroll never leaves wheelScrolling stuck true.
       clearTimeout(ended);
       ended = 0;
+      wheelScrolling = false;
       heading = Math.sign(event.deltaY) || heading;
       const top = readTop(scroller);
       const now = performance.now();

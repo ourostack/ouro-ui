@@ -604,10 +604,14 @@ describe("MessageList carry and reach", () => {
     scroller.dispatchEvent(new Event("scroll"));
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
     await frame();
+    // If the prior scroll's scrollend fired before a wheel turn at scrollTop 0 (which produces no new scrollend),
+    // cancelling the pending scrollend grace timer also clears wheelScrolling so rest still pays the remainder.
+    scroller.dispatchEvent(new Event("scrollend"));
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
     await frame();
     const anchor = firstVisible(scroller);
     clock.now += 10_000;
+    scroller.dispatchEvent(new Event("scroll"));
     await expect.poll(() => content.style.translate).toBe("");
     expect(Math.abs(anchor.message.getBoundingClientRect().top - anchor.top)).toBeLessThanOrEqual(ROUNDING);
     expect(scroller.scrollTop).toBeGreaterThan(50);
