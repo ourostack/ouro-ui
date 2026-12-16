@@ -404,14 +404,14 @@ function ChatRowsTakenOver() {
 }
 
 /**
- * 10 rows in a scroller that holds its reader's place, as a MessageList holds it against a scroll it did not make: a scroll
- * of more than 50 px to a place it has not taken back before is taken back two frames later, and the same scroll again is
- * let through, as a person who scrolls there again means it. So the scroll that brings a row into view is taken back while
- * the sweep waits for the row to rest, and leaves the row below the scroller, clipped, over the story's padding.
+ * 10 rows in a scroller that holds its reader's place at the top, as a MessageList holds it against a scroll it did not
+ * make: a scroll to a place more than 50 px down that it has not taken back before is taken back to the top two frames
+ * later, and the same scroll again is let through, as a person who scrolls there again means it. So the scroll that brings
+ * a row past the second into view is taken back while the sweep waits for the row to rest, and leaves the row below the
+ * scroller, clipped, over the story's padding.
  */
 function HoldsItsPlace() {
   const scroller = useRef<HTMLDivElement>(null);
-  const settled = useRef(0);
   const own = useRef(false);
   const taken = useRef(new Set<number>());
   const onScroll = () => {
@@ -421,16 +421,12 @@ function HoldsItsPlace() {
       own.current = false;
       return;
     }
-    if (Math.abs(top - settled.current) > 50 && !taken.current.has(top)) {
-      taken.current.add(top);
-      const back = settled.current;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        own.current = true;
-        element.scrollTo({ top: back, behavior: "instant" });
-      }));
-      return;
-    }
-    settled.current = top;
+    if (top <= 50 || taken.current.has(top)) return;
+    taken.current.add(top);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      own.current = true;
+      element.scrollTo({ top: 0, behavior: "instant" });
+    }));
   };
   return (
     <div style={{ paddingBlock: 200 }}>
