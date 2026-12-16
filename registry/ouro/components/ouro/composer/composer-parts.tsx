@@ -993,8 +993,9 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line CallExpression: a test's popover never moves the real document selection away from the editor, so skipping the restore reads the same selection either way; a person who tabbed to the popover's own field would lose their place without it.
       $setSelection(selection.clone());
       if (editing) {
-        const now = $getSelection();
-        const link = $isRangeSelection(now) ? $linkOfSelection(now) : null;
+        const link = $linkOfSelection(selection);
+        // Stryker disable next-line ConditionalExpression: a selection whose nodes are still there still sits in the link the popover opened in (a value swapped in meanwhile builds new nodes, and reading the old ones throws first); the guard only narrows the type.
+        /* istanbul ignore if @preserve -- the link the popover opened in is still under its selection; the guard only narrows the type */
         if (!link) return;
         if (!href) return void $toggleLink(null);
         link.setURL(href);
@@ -1009,9 +1010,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       }
       if (!href) return;
       if (!collapsed) {
-        const now = $getSelection();
-        if (label && $isRangeSelection(now) && label !== now.getTextContent()) {
-          now.removeText();
+        if (label && label !== selection.getTextContent()) {
           const link = $createLinkNode(href);
           link.append($createTextNode(label));
           $getSelection()!.insertNodes([link]);
