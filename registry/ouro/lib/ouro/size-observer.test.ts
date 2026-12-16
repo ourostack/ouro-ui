@@ -190,4 +190,46 @@ describe("observeSize", () => {
     expect(disconnect.mock.instances.filter((i) => i instanceof MutationObserver)).toHaveLength(1);
     disconnect.mockRestore();
   });
+
+  it("keeps the latest entry of many targets across a burst of reports and delivers once", async () => {
+    const { group } = mount(true);
+    const boxes = Array.from({ length: 30 }, () => {
+      const box = document.createElement("div");
+      box.style.cssText = "width:10px;height:10px";
+      group.append(box);
+      return box;
+    });
+    const delivered: ResizeObserverEntry[][] = [];
+    watch(boxes, (entries) => void delivered.push(entries));
+    await frame();
+    for (const width of [20, 30, 40]) {
+      for (const box of boxes) box.style.width = `${width}px`;
+      await frame();
+    }
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => delivered.length).toBe(1);
+    await frame();
+    expect(delivered).toHaveLength(1);
+    const first = delivered[0] ?? [];
+    expect(first).toHaveLength(boxes.length);
+    expect(new Set(first.map((entry) => entry.target)).size).toBe(boxes.length);
+    expect(first.every((entry) => Math.round(entry.contentRect.width) === 40)).toBe(true);
+  });
+
+  it("delivers a held report once: a later drag that ends without a resize delivers nothing", async () => {
+    const { group, box } = mount(true);
+    const callback = vi.fn();
+    watch(box, callback);
+    await frame();
+    box.style.width = "150px";
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => callback.mock.calls.length).toBe(1);
+    group.setAttribute("data-ouro-resizing", "");
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await frame();
+    await frame();
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
 });

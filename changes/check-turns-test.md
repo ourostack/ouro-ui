@@ -1,0 +1,1 @@
+- Ouro check: [scans past the slots wait their turn, and a failed scan frees its slot](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::scans past the slots wait their turn, one at a time, and a failed scan still frees its slot)").
