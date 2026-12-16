@@ -1680,7 +1680,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           >
             <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
             <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0" />
-            <div className="flex items-center justify-end gap-2">
+            <div data-slot="composer-link-actions" className="flex items-center justify-end gap-2">
               {linking.existing && (
                 <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
                   Unlink
