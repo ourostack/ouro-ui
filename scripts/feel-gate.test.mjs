@@ -108,7 +108,7 @@ test("the Feel gate's motion sweep gates each motion measure on its components a
   assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
   const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "not-a-story", "time-grid"], out: "o" });
   assert.deepEqual(more, []);
-  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--story-timeout", "300", "--out", "o/motionSettleJumps"]);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--out", "o/motionSettleJumps"]);
   // A planned story file no motion measure gates starts no motion sweep.
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["not-a-story"], out: "o" }), []);
   // The jobs share the components out whole, each once: a component's stories all run in one job.
