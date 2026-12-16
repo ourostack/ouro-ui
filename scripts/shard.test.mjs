@@ -409,8 +409,11 @@ test("a live whole-file quarantine entry's file is left out of every blocking sh
   const config = readFileSync(join(root, "vitest.config.ts"), "utf8");
   assert.match(config, /\.\.\.\(quarantinedOnly \? \{ include: quarantinedList \} : \{\}\)/);
   assert.match(config, /\.\.\.\(quarantinedOnly \? \[\] : quarantinedList\)/);
+  // The site project honours OURO_QUARANTINED_ONLY=1 too, so an empty or registry-only quarantine never runs site tests.
+  assert.match(config, /include: quarantinedOnly \? quarantinedList\.filter\(\(file\) => file\.startsWith\("site\/"\)\) : \["site\/\*\*\/\*\.test\.\{ts,tsx\}"\]/);
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const step = /- name: Quarantined whole-file tests[^\n]*\n[\s\S]*?run: pnpm exec vitest run\n/.exec(ci)?.[0] ?? "";
   assert.match(step, /continue-on-error: true/);
   assert.match(step, /OURO_QUARANTINED_ONLY: "1"/);
+  assert.match(ci, /needs\.plan\.outputs\.quarantined_files != 'false'/);
 });
