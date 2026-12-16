@@ -115,3 +115,12 @@ it("ends a key that was never released when focus leaves, even when the control 
   el.click();
   expect(origins).toEqual(["assistive-technology"]);
 });
+
+it("clears Enter's mark synchronously on keyup, so an immediate virtual click reads as assistive technology's (#6551)", () => {
+  const { el, origins } = button();
+  el.focus();
+  down(el, "Enter");
+  el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
