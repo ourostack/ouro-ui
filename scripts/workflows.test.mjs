@@ -2739,14 +2739,15 @@ test("an install shard's Install test step ends a hang in 12 minutes (25 when it
 test("watchdog.sh passes a finished command's status through, and for a hang writes the report and the last output, then ends it with 124", () => {
   const scratch = scratchDir("ouro-watchdog-");
   const report = join(scratch, "report.txt");
-  const done = spawnSync("bash", ["scripts/watchdog.sh", "5", report, "bash", "-c", "echo fine; exit 3"], { cwd: root, encoding: "utf8", env: sandboxEnv({}) });
+  const done = spawnSync("bash", ["scripts/watchdog.sh", "5", report, "bash", "-c", 'echo "fine:$OURO_WATCHDOG_SECONDS"; exit 3'], { cwd: root, encoding: "utf8", env: sandboxEnv({}) });
   assert.equal(done.status, 3);
+  assert.match(done.stdout, /fine:5/);
   assert.equal(existsSync(report), false);
-  const hung = spawnSync("bash", ["scripts/watchdog.sh", "1", report, "bash", "-c", "echo running-test-name; sleep 60"], { cwd: root, encoding: "utf8", env: sandboxEnv({}), timeout: 40000 });
+  const hung = spawnSync("bash", ["scripts/watchdog.sh", "1", report, "bash", "-c", 'printf "\\033[32m✓\\033[39m ouro-chromium button.test.tsx\\nrunning-test-name\\n"; sleep 60'], { cwd: root, encoding: "utf8", env: sandboxEnv({}), timeout: 40000 });
   assert.equal(hung.status, 124);
   assert.match(readFileSync(report, "utf8"), /process tree[\s\S]*running-test-name/);
   // A stall is attributable: the report samples each process's cpu and names the last test the run printed.
-  assert.match(readFileSync(report, "utf8"), /cpu of each browser and node process[\s\S]*last test started/);
+  assert.match(readFileSync(report, "utf8"), /cpu of each browser and node process[\s\S]*last test started[^\n]*\n[^\n]*button\.test\.tsx\n== last 60 lines/);
 });
 
 test("the install jobs' artifact downloads try once for a minute and then twice more, each bounded, so a stalled blob read cannot hold the job for long and a second stall does not fail it (#4819, #5542)", () => {
