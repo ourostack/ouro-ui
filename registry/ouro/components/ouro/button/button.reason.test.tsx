@@ -140,6 +140,24 @@ describe("Button disabledReason", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the same label element as the reason comes and goes, so nothing inside it is mounted again", async () => {
+    let setReason: (reason: string | undefined) => void = () => {};
+    function Demo() {
+      const [reason, set] = useState<string | undefined>(undefined);
+      setReason = set;
+      return <Button disabledReason={reason}>Add</Button>;
+    }
+    await render(<Demo />);
+    const label = button().querySelector('[data-slot="button-label"]')!;
+    expect(label).not.toBeNull();
+    await act(async () => setReason("Full"));
+    expect(button().getAttribute("aria-disabled")).toBe("true");
+    expect(button().querySelector('[data-slot="button-label"]')).toBe(label);
+    await act(async () => setReason(undefined));
+    expect(button().hasAttribute("aria-disabled")).toBe(false);
+    expect(button().querySelector('[data-slot="button-label"]')).toBe(label);
+  });
+
   it("shows nothing and stays enabled while the reason is undefined", async () => {
     await render(<Button disabledReason={undefined}>Go</Button>);
     expect(button().hasAttribute("aria-disabled")).toBe(false);

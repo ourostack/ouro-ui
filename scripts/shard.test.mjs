@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -98,7 +98,7 @@ test("CI's browser shards: every file runs exactly once, and no shard's total ti
 
 test("CI's browser shards: every shared suite in test/ and site/ has a measured time or runs sliced, none iterates every story in one shard, and no shard's predicted time is over the mean by more than 15%", () => {
   const timings = readTimings("vitest");
-  const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/\$\{\{[^}]*?&& (\d+) \|\|/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
   // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
   // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
   // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
@@ -215,7 +215,7 @@ test("a sliced check runs each item exactly once across the shards, in each proj
     if (count > 1) assert.ok(new Set(keys.map((key) => offsetOf(key, count))).size > Math.min(count, keys.length) / 2, `offsets at ${count} shards spread`);
   }
   // The real stories, weighed by their measured costs, at CI's own count of browser shards.
-  const ci = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  const ci = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/\$\{\{[^}]*?&& (\d+) \|\|/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
   const stories = Object.keys(JSON.parse(readFileSync(join(root, "test/story-costs.json"), "utf8"))).map((id) => ({ id }));
   for (const key of keys) {
     const ids = Array.from({ length: ci }, (_, index) => sliceOf(stories, index + 1, ci, key)).flat().map((story) => story.id);
@@ -328,6 +328,51 @@ test("given paths, the e2e shards split by measured time only the spec files tha
   assert.deepEqual(shares, [1, 2, 3, 4].map((index) => shardKeys(selected, { index, count: 4 }, readTimings("e2e"))));
   // Without paths, a shard takes its share of every spec file, as before.
   assert.deepEqual(cli("2/4"), shardKeys(e2eFiles(), { index: 2, count: 4 }, readTimings("e2e")));
+});
+
+test("reduced install shards filter shipped files and specs via --files/--specs and balance them by measured duration across shards", () => {
+  assert.equal(parseInstallFilters([]), null);
+  assert.deepEqual(
+    parseInstallFilters(["--files", "components/ouro/checkbox/", "src/components/ouro/dialog/", "--specs", "e2e/ouro/checkbox.spec.ts"]),
+    { files: ["src/components/ouro/checkbox/", "src/components/ouro/dialog/"], specs: ["e2e/ouro/checkbox.spec.ts"] },
+  );
+  assert.deepEqual(parseInstallFilters(["--files", "--specs", "e2e/ouro/checkbox.spec.ts"]), { files: [], specs: ["e2e/ouro/checkbox.spec.ts"] });
+
+  const app = scratch();
+  const appFiles = [
+    "src/components/ouro/button/button.test.tsx",
+    "src/components/ouro/checkbox/checkbox.test.tsx",
+    "src/components/ouro/checkbox/checkbox.touch.test.tsx",
+    "src/components/ouro/dialog/dialog.test.tsx",
+  ];
+  const appSpecs = ["e2e/ouro/button.spec.ts", "e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"];
+  for (const file of [...appFiles, ...appSpecs]) {
+    mkdirSync(join(app, dirname(file)), { recursive: true });
+    writeFileSync(join(app, file), "");
+  }
+  const run = (cmd, shard) =>
+    spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), cmd, shard, app, "--files", "components/ouro/checkbox/", "components/ouro/dialog/", "--specs", "e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .filter(Boolean);
+  const shardFiles = [1, 2, 3].map((i) => run("install", `${i}/3`));
+  const shardSpecs = [1, 2, 3].map((i) => run("install-e2e", `${i}/3`));
+  assert.deepEqual(shardFiles.flat().sort(), [
+    "src/components/ouro/checkbox/checkbox.test.tsx",
+    "src/components/ouro/checkbox/checkbox.touch.test.tsx",
+    "src/components/ouro/dialog/dialog.test.tsx",
+  ]);
+  assert.deepEqual(shardSpecs.flat().sort(), ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"]);
+  // Every shard matches installShare on the selected files and specs (button is excluded).
+  const expectedFiles = appFiles.slice(1);
+  const expectedSpecs = appSpecs.slice(1);
+  for (let i = 1; i <= 3; i++) {
+    const share = installShare(expectedFiles, expectedSpecs, { index: i, count: 3 });
+    assert.deepEqual(shardFiles[i - 1], share.files);
+    assert.deepEqual(shardSpecs[i - 1], share.specs);
+  }
 });
 
 test("the Playwright timings reporter adds up each spec file's tests, in every project and attempt", async () => {

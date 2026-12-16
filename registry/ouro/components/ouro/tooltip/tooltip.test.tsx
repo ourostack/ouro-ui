@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { TooltipsHidden } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsHidden } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -246,6 +246,27 @@ describe("Tooltip", () => {
     await expect.poll(() => tooltip()).toBeNull();
   });
 
+  it("closes an open tooltip when its content becomes empty, so no blank popup shows", async () => {
+    function Emptied() {
+      const [text, setText] = useState("Add to cookbook");
+      useEffect(() => {
+        const empty = () => setText("");
+        window.addEventListener("empty-tooltip", empty);
+        return () => window.removeEventListener("empty-tooltip", empty);
+      }, []);
+      return (
+        <Tooltip content={text}>
+          <Button>Save</Button>
+        </Tooltip>
+      );
+    }
+    await render(<Emptied />);
+    await userEvent.hover(trigger());
+    await shown();
+    await act(async () => window.dispatchEvent(new Event("empty-tooltip")));
+    await expect.poll(() => tooltip()).toBeNull();
+  });
+
   it("shows on keyboard focus and hides on Escape", async () => {
     await renderTooltip();
     await pressTab();
@@ -358,6 +379,14 @@ describe("Tooltip", () => {
     await userEvent.click(trigger());
     expect(onClick).toHaveBeenCalledOnce();
     expect(parentClick).toHaveBeenCalledOnce();
+  });
+
+  it("reads as shown outside any container that hides its controls", async () => {
+    function Probe() {
+      return <span data-probe="" data-hidden={String(useContext(TooltipsHidden))} />;
+    }
+    const host = await render(<Probe />);
+    expect(host.querySelector("[data-probe]")!.getAttribute("data-hidden")).toBe("false");
   });
 
   it("closes as the container it is in hides, and opens again as usual after", async () => {
@@ -718,6 +747,44 @@ describe("Tooltip", () => {
   });
 });
 
+/**
+ * Watches how many tooltips show at once, counting each change to the page (a closing one counts until it starts to leave),
+ * and how each that leaves goes: `data-instant` as it starts to leave, "delay" for one that goes at once, with no exit.
+ */
+function watchShownTooltips() {
+  let most = 0;
+  const left: (string | null)[] = [];
+  const count = () => {
+    const showing = [...document.querySelectorAll('[data-ouro="tooltip"]')].filter((element) => !element.hasAttribute("data-ending-style") && !element.hasAttribute("data-closed"));
+    most = Math.max(most, showing.length);
+  };
+  const observer = new MutationObserver((records) => {
+    for (const { target, attributeName, oldValue } of records) {
+      if (target instanceof Element && target.matches('[data-ouro="tooltip"]') && attributeName === "data-ending-style" && oldValue === null) left.push(target.getAttribute("data-instant"));
+    }
+    count();
+  });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true });
+  return () => {
+    count();
+    observer.disconnect();
+    return { most, left };
+  };
+}
+
+function Neighbours() {
+  return (
+    <OuroProvider>
+      <Tooltip content="First">
+        <Button>One</Button>
+      </Tooltip>
+      <Tooltip content="Second">
+        <Button>Two</Button>
+      </Tooltip>
+    </OuroProvider>
+  );
+}
+
 describe("Tooltip delay group", () => {
   it("opens a neighbour instantly only while one shows, and with the usual delay once they have all closed", async () => {
     await render(
@@ -764,6 +831,70 @@ describe("Tooltip delay group", () => {
     await expect.poll(() => tooltip()?.textContent).toBe("Second");
     expect(tooltip()!.getAttribute("data-instant")).not.toBeNull();
   });
+
+  it("closes the one showing as the pointer moves onto a neighbour, so only one shows at a time", async () => {
+    await render(<Neighbours />);
+    const [one, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+    await userEvent.hover(one!);
+    await shown();
+    const watched = watchShownTooltips();
+    await userEvent.hover(two!);
+    await expect.poll(() => tooltip()?.textContent).toBe("Second");
+    // The first goes at once, with no exit, so the second never draws over it fading.
+    expect(watched()).toEqual({ most: 1, left: ["delay"] });
+  });
+
+  it("closes one shown by keyboard focus as the pointer opens a neighbour's", async () => {
+    await render(<Neighbours />);
+    const [, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+    await pressTab();
+    expect((await shown()).textContent).toBe("First");
+    const watched = watchShownTooltips();
+    await userEvent.hover(two!);
+    await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
+    expect(watched()).toEqual({ most: 1, left: ["delay"] });
+  });
+
+  // Keyboard focus moves onto the first trigger, which the second follows, while the pointer rests on the second.
+  async function focusFirstWhileHoveringSecond(showingFirst: boolean) {
+    await render(
+      <>
+        <Tooltip content="First">
+          <Button>One</Button>
+        </Tooltip>
+        <Tooltip content="Second">
+          <Button>Two</Button>
+        </Tooltip>
+      </>,
+    );
+    const [, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await userEvent.hover(two!);
+      await act(async () => vi.advanceTimersByTime(1000));
+      if (!showingFirst) {
+        await userEvent.unhover(two!);
+        await act(async () => vi.advanceTimersByTime(1000));
+      }
+      // Back onto the second, which asks to open again after the delay.
+      await userEvent.unhover(two!);
+      await userEvent.hover(two!);
+      await pressTab();
+      await act(async () => vi.advanceTimersByTime(1000));
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("keeps closed one a neighbour closed, though it asked to open again", async () => {
+    await focusFirstWhileHoveringSecond(true);
+    await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["First"]);
+  });
+
+  it("leaves alone one closed already, which opens once its own delay runs out", async () => {
+    await focusFirstWhileHoveringSecond(false);
+    await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
+  });
 });
 
 describe("Tooltip dev messages", () => {
@@ -808,8 +939,8 @@ describe("Tooltip dev messages", () => {
   });
 
   it.each([
-    ["aria-label", <button type="button" aria-label="Save" />],
-    ["aria-labelledby", <button type="button" aria-labelledby="save-name" />],
+    ["aria-label", <button key="a" type="button" aria-label="Save" />],
+    ["aria-labelledby", <button key="b" type="button" aria-labelledby="save-name" />],
   ] as const)("does not warn for an icon-only trigger named by %s", async (_attribute, child) => {
     await renderTooltip({ children: child });
     expect(warnings()).toEqual([]);

@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { createRef, StrictMode, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { createRef, StrictMode, useEffect, useState, type AnchorHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,7 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { isTransparent } from "@/registry/ouro/lib/ouro/testing/color";
@@ -1575,6 +1576,8 @@ describe("Menu anchor", () => {
     expect(element.getAttribute("data-ouro-presentation")).toBe("menu");
     // Focus moves into the menu on the frame after it opens (Base UI's), so Escape comes once it is there.
     await expect.poll(() => element.contains(document.activeElement)).toBe(true);
+    // Focus can land in the task the popup attaches, before any frame runs: wait for a frame that drew it.
+    await expect.poll(() => drawn.length).toBeGreaterThan(0);
     watching = false;
     const at = { left: row().getBoundingClientRect().left + 40, top: row().getBoundingClientRect().top + 20 };
     expect(drawn.length).toBeGreaterThan(0);
@@ -1613,6 +1616,120 @@ describe("Menu anchor", () => {
     await userEvent.click(item("Choose"));
     await expect.poll(menu).toBeNull();
     expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Elsewhere" }).element());
+  });
+
+  it("focuses the popup when reopened while closing and returns focus on a programmatic close", async () => {
+    function Reopen() {
+      const [open, setOpen] = useState(false);
+      const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+      return (
+        <>
+          <button type="button" data-test-harness="" aria-controls={open && anchor?.textContent === "First" ? "shared-menu" : undefined} onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
+            First
+          </button>
+          <button type="button" data-test-harness="" onClick={(event) => { setAnchor(event.currentTarget); setOpen(true); }}>
+            Second
+          </button>
+          <button type="button" data-test-harness="" onClick={() => setOpen(false)}>
+            Close programmatically
+          </button>
+          {anchor && (
+            <Menu id="shared-menu" anchor={anchor} returnFocus={anchor} open={open} onOpenChange={setOpen} aria-label="Shared menu" modal={false}>
+              <MenuItem onClick={() => {}}>Action</MenuItem>
+            </Menu>
+          )}
+        </>
+      );
+    }
+    await render(<Reopen />);
+    const first = page.getByRole("button", { name: "First" }).element() as HTMLButtonElement;
+    const second = page.getByRole("button", { name: "Second" }).element() as HTMLButtonElement;
+    await userEvent.click(first);
+    const opened = await settled();
+    expect(opened.id).toBe("shared-menu");
+    // Focusing the button that controls the menu (aria-controls={id}) leaves it open (like a trigger); closing
+    // programmatically while focus is already there must not pull focus back onto the closing popup.
+    await act(async () => {
+      first.focus();
+    });
+    expect(menu()?.hasAttribute("data-open")).toBe(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
+      });
+      expect(document.activeElement).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect.poll(menu).toBeNull();
+    // Focusing returnFocus without aria-controls (as when returnFocus is a whole message row) closes the menu.
+    await userEvent.click(second);
+    await settled();
+    await act(async () => {
+      second.focus();
+    });
+    await expect.poll(menu).toBeNull();
+    await userEvent.click(first);
+    await settled();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const frames = holdFrames();
+    try {
+      // Choose an item (schedules returnFocus timer), then reopen on Second before that timer fires
+      // and before Base UI's next-frame focus effect, while the popup is still mounted and closing.
+      await act(async () => {
+        (item("Action").element() as HTMLElement).click();
+      });
+      first.focus();
+      await act(async () => {
+        second.click();
+      });
+      // Focus lands in the reopening commit itself, before any timer or animation frame.
+      expect(menu()?.contains(document.activeElement)).toBe(true);
+      // Flushing timers must not fire the cancelled close timer to pull focus out of the reopened menu.
+      await act(async () => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(menu()?.contains(document.activeElement)).toBe(true);
+    } finally {
+      frames.release();
+      vi.useRealTimers();
+    }
+    // Closing programmatically via open={false} still returns focus to the anchor.
+    await act(async () => {
+      (page.getByRole("button", { name: "Close programmatically" }).element() as HTMLElement).click();
+    });
+    await expect.poll(menu).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(second);
+  });
+
+  it("takes focus in the task that opens it, so keys pressed before the page's next frame reach its items", async () => {
+    const onCopy = vi.fn();
+    await render(<Shared at={(target) => target} onCopy={onCopy} />);
+    page.getByRole("button", { name: "Open" }).element().focus();
+    const frames = holdFrames();
+    // A slow machine holds the frame Base UI focuses the menu on: Enter opens it, and the next keys come before that frame.
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    frames.release();
+    // The keys reached the item, which chose and closed the menu; Enter did not open it again.
+    await expect.poll(() => menu()?.hasAttribute("data-closed") ?? true).toBe(true);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a dropdown's focus to Base UI's frame: held, focus stays on its trigger", async () => {
+    await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem></Menu>);
+    const trigger = page.getByRole("button", { name: "Account" }).element() as HTMLElement;
+    trigger.focus();
+    const frames = holdFrames();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(false);
+    frames.release();
   });
 
   it("leaves focus where a chosen item moved it once the menu had gone, as a dialog it opens does", async () => {
@@ -1655,7 +1772,9 @@ describe("Menu anchor", () => {
     function Moving() {
       const [open, setOpen] = useState(true);
       const [to, setTo] = useState<HTMLElement | undefined>(undefined);
-      retarget = setTo;
+      useEffect(() => {
+        retarget = setTo;
+      }, [setTo]);
       return (
         <>
           <div data-testid="first" tabIndex={-1}>
@@ -1751,6 +1870,18 @@ describe("Menu anchor", () => {
     expect(element.querySelectorAll("[role=separator]")).toHaveLength(2);
     await userEvent.click(item("Copy"));
     expect(onCopy).toHaveBeenCalledOnce();
+  });
+
+  it("follows a point that moves while it is open", async () => {
+    const at = (x: number, y: number) => (
+      <Menu anchor={{ x, y }} open onOpenChange={() => {}} aria-label="Actions">
+        <MenuItem>Reply</MenuItem>
+      </Menu>
+    );
+    const { rerender } = await render(at(20, 20));
+    const before = (await settled()).getBoundingClientRect();
+    await rerender(at(20, 220));
+    await expect.poll(() => menu()!.getBoundingClientRect().top - before.top).toBeGreaterThan(150);
   });
 
   it("throws the exact fix without open or aria-label", () => {
@@ -2235,6 +2366,38 @@ describe("Menu and the page's scroll", () => {
     }
   }
 
+  it("takes focus without scrolling the page as an anchored menu opens", async () => {
+    let show: (open: boolean) => void = () => {};
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        show = setOpen;
+      }, [setOpen]);
+      return (
+        <div style={{ height: 5000, position: "relative" }}>
+          <div data-testid="spot" style={{ position: "absolute", top: 0, left: 20, width: 10, height: 10 }} />
+          <Menu anchor={document.querySelector("[data-testid=spot]") ?? { getBoundingClientRect: () => new DOMRect(20, 0, 10, 10) }} open={open} onOpenChange={setOpen} aria-label="Actions">
+            {basicItems}
+          </Menu>
+        </div>
+      );
+    }
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      await render(<Opens />);
+      await act(async () => show(true));
+      await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+      const popupCalls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === menu());
+      expect(popupCalls.length).toBeGreaterThan(0);
+      for (const call of popupCalls) expect(call[0]).toEqual({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  /** Kept at its size while pressed, so a press near the top of the sway does not shrink the tall trigger out from under the pointer before release. */
+  const tallButton = { height: 2500, "--ouro-press-scale": 1 } as CSSProperties;
+
   for (const reduced of [false, true]) {
     it(`stays open and stops the page where it is, pressed mid-scroll${reduced ? ", with reduced motion" : ""}`, async () => {
       // A smooth scroll to an anchor is under way when the person presses the trigger. The menu opens
@@ -2245,17 +2408,28 @@ describe("Menu and the page's scroll", () => {
       if (reduced) await commands.emulateMedia({ reducedMotion: "reduce" });
       await render(
         <div style={{ height: 9000, paddingTop: 2140 }}>
-          <Menu side="right" trigger={<Button style={{ height: 2500 }}>Actions</Button>}>{basicItems}</Menu>
+          <Menu side="right" trigger={<Button style={tallButton}>Actions</Button>}>{basicItems}</Menu>
           <div data-press-here="" style={{ position: "fixed", top: 310, left: 420, width: 1, height: 1, pointerEvents: "none" }} />
           <div data-rest-here="" style={{ position: "fixed", top: 100, left: 100, width: 10, height: 10 }} />
         </div>,
       );
       await userEvent.hover(document.querySelector("[data-rest-here]")!);
+      // What the press found, so a press that did not open the menu says where it landed.
+      let landed = "no pointerdown";
+      const note = (event: PointerEvent) => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro='button']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
+      };
+      document.addEventListener("pointerdown", note, { capture: true, once: true });
       const { pressedAt, moving } = await pressDuringScroll("[data-press-here]", { from: 2000, to: 4000, scroll: "underway" });
-      await expect.poll(() => {
-        const open = menu();
-        return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
-      }).toBe(true);
+      document.removeEventListener("pointerdown", note, { capture: true });
+      await expect.poll(
+        () => {
+          const open = menu();
+          return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
+        },
+        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro='button']")?.getAttribute("aria-expanded")})` },
+      ).toBe(true);
       await frame();
       await frame();
       expect(menu()!.hasAttribute("data-open")).toBe(true);
@@ -2281,11 +2455,22 @@ describe("Menu and the page's scroll", () => {
         </div>,
       );
       await userEvent.hover(document.querySelector("[data-rest-here]")!);
+      // What the press found, so a press that did not open the menu says where it landed.
+      let landed = "no pointerdown";
+      const note = (event: PointerEvent) => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        landed = `pointerdown at ${event.clientX},${event.clientY} on <${event.target instanceof Element ? event.target.localName : "?"}>, the page at ${window.scrollY}, the trigger ${document.querySelector("[data-ouro-part='bar-trigger']")?.getBoundingClientRect().top}px from the top, ${hit === null ? "nothing" : `<${hit.localName}>`} under it`;
+      };
+      document.addEventListener("pointerdown", note, { capture: true, once: true });
       const { pressedAt, moving } = await pressDuringScroll("[data-press-here]", { from: 2000, to: 4000, scroll: "underway" });
-      await expect.poll(() => {
-        const open = menu();
-        return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
-      }).toBe(true);
+      document.removeEventListener("pointerdown", note, { capture: true });
+      await expect.poll(
+        () => {
+          const open = menu();
+          return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
+        },
+        { message: `the menu did not finish opening (${landed}; the page at ${window.scrollY}; ${menus().length} menu(s) in the page; trigger expanded: ${document.querySelector("[data-ouro-part='bar-trigger']")?.getAttribute("aria-expanded")})` },
+      ).toBe(true);
       await frame();
       await frame();
       expect(menu()!.hasAttribute("data-open")).toBe(true);

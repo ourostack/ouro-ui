@@ -39,7 +39,7 @@ const VideoIcon = icon(<path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3zM16 10l5
 const VideoOffIcon = icon(<path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3zM16 10l5-3v10l-5-3M3 3l18 18" />);
 const ShareIcon = icon(<path d="M4 5h16v11H4zM8 20h8M12 16v4M9.5 10.5 12 8l2.5 2.5M12 8v5" />);
 const SmileIcon = icon(<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />);
-const HandIcon = icon(<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-4.5-1.5-6-4l-1.5-3a1.5 1.5 0 0 1 2.5-1.5L8 14" />);
+const HandIcon = icon(<path d="M10 12V5a1.5 1.5 0 0 1 3 0v6M13 11V3.5a1.5 1.5 0 0 1 3 0V11M16 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-5-2-6-4l-2-3a1.5 1.5 0 0 1 3-1L10 14" />);
 const CaptionsIcon = icon(<path d="M3 6h18v12H3zM8 11h3M8 14h2M14 11h2M13 14h3" />);
 
 interface Person {

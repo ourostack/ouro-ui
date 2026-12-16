@@ -19,10 +19,11 @@ import {
   SheetTrigger,
   SheetViewport,
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
-import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
+import { guardCompositeTouchEnd, guardSheetFocusListeners, registerSheetProperties, releaseCompositeTouchEnd } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { audit, axeExclude, describeFindings } from "@/registry/ouro/lib/ouro/testing/axe";
 import { paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -1177,6 +1178,14 @@ describe("close control", () => {
     expect(ms(getComputedStyle(popup()!).transitionDuration.split(",")[0]!)).toBe(ms(duration));
   });
 
+  it("follows a side that changes while open, through the memoized context", async () => {
+    const { rerender } = await render(<Sheet title="Filters" side="bottom" open onOpenChange={() => {}}>Body</Sheet>);
+    await settled();
+    expect(popup()!.getAttribute("data-side")).toBe("bottom");
+    await rerender(<Sheet title="Filters" side="right" open onOpenChange={() => {}}>Body</Sheet>);
+    expect(popup()!.getAttribute("data-side")).toBe("right");
+  });
+
   it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
     const { rerender } = await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();
@@ -2212,5 +2221,388 @@ describe("SheetContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+});
+
+describe("keepMounted", () => {
+  it.each([true, false])("keeps a closed sheet mounted, hidden and non-interactive, and opens the same node cleanly (modal %s)", async (modal) => {
+    await page.viewport(1280, 800);
+    const onPage = vi.fn();
+    const onOpenChange = vi.fn();
+    function KeptPage() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <main style={{ height: 1600 }}>
+            <h1>Settings</h1>
+            <Button onClick={onPage}>Page action</Button>
+            <Button onClick={() => setOpen(true)}>Open sheet</Button>
+            <Button>After page</Button>
+          </main>
+          <Sheet
+            title="Details"
+            side="right"
+            modal={modal}
+            {...(!modal ? { scrim: true, closeOnOutsidePress: true } : {})}
+            keepMounted
+            open={open}
+            onOpenChange={(next) => {
+              onOpenChange(next);
+              setOpen(next);
+            }}
+          >
+            <input aria-label="Note" style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)" }} />
+            <Button>Inside action</Button>
+          </Sheet>
+        </>
+      );
+    }
+    await render(<KeptPage />);
+
+    // Pre-mounted while closed, hidden from sight, pointer, keyboard and assistive technology.
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(sheet!.checkVisibility()).toBe(false);
+    expect(viewport()!.hidden).toBe(true);
+    expect(getComputedStyle(viewport()!).display).toBe("none");
+    const layer = modal ? backdrop() : document.querySelector<HTMLElement>('[data-ouro="sheet-scrim-backdrop"]');
+    expect(layer).not.toBeNull();
+    expect(layer!.hidden).toBe(true);
+    expect(getComputedStyle(layer!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Inside action" }).elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Close" }).elements()).toHaveLength(0);
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    const pageAction = page.getByRole("button", { name: "Page action" }).element() as HTMLElement;
+    const openSheet = page.getByRole("button", { name: "Open sheet" }).element() as HTMLElement;
+    const afterPage = page.getByRole("button", { name: "After page" }).element() as HTMLElement;
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    expect(getComputedStyle(document.documentElement).overflow).not.toBe("hidden");
+
+    // Tab walks the page and skips the hidden sheet completely.
+    pageAction.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(openSheet);
+    await pressTab();
+    expect(document.activeElement).toBe(afterPage);
+    expect(sheet!.contains(document.activeElement)).toBe(false);
+
+    // Page stays reachable by pointer without spuriously calling onOpenChange.
+    const box = pageAction.getBoundingClientRect();
+    expect(pageAction.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
+    await userEvent.click(pageAction);
+    expect(onPage).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // Opening reveals the same mounted DOM node with proper modal/non-modal semantics and zero axe violations.
+    await userEvent.click(openSheet);
+    await expect.element(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect(sheet!.hidden).toBe(false);
+    expect(sheet!.checkVisibility()).toBe(true);
+    expect(sheet!.getAttribute("aria-modal")).toBe(modal ? "true" : null);
+    expect(sheet!.contains(document.activeElement)).toBe(true);
+    if (modal) expect(pageAction.closest('[aria-hidden="true"], [inert]')).not.toBeNull();
+    else expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(describeFindings(await audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }))).toBe("");
+
+    // Closing hides the same node again and leaves no focus guards or hidden/inert state on the page.
+    if (modal) await userEvent.keyboard("{Escape}");
+    else await userEvent.click(pageAction);
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+    expect(getComputedStyle(sheet!).display).toBe("none");
+    expect(page.getByRole("dialog").elements()).toHaveLength(0);
+    expect(pageAction.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.querySelectorAll("[data-base-ui-focus-guard]")).toHaveLength(0);
+    if (!modal) expect(onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps child state across close and reopen with keepMounted, and unmounts when keepMounted is false", async () => {
+    await render(
+      <Sheet title="Draft" keepMounted trigger={<Button>Open</Button>}>
+        <input aria-label="Draft note" />
+      </Sheet>,
+    );
+    const sheet = popup();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.hidden).toBe(true);
+
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    await userEvent.type(page.getByRole("textbox", { name: "Draft note" }), "remember me");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()?.hidden).toBe(true);
+    expect(popup()).toBe(sheet);
+
+    // Reopening shows the same node with the typed input value preserved.
+    await userEvent.click(trigger());
+    await expect.element(page.getByRole("dialog", { name: "Draft" })).toBeVisible();
+    await settled();
+    expect(popup()).toBe(sheet);
+    expect((page.getByRole("textbox", { name: "Draft note" }).element() as HTMLInputElement).value).toBe("remember me");
+
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted.splice(0)) node.remove();
+
+    // Without keepMounted (or keepMounted={false}), the closed sheet is not mounted in the page.
+    await render(
+      <Sheet title="Ephemeral" keepMounted={false} trigger={<Button>Open</Button>}>
+        <p>Body</p>
+      </Sheet>,
+    );
+    expect(popup()).toBeNull();
+  });
+});
+
+let guarded: HTMLDivElement;
+const fresh = () => {
+  guarded = document.createElement("div");
+  document.body.append(guarded);
+  return guarded;
+};
+
+describe("guardSheetFocusListeners", () => {
+  afterEach(() => guarded.remove());
+
+  it("leaves off a bubbling focusin listener, and removing it is harmless", () => {
+    const listener = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusin", listener);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a bubbling focusin listener given an options object, and removes a focusout listener it never saw", () => {
+    const listener = vi.fn();
+    const unseen = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusin", listener, { capture: false });
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.removeEventListener("focusout", unseen);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("keeps capture listeners and other event types", () => {
+    const capture = vi.fn();
+    const click = vi.fn();
+    guardSheetFocusListeners(fresh());
+    const object = vi.fn();
+    guarded.addEventListener("focusin", capture, true);
+    guarded.addEventListener("focusin", object, { capture: true });
+    guarded.addEventListener("click", click);
+    guarded.dispatchEvent(new FocusEvent("focusin"));
+    guarded.click();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(object).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    guarded.removeEventListener("focusin", capture, true);
+    guarded.removeEventListener("click", click);
+    guarded.click();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a focusout listener while open, and skips it once closed or ending", () => {
+    const fn = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", fn);
+    guarded.addEventListener("focusout", object);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(object.handleEvent).toHaveBeenCalledTimes(1);
+    guarded.setAttribute("data-closed", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    guarded.removeAttribute("data-closed");
+    guarded.setAttribute("data-ending-style", "");
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    guarded.removeAttribute("data-ending-style");
+    guarded.removeEventListener("focusout", fn);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls a focusout listener on the popup, once for a repeated add, and ignores a null listener", () => {
+    const spy = vi.fn();
+    guardSheetFocusListeners(fresh());
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", spy);
+    guarded.addEventListener("focusout", null as unknown as EventListener);
+    guarded.removeEventListener("focusout", null as unknown as EventListener);
+    guarded.dispatchEvent(new FocusEvent("focusout"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(guarded);
+  });
+
+  it("hands the popup its own listener methods back when the sheet unmounts", async () => {
+    const { rerender } = await render(
+      <Sheet title="Save" open onOpenChange={() => {}}>
+        <Body />
+      </Sheet>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Save" })).toBeVisible();
+    const element = popup()!;
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(true);
+    await rerender(<div />);
+    expect(Object.prototype.hasOwnProperty.call(element, "addEventListener")).toBe(false);
+  });
+
+  it("puts the popup's own methods back, whether or not it had its own", () => {
+    const bare = fresh();
+    const undo = guardSheetFocusListeners(bare);
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeDefined();
+    undo();
+    expect(Object.getOwnPropertyDescriptor(bare, "addEventListener")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(bare, "removeEventListener")).toBeUndefined();
+
+    const own = fresh();
+    const add = vi.fn();
+    const remove = vi.fn();
+    Object.defineProperty(own, "addEventListener", { value: add, configurable: true, writable: true });
+    Object.defineProperty(own, "removeEventListener", { value: remove, configurable: true, writable: true });
+    guardSheetFocusListeners(own)();
+    expect(own.addEventListener).toBe(add);
+    expect(own.removeEventListener).toBe(remove);
+  });
+});
+
+describe("guardCompositeTouchEnd", () => {
+  it("marks a touched composite item focusable until released or microtasked, and leaves inputs, non-composite elements, and outside items alone (#5022)", async () => {
+    const container = document.createElement("div");
+    container.style.cssText = "position:fixed;inset:0;padding:16px;background:white;z-index:9999";
+    const inside = document.createElement("div");
+    const option = document.createElement("div");
+    option.setAttribute("role", "option");
+    option.style.cssText = "width:120px;height:40px;display:flex;align-items:center";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "24");
+    svg.setAttribute("height", "24");
+    option.append(svg);
+
+    const menuitem = document.createElement("div");
+    menuitem.setAttribute("role", "menuitem");
+    menuitem.setAttribute("tabindex", "-1");
+    menuitem.style.cssText = "width:120px;height:40px";
+    menuitem.textContent = "Menu item";
+
+    const cell = document.createElement("div");
+    cell.setAttribute("role", "gridcell");
+    cell.style.cssText = "width:120px;height:40px";
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    editable.style.cssText = "width:120px;height:40px";
+    cell.append(editable);
+
+    const inputCell = document.createElement("div");
+    inputCell.setAttribute("role", "gridcell");
+    inputCell.style.cssText = "width:120px;height:40px";
+    const input = document.createElement("input");
+    input.style.cssText = "width:120px;height:36px;display:block";
+    inputCell.append(input);
+
+    const plain = document.createElement("div");
+    plain.style.cssText = "width:120px;height:36px";
+    plain.textContent = "Plain";
+
+    inside.append(option, menuitem, cell, inputCell, plain);
+
+    const outside = document.createElement("div");
+    outside.setAttribute("role", "option");
+    outside.style.cssText = "width:120px;height:40px";
+    outside.textContent = "Outside";
+
+    container.append(inside, outside);
+    document.body.append(container);
+    try {
+      const center = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      };
+      const fakeTouch = (pt?: { clientX: number; clientY: number }) => ({
+        currentTarget: inside,
+        changedTouches: pt ? [pt] : [],
+      });
+
+      // Empty changedTouches and off-screen coordinates are no-ops.
+      guardCompositeTouchEnd(fakeTouch());
+      guardCompositeTouchEnd(fakeTouch({ clientX: -9999, clientY: -9999 }));
+      expect(option.getAttribute("tabindex")).toBeNull();
+
+      // Native input inside a composite cell, contentEditable inside a gridcell, plain div, and an outside option are left untouched.
+      guardCompositeTouchEnd(fakeTouch(center(input)));
+      expect(inputCell.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(editable)));
+      expect(cell.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(plain)));
+      expect(plain.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(outside)));
+      expect(outside.getAttribute("tabindex")).toBeNull();
+
+      // Tapping an SVG child inside a bare [role="option"] sets tabindex="0", and release restores null synchronously;
+      // a stale microtask does not clobber a tabindex set afterward.
+      guardCompositeTouchEnd(fakeTouch(center(svg)));
+      expect(option.getAttribute("tabindex")).toBe("0");
+      releaseCompositeTouchEnd();
+      expect(option.getAttribute("tabindex")).toBeNull();
+      option.setAttribute("tabindex", "0");
+      await Promise.resolve();
+      expect(option.getAttribute("tabindex")).toBe("0");
+      option.removeAttribute("tabindex");
+
+      // A subsequent guardCompositeTouchEnd releases the previous item synchronously before checking the new target.
+      guardCompositeTouchEnd(fakeTouch(center(svg)));
+      expect(option.getAttribute("tabindex")).toBe("0");
+      guardCompositeTouchEnd(fakeTouch(center(plain)));
+      expect(option.getAttribute("tabindex")).toBeNull();
+
+      // A composite item with tabindex="-1" restores to "-1" via microtask when release is not called explicitly.
+      guardCompositeTouchEnd(fakeTouch(center(menuitem)));
+      expect(menuitem.getAttribute("tabindex")).toBe("0");
+      await Promise.resolve();
+      expect(menuitem.getAttribute("tabindex")).toBe("-1");
+    } finally {
+      releaseCompositeTouchEnd();
+      container.remove();
+    }
+  });
+
+  it("forwards consumer onTouchEnd handlers on SheetPortal and SheetPopup while guarding composite touches (#5022)", async () => {
+    const seen: string[] = [];
+    await render(
+      <SheetRoot open onOpenChange={() => {}}>
+        <SheetPortal onTouchEnd={() => seen.push(`portal:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
+          <SheetBackdrop />
+          <SheetViewport>
+            <SheetPopup onTouchEnd={() => seen.push(`popup:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
+              <SheetTitle>Touch parts</SheetTitle>
+              <SheetContent>
+                <div role="option" aria-selected={false} style={{ height: 40 }}>
+                  Choice
+                </div>
+              </SheetContent>
+            </SheetPopup>
+          </SheetViewport>
+        </SheetPortal>
+      </SheetRoot>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Touch parts" })).toBeVisible();
+    const choice = document.querySelector<HTMLElement>('[role="option"]')!;
+    const rect = choice.getBoundingClientRect();
+    const touchEnd = new Event("touchend", { bubbles: true, cancelable: true });
+    Object.defineProperty(touchEnd, "changedTouches", { value: [{ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }] });
+    await act(async () => {
+      choice.dispatchEvent(touchEnd);
+    });
+    expect(seen).toEqual(["popup:0", "portal:null"]);
+    expect(choice.getAttribute("tabindex")).toBeNull();
   });
 });

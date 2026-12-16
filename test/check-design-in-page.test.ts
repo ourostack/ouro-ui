@@ -1950,6 +1950,16 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line").map(({ element }) => element)).toEqual(["div#later and span#event"]);
   });
 
+  it("passes a strong line beside a faint one", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;border-radius:6px;width:300px;height:20px"></div><div style="border-top:1px solid #e8e8e8;width:300px;margin-top:3px;height:20px"></div>`);
+    expect(of("doubled-line")).toEqual([]);
+  });
+
+  it("still finds a saturated line beside a dark one, and two lines of one strength", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;width:300px;height:20px"></div><div style="border-top:1px solid #111;width:300px;margin-top:3px;height:20px"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(3)]);
+  });
+
   it("treats a cover with no fill of its own as resting on the page's own opaque background", () => {
     render(`<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div><div style="position:fixed;inset:0;z-index:5"></div>`);
     expect(of("doubled-line")).toEqual([]);
@@ -2052,6 +2062,13 @@ describe("findDesignIssues: off-centre-text", () => {
 <div style="transform:scale(0.5);transform-origin:0 0"><button style="font:16px/24px system-ui, sans-serif;padding:8px 16px;border:1px solid #999;background:#fff">Small</button></div>
 <div style="display:flex;align-items:center;gap:8px;border:1px solid #999;border-radius:22px;padding:6px 6px 6px 16px;width:360px;box-sizing:border-box"><textarea rows="1" placeholder="Write a message" style="flex:1;border:0;outline:0;resize:none;background:transparent;font:16px/24px system-ui, sans-serif;padding:0;height:24px;box-sizing:border-box"></textarea><button aria-label="Send" style="width:44px;height:44px;border-radius:22px;border:0;background:#06c"></button></div>`);
     expect(of("off-centre-text")).toEqual([]);
+  });
+
+  it("judges a control's words in the line, not a badge laid over its icon's corner, and still finds those words off centre", () => {
+    const badge = (padding: string, id: string) => `<p><button id="${id}" style="display:flex;align-items:center;gap:8px;font:16px/24px system-ui, sans-serif;padding:${padding};border:1px solid #999;background:#fff"><span style="position:relative;display:block;width:20px;height:20px"><svg width="20" height="20" aria-hidden="true"><rect width="20" height="20"/></svg><span aria-hidden="true" style="position:absolute;top:-10px;left:14px;font:12px/16px system-ui, sans-serif">12</span></span>Chat</button></p>`;
+    const iconOnly = `<p><button aria-label="Chat, 12 new" style="display:flex;align-items:center;justify-content:center;width:58px;height:40px;padding:0;border:1px solid #999;background:#fff"><span style="position:relative;display:block;width:20px;height:20px"><svg width="20" height="20" aria-hidden="true"><rect width="20" height="20"/></svg><span aria-hidden="true" style="position:absolute;top:-10px;left:14px;font:12px/16px system-ui, sans-serif">12</span></span></button></p>`;
+    render(badge("8px 16px", "ok") + badge("2px 16px 14px", "low") + iconOnly);
+    expect(of("off-centre-text").map(({ element }) => element)).toEqual(['button#low "12Chat"']);
   });
 
   it("reads a capLabel-trimmed word by its own trimmed box, not a canvas-measured ascent stacked on top of it", () => {

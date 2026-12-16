@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
@@ -70,6 +70,25 @@ function edgePoint(edge: HTMLElement): [number, number] {
   }
   return [x, y];
 }
+
+describe("Composer commit layout", () => {
+  it("reads no layout while committing a render that leaves the box as it was", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Composer label="Reply" onSend={() => {}} />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const reads = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    // The height it keeps is read in the next frame, which a slow runner can reach before the commit is awaited.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    await act(async () => root.render(<Composer label="Reply" placeholder="Again" onSend={() => {}} />));
+    expect(reads).not.toHaveBeenCalled();
+    frames.mockRestore();
+    reads.mockRestore();
+  });
+});
 
 describe("Composer resizable edge", () => {
   it("is a focusable horizontal separator named by resizeLabel, with its range in px that refreshes on focus", async () => {
@@ -285,7 +304,9 @@ describe("Composer resizable edge", () => {
     let set: (value: number | null) => void = () => {};
     function Controlled() {
       const [value, setValue] = useState<number | null>(null);
-      set = setValue;
+      useEffect(() => {
+        set = setValue;
+      }, []);
       return <Composer label="Reply" resizable resizeLabel={label} rows={1} height={value} onHeightChange={setValue} onSend={() => {}} />;
     }
     const view = await render(<Controlled />);
