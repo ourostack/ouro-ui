@@ -5,7 +5,7 @@ import { SAME_TREE_SETTINGS, sameTreeProblems, type TreeNode, type TreeReadings 
 // A theme, light or dark, or increased contrast never changes what a page says to assistive technology: each page
 // below reads the same roles, names, states and focus order under all 14 settings of core's `theme.same-tree`.
 
-const PAGES = ["/docs/button/", "/docs/dialog/", "/docs/select/", "/docs/tabs/", "/docs/text-field/"];
+const PAGES = ["/", "/docs/button/", "/docs/dialog/", "/docs/select/", "/docs/tabs/", "/docs/text-field/"];
 
 /** What a page's keyboard reaches, in order, as the nodes of one flat group. */
 async function focusOrder(page: Page): Promise<TreeNode[]> {
