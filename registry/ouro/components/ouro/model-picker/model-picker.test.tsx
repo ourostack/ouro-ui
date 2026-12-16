@@ -500,6 +500,15 @@ describe("ModelPicker search", () => {
     await closed();
     await hoverOnly();
   });
+  it("goes away cleanly while the search holds the focus a press gave it", async () => {
+    const many: ModelPickerModels = Array.from({ length: 8 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={many} defaultValue="m0" />);
+    await open(trigger());
+    await openRow("model");
+    await expect.poll(() => document.activeElement).toBe(search());
+    await rerender(<div />);
+    expect(search()).toBeNull();
+  });
   it("opens a row's list toward the side of the window with room, whichever side its button is on", async () => {
     const many: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
     const sideOf = async (near: "start" | "end") => {

@@ -785,7 +785,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   };
   const searchRef = (input: HTMLInputElement | null) => {
     searchShownRef.current = input;
-    if (input && wantSearch.current) input.focus();
+    if (wantSearch.current) input?.focus();
     if (!input) wantSearch.current = false;
   };
   const searchShown = all.length >= searchFrom;
