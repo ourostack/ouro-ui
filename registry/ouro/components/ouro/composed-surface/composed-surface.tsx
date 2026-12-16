@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type JSX, type ReactNode, type SVGProps, useRef, useState } from "react";
+import { Fragment, type JSX, type ReactNode, type SVGProps, useState } from "react";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -354,14 +354,12 @@ function ActionButton({ node, ctx }: { node: ComposedNode; ctx: Context }): JSX.
   const [open, setOpen] = useState(false);
   const primary = p.emphasis === "primary";
   // How the press that started this action arrived; a confirmed press keeps the origin of the click that opened its sheet.
-  const origin = useRef<PersonPress["origin"]>("pointer");
-  const send = (confirmed?: true) => ctx.onPress(personPress(node, confirmed, ctx.data, origin.current), live);
-  const button = (onClick: () => void, end?: typeof HandoffIcon) => (
+  // Stryker disable next-line StringLiteral: the sheet opens only from a press, which sets this before a confirmation reads it.
+  const [opened, setOpened] = useState<PersonPress["origin"]>("pointer");
+  const send = (how: PersonPress["origin"], confirmed?: true) => ctx.onPress(personPress(node, confirmed, ctx.data, how), live);
+  const button = (onClick: (how: PersonPress["origin"]) => void, end?: typeof HandoffIcon) => (
     // A primary button is Button's default, solid in the primary tone.
-    <Button {...(primary ? {} : SECONDARY)} loading={pending} endIcon={end} onClick={(event) => {
-        origin.current = pressOrigin(event);
-        onClick();
-      }} data-action={p.action}>
+    <Button {...(primary ? {} : SECONDARY)} loading={pending} endIcon={end} onClick={(event) => onClick(pressOrigin(event))} data-action={p.action}>
       {p.label}
     </Button>
   );
@@ -369,7 +367,10 @@ function ActionButton({ node, ctx }: { node: ComposedNode; ctx: Context }): JSX.
   if (p.press === "confirm")
     return (
       <>
-        {button(() => setOpen(true))}
+        {button((how) => {
+          setOpened(how);
+          setOpen(true);
+        })}
         <ConfirmDialog
           open={open}
           onOpenChange={setOpen}
@@ -392,12 +393,12 @@ function ActionButton({ node, ctx }: { node: ComposedNode; ctx: Context }): JSX.
             </>
           }
           confirmLabel={p.label}
-          onConfirm={() => send(true)}
+          onConfirm={() => send(opened, true)}
         />
       </>
     );
-  return button(() => {
-    const done = send();
+  return button((how) => {
+    const done = send(how);
     if (done) {
       setPending(true);
       void Promise.resolve(done).finally(() => setPending(false));
