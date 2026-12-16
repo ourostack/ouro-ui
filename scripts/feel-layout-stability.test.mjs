@@ -1109,6 +1109,43 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           null,
         ],
         [
+          "a box that announces its own move with data-ouro-moving is not snapping after settle",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           await frames(3);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "a box that jumps after its data-ouro-moving clears is still a post-settle snap",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           box.style.height = "112px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
@@ -1123,6 +1160,63 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           false,
           null,
           null,
+        ],
+        [
+          "registered custom-property collapse animation paused before play or flat mid-curve is not a post-settle snap on its frame or sibling",
+          `<style>
+           @property --test-inset { syntax: "<length>"; inherits: false; initial-value: 0px; }
+           @keyframes test-conceal {
+             0% { --test-inset: 0px; }
+             25% { --test-inset: 138px; }
+             55% { --test-inset: 138px; }
+             100% { --test-inset: 149px; }
+           }
+           body { margin:0 }
+           #wrap { padding:20px; display:flex; flex-direction:column; gap:8px }
+           #box { width:260px; height:239px; box-sizing:border-box; border:1px solid #a1a1aa; background:#fff; margin-block-start:calc(0px - var(--test-inset)); clip-path:inset(var(--test-inset) 0 0 0) }
+           #sib { width:260px; height:16px; background:#f4f4f5 }
+           </style>
+           <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div></div>`,
+          `const box = document.getElementById("box");
+           box.style.animation = "test-conceal 320ms linear both";
+           box.style.animationPlayState = "paused";
+           await frames(2);
+           box.style.animationPlayState = "";
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(1);
+           box.style.animation = "none";
+           box.style.marginBlockStart = "0px";
+           box.style.clipPath = "none";
+           box.style.height = "90px";
+           await frames(8);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "teardown 4px box jump after registered custom-property collapse animation finishes is still a snap",
+          `<style>
+           @property --test-inset { syntax: "<length>"; inherits: false; initial-value: 0px; }
+           @keyframes test-conceal { from { --test-inset: 0px; } to { --test-inset: 149px; } }
+           body { margin:0 }
+           #wrap { padding:20px; display:flex; flex-direction:column; gap:8px }
+           #box { width:260px; height:239px; box-sizing:border-box; border:1px solid #a1a1aa; background:#fff; margin-block-start:calc(0px - var(--test-inset)); clip-path:inset(var(--test-inset) 0 0 0) }
+           #sib { width:260px; height:16px; background:#f4f4f5 }
+           </style>
+           <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div></div>`,
+          `const box = document.getElementById("box");
+           box.style.animation = "test-conceal 160ms linear both";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(1);
+           box.style.animation = "none";
+           box.style.marginBlockStart = "0px";
+           box.style.clipPath = "none";
+           box.style.height = "94px";
+           await frames(4);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
         ],
       ]) {
         const result = await watchScript(page, html, script);

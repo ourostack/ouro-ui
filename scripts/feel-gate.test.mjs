@@ -57,10 +57,10 @@ test("the Feel gate gives a pull request's slow components the jobs their measur
   assert.deepEqual(shardsForPlan(1, ["composer"], { ...seconds, composer: perJob * 1000 }).shards, fullShards);
   // A component not measured yet costs the median.
   assert.deepEqual(shardsForPlan(1, ["composer"], Object.fromEntries(gated.filter((component) => component !== "composer").map((component) => [component, 10]))).shards, 1);
-  // Toolbar renders in Composer and the layouts: their sweep is more than one job's time.
-  const toolbar = await feelGatePlan(["registry/ouro/components/ouro/toolbar/toolbar.tsx"]);
-  assert.ok(toolbar.shards > 1, String(toolbar.shards));
-  assert.ok(toolbar.reasons.some((reason) => / s of motion sweep at \d+ s a job$/.test(reason)), toolbar.reasons.join("; "));
+  // Popover renders across overlays and pickers: their motion sweep takes more jobs than their story count alone.
+  const popover = await feelGatePlan(["registry/ouro/components/ouro/popover/popover.tsx"]);
+  assert.ok(popover.shards > 1, String(popover.shards));
+  assert.ok(popover.reasons.some((reason) => / s of motion sweep at \d+ s a job$/.test(reason)), popover.reasons.join("; "));
 });
 
 test("the Feel gate does not run for a change no story renders", async () => {
@@ -74,6 +74,8 @@ test("the Feel gate's jobs pass every gated measure to the sweep, and every stor
   assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.equal(stabilityWorkers, 3);
+  assert.equal(fullShards, 12);
+  assert.equal(storiesPerShard, 65);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
     "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,

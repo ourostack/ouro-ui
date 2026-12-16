@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -87,7 +87,9 @@ describe("Message runs", () => {
     // draws nothing and only its data-continued changes.
     function Second() {
       const [continued, set] = useState(false);
-      setContinued = set;
+      useEffect(() => {
+        setContinued = set;
+      }, []);
       return (
         <Message variant="chat" role="user" name="Mara" continued={continued}>
           Message 1
