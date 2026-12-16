@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {} from "playwright";
 import { createMotionHarness } from "./feel-motion-reach-harness.mjs";
 
-const { sweep, sweepStories, sweptAlone } = createMotionHarness(["CollapsesWhileMoving","LateEmptyPopup","CappedTipTakesPlace","FoldsWhenLeft","FanSlidesOver","HoverPanel","ShiftingChips","TooltipOnMenuTrigger","ClosingCatalogue","RowMenus","BarMenu","KeyDraws","KeyMore","FillsAfterReset","FillsAfterPress","ScrollerWithViewer","DrawsLate","DrawnBetweenLooks","RevealsPastCap"]);
+const { sweep, sweepStories, sweptAlone } = createMotionHarness(["CollapsesWhileMoving","LateEmptyPopup","CappedTipTakesPlace","FoldsWhenLeft","FanSlidesOver","LandsLate","HoverPanel","ShiftingChips","TooltipOnMenuTrigger","ClosingCatalogue","RowMenus","BarMenu","KeyDraws","KeyMore","FillsAfterReset","FillsAfterPress","ScrollerWithViewer","DrawsLate","DrawnBetweenLooks","RevealsPastCap"]);
 
 test("the motion sweep waits for a data-ouro-moving collapse and follows controls that move off empty html", { timeout: 300_000 }, async () => {
   const { run, report } = await sweepStories(["CollapsesWhileMoving"]);
