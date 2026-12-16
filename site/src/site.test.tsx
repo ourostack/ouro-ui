@@ -45,7 +45,7 @@ import readme from "../../README.md?raw";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
-await loadPageCode("/");
+await Promise.all([loadPageCode("/"), loadPageCode("/docs/updating/")]);
 
 const llmsResponse = await fetch(href("/llms.txt"));
 if (!llmsResponse.ok || !llmsResponse.headers.get("content-type")?.includes("text/plain")) {
@@ -1441,7 +1441,6 @@ describe.each([
     it.each(sliced(routes, "site: axe"))("$path has zero axe violations", async ({ path }) => {
       setScheme(scheme);
       await renderPage(path);
-      await settle();
       const violations = await scan();
       // A scrollable region with no tab stop: what each ScrollArea viewport looked like when the scan ended (#1620).
       const viewports = violations.some((violation) => violation.rule === "scrollable-region-focusable")
