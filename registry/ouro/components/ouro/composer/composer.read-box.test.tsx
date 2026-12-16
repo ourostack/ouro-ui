@@ -27,8 +27,8 @@ async function box() {
 describe("Composer reading its box", () => {
   it("reads an empty box, a bare run, and one plain paragraph without walking them, and reads the same text as a walk would", async () => {
     const editor = await box();
-    // A walk reads each element child's dataset for a picture's Markdown; the quick read checks the attribute instead.
-    const walk = vi.spyOn(HTMLElement.prototype, "dataset", "get");
+    // A walk reads each list of children's length as it goes; the quick read reads the box's once.
+    const walk = vi.spyOn(NodeList.prototype, "length", "get");
     const shapes: [string, string][] = [
       ["", ""],
       ["bare", "bare"],
@@ -40,7 +40,7 @@ describe("Composer reading its box", () => {
       editor.innerHTML = html;
       expect(editor.value, html).toBe(text);
     }
-    expect(walk).not.toHaveBeenCalled();
+    expect(walk).toHaveBeenCalledTimes(shapes.length);
   });
 
   it("still reads lines, line breaks and pictures the box holds more than one of", async () => {
@@ -50,6 +50,11 @@ describe("Composer reading its box", () => {
     // A paragraph that carries its own Markdown reads as that Markdown, not as the text it draws.
     editor.innerHTML = '<p data-ouro-markdown="![x](y)">x</p>';
     expect(editor.value).toBe("![x](y)");
+    // A paragraph with a line break in it, or one that starts with a break, reads its break.
+    editor.innerHTML = "<p>a<br>b</p>";
+    expect(editor.value).toBe("a\nb");
+    editor.innerHTML = "<p><br>x</p>";
+    expect(editor.value).toBe("\nx");
     // Two plain paragraphs are two lines, not the first one alone.
     editor.innerHTML = "<p>a</p><p>b</p>";
     expect(editor.value).toBe("a\nb");

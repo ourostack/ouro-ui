@@ -870,7 +870,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
     const only = kids[0];
     if (!only) return { text: "", at: 0 };
     const quick = only.nodeType === 3 ? only : only.nodeName === "P" && !(only as Element).hasAttribute("data-ouro-markdown") ? only.firstChild : undefined;
-    if (quick === null || (quick && quick.nodeType === 3 && quick.nextSibling === null) || (quick?.nodeName === "BR" && quick.nextSibling === null && only.childNodes.length === 1)) {
+    if (quick === null || (quick && quick.nodeType === 3 && quick.nextSibling === null) || (quick?.nodeName === "BR" && quick.nextSibling === null)) {
       const text = quick?.nodeType === 3 ? (quick as Text).data : "";
       return { text, at: text.length };
     }
