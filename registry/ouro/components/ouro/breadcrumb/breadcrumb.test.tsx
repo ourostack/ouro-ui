@@ -137,7 +137,7 @@ describe("Breadcrumb", () => {
     const button = nav.querySelector<HTMLButtonElement>('[data-ouro-part="more"]')!;
     expect(button.textContent).toBe("");
     const dots = [...button.querySelectorAll("svg circle")].map((dot) => [dot.getAttribute("cx"), dot.getAttribute("cy")]);
-    expect(dots).toEqual([["3", "8"], ["8", "8"], ["13", "8"]]);
+    expect(dots).toEqual([["2", "6"], ["6", "6"], ["10", "6"]]);
   });
 
   it("routes internal links through OuroProvider's linkComponent", async () => {
