@@ -411,11 +411,11 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
       const bar = barOf(host)!;
       if (!entered.has(bar)) {
         entered.add(bar);
-        // Styled transparent once, then cleared, so the opacity runs as a transition.
+        // Styled transparent for one painted frame, then cleared, so the opacity runs as a transition without
+        // the commit forcing the browser to style the page early to read it.
         // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
         bar.setAttribute("data-starting-style", "");
-        void getComputedStyle(bar).opacity;
-        bar.removeAttribute("data-starting-style");
+        requestAnimationFrame(() => requestAnimationFrame(() => bar.removeAttribute("data-starting-style")));
       }
     }
     contain(contained, active !== null && active.data.beside !== undefined ? active.row : null);

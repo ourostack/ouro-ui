@@ -139,6 +139,27 @@ describe("MessageList bar fade", () => {
     await expect.poll(() => getComputedStyle(bar()!).opacity).toBe("1");
   });
 
+  it("holds a new bar transparent past its commit, then clears it so the fade runs", async () => {
+    slowFade();
+    await render();
+    const held: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const next = bar();
+      if (next !== null && next.hasAttribute("data-starting-style") && held.length === 0) {
+        queueMicrotask(() => held.push(next.hasAttribute("data-starting-style")));
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-starting-style"] });
+    try {
+      await shown("m0");
+    } finally {
+      watch.disconnect();
+    }
+    expect(held).toEqual([true]);
+    await expect.poll(() => bar()!.hasAttribute("data-starting-style")).toBe(false);
+    await expect.poll(() => bar()!.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
+  });
+
   it("keeps the same bar, unfaded, when the pointer comes back during the exit", async () => {
     await render();
     await shown("m0");
