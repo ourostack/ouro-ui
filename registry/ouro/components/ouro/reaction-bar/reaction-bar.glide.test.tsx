@@ -58,7 +58,56 @@ const overlap = (frames: DOMRect[][]) => Math.max(...frames.flatMap((boxes) => b
 /** The largest step any button's left edge takes between two frames. */
 const step = (frames: DOMRect[][]) => Math.max(...frames.slice(1).flatMap((boxes, frame) => boxes.map((box, index) => Math.abs(box.left - frames[frame]![index]!.left))));
 
+const glides = (button: HTMLElement) =>
+  button.getAnimations().filter((animation) => !(animation instanceof CSSTransition) && animation.effect!.getKeyframes().some((frame) => "width" in frame || "translate" in frame));
+
+async function mount(reduced: boolean, style?: Record<string, string>) {
+  await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+  host = document.createElement("div");
+  host.style.width = "360px";
+  for (const [name, value] of Object.entries(style ?? {})) host.style.setProperty(name, value);
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<Bar />));
+  return () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')];
+}
+
 describe("ReactionBar glide", () => {
+  it("animates only the buttons whose width or place changed, on the page's easing token", async () => {
+    const buttons = await mount(false, { "--ouro-ease-out": "linear" });
+    const count = buttons()[0]!;
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    expect(glides(count)).toHaveLength(0);
+    const moved = buttons().flatMap(glides);
+    expect(moved.length).toBeGreaterThan(0);
+    for (const animation of moved) expect(animation.effect!.getTiming().easing).toBe("linear");
+  });
+
+  it("falls back to ease-out when the page defines no easing token", async () => {
+    const buttons = await mount(false, { "--ouro-ease-out": " " });
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    const moved = buttons().flatMap(glides);
+    expect(moved.length).toBeGreaterThan(0);
+    expect(moved[0]!.effect!.getTiming().easing).toBe("ease-out");
+  });
+
+  it("makes no glide when the duration token is zero", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "0ms" });
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    expect(buttons().flatMap(glides)).toHaveLength(0);
+  });
+
+  it("puts a glide still running down when the bar renders again, and leaves other animations alone", async () => {
+    const buttons = await mount(false);
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    expect(buttons().flatMap(glides).length).toBeGreaterThan(0);
+    const foreign = buttons()[0]!.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 60_000 });
+    await act(async () => root!.render(<Bar />));
+    expect(buttons().flatMap(glides)).toHaveLength(0);
+    expect(foreign.playState).toBe("running");
+  });
+
+
   it("moves the buttons after a quick option that becomes a count by small steps, never over one another", async () => {
     const frames = await press(false);
     expect(overlap(frames)).toBeLessThan(0);

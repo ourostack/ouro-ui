@@ -370,9 +370,8 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
 }
 
 /**
- * Glides the bar's reactions from where they were to where a change puts them: each button's box eases from its
- * old size and place, so a reaction that gains a count or arrives in front moves the ones after it continuously
- * instead of in one frame. With reduced motion they take their new place at once.
+ * Eases the reaction buttons' boxes from their old size and place to their new ones when the bar changes. With
+ * reduced motion the buttons take their new place at once.
  */
 function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void {
   type Box = { left: number; top: number; width: number; part: string | undefined };
@@ -384,9 +383,10 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
     for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
-    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width) || item.offsetWidth, part: item.dataset.ouroPart });
+    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart });
     const style = getComputedStyle(own);
     const duration = parseDuration(style.getPropertyValue("--ouro-duration-base"));
+    // Stryker disable next-line MethodExpression: a custom property reads back already trimmed, so trim() changes nothing a page can see.
     const easing = style.getPropertyValue("--ouro-ease-out").trim() || "ease-out";
     const before = last.current;
     const next = new Map(items.map((item) => [item.dataset.glide!, read(item)]));
@@ -398,6 +398,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
       return old ? [{ item, old, now: next.get(item.dataset.glide!)! }] : [];
     });
     // Widths first, so the position read next is the one the glide starts from.
+    // Stryker disable next-line EqualityOperator: a width that differs by exactly half a pixel is invisible either way.
     for (const { item, old, now } of staying) if (Math.abs(old.width - now.width) >= 0.5) run(item, [{ width: `${old.width}px` }, { width: `${now.width}px` }]);
     for (const { item, old } of staying) {
       const dx = old.left - item.offsetLeft;
