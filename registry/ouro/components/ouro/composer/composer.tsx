@@ -1318,8 +1318,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     resize: resizeHint,
     ...rest
   } = props;
-  const [initialQuote, setInitialQuote] = useState(quote);
-  if (initialQuote && quote === undefined) setInitialQuote(undefined);
+  // A quote that is there when the box mounts or switches conversation draws at once; one added within a conversation fades in.
+  const quoteTrack = useRef<{ conversation: string | undefined; initial: boolean }>({ conversation, initial: quote !== undefined });
+  const initialQuote = quoteTrack.current.conversation !== conversation ? quote !== undefined : quoteTrack.current.initial && quote !== undefined;
+  useLayoutEffect(() => {
+    quoteTrack.current = { conversation, initial: initialQuote };
+  }, [conversation, initialQuote]);
   const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? false);
   const expandable = expandedProp !== undefined || defaultExpanded !== undefined || onExpandedChange !== undefined;
   // The person can expand and collapse it: the composer holds the state, or the app listens.
