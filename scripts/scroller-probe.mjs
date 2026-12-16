@@ -9,6 +9,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { chromium } from "playwright";
 import { createServer } from "vite";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dir = `${root}.tmp/scroller-probe/`;
@@ -64,7 +65,7 @@ const server = await createServer({
 });
 await server.listen();
 const base = `http://localhost:${server.config.server.port ?? server.httpServer.address().port}/`;
-const browser = await chromium.launch({ args: ["--enable-lcd-text", "--force-device-scale-factor=1"] });
+const browser = await launchBrowser(chromium, { args: ["--enable-lcd-text", "--force-device-scale-factor=1"] });
 const scrollers = { "scroll-area": "[data-scroll-viewport]", "conversation-list": "[data-scroll-viewport]", "message-list": "[data-ouro-message-list-scroller]" };
 const seeThrough = (selector) => `${selector}{background-color:transparent !important}`;
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];

@@ -27,15 +27,15 @@ const handlers = { onCheck: () => {}, onDownload: () => {}, onRelaunch: () => {}
 const names = (host: Element) => [...host.querySelectorAll("button")].map((button) => button.textContent);
 
 const table: Record<UpdateState, { label: string; tone: "secondary" | "success" | "warning" | "destructive"; wash: string | null; withVersion: string; without: string; buttons: string[] }> = {
-  notChecked: { label: "Not Checked", tone: "secondary", wash: null, withVersion: "Updates have not been checked yet.", without: "Updates have not been checked yet.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
-  checking: { label: "Checking", tone: "secondary", wash: null, withVersion: "Checking for updates...", without: "Checking for updates...", buttons: ["Check for Updates...Checking for updates...", "Go Back to 1.2", "View Release Notes"] },
-  current: { label: "Current", tone: "success", wash: null, withVersion: "Tandem is up to date.", without: "Tandem is up to date.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
-  updateAvailable: { label: "Available", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is available.", without: "An update is available.", buttons: ["Download Update", "Go Back to 1.2", "View Release Notes"] },
-  installing: { label: "Installing", tone: "secondary", wash: null, withVersion: "Installing update...", without: "Installing update...", buttons: ["View Release Notes"] },
-  readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to Update", "Go Back to 1.2", "View Release Notes"] },
-  installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
-  unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go Back to 1.2", "View Release Notes"] },
-  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try Again", "Go Back to 1.2", "View Release Notes"] },
+  notChecked: { label: "Not checked", tone: "secondary", wash: null, withVersion: "Updates have not been checked yet.", without: "Updates have not been checked yet.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
+  checking: { label: "Checking", tone: "secondary", wash: null, withVersion: "Checking for updates…", without: "Checking for updates…", buttons: ["Check for updatesChecking for updates…", "Go back to 1.2", "View release notes"] },
+  current: { label: "Current", tone: "success", wash: null, withVersion: "Tandem is up to date.", without: "Tandem is up to date.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
+  updateAvailable: { label: "Available", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is available.", without: "An update is available.", buttons: ["Download update", "Go back to 1.2", "View release notes"] },
+  installing: { label: "Installing", tone: "secondary", wash: null, withVersion: "Installing update…", without: "Installing update…", buttons: ["View release notes"] },
+  readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to update", "Go back to 1.2", "View release notes"] },
+  installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
+  unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go back to 1.2", "View release notes"] },
+  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
 };
 
 describe("UpdateSurface states", () => {
@@ -119,15 +119,15 @@ describe("UpdateSurface states", () => {
     expect(third!.querySelector("dl")).toBeNull();
   });
 
-  it("shows What's New in the three states with news, with and without a version", async () => {
+  it("shows What's new in the three states with news, with and without a version", async () => {
     for (const state of updateStates) {
       const { host } = await render(<UpdateSurface {...base} state={state} whatsNew={{ text: "Faster" }} />);
       const shown = state === "updateAvailable" || state === "readyToRelaunch" || state === "installed";
       expect(host.querySelector("[data-ouro-whats-new]") !== null).toBe(shown);
-      if (shown) expect(host.querySelector("[data-ouro-whats-new]")!.firstElementChild!.textContent).toBe("What's New");
+      if (shown) expect(host.querySelector("[data-ouro-whats-new]")!.firstElementChild!.textContent).toBe("What's new");
     }
     const { host } = await render(<UpdateSurface {...base} state="installed" whatsNew={{ version: "1.4", text: "Faster" }} />);
-    expect(host.querySelector("[data-ouro-whats-new]")!.textContent).toBe("What's New in 1.4Faster");
+    expect(host.querySelector("[data-ouro-whats-new]")!.textContent).toBe("What's new in 1.4Faster");
   });
 
   it("labels the bar for what it measures, clamps progress and keeps a determinate bar determinate", async () => {
@@ -170,7 +170,7 @@ describe("UpdateSurface states", () => {
 });
 
 describe("UpdateSurface's data", () => {
-  it("allows each state's actions, and Go Back whenever there is a version to go back to but a download", () => {
+  it("allows each state's actions, and Go back whenever there is a version to go back to but a download", () => {
     const expected: Record<UpdateState, string[]> = {
       notChecked: ["check"],
       checking: [],
@@ -194,7 +194,7 @@ describe("UpdateSurface's data", () => {
     expect(describeUpdate({ state: "checking", progress: 0.4 }).progress).toBeNull();
     expect("progress" in describeUpdate({ state: "current", progress: 0.4 })).toBe(false);
     expect(describeUpdate({ state: "updateAvailable", back: { version: "1" } }).actions).toEqual(["download", "goBack"]);
-    expect(describeUpdate({ state: "nope" as never })).toMatchObject({ state: "notChecked", label: "Not Checked", actions: ["check"] });
+    expect(describeUpdate({ state: "nope" as never })).toMatchObject({ state: "notChecked", label: "Not checked", actions: ["check"] });
   });
 
   it("reads a projection's actions by name, either spelling of go back, dropping what it does not know", () => {
@@ -209,7 +209,7 @@ describe("UpdateSurface's data", () => {
   it("declares what an agent reads and which actions the person keeps", () => {
     expect(updateSurfaceAx.reads).toHaveLength(1);
     expect(updateSurfaceAx.reads[0]).toMatchObject({ id: "update", consent: "none", fields: ["state", "current", "version", "progress", "message", "whatsNew", "back", "actions"] });
-    expect(updateSurfaceAx.reads[0]!.summary).toBe("The app's update state, versions, progress, What's New and which actions are allowed now.");
+    expect(updateSurfaceAx.reads[0]!.summary).toBe("The app's update state, versions, progress, What's new and which actions are allowed now.");
     const byId = Object.fromEntries(updateSurfaceAx.actions.map((a) => [a.id, a]));
     expect(byId.check!.summary).toBe("Check for a new version.");
     expect(byId.download).toMatchObject({ summary: "Download and install the available update.", personOnly: "You can't install an update for the person; only they can." });
@@ -270,13 +270,13 @@ describe("UpdateSurface's data", () => {
     const view = await render(<UpdateSurface {...base} state="notChecked" onCheck={() => {}} onOpenRelease={() => {}} />);
     await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} onOpenRelease={() => {}} />);
     expect(document.activeElement).toBe(document.body);
-    const release = [...view.host.querySelectorAll("button")].find((b) => b.textContent === "View Release Notes")!;
+    const release = [...view.host.querySelectorAll("button")].find((b) => b.textContent === "View release notes")!;
     await act(async () => release.focus());
     await view.rerender(<UpdateSurface {...base} state="failed" onCheck={() => {}} onOpenRelease={() => {}} />);
     expect(document.activeElement).toBe(release);
   });
 
-  it("draws Try Again solid and the other check buttons as outlines, and labels each bar for its state", async () => {
+  it("draws Try again solid and the other check buttons as outlines, and labels each bar for its state", async () => {
     const view = await render(<UpdateSurface {...base} state="failed" onCheck={() => {}} />);
     expect(view.host.querySelector("button")!.getAttribute("data-variant")).toBe("solid");
     await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} />);

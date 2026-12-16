@@ -1539,7 +1539,8 @@ describe("Composer expanded", () => {
     const { root } = await render(<Composer label="Reply" defaultExpanded={false} expandedRows={1} onSend={() => {}} />, 200);
     const frame = root.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
     await userEvent.click(expandButton()!);
-    expect(frame.getAnimations()).toEqual([]);
+    const geometry = frame.getAnimations().filter((animation) => !(animation instanceof CSSTransition && /^border/.test(animation.transitionProperty)));
+    expect(geometry).toEqual([]);
     expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
   });
 });
@@ -1704,7 +1705,7 @@ describe("Composer expanded motion", () => {
             topGap: edge.top - (box.top + inset),
             bottomGap: edge.bottom - box.bottom,
             sides: Math.abs(edge.left - box.left) + Math.abs(edge.right - box.right),
-            border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
+            border: `${style.borderTopStyle} ${style.borderTopWidth}`,
             outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
             corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
             shape: getComputedStyle(frame).clipPath,
@@ -1715,7 +1716,7 @@ describe("Composer expanded motion", () => {
       };
       requestAnimationFrame(loop);
       const focused = getComputedStyle(frame);
-      const border = `${focused.borderTopStyle} ${focused.borderTopWidth} ${focused.borderTopColor}`;
+      const border = `${focused.borderTopStyle} ${focused.borderTopWidth}`;
       const outline = `${focused.outlineStyle} ${focused.outlineWidth} ${focused.outlineColor} ${focused.outlineOffset}`;
       const corners = `${focused.borderTopLeftRadius} ${focused.getPropertyValue("corner-shape")}`;
       await userEvent.click(expandButton()!);
@@ -1738,9 +1739,13 @@ describe("Composer expanded motion", () => {
       }
       expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);
       expect(getComputedStyle(ring).display).toBe("none");
+      // The move's hold on the border fade is let go.
+      expect(frame.style.transition).toBe("");
+      // The edge's colours came back before the fade did, so no border colour is fading in from the move's transparent.
+      expect(frame.getAnimations().filter((animation) => animation instanceof CSSTransition && /^border.*color/.test(animation.transitionProperty))).toEqual([]);
       // At rest the frame draws its own edge again, as it did before the move.
       const after = getComputedStyle(frame);
-      expect(`${after.borderTopStyle} ${after.borderTopWidth} ${after.borderTopColor}`).toBe(border);
+      expect(`${after.borderTopStyle} ${after.borderTopWidth}`).toBe(border);
       expect(`${after.outlineStyle} ${after.outlineWidth} ${after.outlineColor} ${after.outlineOffset}`).toBe(outline);
     }
   });
@@ -2082,6 +2087,8 @@ describe("Composer expanded motion", () => {
         }
         await userEvent.click(expandButton()!);
         await expect.poll(() => frameOf(root).hasAttribute("data-ouro-moving")).toBe(false);
+        // The frame's border fade from this pass must end before the next one reads the frame for motion.
+        await expect.poll(() => frameOf(root).getAnimations().length).toBe(0);
       }
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });

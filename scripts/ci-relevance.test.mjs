@@ -170,6 +170,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/probe/probe.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -323,13 +324,13 @@ test("a ceiling raise reaches no tier, so a pull request that only raises a ceil
   for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md"]), false, target);
 });
 
-test("Ouro check's Node tests run for what they load or run under, and skip a component, a site page, a spec and a test elsewhere", () => {
+test("Ouro check's Node tests run for what they load or run under, and skip a component, a site page, a spec, a CI helper and a test elsewhere", () => {
   const runs = (files) => relevance("check", files).run;
-  for (const file of ["registry/ouro/check/run.ts", "scripts/check/check.test.mts", "scripts/check-node-coverage.mjs", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/ax/exit-codes.ts", "site/public/fonts/geist-mono-5.3.0.woff2", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "scripts/scratch.mjs", "unlisted/new-file.ts"]) {
+  for (const file of ["registry/ouro/check/run.ts", "scripts/check/check.test.mts", "scripts/check-node-coverage.mjs", "scripts/check-node-coverage-merge.mjs", "scripts/download-newest-artifacts.mjs", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/ax/exit-codes.ts", "site/public/fonts/geist-mono-5.3.0.woff2", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "scripts/scratch.mjs", "unlisted/new-file.ts"]) {
     assert.equal(runs([file]), true, file);
   }
   assert.equal(runs([]), true);
-  for (const file of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/button/button.test.tsx", "registry/ouro/lib/ouro/dev.test.tsx", "site/src/voyage/home.tsx", "registry/ouro/e2e/ouro/button.spec.ts", "test/stories.tsx", "changes/x.md"]) {
+  for (const file of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/button/button.test.tsx", "registry/ouro/lib/ouro/dev.test.tsx", "site/src/voyage/home.tsx", "registry/ouro/e2e/ouro/button.spec.ts", "test/stories.tsx", "changes/x.md", "scripts/ci-fail-fast.mjs", "scripts/quarantine.mjs", "scripts/ci-budget.mjs", "scripts/claims-urls.json", "scripts/shard.mjs", ".github/headroom.json", "evidence/sample.md"]) {
     assert.equal(runs([file]), false, file);
   }
   assert.equal(runs(["changes/x.md", "registry/ouro/check/run.ts"]), true);

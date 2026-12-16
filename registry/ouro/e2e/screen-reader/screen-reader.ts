@@ -104,11 +104,14 @@ async function finishVoiceOver(voiceOver: VoiceOverPlaywright, page: Page): Prom
  * before it (13 of 13), and missed it in 4 of 8 once Checklist's did, in the same browser
  * ("Shakshuka", then the text field's hint).
  */
+const CHROMIUM_KEYCHAIN_ARGS = ["--use-mock-keychain", "--password-store=basic"];
+
 const ownBrowserContext = async (
   { playwright, browserName, launchOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }: PlaywrightTestArgs & PlaywrightTestOptions & PlaywrightWorkerArgs & PlaywrightWorkerOptions,
   provide: (context: BrowserContext) => Promise<void>,
 ) => {
-  const browser = await playwright[browserName].launch({ ...launchOptions, headless });
+  const args = browserName === "chromium" ? [...(launchOptions.args ?? []), ...CHROMIUM_KEYCHAIN_ARGS.filter((flag) => !(launchOptions.args ?? []).includes(flag))] : launchOptions.args;
+  const browser = await playwright[browserName].launch({ ...launchOptions, ...(args ? { args } : {}), headless });
   const options = Object.fromEntries(Object.entries({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }).filter(([, value]) => value !== undefined));
   const context = await browser.newContext(options as BrowserContextOptions);
   await provide(context);

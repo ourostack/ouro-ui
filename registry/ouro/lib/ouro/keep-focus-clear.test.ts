@@ -483,12 +483,98 @@ describe("keepFocusClear", () => {
     });
 
     it("leaves a scroll that starts after the browser's turn, three frames from the focus change, to the person: the stack stays", async () => {
-      const { bar, scrollBack } = await focusBeforeTheScroll("the window");
-      // Its scroll would start on the fourth frame: a focus change that needed none, then a scroll the page hears no key or wheel for.
-      await frame();
-      scrollBack();
+      const bar = setup();
+      control("covered", COVERED);
+      // In view already (500px down the window while scrolled 1000px): a focus change that needs no browser scroll.
+      const inView = scrolledAway("in-view", "the window", 1500);
+      await tab("covered");
+      advance(FADE_MS);
+      await frames();
+      expect(stateOf(bar).moved).toBe("top");
+      inView.node.focus({ preventScroll: true });
+      // Its scroll starts on the fourth frame: a focus change that needed none, then a scroll the page hears no key or wheel for.
+      await frames(3);
+      scrollTo(0, 1480);
       await frames(3);
       expect(stateOf(bar)).toEqual({ moved: "top", collapsed: false, fading: false, edge: "top" });
+    });
+
+    it("waits up to 200ms for a browser scroll when focus lands on a control above the window, and leaves a scroll at 200ms to the person (#6021)", async () => {
+      const runAt = async (top: number, waitMs: number, expectedFade: boolean) => {
+        const bar = setup();
+        control("covered", COVERED);
+        const above = scrolledAway("above", "the window", top);
+        await tab("covered");
+        advance(FADE_MS);
+        await frames();
+        expect(stateOf(bar).moved).toBe("top");
+        // An unrelated scroll before focus must not count as this control's browser scroll.
+        document.dispatchEvent(new Event("scroll"));
+        const held = holdFrames();
+        try {
+          above.node.focus({ preventScroll: true });
+          let remaining = waitMs;
+          while (remaining > 0) {
+            const step = Math.min(16, remaining);
+            held.step(step);
+            remaining -= step;
+          }
+          const saw = new Promise<void>((resolve) => window.addEventListener("scroll", () => resolve(), { once: true }));
+          scrollTo(0, top - 20);
+          await saw;
+          held.step(16);
+          held.step(16);
+          held.step(16);
+          expect(stateOf(bar).fading).toBe(expectedFade);
+          if (expectedFade) {
+            advance(FADE_MS);
+            expect(stateOf(bar).moved).toBeNull();
+          }
+        } finally {
+          held.release();
+          handle?.release();
+          handle = undefined;
+          for (const node of added.splice(0)) node.remove();
+        }
+      };
+      // Bottom at 0 (wholly above the window): still watching at 199ms, finished at 200ms.
+      await runAt(1000 - TOP.height, 199, true);
+      await runAt(1000 - TOP.height, 200, false);
+      // Bottom at 1 (1px inside the window): ends on the 3-frame in-view turn (64ms).
+      await runAt(1000 - TOP.height + 1, 64, false);
+    });
+
+    it("waits up to 200ms for a browser scroll when focus lands on a control below the window (#6021)", async () => {
+      const runAt = async (top: number, expectedFade: boolean) => {
+        const bar = setup();
+        const below = scrolledAway("below", "the window", top);
+        await frames();
+        const held = holdFrames();
+        try {
+          below.node.focus({ preventScroll: true });
+          for (let index = 0; index < 5; index++) held.step(16);
+          const saw = new Promise<void>((resolve) => window.addEventListener("scroll", () => resolve(), { once: true }));
+          scrollTo(0, top - COVERED.top);
+          await saw;
+          held.step(16);
+          held.step(16);
+          held.step(16);
+          expect(stateOf(bar).fading).toBe(expectedFade);
+          if (expectedFade) {
+            advance(FADE_MS);
+            expect(stateOf(bar).moved).toBe("top");
+          }
+        } finally {
+          held.release();
+          handle?.release();
+          handle = undefined;
+          for (const node of added.splice(0)) node.remove();
+        }
+      };
+      // Top at innerHeight (wholly below the window): still watching at 80ms (> 3 frames).
+      await runAt(1000 + innerHeight, true);
+      // Top at innerHeight - 1 (1px inside the window): ends on the 3-frame in-view turn (80ms).
+      await runAt(1000 + innerHeight - 1, false);
     });
 
     it("gives each focus change its own turn: an earlier one's does not cut the next one's short", async () => {
@@ -959,6 +1045,32 @@ describe("keepFocusClear", () => {
       advance(FADE_MS);
       expect(stateOf(bar).moved).toBe("top");
     });
+
+    it("keeps the stack where it is for a press on it while it fades out to move, and moves it for the next keyboard focus it covers (#6151)", async () => {
+      const bar = setup();
+      control("covered", COVERED);
+      control("covered-too", { left: 100, top: 795, width: 100, height: 20 });
+      await tab("covered");
+      expect(bar.hasAttribute("data-ouro-toaster-fading")).toBe(true);
+      // A press begins on a toast, and the fade ends before its release: a move then would send the release elsewhere.
+      bar.querySelector('[data-ouro="toast"]')!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      bar.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName: "opacity" }));
+      advance(FADE_MS);
+      await frames();
+      expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+      await tab("covered-too");
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
+    });
+
+    it("lets a move land for a press outside the stack while it fades out", async () => {
+      const bar = setup();
+      control("covered", COVERED);
+      await tab("covered");
+      caseOf("covered").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      advance(FADE_MS);
+      expect(stateOf(bar)).toEqual({ moved: "top", collapsed: false, fading: false, edge: "top" });
+    });
   });
 
   describe("the padding", () => {
@@ -1016,10 +1128,12 @@ describe("keepFocusClear", () => {
   });
 
   describe("without an active element", () => {
-    it("decides nothing while the document reports no active element", () => {
+    it("decides nothing while the document reports no active element", async () => {
       const bar = setup();
       Object.defineProperty(document, "activeElement", { configurable: true, get: () => null });
       try {
+        document.dispatchEvent(new FocusEvent("focusin"));
+        await frames(3);
         document.dispatchEvent(new FocusEvent("focusout"));
         handle!.refresh();
         expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
