@@ -252,17 +252,20 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   };
   // The row holding a selection when a mouse button went down (null: none; undefined: no press, as for the context-menu key).
   let pressedIn: HTMLElement | null | undefined;
-  const press = () => {
+  const selectedNode = (): Node | null => {
     const selection = doc.getSelection();
-    const node = selection !== null && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0).commonAncestorContainer : null;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: `doc.getSelection()` is never null in a live document (only before dom-shim-less SSR, which this file's own document guard above already rules out), and a real Selection that is not collapsed always has at least one range (isCollapsed is true whenever rangeCount is 0), so `> 0` and `>= 0` agree on every reachable selection; no test can make a null or rangeless-uncollapsed selection to tell these apart.
+    return selection !== null && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0).commonAncestorContainer : null;
+  };
+  const press = () => {
+    const node = selectedNode();
     pressedIn = rowOf(node instanceof Element ? node : (node?.parentElement ?? null));
   };
   const contextMenu = (event: MouseEvent) => {
     const clicked = rowOf(event.target);
     if (clicked === null || menuRef.current === undefined || (event.target as Element).closest(ownMenu) !== null) return;
-    const selection = doc.getSelection();
     // WebKit selects the word under a right-click before this event, so what counts is the selection at the press.
-    const held = pressedIn !== undefined ? pressedIn === clicked : selection !== null && !selection.isCollapsed && selection.rangeCount > 0 && clicked.contains(selection.getRangeAt(0).commonAncestorContainer);
+    const held = pressedIn !== undefined ? pressedIn === clicked : clicked.contains(selectedNode());
     pressedIn = undefined;
     if (held) return;
     // The context-menu key, where the browser sends this event for it, opens it at the row, as Shift+F10 does.
