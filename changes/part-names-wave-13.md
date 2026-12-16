@@ -1,0 +1,1 @@
+- Added: stable `data-slot` part names on `Collapsible`, `ColorSchemeToggle`, `HoverCard`, `InstallPrompt`, `NativeSelect`, `SectionHeader` and `SidebarLayout`.
