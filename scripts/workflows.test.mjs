@@ -1423,11 +1423,14 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
-test("CI cancels only a pull request's superseded run: never a merge-queue, main or dispatched run", () => {
+test("CI cancels only a pull request's superseded run: never a merge-queue, main, dispatched, or rerun (#3937)", () => {
   const text = workflow("ci.yml");
   const block = text.split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];
-  assert.equal(block, ["  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"].join("\n"));
+  assert.equal(block, ["  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", "  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}"].join("\n"));
   assert.doesNotMatch(text.split("\njobs:\n")[1], /^\s+concurrency:/m, "no job has a group of its own that could cancel it");
+  // A fresh push (attempt 1) cancels an older in-progress run; a rerun (attempt 2+) does not cancel the current head's run.
+  assert.equal(concurrencyFor(text, pullRequest(12, 1, 1)).cancel, "true");
+  assert.equal(concurrencyFor(text, pullRequest(12, 1, 2)).cancel, "false");
 });
 
 test("Release takes main's CI from main's runs on its commit: a push, a dispatch on main, the merge queue's run, and the pull request run that proved its tree", () => {
@@ -3556,7 +3559,7 @@ const concurrencyFor = (text, github) => {
   const group = block.match(/^ {2}group: (.+)$/m)[1].replace(/\$\{\{ (.+?) \}\}/g, (whole) => String(evaluate(whole, { github })));
   return { group, cancel: String(evaluate(block.match(/^ {2}cancel-in-progress: (.+)$/m)[1], { github })) };
 };
-const pullRequest = (number, run) => ({ event_name: "pull_request", ref: `refs/pull/${number}/merge`, run_id: run, event: { pull_request: { number } } });
+const pullRequest = (number, run, attempt = 1) => ({ event_name: "pull_request", ref: `refs/pull/${number}/merge`, run_id: run, run_attempt: String(attempt), event: { pull_request: { number } } });
 
 test("every workflow a pull request starts cancels that pull request's superseded run of it, and only that: its group is per pull request and per workflow", () => {
   const prWorkflows = workflows.filter(({ text }) => /^ {2}pull_request:/m.test(text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0]));

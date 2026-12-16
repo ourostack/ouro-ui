@@ -15,13 +15,15 @@ on:
 permissions:
   contents: read
   packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
-# A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
-# only its newest commit can merge. No other run is ever cancelled or replaced: each merge-queue
-# entry, push to main and dispatched run (Release's CI on its release branch) is in a group of its
-# own (its run id), since a queue entry, Pages and Release wait on that exact run.
+# A push to a pull request (run_attempt 1) cancels that pull request's run in progress, and a run
+# waiting for it: only its newest commit can merge. A rerun (run_attempt > 1) never cancels an
+# in-progress run, so rerunning a stale run cannot cancel the current head's run (#3937). No other
+# run is ever cancelled or replaced: each merge-queue entry, push to main and dispatched run
+# (Release's CI on its release branch) is in a group of its own (its run id), since a queue entry,
+# Pages and Release wait on that exact run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 # A git transfer that stalls ends after a minute below 1 KB/s, rather than holding its job until the job's time limit,
 # and actions/checkout fetches again: three tries, each a minute long, since a healthy checkout takes seconds
 # (ourostack/ouro-ui#1765: three checkouts stalled 20 to 26 minutes on 2026-11-16).
