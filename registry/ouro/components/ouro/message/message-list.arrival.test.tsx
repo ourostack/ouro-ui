@@ -1654,15 +1654,28 @@ describe("MessageList arrival", () => {
       await act(async () => root.render(view(items)));
       expect(earlier.getAttribute("aria-setsize")).toBe("62");
       earlier.blur();
-      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2 (content.getClientRects is read by windowSync, not keepAnchor).
-      items = [...items, { id: "sc-62", role: "user" }];
-      await act(async () => root.render(view(items)));
-      const clientRectsSpy = vi.spyOn(content, "getClientRects");
-      host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
-      await expect.poll(() => clientRectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
-      // Confirm ResizeObserver ran windowSync directly (not the 300ms runTail fallback, which would also flush aria-setsize to 63).
-      expect(earlier.getAttribute("aria-setsize")).toBe("62");
-      clientRectsSpy.mockRestore();
+      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2 even with the 300ms fallback timer frozen.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        items = [...items, { id: "sc-62", role: "user" }];
+        await act(async () => root.render(view(items)));
+        const clientRectsSpy = vi.spyOn(content, "getClientRects");
+        const resized = new Promise<void>((resolve) => {
+          const probe = new ResizeObserver((entries) => {
+            if (entries.some((entry) => entry.contentRect.height <= 330)) {
+              probe.disconnect();
+              resolve();
+            }
+          });
+          probe.observe(scroller);
+        });
+        host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
+        await resized;
+        expect(clientRectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+        clientRectsSpy.mockRestore();
+      } finally {
+        vi.useRealTimers();
+      }
       await act(async () => {
         heldFrames.step(16);
         heldFrames.step(16);
