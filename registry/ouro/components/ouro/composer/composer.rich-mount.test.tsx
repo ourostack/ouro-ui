@@ -73,6 +73,7 @@ describe("Composer rich editor mount", () => {
     ["an underscore word on another line", "keeps \\_marker here\nsnake_case", "keeps _marker here\nsnake_case"],
     ["a quote on another line", "keeps \\_marker here\n> quoted", "keeps _marker here\nquoted"],
     ["a list on another line", "keeps \\_marker here\n- item", "keeps _marker here\nitem"],
+    ["a list item that takes the next line in", "keeps \\_marker here\n- item\n  more", "keeps _marker here\nitem\nmore"],
     ["a link on another line", "keeps \\_marker here\n[a](https://example.com)", "keeps _marker here\na"],
     ["an underline on another line", "keeps \\_marker here\n++under++", "keeps _marker here\nunder"],
   ])("reads a draft with %s as Markdown, backslashes and all", async (_name, draft, shown) => {

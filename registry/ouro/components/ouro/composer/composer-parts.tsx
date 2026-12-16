@@ -174,9 +174,7 @@ function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
   const lines = markdown.split("\n");
   if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
   const blocks = root.getChildren();
-  // Stryker disable next-line ConditionalExpression: with new lines kept, the import makes one block for each line except where a list item takes the next line in or a code fence spans several, and the checks either side turn both away, so the counts always match here; it stays so each block takes its own line.
-  if (blocks.length !== lines.length) return;
-  // Lexical's import gives every line a text node, an empty line an empty one.
+  // With new lines kept, Lexical's import makes each line a block of its own and gives it a text node, an empty line an empty one. Only a list item that takes the next line in, or a code fence, spans lines, and neither is a paragraph, so the check below turns that draft away.
   const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
   if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
   leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
