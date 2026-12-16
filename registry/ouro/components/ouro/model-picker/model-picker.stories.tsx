@@ -78,6 +78,10 @@ function AttachIcon() {
   );
 }
 
+const plainModels: ModelPickerModels = models.map((group) =>
+  "models" in group ? { ...group, models: group.models.map(({ efforts: _efforts, defaultEffort: _defaultEffort, ...model }) => model) } : group,
+);
+
 const meta = {
   title: "Chat/ModelPicker",
   component: ModelPicker,
@@ -89,7 +93,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Try every prop. An app's own footer sits under the list, such as how full the context window is. */
-export const Playground: Story = { args: { defaultValue: "claude-sonnet-5", footer: "~12k of ~200k tokens, estimated" } };
+export const Playground: Story = { args: { models: plainModels, defaultValue: "claude-sonnet-5", footer: "~12k of ~200k tokens, estimated" } };
 
 /** A Copilot compose box: the model picker in the actions row, before attach and Send. Its models are a short list, with no search. Picking a model puts the caret back in the text. */
 export const InComposer: Story = {
