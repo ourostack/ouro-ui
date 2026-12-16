@@ -1,7 +1,7 @@
 "use client";
 
 import { Drawer } from "@base-ui/react/drawer";
-import { createContext, useCallback, useContext, type JSX, type Ref } from "react";
+import { createContext, useCallback, useContext, useMemo, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
@@ -10,11 +10,14 @@ import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor"
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
-import { STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
+import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
+  guardCompositeTouchEnd,
+  guardSheetFocusListeners,
   iosBackdrop,
   registerSheetProperties,
+  releaseCompositeTouchEnd,
   sheetHint,
   sheetSides,
   sideWarning,
@@ -228,8 +231,9 @@ export function SheetRoot({ side: sideProp = "bottom", snapPoints, ...props }: S
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const snap = Boolean(snapPoints && snapPoints.length > 0);
+  const context = useMemo(() => ({ side, snap, modal }), [side, snap, modal]);
   return (
-    <SheetContext.Provider value={{ side, snap, modal }}>
+    <SheetContext.Provider value={context}>
       <Drawer.Root
         {...props}
         disablePointerDismissal={props.disablePointerDismissal ?? !modal}
@@ -270,14 +274,23 @@ export function SheetTrigger({ onPointerDown, onKeyDown, ...props }: Drawer.Trig
  * @claim "The portal is its own stacking" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::Sheet stacking above the app's fixed bars > puts the portal on the --ouro-layer level, as its own stacking context)
  * @claim "The portal is its own stacking" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^\s+--ouro-layer:\s50;/)
  */
-export function SheetPortal(props: Omit<Drawer.Portal.Props, "className">): JSX.Element {
+export function SheetPortal({ onTouchEnd, ...props }: Omit<Drawer.Portal.Props, "className">): JSX.Element {
   useSheetPart("SheetPortal", "…");
   return (
     <Drawer.VirtualKeyboardProvider>
       {/* The keyboard's inset, 0px until Base UI sets it on the viewport inside: set there as each sheet opens, it
           changed what the whole sheet inherits and restyled all of it once more in the middle of the press. Under a
           0px of the same name it changes nothing until a keyboard shows. */}
-      <Drawer.Portal data-slot="sheet-portal" {...props} data-ouro="sheet-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]">
+      <Drawer.Portal
+        data-slot="sheet-portal"
+        {...props}
+        onTouchEnd={(event) => {
+          releaseCompositeTouchEnd();
+          onTouchEnd?.(event);
+        }}
+        data-ouro="sheet-portal"
+        className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]"
+      >
         <PortalScope>{props.children}</PortalScope>
       </Drawer.Portal>
     </Drawer.VirtualKeyboardProvider>
@@ -310,27 +323,6 @@ export function SheetScrim({
   useSheetPart("SheetScrim", "…");
   const anchorRef = useBackdropAnchor(ref);
   return <Drawer.Backdrop data-slot="sheet-scrim" {...props} forceRender ref={anchorRef} aria-hidden="true" data-ouro="sheet-scrim-backdrop" className={scrimClass} />;
-}
-
-/**
- * The stiffest settle a release is carried into, in radians per ms: a critically damped spring at Ouro's stiffest response.
- * @claim "a critically damped spring at Ouro's stiffest response" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ \(STIFFEST_RESPONSE \* 1000\);/)
- */
-const STIFFEST = (2 * Math.PI) / (STIFFEST_RESPONSE * 1000);
-
-/**
- * A settle that starts at `speed` (px/ms) and covers `distance` (px, signed like it), as a `linear()` easing and its duration in ms:
- * the stiffest spring a release is carried into, critically damped, which rests within that length. Its first step goes the way
- * the sheet was moving, so a sheet let go mid-flick keeps going that way before it turns back, rather than turning at once.
- * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ \(STIFFEST_RESPONSE \* 1000\);/)
- */
-function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
-  // Progress from 0 to 1 at time t, in units of a settle `ms` long.
-  const at = (ms: number, t: number) => 1 + (-1 + ((speed / distance - STIFFEST) * ms) * t) * Math.exp(-STIFFEST * ms * t);
-  let ms = 100;
-  // Stryker disable next-line EqualityOperator: landing exactly on 0.001 from rest is no length a settle takes.
-  while (Math.abs(at(ms, 1) - 1) > 0.001) ms *= 1.1;
-  return { easing: `linear(${Array.from({ length: 41 }, (_, step) => at(ms, step / 40).toFixed(4)).join()}, 1)`, duration: ms };
 }
 
 /**
@@ -410,7 +402,7 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         const position = fromRest(popup);
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a release within a pixel of rest has under a pixel to settle, the same to see with either timing; at rest Base UI starts no settle at all.
         if (Math.abs(position) < 1) return;
-        const settle = carriedSettle((last.at - first.at) / (last.t - first.t || 1), -position);
+        const settle = springEasing((last.at - first.at) / (last.t - first.t || 1), -position);
         // As Base UI's drag ends (its first change to data-swiping since), before the page draws the settle it started: a sheet
         // that is leaving keeps Base UI's timing.
         const ended = new MutationObserver(() => {
@@ -475,12 +467,23 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  *
  * @internal
  */
-export function SheetPopupUnchecked({ className, ...props }: SheetPopupProps): JSX.Element {
+export function SheetPopupUnchecked({ className, ref, onTouchEnd, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
+  const guardFocus = useCallback(
+    (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
+    // Stryker disable next-line ArrayDeclaration: the callback reads only its argument, so a changing identity would only re-run the guard
+    [],
+  );
+  const popupRef = useMergedRef(ref, guardFocus);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      onTouchEnd={(event) => {
+        guardCompositeTouchEnd(event);
+        onTouchEnd?.(event);
+      }}
+      ref={popupRef}
       className={cn(
         popupBase,
         popupSides[side],

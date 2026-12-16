@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { measureGestures, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
+import { measureGestures, pauseClock, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed" | "posted";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -98,18 +98,31 @@ function mountSurface(fault: Fault): HTMLElement {
   let grab: { x: number; from: number } | null = null;
   let samples: { t: number; x: number }[] = [];
   let moving = false;
+  // A drag the page starts in a task it posts, as React renders a move's update: until that task runs, a lift finds no drag to end.
+  let started: "no" | "posted" | "yes" = "no";
   const draw = () => (card.style.transform = `translateX(${offset}px)`);
   surface.addEventListener("pointerdown", (event) => {
     if (settling) offset = settling.stop().value;
     settling = undefined;
-    if (fault === "jumpOnCatch") offset = 0;
+    if (fault === "jumpOnCatch" || fault === "jumpOnCatchLate") offset = 0;
     draw();
     grab = { x: event.clientX, from: offset };
     moving = false;
+    started = "no";
     samples = [{ t: event.timeStamp, x: event.clientX }];
   });
   surface.addEventListener("pointermove", (event) => {
     if (!grab) return;
+    // From 10px, where useDrag starts.
+    if (fault === "posted" && started === "no" && Math.abs(event.clientX - grab.x) >= 10) {
+      started = "posted";
+      // As React schedules: in a microtask, which posts the task that renders.
+      queueMicrotask(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => (started = "yes");
+        channel.port2.postMessage(null);
+      });
+    }
     // A swipe that takes its origin from where the finger has got to after its first moves.
     const lag = fault === "behind" ? 4 : fault === "farBehind" ? 16 : 0;
     if (lag && !moving && Math.abs(event.clientX - grab.x) < lag) return;
@@ -135,6 +148,7 @@ function mountSurface(fault: Fault): HTMLElement {
   surface.addEventListener("pointerup", (event) => {
     if (!grab) return;
     grab = null;
+    if (fault === "posted" && started !== "yes") return;
     const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
     const first = recent[0];
     const last = recent.at(-1);
@@ -148,7 +162,13 @@ function mountSurface(fault: Fault): HTMLElement {
       } }));
     // Kept speed, but a frame late: it waits for the next frame to start, so it stands still for its first.
     if (fault === "lateStart") requestAnimationFrame(go);
-    else go();
+    else {
+      // A lift whose handler is busy, as on a loaded runner: the settle starts late in its frame (on the wall clock, which the
+      // check does not hold).
+      const until = Date.now() + (fault === "jumpOnCatchLate" ? 14 : 0);
+      while (Date.now() < until);
+      go();
+    }
   });
   return surface;
 }
@@ -194,6 +214,11 @@ describe("gestures prove they can fail", () => {
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
   });
 
+  it("finds a card that jumps when caught, though its settle starts late in its frame", async () => {
+    mountSurface("jumpOnCatchLate");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
+  });
+
   it("finds a card that settles from rest, throwing the finger's speed away", async () => {
     mountSurface("settleFromRest");
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
@@ -223,7 +248,8 @@ describe("gestures prove they can fail", () => {
   });
 
   it("reads a flick's speed up to the lift, as useDrag does: an 80ms pause between the last move and the lift slows the finger a component saw, and the settle it owes", async () => {
-    // The runner pauses 80ms after the flick's last move, before the lift: in the check's own first read after it.
+    // The page's clock goes 80ms on after the flick's last move, before the lift, as a busy runner's would: in the check's own first
+    // read after it.
     const getAnimations = document.getAnimations;
     let down = 0;
     let was = 0;
@@ -240,8 +266,7 @@ describe("gestures prove they can fail", () => {
     document.getAnimations = () => {
       if (armed) {
         armed = false;
-        const until = performance.now() + 80;
-        while (performance.now() < until);
+        pauseClock(80);
       }
       return getAnimations.call(document);
     };
@@ -253,6 +278,11 @@ describe("gestures prove they can fail", () => {
       removeEventListener("pointerdown", pressed, true);
       removeEventListener("pointermove", moved, true);
     }
+  });
+
+  it("lets the page's own tasks run between the frames it steps, as a browser does, so a drag the page starts in a posted task ends", async () => {
+    mountSurface("posted");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
   });
 
   it("judges a flick against the stiffest settle Ouro ships, Sheet's, so the limit moves with it", () => {

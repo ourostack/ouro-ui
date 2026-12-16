@@ -70,6 +70,9 @@ export const OneToOne: Story = {
   args: { title: "Ana Lind", members: [crew[0]!] },
 };
 
+/** In a compact floating bar: a 32px avatar keeps a 44px capsule at 44px. */
+export const Small: Story = { args: { size: "sm" } };
+
 /** On a phone, with a back button to the list of chats and a call button. */
 export const WithBackAndActions: Story = {
   args: {

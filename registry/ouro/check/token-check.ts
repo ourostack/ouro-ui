@@ -230,7 +230,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
         const first = lengths(v).find(({ n, unit }) => unit !== "em" && Math.abs(px(`${n}${unit}`)) >= spacingPx / 2)!;
         const steps = Math.round(Math.abs(px(`${first.n}${first.unit}`)) / spacingPx);
         const prefix = p.startsWith("padding") ? "p" : p.startsWith("margin") ? "m" : "gap";
-        // A negative margin keeps its sign, as Tailwind writes it (-m-6): the step alone would push the other way.
+        // A negative margin keeps its sign, the minus Tailwind writes before the name: the step alone would push the other way.
         const sign = first.n < 0 ? "-" : "";
         return `calc(var(--spacing) * ${sign}${steps}) (${sign}${prefix}-${steps})`;
       },

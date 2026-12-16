@@ -37,13 +37,20 @@
 //       from inside that same run (ci.yml's own `ci` job, once these ids, its own `needs`, have all
 //       concluded): exits 0 when every one of them is explained by quarantined, open, unexpired
 //       tests alone, warning of each test forgiven, 1 otherwise. Nothing is reran or commented.
+//   node scripts/quarantine.mjs shard [<report>]
+//       after a browser shard's Vitest run failed, from inside its own job: judges the run's own report
+//       (scripts/quarantine-reporter.mts, .tmp/quarantine/report.json by default) and exits 0 when the
+//       run failed only on tests quarantined under open issues and unexpired entries, warning of each
+//       test forgiven, 1 otherwise. So a quarantined test fails no shard, which ci-fail-fast.mjs would
+//       otherwise cancel the run for before the ci job could forgive it (#5678). Reads the issues with
+//       fetch (GH_TOKEN when set), not gh, which Playwright's image lacks.
 //   node scripts/quarantine.mjs stale
 //       warns of each entry whose issue is closed (or cannot be read) or whose expiry has passed;
 //       never fails
 //   node scripts/quarantine.mjs rehearsed <run id>
 //       repeats, in the log and the step summary, the retries a rehearsal run recorded
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -150,6 +157,28 @@ export function names(entry, test) {
   return entry.file.startsWith("registry/ouro/") && test.file === `src/${entry.file.slice("registry/ouro/".length)}`;
 }
 
+/**
+ * Judges a Vitest run's own failures from its report (scripts/quarantine-reporter.mts), with each entry marked `open` and `expired`:
+ * explained when every failed test is named by an entry whose issue is open and whose expiry has not passed, and nothing else
+ * failed: no report (the run ended before Vitest reported), a run that did not end in failed tests, or a failure no test names.
+ * `forgiven` lists each test with its entry; `problems` says why it is not explained.
+ */
+export function judgeShard({ report, entries }) {
+  if (!report) return { explained: false, forgiven: [], problems: ["the run left no report, so it ended before Vitest reported"] };
+  const problems = [...report.unexplained];
+  if (report.reason !== "failed") problems.push(`the run ended ${report.reason}, not on failed tests`);
+  const forgiven = [];
+  for (const test of report.failed) {
+    const named = entries.filter((entry) => names(entry, test));
+    const live = named.find((entry) => entry.open && !entry.expired);
+    const label = `${test.project} ${test.file} > ${test.title}`;
+    if (live) forgiven.push({ test, entry: live });
+    else if (named.length === 0) problems.push(`${label} failed and is not quarantined`);
+    else problems.push(`${label} failed, quarantined under ${named.map((entry) => `${entry.issue} (${entry.open ? "" : "not open, "}${entry.expired ? "expired" : "unexpired"})`).join(", ")}`);
+  }
+  return { explained: problems.length === 0, forgiven, problems };
+}
+
 /** Whether a check passed in one of its jobs, as scripts/required-ci.sh judges it. */
 const passes = (context, conclusions) => conclusions.some((conclusion) => conclusion === "success" || (conclusion === "skipped" && (context === "install-latest" || context === "install-github")));
 
@@ -189,6 +218,49 @@ export function failedPull(job) {
   return job.conclusion === "failure" && job.failedSteps.length === 1 && job.failedSteps[0] === "Initialize containers" && /Docker pull failed with exit code/.test(job.log ?? "");
 }
 
+/** GitHub Actions runner error line emitted when a hosted runner is evicted or loses server communication (#6131). */
+export const RUNNER_SHUTDOWN_LOG = /##\[error\](?:The runner has received a shutdown signal\.|The runner has lost communication with the server\.)/;
+
+/**
+ * Whether a job aborted because GitHub's hosted runner received a shutdown signal or lost
+ * communication with the server, with no failed step and no failed or hung test in its log: a
+ * single rerun of the evicted job tests what the first attempt never got to finish (#6131).
+ */
+export function runnerShutdown(job) {
+  if (job.conclusion !== "failure" || job.failedSteps.length !== 0) return false;
+  const log = job.log ?? "";
+  if (!RUNNER_SHUTDOWN_LOG.test(log)) return false;
+  const found = failedTests(log);
+  return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
+}
+
+/** The text of a job's step with this `id:` in a workflow's job block. */
+function stepById(block, id) {
+  const steps = block.split(/\n(?= {6}- )/).filter((step) => /^ {6}- /.test(step));
+  return steps.find((step) => new RegExp(`^ {6}(?:- | {2})id: ${escape(id)}$`, "m").test(step)) ?? "";
+}
+
+/**
+ * Upstream job ids that a failed gate step directly reads (`needs.<id>.result`), or reads through
+ * a `continue-on-error: true` step (`steps.<stepId>.outcome`, such as ci's "Every part passed, or
+ * was forgiven as quarantined" reading `steps.parts.outcome`).
+ */
+function gateStepNeeds(block, stepName, needs) {
+  const text = stepBlock(block, stepName);
+  const direct = needs.filter((need) => text.includes(`needs.${need}.result`));
+  if (direct.length > 0) return direct;
+  const seen = new Set();
+  const found = new Set();
+  for (const [, stepId] of text.matchAll(/\bsteps\.([\w-]+)\.outcome\b/g)) {
+    if (seen.has(stepId)) continue;
+    seen.add(stepId);
+    const ref = stepById(block, stepId);
+    if (!/^ {6}(?:- | {2})continue-on-error:\s*true$/m.test(ref)) continue;
+    for (const need of needs) if (ref.includes(`needs.${need}.result`)) found.add(need);
+  }
+  return [...found];
+}
+
 /**
  * A job is explained when its failure is quarantined, open, unexpired tests alone, or a gate (a
  * job whose failing step reads only such jobs' results) on such jobs. Shared by `retryPlan`, which
@@ -206,6 +278,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const problems = [];
   const retried = [];
   const pulls = [];
+  const shutdowns = [];
   const explained = new Map();
   const explain = (run, job, graph, seen = new Set()) => {
     const key = `${run.id}/${job.id}`;
@@ -237,6 +310,10 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // The runner could not pull the job's container image: no step of the job ran, so a rerun of it tests exactly what the first attempt would have.
       ok = true;
       pulls.push({ run: run.id, job: job.name, url: job.url });
+    } else if (pullRetry && runnerShutdown(job)) {
+      // GitHub's runner received a shutdown signal with no failed step or failed test: a single rerun tests what the evicted attempt never finished (#6131).
+      ok = true;
+      shutdowns.push({ run: run.id, job: job.name, url: job.url });
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const step = block && job.failedSteps.length === 1 ? stepBlock(block, job.failedSteps[0]) : "";
@@ -271,11 +348,11 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
         for (const test of hung) retried.push({ entry: whole(test), test, run: run.id, job: job.name, url: job.url });
       }
     } else {
-      // A gate: each failed step reads the result of a job it needs, and every failed instance of
-      // that job is explained.
+      // A gate: each failed step reads the result of a job it needs (directly or through a
+      // continue-on-error step), and every failed instance of that job is explained.
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const upstream = node && block && job.failedSteps.length > 0
-        ? job.failedSteps.map((step) => node.needs.filter((need) => stepBlock(block, step).includes(`needs.${need}.result`)))
+        ? job.failedSteps.map((step) => gateStepNeeds(block, step, node.needs))
         : [];
       if (upstream.length === 0 || upstream.some((needs) => needs.length === 0)) {
         problems.push(`${job.name} (run ${run.id}) failed without a test failure in its log`);
@@ -286,7 +363,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     explained.set(key, ok);
     return ok;
   };
-  return { explain, problems, retried, pulls };
+  return { explain, problems, retried, pulls, shutdowns };
 }
 
 /**
@@ -303,14 +380,14 @@ export function retryPlan({ runs, contexts, entries }) {
   const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
   const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
-  const { explain, problems, retried, pulls } = makeExplainer(entries, { pullRetry: true });
+  const { explain, problems, retried, pulls, shutdowns } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
     for (const run of runs) for (const job of run.jobs) if (job.name === context && job.conclusion !== "success") explain(run, job, jobGraph(run.workflow));
   }
   for (const run of runs) {
-    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull too)`);
+    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull or runner shutdown too)`);
   }
-  return { retry: problems.length === 0 && retried.length + pulls.length > 0, problems, retried, pulls };
+  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length > 0, problems, retried, pulls, shutdowns };
 }
 
 /**
@@ -369,15 +446,48 @@ function gh(args, { allowFail = false } = {}) {
   return result.status === 0 ? result.stdout : undefined;
 }
 
+function ghWithError(args) {
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (result.status === 0) return { text: result.stdout };
+  const detail = (result.stderr || result.error?.message || `exit ${result.status}`).trim().split("\n")[0];
+  return { text: undefined, error: detail };
+}
+
+/**
+ * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
+ * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
+ * the judge never forgives. So an unreadable log is read again, each try logged (with gh's stderr when
+ * the call failed), and still unreadable after the last one is said so, never taken for a log with nothing in it.
+ */
+export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
+  let lastError = "";
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    const raw = read(job);
+    const text = typeof raw === "object" && raw !== null ? raw.text : raw;
+    const error = typeof raw === "object" && raw !== null ? raw.error : undefined;
+    if (error) lastError = error;
+    const seen = failedTests(text ?? "");
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0 || RUNNER_SHUTDOWN_LOG.test(text))) return text;
+    const why = error ? ` (${error})` : "";
+    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}${why}.`);
+    if (attempt < tries) await sleep(delayMs);
+  }
+  const why = lastError ? ` (${lastError})` : "";
+  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable${why}, so its failures cannot be judged.`);
+  return "";
+}
+
 /** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
-function buildRun(repo, id) {
+async function buildRun(repo, id) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
   const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   for (const job of jobs) {
-    if (job.conclusion === "failure") job.log = gh(["run", "view", "--repo", repo, "--job", String(job.id), "--log"], { allowFail: true }) ?? "";
+    // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
+    // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -417,7 +527,7 @@ async function retry(args, { dryRun = false } = {}) {
       .filter(Boolean),
     ...also,
   ];
-  const runs = args.map((id) => buildRun(repo, id));
+  const runs = await Promise.all(args.map((id) => buildRun(repo, id)));
   // A test is quarantined only while its issue is open and its expiry has not passed.
   prepareEntries(entries, runs);
   const plan = retryPlan({ runs, contexts, entries });
@@ -427,14 +537,16 @@ async function retry(args, { dryRun = false } = {}) {
   }
   if (dryRun) {
     for (const retried of plan.retried) console.log(`Would record: ${record(retried)}`);
+    for (const shutdown of plan.shutdowns) console.log(`Would retry runner shutdown: ${shutdown.job} (${shutdown.url}).`);
     return 0;
   }
   const by = process.env["GITHUB_RUN_ID"] ? `${process.env["GITHUB_SERVER_URL"]}/${repo}/actions/runs/${process.env["GITHUB_RUN_ID"]}` : undefined;
   const summary = process.env["GITHUB_STEP_SUMMARY"];
-  for (const id of new Set([...plan.retried, ...plan.pulls].map((retried) => retried.run))) {
+  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns].map((retried) => retried.run))) {
     const before = runs.find((run) => run.id === id).attempt;
     const ofRun = plan.retried.filter((retried) => retried.run === id);
     const pullsOfRun = plan.pulls.filter((pull) => pull.run === id);
+    const shutdownsOfRun = plan.shutdowns.filter((shutdown) => shutdown.run === id);
     // Recorded as retried only once GitHub has accepted the rerun.
     if (gh(["run", "rerun", id, "--repo", repo, "--failed"], { allowFail: true }) === undefined) {
       for (const retried of ofRun) {
@@ -443,11 +555,17 @@ async function retry(args, { dryRun = false } = {}) {
         if (summary) appendFileSync(summary, `- ${line}\n`);
       }
       for (const pull of pullsOfRun) console.log(`::error title=Image pull not retried::Retry requested but the rerun failed: ${pull.job} could not pull its image (${pull.url}).`);
+      for (const shutdown of shutdownsOfRun) console.log(`::error title=Runner shutdown not retried::Retry requested but the rerun failed: ${shutdown.job} received a runner shutdown signal (${shutdown.url}).`);
       return 1;
     }
     for (const pull of pullsOfRun) {
       const line = `Retried once, as its container image could not be pulled: ${pull.job} (${pull.url}).${by ? ` By ${by}.` : ""}`;
       console.log(`::warning title=Image pull retried::${line}`);
+      if (summary) appendFileSync(summary, `- ${line}\n`);
+    }
+    for (const shutdown of shutdownsOfRun) {
+      const line = `Retried once, as GitHub's runner received a shutdown signal: ${shutdown.job} (${shutdown.url}).${by ? ` By ${by}.` : ""}`;
+      console.log(`::warning title=Runner shutdown retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
     for (const retried of ofRun) {
@@ -476,7 +594,7 @@ async function retry(args, { dryRun = false } = {}) {
  * rerun and nothing is commented, so `ci.yml` may call this on every failure with no duplicate
  * record of the same test's quarantine.
  */
-function judge(id, ids) {
+async function judge(id, ids) {
   const repo = process.env["GITHUB_REPOSITORY"];
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
   const problems = entryProblems(entries);
@@ -484,7 +602,12 @@ function judge(id, ids) {
     console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
     return 1;
   }
-  const run = buildRun(repo, id);
+  for (const entry of entries) if (isExpired(entry)) console.log(expiredWarning(entry));
+  if (!entries.some((entry) => !isExpired(entry))) {
+    console.log("Not forgiven: .github/quarantine.json has no live unexpired entry.");
+    return 1;
+  }
+  const run = await buildRun(repo, id);
   prepareEntries(entries, [run]);
   const plan = judgeOwnRun({ run, ids, entries });
   const summary = process.env["GITHUB_STEP_SUMMARY"];
@@ -494,6 +617,78 @@ function judge(id, ids) {
   }
   for (const retried of plan.retried) {
     const line = `Quarantined, open and unexpired, so this run's own failure is forgiven without a retry: ${retried.test.project} ${retried.test.file} > ${retried.test.title} failed in ${retried.job} (${retried.url}). Issue ${retried.entry.issue}, owner @${retried.entry.owner}.`;
+    console.log(`::warning title=Quarantined failure forgiven::${line}`);
+    if (summary) appendFileSync(summary, `- ${line}\n`);
+  }
+  return 0;
+}
+
+/**
+ * Each entry's issue state, as `issueStates` reads it, from the REST API with Node's own fetch (GH_TOKEN when set): the browser and
+ * mutation jobs run in Playwright's image, which has no gh.
+ */
+async function issueStatesFetched(entries, log = console.log) {
+  return Promise.all(
+    entries.map(async (entry) => {
+      const [, owner, repo, number] = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)$/.exec(entry.issue) ?? [];
+      const token = process.env["GH_TOKEN"];
+      // OURO_GITHUB_API lets the tests answer in GitHub's place.
+      const response = await globalThis.fetch(`${process.env["OURO_GITHUB_API"] ?? "https://api.github.com"}/repos/${owner}/${repo}/issues/${number}`, {
+        headers: { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      }).catch(() => undefined);
+      const state = response?.ok ? String((await response.json()).state).toUpperCase() : undefined;
+      if (state === "CLOSED") log(staleWarning(entry));
+      else if (state !== "OPEN") log(`::notice::Could not read the state of ${entry.issue}; its quarantine entry does not apply.`);
+      return state === "OPEN" || state === "CLOSED" ? state : undefined;
+    }),
+  );
+}
+
+/** The entries with each one's issue state (`open`) and expiry (`expired`) read, for those `wanted` keeps; warns of each expired one. */
+async function liveness(entries, wanted = () => true) {
+  const listed = entries.filter(wanted);
+  const states = await issueStatesFetched(listed);
+  for (const entry of entries) {
+    entry.open = states[listed.indexOf(entry)] === "OPEN";
+    entry.expired = isExpired(entry);
+    if (entry.expired && listed.includes(entry)) console.log(expiredWarning(entry));
+  }
+  return entries;
+}
+
+/** Reads the quarantine, or undefined (with the problems logged) when an entry is malformed. */
+function readEntries() {
+  const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
+  const problems = entryProblems(entries);
+  if (problems.length === 0) return entries;
+  console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
+  return undefined;
+}
+
+/**
+ * The entries that apply now, their issue open and their expiry not passed, read with gh (GH_TOKEN): what a mutation run skips,
+ * since a Stryker dry run aborts on any failure and cannot be judged after it. Throws on a malformed quarantine.
+ */
+export async function liveEntries() {
+  const entries = readEntries();
+  if (!entries) throw new Error(".github/quarantine.json has a malformed entry");
+  return (await liveness(entries, (entry) => !isExpired(entry))).filter((entry) => entry.open && !entry.expired);
+}
+
+/** `shard`: a browser shard's own failures, judged from its report; see the header. */
+async function shard(path = ".tmp/quarantine/report.json") {
+  const entries = readEntries();
+  if (!entries) return 1;
+  const report = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+  await liveness(entries, (entry) => report?.failed.some((test) => names(entry, test)) ?? false);
+  const plan = judgeShard({ report, entries });
+  if (!plan.explained) {
+    console.log(`Not forgiven: ${plan.problems.join("; ")}`);
+    return 1;
+  }
+  const summary = process.env["GITHUB_STEP_SUMMARY"];
+  for (const { test, entry } of plan.forgiven) {
+    const line = `Quarantined, open and unexpired, so this shard's failure is forgiven: ${test.project} ${test.file} > ${test.title}. Issue ${entry.issue}, owner @${entry.owner}, expiry ${entry.expiry}.`;
     console.log(`::warning title=Quarantined failure forgiven::${line}`);
     if (summary) appendFileSync(summary, `- ${line}\n`);
   }
@@ -548,10 +743,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(rehearsed(args[0]));
   } else if ((command === "retry" || command === "plan") && args.length > 0) {
     process.exit(await retry(args, { dryRun: command === "plan" }));
+  } else if (command === "shard" && args.length <= 1) {
+    process.exit(await shard(args[0]));
   } else if (command === "judge" && args.length > 1) {
-    process.exit(judge(args[0], args.slice(1)));
+    process.exit(await judge(args[0], args.slice(1)));
   } else {
-    console.error("usage: quarantine.mjs check | stale | rehearsed <run id> | retry|plan [--also <check>]... <run id>... | judge <run id> <job id>...");
+    console.error("usage: quarantine.mjs check | stale | shard [<report>] | rehearsed <run id> | retry|plan [--also <check>]... <run id>... | judge <run id> <job id>...");
     process.exit(2);
   }
 }

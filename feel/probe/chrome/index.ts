@@ -1,7 +1,10 @@
 import { agentPresence } from "./agent-presence.ts";
 import { elevationMismatch } from "./elevation-mismatch.ts";
+import { floatingPlaneTangent } from "./floating-plane-tangent.ts";
+import { ghostAvatarGutter } from "./ghost-avatar-gutter.ts";
 import { labelGrouping } from "./label-grouping.ts";
 import { nestedSurface } from "./nested-surface.ts";
+import { opaqueScrollShelf } from "./opaque-scroll-shelf.ts";
 import { paneEdgeMismatch } from "./pane-edge-mismatch.ts";
 import { textOffCenter } from "./text-off-center.ts";
 import { prepareChromeTokens, type ChromeFinding } from "./common.ts";
@@ -13,6 +16,9 @@ export const chromeChecks = {
   elevationMismatch,
   textOffCenter,
   agentPresence,
+  opaqueScrollShelf,
+  ghostAvatarGutter,
+  floatingPlaneTangent,
 };
 
 export interface ChromeReport {

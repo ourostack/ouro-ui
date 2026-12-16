@@ -11,6 +11,7 @@ import { animationDependencies, buildRegistry, censusAxeVersion, cssToItem, feel
 import { uncommitted } from "./generated-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "scripts/registry.mts");
@@ -63,7 +64,7 @@ const components = readComponents(root).map((entry) => entry.name);
 /** The helper items, one per file in lib/ouro, and the helpers that have tests. */
 const libFiles = readdirSync(join(root, "registry/ouro/lib/ouro")).filter((file) => /\.tsx?$|\.test\.mts$/.test(file));
 const libs = libFiles.filter((file) => !/\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/\.d\.ts$|\.tsx?$/, "")}`).sort();
-const axRuntime = ["ax-bundle", "ax-checks", "ax-claims", "ax-cli", "ax-command", "ax-component", "ax-dev-commands", "ax-doctor", "ax-effects", "ax-example", "ax-exit-codes", "ax-flows", "ax-lint", "ax-mcp", "ax-outcome", "ax-output", "ax-precise-copy", "ax-probe", "ax-problem", "ax-redact", "ax-settings", "ax-surfaces", "ax-terminal", "ax-voice", "ax-wait", "ax-work-event", "ax-xray"];
+const axRuntime = ["ax-bundle", "ax-checks", "ax-claims", "ax-cli", "ax-command", "ax-component", "ax-dev-commands", "ax-doctor", "ax-effects", "ax-example", "ax-exit-codes", "ax-feedback-command", "ax-flows", "ax-lint", "ax-mcp", "ax-outcome", "ax-output", "ax-precise-copy", "ax-probe", "ax-problem", "ax-redact", "ax-settings", "ax-surfaces", "ax-terminal", "ax-voice", "ax-wait", "ax-work-event", "ax-xray"];
 const libTests = [...new Set(libFiles.filter((file) => /\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/(\.touch)?\.test\.tsx?$|\.test\.mts$/, "")}-tests`))].sort();
 /** The components this repository had when the manifests replaced the script's list: their order never changes. */
 const firstComponents = ["button", "text", "heading", "sheet", "dialog", "confirm-dialog", "field", "fieldset", "link", "text-field", "text-area"];
@@ -350,7 +351,7 @@ test("installed code utilities keep the radius and reveal the copy control on ho
   const hover = "[[data-ouro-message-content]_&]:pointer-fine:group-hover/code:opacity-100";
   const text = "[[data-ouro-message-content]_&]:ouro-code-text";
   const output = (await compile(css.text)).build([copy, hover, text]);
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     for (const touch of [false, true]) {
       const context = await browser.newContext(touch ? { isMobile: true, hasTouch: true } : {});
@@ -513,9 +514,10 @@ test("Ouro AX items depend on the ax items they import", () => {
 });
 
 test("npm dependencies are pinned to the ranges this repository tests", () => {
-  assert.deepEqual(item("button").dependencies, ["@base-ui/react@^1.8.0"]);
+  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.9.0"]);
+  assert.equal(item("button").dependencies, undefined);
   // OuroProvider groups tooltips with Base UI's Tooltip.Provider.
-  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.8.0"]);
+  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.9.0"]);
   for (const entry of registry.items) {
     assert.ok(!(entry.dependencies ?? []).some((dep) => dep.startsWith("hyperellipse")), `${entry.name} installs hyperellipse from npm`);
   }
@@ -535,7 +537,7 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
 
 test("no shipped item depends on an animation or gesture library, scoped or not, and a look-alike name is not one (MC-16)", () => {
   assert.deepEqual(
-    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.8.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
+    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.9.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
     ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0"],
   );
   assert.deepEqual(animationDependencies({}), []);
@@ -981,7 +983,7 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
   assert.deepEqual(item("ouro-feel-probe").files.map((file) => [file.type, file.target]), [["registry:file", "~/scripts/ouro/feel/ouro-feel-probe.js"]]);
   assert.doesNotMatch(shipped, /^\s*(import|export)\b/m, "a plain script, not a module");
   assert.match(shipped, /function createWatch\(hooks\)/, "the shipped script includes the layout sampler");
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div><div role="menu" style="position:fixed;left:-50px;top:0;width:40px;height:40px"></div>`);
@@ -1007,10 +1009,10 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.ok(result.chrome.measures.frames >= 1);
     assert.equal(result.chrome.measures.offscreenOverlays, 1);
     assert.ok(result.chrome.details.some((detail) => detail.measure === "offscreenOverlays"));
-    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
+    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]) {
       assert.equal(result.chrome.measures[name], 0);
     }
-    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]);
     assert.ok(result.layout.measures.bootGeometryJumps >= 0);
     assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(result.motion.case, "shipped-motion");

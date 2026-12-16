@@ -8,7 +8,7 @@ import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
-import { queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
+import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
@@ -52,6 +52,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
@@ -235,6 +236,13 @@ describe("Command", () => {
     }
   });
 
+  it("focuses the search without scrolling the page to it", async () => {
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(focused.mock.contexts.some((node, index) => node === input().element() && focused.mock.calls[index]![0]?.preventScroll === true)).toBe(true);
+  });
+
   it("opens a dialog named by its title, with the search input focused and every group listed", async () => {
     const element = await openPalette();
     await expect.element(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
@@ -246,6 +254,12 @@ describe("Command", () => {
     await expect.element(page.getByRole("group", { name: "Settings" })).toBeVisible();
     expect(options()).toEqual(["New recipe", "Import from a link", "Switch theme", "Sign out"]);
     expect(page.getByRole("option", { name: /^New recipe/ }).element().querySelector('[data-ouro="kbd"]')).not.toBeNull();
+  });
+
+  it("numbers its rows in one run across the groups, so the active descendant needs no correcting", async () => {
+    await openPalette();
+    const ids = [...document.querySelectorAll("[data-ouro-command-value]")].map((row) => Number(row.id.slice(row.id.lastIndexOf("-") + 1)));
+    expect(ids).toEqual([0, 1, 2, 3]);
   });
 
   it("filters by label and keywords, ignoring case and accents, and hides empty groups", async () => {
@@ -611,6 +625,177 @@ describe("Command search focus", () => {
     expect(getComputedStyle(input().element()).caretColor).toBe(getComputedStyle(primary).color);
     (input().element() as HTMLElement).blur();
     await expect.poll(icon).not.toBe(getComputedStyle(primary).color);
+  });
+});
+
+describe("Command typing layout reads", () => {
+  const realRead = (prop: string, node: Element) => Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!.call(node) as number;
+  /** Reads made while a ResizeObserver callback runs come after layout, so they cost none. */
+  const observing = { current: false };
+  const watchObservers = () => {
+    const Real = ResizeObserver;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super((entries, observer) => {
+            observing.current = true;
+            try {
+              callback(entries, observer);
+            } finally {
+              observing.current = false;
+            }
+          });
+        }
+      },
+    );
+  };
+  const spyReads = (prop: string, target: () => Element | null) => {
+    const reads: number[] = [];
+    const get = Object.getOwnPropertyDescriptor(Element.prototype, prop)!.get!;
+    vi.spyOn(Element.prototype, prop as "scrollWidth", "get").mockImplementation(function (this: Element) {
+      if (this === target() && !observing.current) reads.push(1);
+      return get.call(this);
+    });
+    return reads;
+  };
+
+  it("does not measure the search input's overflow for a key other than End, and measures it again afterwards", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    expect(field.scrollWidth).toBe(realRead("scrollWidth", field));
+    expect(field.scrollWidth).toBeGreaterThan(0);
+    const reads = spyReads("scrollWidth", () => field);
+    await userEvent.keyboard("a");
+    expect(reads).toHaveLength(0);
+    expect(field.scrollWidth).toBe(realRead("scrollWidth", field));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+  });
+
+  it("does not measure the unscrolled results list on a keystroke, and measures it once the list has scrolled", async () => {
+    watchObservers();
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    const reads = spyReads("scrollHeight", () => list);
+    await userEvent.keyboard("a");
+    await expect.poll(() => options().length).toBeGreaterThan(0);
+    expect(reads).toHaveLength(0);
+    expect(list.scrollHeight).toBe(realRead("scrollHeight", list));
+    expect(reads.length).toBeGreaterThan(0);
+  });
+
+  it("answers the real input overflow while a key is held and after a key whose handlers stop short of the row", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    await userEvent.keyboard("{a>}");
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+    await userEvent.keyboard("{/a}");
+    field.addEventListener("keydown", (event) => event.stopPropagation());
+    await userEvent.keyboard("b");
+    expect(field.clientWidth).toBe(realRead("clientWidth", field));
+  });
+
+  it("measures the search input's overflow for the End key", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const field = input().element();
+    const reads = spyReads("scrollWidth", () => field);
+    await userEvent.keyboard("{End}");
+    expect(reads.length).toBeGreaterThan(0);
+  });
+
+  it("marks a search row for the input with keyboard focus inside it, and stops once released", () => {
+    const row = document.createElement("div");
+    row.innerHTML = "<input>";
+    document.body.append(row);
+    const release = bindCommandSearchFocus(row);
+    row.querySelector("input")!.focus();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    row.querySelector("input")!.blur();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    release();
+    row.querySelector("input")!.focus();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    row.remove();
+  });
+
+  it("marks a search row whose input already has focus, and not one with focus outside it", () => {
+    const outside = document.createElement("input");
+    const row = document.createElement("div");
+    row.innerHTML = "<input>";
+    document.body.append(outside, row);
+    outside.focus();
+    const release = bindCommandSearchFocus(row);
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+    release();
+    row.querySelector("input")!.focus();
+    const again = bindCommandSearchFocus(row);
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    again();
+    outside.remove();
+    row.remove();
+  });
+
+  it("answers an empty size for both reads of a guarded element while its flag is set, and the real sizes once released", () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:50px;height:50px;overflow:auto";
+    box.innerHTML = '<div style="width:200px;height:200px"></div>';
+    document.body.append(box);
+    const flag = { current: true };
+    const release = guardInputScrollMetrics(box, flag);
+    expect([box.scrollWidth, box.clientWidth]).toEqual([0, 0]);
+    flag.current = false;
+    expect(box.scrollWidth).toBe(200);
+    expect(box.clientWidth).toBe(50);
+    flag.current = true;
+    release();
+    expect(box.scrollWidth).toBe(200);
+    box.remove();
+  });
+
+  it("answers an empty size for a list's height reads only while it sits unscrolled, and lets go of its scroll listener", async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:50px;height:50px;overflow:auto";
+    box.innerHTML = '<div style="width:20px;height:200px"></div>';
+    document.body.append(box);
+    const flag = { current: true };
+    const remove = vi.spyOn(box, "removeEventListener");
+    const release = guardUnscrolledListMetrics(box, flag);
+    expect([box.scrollHeight, box.clientHeight]).toEqual([0, 0]);
+    box.scrollTop = 30;
+    await expect.poll(() => box.scrollHeight).toBe(200);
+    expect(box.clientHeight).toBe(50);
+    box.scrollTop = 0;
+    await expect.poll(() => box.scrollHeight).toBe(0);
+    flag.current = false;
+    expect(box.scrollHeight).toBe(200);
+    flag.current = true;
+    release();
+    expect(box.scrollHeight).toBe(200);
+    expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
+    box.remove();
+  });
+
+  it("sets the search row's focus mark with keyboard focus in its input and clears it when focus leaves", async () => {
+    const element = await openPalette();
+    const row = element.querySelector("[data-ouro-command-search]")!;
+    await expect.poll(() => row.hasAttribute("data-ouro-search-focused")).toBe(true);
+    await pressTab();
+    expect(row.hasAttribute("data-ouro-search-focused")).toBe(false);
+  });
+
+  it("shares the room with the results, and takes all of it while nothing matches", async () => {
+    await openPalette();
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    const room = () => document.querySelector("[data-ouro-command-empty]")!.parentElement!;
+    await userEvent.keyboard("zzzzqqqq");
+    await expect.poll(() => room().classList.contains("flex-1")).toBe(true);
+    await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    await expect.poll(() => document.querySelector("[data-ouro-command-empty]")?.parentElement?.classList.contains("flex-1") ?? false).toBe(false);
   });
 });
 
@@ -981,6 +1166,20 @@ describe("Command match highlighting", () => {
     expect(marks(row("Launch notes"))).toEqual(["Launch"]);
   });
 
+  it("marks the label by the search only for a command with no ranges of its own", async () => {
+    await openPalette({
+      items: [
+        { label: "Launch notes", description: "Notes from the review", highlight: { description: [[0, 5]] }, onSelect: run },
+        { label: "Launch plans", description: "Notes from the review", onSelect: run },
+      ],
+      highlightMatches: true,
+    });
+    await userEvent.type(input(), "launch");
+    await expect.poll(options).toEqual(["Launch notes", "Launch plans"]);
+    expect(marks(row("Launch notes"))).toEqual(["Notes"]);
+    expect(marks(row("Launch plans"))).toEqual(["Launch"]);
+  });
+
   it("marks nothing without highlightMatches, and searches a command's description", async () => {
     await openPalette({ items: recipes });
     await userEvent.type(input(), "busy");
@@ -1004,26 +1203,26 @@ describe("Command match highlighting", () => {
   });
 
   it("draws marked words that keep their contrast in light and dark, highlighted or not, and in forced colours", async () => {
+    // One palette, opened once: the scheme and forced colours change under it, so each look is read without opening and typing again.
+    await openPalette({ items: recipes, highlightMatches: true });
+    await userEvent.type(input(), "link");
+    await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
     for (const dark of [false, true]) {
       document.documentElement.classList.toggle("dark", dark);
       try {
-        await openPalette({ items: recipes, highlightMatches: true });
-        await userEvent.type(input(), "link");
-        await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
+        // The switch of scheme eases the rows' colours: measure once they have landed, not a frame in between.
+        await expect.poll(() => popup()!.getAnimations({ subtree: true }).length).toBe(0);
         for (const mark of document.querySelectorAll('[role="option"] mark')) {
           expect(await measureTextContrast(mark, 4.5), `${dark ? "dark" : "light"}: ${mark.textContent}`).toEqual({ pass: true });
           expect(getComputedStyle(mark).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         }
-        await act(async () => roots.splice(0).forEach((root) => root.unmount()));
       } finally {
         document.documentElement.classList.remove("dark");
       }
     }
     await commands.emulateMedia({ forcedColors: "active" });
     try {
-      await openPalette({ items: recipes, highlightMatches: true });
-      await userEvent.type(input(), "link");
-      const mark = await expect.poll(() => document.querySelector('[role="option"] mark')).not.toBeNull().then(() => document.querySelector<HTMLElement>('[role="option"] mark')!);
+      const mark = document.querySelector<HTMLElement>('[role="option"] mark')!;
       const probe = document.createElement("span");
       probe.style.cssText = "background: Mark; color: MarkText";
       document.body.append(probe);
@@ -1188,6 +1387,44 @@ describe("Command with useCommandShortcut", () => {
     await expect.poll(() => document.activeElement).toBe(input().element());
     await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
     await expect.poll(popup).toBeNull();
+  });
+});
+
+describe("Command title", () => {
+  beforeEach(async () => {
+    await loadSheet();
+  });
+
+  it("shows the title above the search input with showTitle", async () => {
+    const element = await openPalette({ showTitle: true });
+    const heading = element.querySelector<HTMLElement>("[data-ouro-command-heading]")!;
+    expect(heading.textContent).toBe("Command palette");
+    expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    expect(heading.closest("[data-slot=command-header]")).not.toBeNull();
+    expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(input().element().getBoundingClientRect().top);
+  });
+
+  it("keeps the title for screen readers alone without showTitle", async () => {
+    const element = await openPalette();
+    expect(element.querySelector("[data-ouro-command-heading]")).toBeNull();
+    expect(element.querySelector("[data-slot=command-header]")).toBeNull();
+    await expect.element(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  });
+
+  it("shows the title in the phone sheet with showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette({ showTitle: true });
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().height).toBeGreaterThan(1);
+  });
+
+  it("hides the title in the phone sheet without showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette();
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(1);
   });
 });
 
@@ -1697,31 +1934,21 @@ describe("Command server search", () => {
     expect(document.querySelector("[data-ouro-command-loading]")?.textContent).toBe("Searching the directory…");
   });
 
-  it("holds the place of results on their way with rows a result's height, gone once loading ends", async () => {
+  it("keeps the results shown, marked busy, while loading, with no placeholder rows, and unmarked once loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
     );
     await render(jump(true));
     await settled();
-    const block = document.querySelector<HTMLElement>("[data-ouro-command-loading-rows]")!;
-    expect(block.getAttribute("aria-hidden")).toBe("true");
-    const rows = [...block.children] as HTMLElement[];
-    expect(rows).toHaveLength(3);
-    const item = document.querySelector<HTMLElement>('[data-ouro-part="item"]')!;
-    for (const row of rows) {
-      expect(row.getBoundingClientRect().height).toBe(item.getBoundingClientRect().height);
-      expect(row.querySelectorAll('[data-ouro="skeleton"]')).toHaveLength(2);
-    }
-    // Their lines differ in width, as results' labels do.
-    const widths = rows.map((row) => row.querySelector<HTMLElement>('[data-shape="text"]')!.getBoundingClientRect().width / row.getBoundingClientRect().width);
-    expect(new Set(widths.map((w) => w.toFixed(2))).size).toBe(3);
-    for (const w of widths) expect(w).toBeLessThan(0.8);
+    const list = () => document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    expect(list().getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     await act(async () => roots[0]!.render(jump(false)));
-    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    expect(list().hasAttribute("aria-busy")).toBe(false);
   });
 
-  it("keeps the highlighted result where it is, and highlighted, as the loading rows go", async () => {
+  it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command
         title="Jump to a chat"
