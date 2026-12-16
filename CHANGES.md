@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: Focus-ring suppression rules that watch a focused input now match only fields, field groups and the composer frame, so other containers stop re-checking them on each focus change ([test](registry/ouro/theme/focus-ring-scope.test.tsx "verify:testExists(registry/ouro/theme/focus-ring-scope.test.tsx::Focus ring suppression scope > leaves the outline of a container that is not a field alone when its input is focused)")).
+- Added: [stable `data-slot` part names on every styled element of DescriptionList, FamilyFooter, ImageCropper, Kbd, RouteProgress and ScrollArea](scripts/part-names.test.mjs "verify:testExists(scripts/part-names.test.mjs::every element a named component styles carries a part name, and the other components hold their ratchet)"), lowering their `scripts/part-names-baseline.json` counts to zero (#2323).
