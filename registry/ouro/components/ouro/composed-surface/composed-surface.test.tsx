@@ -8,6 +8,7 @@ import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { actionButtonProps, applyTreeUpdate, loadCatalog, validateTree, type ComposedNode, type Obj, type PersonPress } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit. The tree is built in code, with no A2UI in between: a recipe app's catalog, cut down to
@@ -126,6 +127,8 @@ describe("ComposedSurface", () => {
     await userEvent.click(shop);
     shop.focus();
     await userEvent.keyboard("{Enter}");
+    // The key's mark clears on a task after its keyup, and a click before that is still the keyboard's.
+    await expect.poll(() => pressOrigin({ detail: 0, target: shop })).toBe("assistive-technology");
     await act(async () => shop.click());
     const origins = onPress.mock.calls.map(([press]) => press.origin);
     expect(origins).toEqual(["pointer", "keyboard", "assistive-technology"]);
