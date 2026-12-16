@@ -155,16 +155,6 @@ export const InAutopilot: Story = {
 };
 
 /** A long list from six providers, each with a round mark: from eight models the list has a search at its top, which finds a model by its name, provider or line. */
-export const ManyModels: Story = {
-  args: { label: "Model", models: manyModels, defaultValue: "claude-sonnet-5-5" },
-  render: (args) => (
-    <Pane>
-      <Composer label="Ask Copilot" placeholder="Ask Copilot or type / for commands" onSend={() => {}} actions={<ModelPicker {...args} />} />
-    </Pane>
-  ),
-};
-
-/** The long list with no effort to choose, so its search is at the top of the first list, which opens at once. */
 export const SearchAtOnce: Story = {
   args: {
     label: "Model",
