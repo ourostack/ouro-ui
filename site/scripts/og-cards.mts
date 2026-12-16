@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { CARDS, SCENES } from "../src/storybook.ts";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const outDir = join(repo, "site/public/og");
@@ -25,7 +26,7 @@ const font = dataUrl("site/public/fonts/geist-5.3.0.woff2", "font/woff2");
 const PLAIN = "#ffffff";
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-const browser = await chromium.launch();
+const browser = await launchBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
   for (const card of Object.values(CARDS)) {
