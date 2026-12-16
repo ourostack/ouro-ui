@@ -317,6 +317,27 @@
       "paths": []
     }
   },
+  "ourostack/ouroboros": {
+    "defineCommand": {
+      "commit": "ddf2e8e6894448d95c62b7eb1e5e5a2ad5869599",
+      "at": "2026-12-16T18:25:54.953Z",
+      "total": 12,
+      "paths": [
+        "src/ouro-ax/ax-command.ts",
+        "src/eval/interviews/guest/ax/ax-command.ts",
+        "src/ouro-ax/xray.kit.mts",
+        "src/ouro-ax/flows.kit.mts",
+        "src/ouro-ax/example-cli.ts",
+        "src/ouro-ax/feedback-command.ts",
+        "src/ouro-ax/lint.ts",
+        "src/eval/interviews/guest/arms.ts",
+        "src/ouro-ax/flows.ts",
+        "src/ouro-ax/xray.ts",
+        "docs/audits/2026-12-07-owned-dependencies-audit.md",
+        "tools/ouro-actions/ouro-actions.mts"
+      ]
+    }
+  },
   "ourostack/ouroboros-website": {
     "components/ouro/": {
       "commit": "cf8259c83bd1b8b8bca0275ebf4c6e110ab8beb9",
