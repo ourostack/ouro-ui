@@ -377,6 +377,11 @@ describe("parseMarkdown", () => {
       { type: "code", text: "a` [x](https://x.example) " },
       { type: "link", href: "https://y.example/", children: [text("b")] },
     ]);
+    // A longer run inside a span is not its closer, so the brackets after it stay inside the span.
+    expect(runs("`a``[b](https://x.example)`")).toEqual([{ type: "code", text: "a``[b](https://x.example)" }]);
+    // A span whose run never comes again holds nothing, however many backticks lie before it.
+    expect(runs("``a`[b](https://x.example)")).toEqual([text("``a`"), { type: "link", href: "https://x.example/", children: [text("b")] }]);
+    expect(runs("`` a ` [b](https://x.example)")).toEqual([text("`` a ` "), { type: "link", href: "https://x.example/", children: [text("b")] }]);
     // The closer belongs to the span, so a later backtick does not pair with it.
     expect(runs("`a`[b](https://x.example)`")).toEqual([
       { type: "code", text: "a" },
