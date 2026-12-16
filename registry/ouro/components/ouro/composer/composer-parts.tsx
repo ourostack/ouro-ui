@@ -22,7 +22,7 @@ import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
-export { RichEditor, isPlainAsciiInsert, mayTriggerMarkdownShortcut, registerFastMarkdownShortcuts };
+export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 // Composer's rich mode, loaded only once a composer asks for it, so a page that never does pays for none of Lexical.
@@ -676,7 +676,6 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 }
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
-const BLOCK_SHORTCUT_START = /^[ \t]*(?:[-*+#]|\d+\.|>|```)/;
 
 /**
  * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
@@ -689,50 +688,43 @@ function isPlainAsciiInsert(payload: string): boolean {
 }
 
 /**
- * Whether the edit just made typed a character that can start a Markdown shortcut.
+ * Whether the character before the caret can finish a Markdown shortcut: a trigger of an inline one, or a space after the
+ * start of a block one. Lexical's own update listener makes every other check before it changes anything.
  * @internal
  */
-function mayTriggerMarkdownShortcut(editorState: EditorState, dirtyLeaves: ReadonlySet<NodeKey>, triggers: ReadonlySet<string>, hasBlock: boolean): boolean {
-  if (!dirtyLeaves.size) return false;
+function mayTriggerMarkdownShortcut(editorState: EditorState, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
   return editorState.read(() => {
     const selection = $getSelection();
-    if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
-    const offset = selection.anchor.offset;
-    if (offset <= 0 || !dirtyLeaves.has(selection.anchor.key)) return false;
-    const node = selection.anchor.getNode();
-    if (!$isTextNode(node)) return false;
-    const text = node.getTextContent();
-    const last = text[offset - 1];
-    if (last === undefined) return false;
-    if (triggers.has(last)) return true;
-    return hasBlock && last === " " && BLOCK_SHORTCUT_START.test(text);
+    return $isRangeSelection(selection) && endsMarkdownShortcut(selection, triggers, blockStarts);
   });
 }
 
+function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
+  const text = anchor.getNode().getTextContent();
+  const last = text.charAt(anchor.offset - 1);
+  return triggers.has(last) || (last === " " && blockStarts.some((start) => start.test(text)));
+}
+
 /**
- * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can start one.
+ * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
  * @internal
  */
 function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[]): () => void {
-  const triggers = new Set<string>();
-  let hasBlock = false;
+  // A text-match transformer with no trigger adds undefined, which no typed character is.
+  const triggers = new Set<string | undefined>();
+  const blockStarts: RegExp[] = [];
   for (const t of reading) {
     if (t.type === "text-format") triggers.add(t.tag.slice(-1));
-    else if (t.type === "text-match" && t.trigger !== undefined) triggers.add(t.trigger);
-    else if (t.type === "element" || t.type === "multiline-element") hasBlock = true;
+    else if (t.type === "text-match") triggers.add(t.trigger);
+    else blockStarts.push(t.type === "element" ? t.regExp : t.regExpStart);
   }
-  const gated = new Proxy(editor, {
-    get(target, prop) {
-      if (prop === "registerUpdateListener") {
-        return (listener: Parameters<LexicalEditor["registerUpdateListener"]>[0]) =>
-          target.registerUpdateListener((payload) => {
-            if (mayTriggerMarkdownShortcut(payload.editorState, payload.dirtyLeaves, triggers, hasBlock)) listener(payload);
-          });
-      }
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const listen: LexicalEditor["registerUpdateListener"] = (listener) =>
+    editor.registerUpdateListener((payload) => {
+      if (mayTriggerMarkdownShortcut(payload.editorState, triggers, blockStarts)) listener(payload);
+    });
+  // registerMarkdownShortcuts reads only methods off the editor it is given (hasNode, isComposing, update and the two
+  // register functions), each bound to the editor itself so the shortcuts' updates run on it.
+  const gated = new Proxy(editor, { get: (target, prop) => (prop === "registerUpdateListener" ? listen : Reflect.get(target, prop).bind(target)) });
   return registerMarkdownShortcuts(gated, reading);
 }
 
