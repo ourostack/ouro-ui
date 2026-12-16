@@ -1,6 +1,5 @@
-ceiling-raise: home CSS, gzip bytes +80 The highlighted option's two token fallbacks add utility classes; CI measured this growth over the base.[^css]
-ceiling-raise: nautilus CSS, gzip bytes +80 The same classes, on the nautilus page, which loads the same stylesheet.[^css]
-ceiling-raise: docs-shell CSS, gzip bytes +65 The same classes, on the docs-shell page; CI measured it over the ceiling.[^css]
+ceiling-raise: home CSS, gzip bytes +71 The highlighted option's two token fallbacks add utility classes; CI measured this growth over the base.[^css]
+ceiling-raise: nautilus CSS, gzip bytes +71 The same classes, on the nautilus page, which loads the same stylesheet.[^css]
 ceiling-raise: docs-demo CSS, gzip bytes +106 The same classes, on the docs-demo page; CI measured it over the ceiling.[^css]
 ceiling-raise: composed-surface CSS, gzip bytes +65 The same classes, on the composed-surface page; CI measured it over the ceiling.[^css]
 
