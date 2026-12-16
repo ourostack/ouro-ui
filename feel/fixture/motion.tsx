@@ -345,6 +345,14 @@ function label(element: Element): string {
   return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
 }
 
+/** Whether a control's middle is out of view: outside the window, or clipped by a box around it. */
+function outOfView(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || clippedBy(element, x, y) !== undefined;
+}
+
 /** The first box around `control` whose overflow clips the point (x, y), or undefined when none does. */
 function clippedBy(control: Element, x: number, y: number): Element | undefined {
   for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -932,10 +940,13 @@ const calls = {
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
+    // A point a box around the control clips (a row its list scrolled past the scroller's edge) is not on it: a press there
+    // goes to what lies under the clip.
+    const on = (control: Control) => (holds(control, x, y) && !clippedBy(control, x, y)) || lands(control, x, y);
+    if (!element || (!carried(element) && !slides(element) && on(element))) return { x, y };
     await rests(element);
     element = find(target);
-    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    if (!element || on(element)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
     bringIntoView(element);
@@ -1148,6 +1159,15 @@ const calls = {
         while (!rest && element.closest("[data-starting-style]") && performance.now() - start < REST_MS) await frame();
         moving = !(await rests(element));
         point = moving ? undefined : reachablePoint(element);
+        // One that what holds it carried out of view while it came to rest (a row whose list took back the scroll that
+        // showed it, as a MessageList holds its reader's place) is brought into view again, as a person scrolls back to
+        // it, and judged once it rests there.
+        for (let again = 0; !moving && !point && outOfView(element) && again < 2; again++) {
+          bringIntoView(element);
+          await frame();
+          moving = !(await rests(element));
+          point = moving ? undefined : reachablePoint(element);
+        }
       }
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
