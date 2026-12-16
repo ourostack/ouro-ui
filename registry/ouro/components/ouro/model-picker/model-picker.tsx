@@ -214,13 +214,15 @@ function CheckIcon(): JSX.Element {
 /** An invisible button, as wide as the button draws these texts: the model's name, then its effort, after the model's mark when it has its own. */
 function CopyButtons({ texts, mark }: { texts: string[]; mark: boolean }): JSX.Element {
   const [name, effort] = texts;
+  // Stryker disable next-line ConditionalExpression: a step that drops the name leaves an empty hidden span, which measures nothing.
+  const named = name !== undefined && <span data-slot="model-picker-sizer-name" data-short={name} className={fitClasses.short} />;
+  // Stryker disable next-line ConditionalExpression: a step without an effort leaves an empty hidden span, which measures nothing.
+  const efforted = effort !== undefined && <span data-slot="model-picker-sizer-name" data-short={effort} className={cn(fitClasses.short, effortClass)} />;
   return (
     <span data-slot="model-picker-sizer-button" className={fitClasses.copyButton}>
       {mark && <span data-slot="model-picker-sizer-mark" className={ownMarkClass} />}
-      {/* Stryker disable next-line ConditionalExpression: a step that drops the name leaves an empty hidden span, which measures nothing. */}
-      {name !== undefined && <span data-slot="model-picker-sizer-name" data-short={name} className={fitClasses.short} />}
-      {/* Stryker disable next-line ConditionalExpression: a step without an effort leaves an empty hidden span measures nothing. */}
-      {effort !== undefined && <span data-slot="model-picker-sizer-name" data-short={effort} className={cn(fitClasses.short, effortClass)} />}
+      {named}
+      {efforted}
     </span>
   );
 }
