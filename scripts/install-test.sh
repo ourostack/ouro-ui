@@ -380,7 +380,12 @@ if [ "$variant" = current ]; then
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
   "${shadcn[@]}" add --yes "${test_items[@]}"
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
-  npx playwright install ${CI:+--with-deps} chromium
+  # In Playwright's image (OURO_SYSTEM_PACKAGES=image) the browser system packages are already there, so never run apt.
+  current_deps=(${CI:+--with-deps})
+  if [ "${OURO_SYSTEM_PACKAGES:-}" = image ]; then
+    current_deps=()
+  fi
+  npx playwright install ${current_deps[@]+"${current_deps[@]}"} chromium
   npx vitest run --project ouro-chromium "${test_files[@]}"
   echo "::endgroup::"
   exit 0
