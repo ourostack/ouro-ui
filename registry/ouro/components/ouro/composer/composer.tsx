@@ -861,10 +861,8 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
 /**
  * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, and `data-ouro-composer-invalid` while the focused box is
  * marked invalid, so the frame's styles read an attribute instead of a `:has()` on the focused element, which the browser re-checks as keys are typed.
- *
- * @internal
  */
-export function bindComposerFrameFocus(frame: Element): () => void {
+function bindComposerFrameFocus(frame: Element): () => void {
   const isBox = (target: EventTarget | null): target is Element =>
     target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]");
   const sync = (target: EventTarget | null) => {
@@ -1622,7 +1620,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     focusText();
   };
 
-  useLayoutEffect(() => bindComposerFrameFocus(frameRef.current!), MOUNT_ONLY);
+  useLayoutEffect(() => bindComposerFrameFocus(frameRef.current!), MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
   // A released drag lands here, once the text has taken its whole lines: the frame springs from where the pointer left it.
   useLayoutEffect(() => {
     if (!landing.current) return;
