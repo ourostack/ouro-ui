@@ -429,6 +429,41 @@ test("transient disappearances: an element that vanishes mid-transition and reap
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
         [
+          "label of a loading control fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           document.getElementById("frame").setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          false,
+          "vanished-opacity",
+        ],
+        [
+          "child of a control that is not loading fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "loading control itself fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.setAttribute("data-ouro", "button");
+           cap.setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "status cap clipped away mid-transition then restored",
           frameHtml(),
           `const frame = document.getElementById("frame");
@@ -561,7 +596,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
         assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
         if (expected) {
           assert.equal(found.length, 1, name);
-          assert.match(found[0].element, /#cap:/, name);
+          assert.match(found[0].element, /#cap[:\[]/, name);
           assert.equal(found[0].measurement, measurement, name);
           assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
         }
