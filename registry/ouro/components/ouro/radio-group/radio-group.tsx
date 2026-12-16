@@ -176,6 +176,7 @@ function RadioCircle(props: { value: string; ref: Ref<HTMLElement> | undefined; 
   const reason = useDisabledReason(props, field.describedBy);
   const circle = (
     <BaseRadio.Root
+      data-slot="radio-group-item"
       value={value}
       ref={ref}
       // A real button, so the label's `for` names it and not the hidden input: its label finds one control.
@@ -195,7 +196,7 @@ function RadioCircle(props: { value: string; ref: Ref<HTMLElement> | undefined; 
       className={radioClass}
     >
       <TouchTarget />
-      <BaseRadio.Indicator keepMounted data-ouro-radio-dot="" className={dotClass} />
+      <BaseRadio.Indicator keepMounted data-slot="radio-group-indicator" data-ouro-radio-dot="" className={dotClass} />
       {reason.note}
     </BaseRadio.Root>
   );
@@ -259,6 +260,7 @@ function Choices(props: {
   const field = useField()!;
   const directed = (
     <BaseRadioGroup
+      data-slot="radio-group"
       ref={merged}
       value={value}
       defaultValue={defaultValue}
