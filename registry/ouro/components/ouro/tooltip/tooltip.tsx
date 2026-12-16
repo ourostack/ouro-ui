@@ -201,8 +201,13 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // How it last opened, set with `open` and kept while it closes.
   const [via, setVia] = useState<"delay" | "focus" | "now">();
-  // From the moment it opens until its exit has finished: a tooltip fading out is still painted.
-  const [painted, setPainted] = useState(false);
+  // Closes it at once, with no exit (an instant tooltip runs no transition), for one opening elsewhere. It is in the page's
+  // closers from the moment it opens until its exit has finished, so one still fading out goes too.
+  const [closeNow] = useState(() => () => {
+    clearTimeout(timer.current);
+    setVia("delay");
+    setOpen(false);
+  });
   // Opened by keyboard focus, or at once beside one already shown.
   const instant = via === "now" ? undefined : via;
   const hasContent = content != null && content !== "";
@@ -214,8 +219,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) {
       // Any other one showing goes in the same commit, with no exit; this one, if it shows already, stays open, as its own
       // close and the open below land together.
-      for (const closeNow of shown.closers) closeNow();
-      setPainted(true);
+      for (const other of shown.closers) other();
+      shown.closers.add(closeNow);
       setVia(how);
       setOpen(how);
     }
@@ -236,23 +241,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       shown.closedAt = performance.now();
     };
   }, [open]);
-  // While painted, one opening elsewhere closes it at once: open or fading out, it goes with no exit (an instant tooltip
-  // runs no transition), so the other never draws beside it.
-  useEffect(() => {
-    if (!painted) return;
-    const closeNow = () => {
+  // A pending open must not fire after its trigger has unmounted, nor a closer stay behind it.
+  // Stryker disable next-line ArrayDeclaration: equivalent; closeNow never changes, so any dependency list runs this cleanup once, at unmount.
+  useEffect(
+    () => () => {
       clearTimeout(timer.current);
-      setVia("delay");
-      setOpen(false);
-    };
-    shown.closers.add(closeNow);
-    return () => {
       shown.closers.delete(closeNow);
-    };
-  }, [painted]);
-  // A pending open must not fire after its trigger has unmounted.
-  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this cleanup once, at unmount.
-  useEffect(() => () => clearTimeout(timer.current), []);
+    },
+    [closeNow],
+  );
 
   // Closed as the container it is in hides, such as a toolbar that fades out. A layout effect, so
   // the close is asked in the same commit that hides the container, not a frame later.
@@ -332,7 +329,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
           instant={instant}
           onEnter={() => clearTimeout(timer.current)}
           onLeave={() => after(CLOSE_DELAY, () => setOpen(false))}
-          onClosed={() => setPainted(false)}
+          onClosed={() => shown.closers.delete(closeNow)}
         >
           {content}
         </TooltipPopup>
