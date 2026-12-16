@@ -2583,9 +2583,10 @@ test("a tree refused for a blob GitHub has not yet read back is tried again, and
   }
 });
 
-// An app's HX census (registry/ouro/census) holds each page's controls to a baseline. A release that renames or re-roles
-// an Ouro control changes that baseline, which the update has to carry (spoonjoy-v2#1074: Combobox's phone trigger became
-// a combobox, its clear action "Clear all selections").
+// An app's HX census (registry/ouro/census) holds each page's controls to a baseline. A release that renames an Ouro
+// control without changing its ARIA role (such as Combobox's clear button becoming "Clear all selections") changes that
+// baseline, which the update has to carry; an ARIA role change (such as spoonjoy-v2#1074, where Combobox's phone trigger
+// shifted from button to combobox) is refused for human review.
 const CENSUS = "e2e/ouro-census/census.baseline.json";
 const censusOf = (controls) => ({ "desktop-chrome": { recipe: { default: controls } } });
 const censusText = (controls) => `${JSON.stringify(censusOf(controls), null, 2)}\n`;
@@ -2632,6 +2633,44 @@ test("an update whose census run changed a control Ouro does not mark leaves the
   assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(BEFORE));
   assert.match(repo.pulls[0].body, /census baseline stays as it is: \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\) changed a control Ouro does not mark, in `desktop-chrome \/ recipe \/ default`/);
   assert.equal(repo.refs.get(BRANCH), head, "the body says so; nothing is pushed");
+});
+
+test("an update whose census run changes an Ouro control's ARIA role leaves the census baseline as it is and drops any role-changed branch baseline", async () => {
+  const before = [
+    { identity: 'button "Categories" [combobox/trigger] in main', count: 1 },
+    ...BEFORE,
+  ];
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(before) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  const head = repo.refs.get(BRANCH);
+  census = run(censusOf([
+    { identity: 'combobox "Categories" [combobox/trigger] in main', count: 1 },
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ]));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(before));
+  assert.match(repo.pulls[0].body, /census baseline stays as it is: \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\) changed an Ouro control's ARIA role, in `desktop-chrome \/ recipe \/ default` \(\[combobox\/trigger\]: button → combobox\)/);
+  assert.equal(repo.refs.get(BRANCH), head, "the body says so; nothing is pushed");
+
+  // If an earlier run already wrote a role-changed baseline onto the branch, a follow-up run with no fresh census drops it back to main's baseline.
+  const polluted = censusText([
+    { identity: 'combobox "Categories" [combobox/trigger] in main', count: 1 },
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ]);
+  const existingCommit = await repo.gh.get(`repos/o/r/git/commits/${head}`);
+  const blob = await repo.gh.post("repos/o/r/git/blobs", { content: Buffer.from(polluted).toString("base64"), encoding: "base64" });
+  const tree = await repo.gh.post("repos/o/r/git/trees", { base_tree: existingCommit.tree.sha, tree: [{ path: CENSUS, mode: "100644", type: "blob", sha: blob.sha }] });
+  const pollutedCommit = await repo.gh.post("repos/o/r/git/commits", { message: existingCommit.message, tree: tree.sha, parents: existingCommit.parents.map((p) => p.sha) });
+  await repo.gh.patch(`repos/o/r/git/refs/heads/${BRANCH}`, { sha: pollutedCommit.sha, force: true });
+  assert.equal(repo.fileAt(BRANCH, CENSUS), polluted);
+  census = null;
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(before));
+  assert.notEqual(repo.refs.get(BRANCH), pollutedCommit.sha, "the unauthorized branch baseline is dropped");
 });
 
 test("ciCensus reads the newest census a commit's runs uploaded, and none when no run has one or neither token can read them", async () => {
