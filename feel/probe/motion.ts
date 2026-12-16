@@ -53,7 +53,7 @@ interface Settle {
    * Each change of the box: px moved by its furthest edge, the frame's length in ms, the longest frame it could have been
    * drawn in (`wait`), and whether it came onto the release.
    */
-  steps: { px: number; ms: number; wait: number; release: boolean; span: number; lead?: number | undefined }[];
+  steps: { px: number; ms: number; wait: number; release: boolean; span: number; scroll: number; lead?: number | undefined }[];
   /** Frames sampled since the watch began. */
   frames: number;
   /** Frames in a row the box held still. */
@@ -174,7 +174,7 @@ export function createMotionProbe(options: MotionOptions) {
     if (!current.released) return;
     const now = box(element);
     const px = moved(current.last, now);
-    if (px >= 0.01) current.steps.push({ px, ms: 0, wait: 0, release: current.released && !current.steps.some((step) => !step.release), span: 1 });
+    if (px >= 0.01) current.steps.push({ px, ms: 0, wait: 0, release: current.released && !current.steps.some((step) => !step.release), span: 1, scroll: 0 });
     current.last = now;
   };
   // A frame's step: how far its furthest edge moved past what a scroll that frame carried it.
@@ -187,7 +187,7 @@ export function createMotionProbe(options: MotionOptions) {
     if (px >= 0.01) {
       const lead = settle.steps.length === 0 && settle.leadMs > 0 ? settle.leadMs + frame.ms : undefined;
       settle.leadMs = 0;
-      settle.steps.push({ px, ms: frame.ms, wait: frame.wait, release: frame.release, span: frame.span, ...(lead !== undefined && { lead }) });
+      settle.steps.push({ px, ms: frame.ms, wait: frame.wait, release: frame.release, span: frame.span, scroll: Math.max(Math.abs(frame.across), Math.abs(frame.down)), ...(lead !== undefined && { lead }) });
     } else if (frame.across === 0 && frame.down === 0) {
       settle.leadMs = 0;
     }
@@ -283,7 +283,7 @@ export function createMotionProbe(options: MotionOptions) {
         else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in ${largest.release ? "one step onto the release" : largest.span > 1 ? `two frames, ${Math.round(largest.ms)}ms` : `one ${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
       } else if (hurriedMs < SETTLE_HURRY_MS) {
         if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time`;
-        else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes`);
+        else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes (steps, as px/ms/px scrolled: ${settle.steps.map((step) => `${step.px.toFixed(1)}/${Math.round(step.ms)}/${step.scroll.toFixed(1)}`).join(", ")})`);
       }
     } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= "a settle was still moving when the watch stopped";
     if (notes.length) add("motionSettleJumps", element, notes.join("; "));
@@ -319,6 +319,12 @@ export function createMotionProbe(options: MotionOptions) {
         if (settle.pending) {
           record(settle, settle.pending);
           settle.pending = undefined;
+        }
+        // A row that rested while out of sight or because keyboard focus landed it at once was cut short rather than
+        // settling on its own: judging only the prefix before it left would treat a normal spring's start as hurried.
+        if (!element.hasAttribute("data-ouro-settling")) {
+          judgeSettle(element, settle, "pressed");
+          continue;
         }
       } else {
         const edges = [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
@@ -449,7 +455,8 @@ export function createMotionProbe(options: MotionOptions) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
           else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
-        if (keyboard && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
+        // Under reduced motion an opacity or colour fade is the allowed replacement, so only geometry counts as keyboard motion.
+        if (keyboard && !(reduced && !reducedForbidden.length) && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
     }
   };

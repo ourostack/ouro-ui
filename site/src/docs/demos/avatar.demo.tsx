@@ -12,7 +12,7 @@ const coverArt =
 export default function AvatarDemo(): JSX.Element {
   return (
     <div className="grid gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name="Ana Lind" size="sm" presence="available" presenceLabel="Available" />
         <Avatar name="Grace Hopper" presence="busy" presenceLabel="In a meeting" />
         <Avatar name="Alan Turing" size="lg" presence="away" presenceLabel="Away" />
@@ -20,7 +20,7 @@ export default function AvatarDemo(): JSX.Element {
         <Avatar name="Halden" size="lg" shape="agent" />
         <Avatar name="Platform" size="lg" shape="square" src={coverArt} />
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name="Launch crew" size="lg" members={[{ name: "Ana Lind" }, { name: "Grace Hopper" }, { name: "Alan Turing" }, { name: "Katherine Johnson" }]} />
         <Avatar name="Pair" size="lg" members={[{ name: "Ana Lind" }, { name: "Edsger Dijkstra" }]} />
         <Avatar
