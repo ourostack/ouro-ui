@@ -300,9 +300,10 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (process.env.NODE_ENV !== "production") {
       const group = document.querySelector<HTMLElement>(`[aria-labelledby="${labelId}"]`)!;
       const observer = new ResizeObserver(() => {
-        // The group grows to its labels' width; the component's root is the room it has.
+        // The group grows to its labels' width; the component's root is the room it has. A root 0px wide has not been
+        // laid out yet (or is hidden), so nothing spills from it: the next observation, with real room, decides.
         const [need, room] = [group.offsetWidth, group.parentElement!.clientWidth];
-        if (need <= room) return;
+        if (room === 0 || need <= room) return;
         // Stryker disable next-line EqualityOperator: of two labels as long as each other, either makes the example
         const longest = items.reduce((a, b) => (b.label.length > a.label.length ? b : a));
         devWarn(
