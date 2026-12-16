@@ -3799,6 +3799,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (tailSyncRef.current !== pending) return;
         // Stryker disable next-line CallExpression: windowSync's setBand commit also clears tailSyncRef; clearing here immediately ends the pending window if content is hidden or before the transition commits.
         cancelTailSync(tailSyncRef);
+        // Stryker disable next-line CallExpression: windowSync's setBand commit also runs markItems() and flushes aria-setsize; flushing here covers hidden panels and keeps aria-setsize fresh before startTransition commits.
         syncSizeRef.current!();
         // Stryker disable next-line BooleanLiteral: passing true only wraps Frame-2 band eviction in startTransition; false commits the identical band synchronously.
         windowSync.current!(false, false, undefined, true);
@@ -3812,10 +3813,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       cancelTailSync(tailSyncRef);
       // Stryker disable next-line CallExpression: clearing pendingTailKeys on non-deferred commits only releases kept tail keys once the eager sync runs.
       pendingTailKeys.clear();
-      if (!tailAppend || (now.windowed && !pinned.current)) {
-        windowSync.current(false);
-        // Stryker disable next-line ConditionalExpression: on a non-windowed list windowSync is a no-op, so skipping the microtask only avoids scheduling one.
-      } else if (now.windowed) {
+      if (!tailAppend || (now.windowed && !pinned.current)) windowSync.current(false);
+      // Stryker disable next-line ConditionalExpression: on a non-windowed list windowSync is a no-op, so skipping the microtask only avoids scheduling one.
+      else if (now.windowed) {
         queueMicrotask(() => {
           if (scrollerRef.current === scroller) windowSync.current!(false);
         });
@@ -4551,7 +4551,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marksFromLayout && !waiting && !switched.current && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) {
         // Stryker disable next-line all: resets flag and keeps any focus guards inside added nodes out of Tab order, matching sync().
         for (const record of ((marksFromLayout = false), records)) for (const node of record.addedNodes) if (node instanceof Element) for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");

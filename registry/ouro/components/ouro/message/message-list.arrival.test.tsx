@@ -1523,6 +1523,8 @@ describe("MessageList arrival", () => {
       expect(pt100.getAttribute("aria-posinset")).toBe("101");
       expect(pt100.getAttribute("aria-setsize")).toBe("101");
       expect(isoSpy).toHaveBeenCalledTimes(1);
+      // A pinned scroll event from followEnd during the 2-frame deferral must not eagerly flush aria-setsize on earlier rows.
+      scroller.dispatchEvent(new Event("scroll"));
       expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
       // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef) and marks the previous slot's run edge.
