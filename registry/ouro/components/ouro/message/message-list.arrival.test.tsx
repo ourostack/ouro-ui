@@ -1628,6 +1628,7 @@ describe("MessageList arrival", () => {
     );
     await act(async () => root.render(view(items)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     await expect.poll(() => host.querySelector("#sc-50")).not.toBeNull();
     await settle(scroller);
     const earlier = host.querySelector<HTMLElement>("#sc-55")!;
@@ -1644,13 +1645,13 @@ describe("MessageList arrival", () => {
       await act(async () => root.render(view(items)));
       expect(earlier.getAttribute("aria-setsize")).toBe("62");
       earlier.blur();
-      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2.
+      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2 (content.getClientRects is read by windowSync, not keepAnchor).
       items = [...items, { id: "sc-62", role: "user" }];
       await act(async () => root.render(view(items)));
-      const rectSpy = vi.spyOn(scroller, "getBoundingClientRect");
+      const clientRectsSpy = vi.spyOn(content, "getClientRects");
       host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
-      await expect.poll(() => rectSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
-      rectSpy.mockRestore();
+      await expect.poll(() => clientRectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      clientRectsSpy.mockRestore();
       await act(async () => {
         heldFrames.step(16);
         heldFrames.step(16);
@@ -1675,7 +1676,6 @@ describe("MessageList arrival", () => {
     }
     // An assistant arrival while scrolled far up (outside the overscan band) mounts JumpRoom (content.lastElementChild),
     // and a follow-up single arrival skips that trailing non-slot node in lastSlotOf() instead of falling back to markSlots().
-    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     await act(async () => {
       scroller.scrollTop = 2500;
       scroller.dispatchEvent(new Event("scroll"));

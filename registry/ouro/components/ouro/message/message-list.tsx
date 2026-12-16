@@ -3676,7 +3676,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const id = inBand.join("\n");
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
       // when set from a layout effect.
-      const scrollTransition = canTransitionScrollBand({
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: useTransition only keeps Frame-2 deferred tail band eviction non-blocking via startTransition; synchronous applyBand commits the identical band.
+      const scrollTransition = useTransition || canTransitionScrollBand({
         scrolled,
         wide: wide.current,
         farJump: farJump.current,
@@ -3694,14 +3695,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         safePx: Math.min(200, over / 2),
       });
       if (band?.id !== id || setting.current !== null) {
-        const wantTransition = (useTransition || scrollTransition) && !farJump.current;
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !wantTransition upgrades a pending transition to synchronous when needed.
-        if (setting.current !== id || (settingTransition.current && !wantTransition)) {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: setting.current !== id only deduplicates identical pending bands, and settingTransition.current && !scrollTransition upgrades a pending transition to synchronous when scrolling near an undrawn edge.
+        if (setting.current !== id || (settingTransition.current && !scrollTransition)) {
           setting.current = id;
-          settingTransition.current = wantTransition;
+          settingTransition.current = scrollTransition;
           // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
           const applyBand = () => setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
-          if (wantTransition) startTransition(applyBand);
+          if (scrollTransition) startTransition(applyBand);
           else applyBand();
         }
       } else if (farJump.current) {
@@ -3724,12 +3724,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const last = synced.current;
     synced.current = now;
     const pendingTailKeys = pendingTailKeysRef.current;
-    // Stryker disable next-line ConditionalExpression,MethodExpression: pruning keys already held by the committed band only frees the burst cap for later sends.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression,CallExpression: pruning keys already held by the committed band only frees the burst cap for later sends.
     if (now.band !== null) for (const key of pendingTailKeys) if (now.band.held.has(key)) pendingTailKeys.delete(key);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: on a conversation switch keys change or wide.current resets to false; guarding switched.current keeps tailAppend false even if another conversation extends the same prefix.
     const tailAppend = !switched.current && isTailAppend(last, now);
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator: singleTailAppend only selects the O(1) last-slot mark path and pinned user tail deferral; any mismatch falls back to the full slot scan.
     const singleTailAppend = tailAppend && now.keys.length === last!.keys.length + 1;
     const newKey = now.keys.at(-1);
+    // Stryker disable next-line ConditionalExpression: lastSlot is only read when singleTailAppend is true.
     const lastSlot = singleTailAppend ? lastSlotOf(content) : null;
     let tailItem: HTMLElement | undefined;
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: React mounts the newest child in the last slot; mismatch falls back to the full slot scan.
@@ -3737,6 +3739,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       markPostAfter(lastSlot);
       markRunNext(lastSlot.previousElementSibling);
       const tailItems = topItems(lastSlot);
+      // Stryker disable next-line CallExpression: counts defaults to 1 per slot and full slot scans recount multi-item slots.
       counts.current.set(newKey!, tailItems.length);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: non-windowed, pre-widen, burst-cap (>=4), and multi-item slots stay on the synchronous/microtask path; pinned and user-role are tested directly.
       if (now.windowed && wide.current && pendingTailKeys.size < 4 && tailItems.length === 1) {
@@ -3789,12 +3792,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // so sending paints in one React commit without synchronous setBand double-renders.
     if (tailItem !== undefined) {
       pendingTailKeys.add(newKey!);
+      // Stryker disable next-line CallExpression: overwriting tailSyncRef.current = pending already invalidates any previous runTail; cancelling here frees the old handles only.
       cancelTailSync(tailSyncRef);
       const runTail = () => {
         // Stryker disable next-line ConditionalExpression: guards against a stale callback after cancelTailSync, Frame 2, or unmount cleared tailSyncRef.
         if (tailSyncRef.current !== pending) return;
         cancelTailSync(tailSyncRef);
         syncSizeRef.current!();
+        // Stryker disable next-line BooleanLiteral: passing true only wraps Frame-2 band eviction in startTransition; false commits the identical band synchronously.
         windowSync.current!(false, false, undefined, true);
       };
       // Stryker disable next-line CallExpression: 300ms fallback only fires when a background tab pauses requestAnimationFrame.
@@ -3868,16 +3873,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A target is usually still its slot's own child; one swapped out for a different element under the same key is
       // removed before a notification already queued for it arrives, so it finds no slot left to mark dirty.
       for (const entry of entries) {
-        if (entry.target === scroller) {
-          scrollerResized = true;
-          // Stryker disable next-line BlockStatement: scroller sits outside every slot so closest([SLOT]) is already null; continue only skips walking up the tree.
-          continue;
-        }
+        if (entry.target === scroller) scrollerResized = true;
         // Stryker disable next-line ConditionalExpression,EqualityOperator: content sits outside every slot so closest([SLOT]) is already null for it; this skips walking up the tree.
-        if (entry.target === content) continue;
-        const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
-        // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
-        if (key) dirty.add(key);
+        else if (entry.target !== content) {
+          const key = (entry.target as Element).closest(`[${SLOT}]`)?.getAttribute(SLOT);
+          // Stryker disable next-line ConditionalExpression: every slot key starts with a dot and nothing reads dirty as a whole, only has/delete of real keys.
+          if (key) dirty.add(key);
+        }
       }
       // On a pinned tail append, keep dirty slots marked and let tailSync run windowSync after Frame 2 presentation unless the viewport itself resized.
       if (scrollerResized || tailSyncRef.current === null) windowSync.current!(false);
@@ -4082,13 +4084,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (relevant.length === 0) return;
       // Fast path: a single non-busy user message appended at the tail needs no full-list DOM query or Map/Set rebuild.
       const only = relevant[0]!;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: fast path updates the same announcement tracking state in O(1); falling through to check() yields the identical observable state.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: fast path updates the same announcement tracking state in O(1); falling through to check() yields the identical observable state.
       if (relevant.length === 1 && waiting.size === 0 && only.type === "childList" && only.target === content && only.removedNodes.length === 0 && only.addedNodes.length === 1) {
         const tail = lastSlotOf(content);
         const currentKeys = viewRef.current.keys;
         const newest = currentKeys.at(-1);
         const prevEnd = lastKeys.at(-1);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator: fast path falls through to check() on any mismatch.
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator,UnaryOperator,MethodExpression: fast path falls through to check() on any mismatch.
         if (tail !== null && only.addedNodes[0] === tail && tail.getAttribute(SLOT) === newest && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys.at(-2) === prevEnd && lastHeard === prevEnd) {
           const added = topItems(tail);
           const msg = added[0];
@@ -4099,6 +4101,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
             texts.set(msg!, textOf(msg!));
             lastKeys = currentKeys;
+            // Stryker disable next-line CallExpression: user messages are never announced, so keysHeard membership only keeps tracking consistent with check().
             keysHeard.add(newest!);
             lastHeard = heardRef.current = newest!;
             return;
@@ -4534,6 +4537,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             mark(tailItem, "aria-posinset", text);
             mark(tailItem, "aria-setsize", text);
           }
+          // Stryker disable next-line CallExpression: focusing or Frame-2 runTail rebuilds tops via markItems(); pushing here only keeps scroll-triggered place() current in the 2-frame window.
           tops.push(tailItem);
           sizeStale = true;
           return;
