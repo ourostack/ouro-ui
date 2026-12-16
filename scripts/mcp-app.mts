@@ -5,7 +5,7 @@
 //
 // The page holds its script, its stylesheet and the catalog inline, so it loads under MCP Apps' default content
 // security policy, which allows inline script and style and no other origin.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,10 +75,29 @@ export async function buildTemplate(): Promise<string> {
   try {
     await build({
       ...options([withStylesheet(`\n${sources}`), ...tailwindcss()]),
-      build: { outDir, emptyOutDir: true, assetsInlineLimit: Number.MAX_SAFE_INTEGER, cssCodeSplit: false, modulePreload: false, reportCompressedSize: false },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        assetsInlineLimit: Number.MAX_SAFE_INTEGER,
+        cssCodeSplit: false,
+        modulePreload: false,
+        reportCompressedSize: false,
+        // Inline every dynamic import (such as page-scroll-hold-impl and squircle-size) into the single entry script
+        // so the self-contained HTML file never fetches a chunk that no MCP host serves.
+        rolldownOptions: { output: { codeSplitting: false } },
+      },
     });
-    const html = inline(readFileSync(join(outDir, "index.html"), "utf8"), (path) => readFileSync(join(outDir, path), "utf8"));
-    if (/<script[^>]+src=|<link[^>]+stylesheet/.test(html)) throw new Error("The built view still loads a file of its own; it must be one file.");
+    const inlined = new Set<string>();
+    const html = inline(readFileSync(join(outDir, "index.html"), "utf8"), (path) => {
+      inlined.add(resolve(outDir, path));
+      return readFileSync(join(outDir, path), "utf8");
+    });
+    const leftover = readdirSync(outDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:js|mjs|css)$/.test(entry.name) && !inlined.has(resolve(entry.parentPath, entry.name)))
+      .map((entry) => relative(outDir, resolve(entry.parentPath, entry.name)));
+    if (/<script[^>]+src=|<link[^>]+stylesheet/.test(html) || leftover.length > 0) {
+      throw new Error(`The built view still loads a file of its own (${leftover.join(", ") || "html tag"}); it must be one file.`);
+    }
     return html;
   } finally {
     rmSync(outDir, { recursive: true, force: true });
