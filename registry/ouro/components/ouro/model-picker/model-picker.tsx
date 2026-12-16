@@ -351,6 +351,7 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
 /** Base UI sends focus that lands on the sheet itself on to the search; after a touch or pen it stays, so the phone's keyboard stays down. */
 function keepSheetFocus(event: ReactFocusEvent<HTMLDivElement> & { preventBaseUIHandler: () => void }) {
   const input = lastInput();
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: only a phone's sheet runs this, which the touch tests check and the mutation run's browser has no finger for.
   if (event.target === event.currentTarget && (input === "touch" || input === "pen")) event.preventBaseUIHandler();
 }
 
@@ -381,6 +382,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
       </PortalScope>
     </BaseMenu.Portal>
   );
+  // Stryker disable next-line BooleanLiteral,ConditionalExpression: the guard wrapper only hides two focus guards from VoiceOver in WebKit on Apple platforms, which the mutation run does not use.
   if (!sub) return surface;
   // A list beside a row leaves Base UI's two focus guards in the menu before it. In WebKit on Apple platforms they are
   // role="button", for VoiceOver's cursor, and a menu may hold no buttons, so they are hidden there as elsewhere, as Menu's
@@ -439,9 +441,11 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
       open={open}
       onOpenChange={(next) => {
         const row = rowRef.current;
+        // Stryker disable next-line ConditionalExpression,BlockStatement,LogicalOperator: only measures the row, for the side checked in the browser tests.
         if (next && row) {
           const { left, right } = row.getBoundingClientRect();
           // Stryker disable next-line EqualityOperator: a row exactly midway has room on both sides, so either is right.
+          // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: which side has room is decided by layout, and the browsers the mutation run uses move a list that has no room to the other side by themselves; the sides are checked in the browser tests.
           setSide(left > row.ownerDocument.documentElement.clientWidth - right ? "left" : "right");
         }
         setOpen(next);
@@ -778,6 +782,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
+  // Stryker disable next-line BooleanLiteral: the value before the first measurement, replaced on the first render in a browser.
   const sheet = useMediaQuery(sheetQuery, false);
   const [query, setQuery] = useState("");
   // Base UI focuses the search of a menu a press opens, but not of one the pointer opened on its way to the press: a press
