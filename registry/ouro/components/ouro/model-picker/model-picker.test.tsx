@@ -270,6 +270,30 @@ describe("ModelPicker", () => {
     expect([rowFor("effort")!.textContent, rowFor("context-window")!.textContent]).toEqual(["EffortHigh", "Context window8K"]);
   });
 
+  it("resets its own effort and context window when the model changes, so coming back shows the default", async () => {
+    const own: ModelPickerModels = [
+      { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
+      { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
+    ];
+    const { trigger } = await render(<Kept models={own} start="a" />);
+    await open(trigger());
+    await openRow("effort");
+    await userEvent.click(page.getByRole("menuitemradio", { name: "Low" }).element());
+    await closed();
+    await open(trigger());
+    await openRow("context-window");
+    await userEvent.click(page.getByRole("menuitemradio", { name: "64K" }).element());
+    await closed();
+    for (const name of [/^C/, /^A/]) {
+      await open(trigger());
+      await openRow("model");
+      await userEvent.click(option(name).element());
+      await closed();
+    }
+    await open(trigger());
+    expect([rowFor("effort")!.textContent, rowFor("context-window")!.textContent]).toEqual(["EffortHigh", "Context window8K"]);
+  });
+
   it("chooses a context window with no handler to tell", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
     await open(trigger());
