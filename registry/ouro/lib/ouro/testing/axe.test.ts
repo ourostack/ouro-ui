@@ -551,7 +551,7 @@ describe("audit", () => {
   });
 
   it("ends its Tab walk when focus has been all the way around, not after a press for every focusable element", async () => {
-    behindModal(Array.from({ length: 30 }, (_, i) => `<button type="button">Item ${i}</button>`).join(""));
+    behindModal(`<button type="button">Save</button>${Array.from({ length: 30 }, (_, i) => `<button type="button" tabindex="-1">Item ${i}</button>`).join("")}`);
     let landed = 0;
     const count = () => landed++;
     document.addEventListener("focusin", count);
@@ -560,8 +560,8 @@ describe("audit", () => {
     } finally {
       document.removeEventListener("focusin", count);
     }
-    expect(landed).toBeGreaterThan(30);
-    expect(landed).toBeLessThan(40);
+    expect(landed).toBeGreaterThanOrEqual(2);
+    expect(landed).toBeLessThan(10);
   });
 
   it("puts back a field's caret and selected text, which Tab into a field selects whole, and the page's selection", async () => {
