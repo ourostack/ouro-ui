@@ -448,6 +448,14 @@ describe("useRowHover", () => {
     expect(right()).toBe(false);
     press({ button: 1 });
     expect(right()).toBe(false);
+    // Text selected inside a row: the range's container is a text node, whose element is the row's text.
+    const range = document.createRange();
+    range.setStart(text.firstChild!, 0);
+    range.setEnd(text.firstChild!, 2);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    press({ button: 2 });
+    expect(right()).toBe(false);
     // A plain press that held nothing does not stand for a later menu from elsewhere, and a child stopping the press does not hide it.
     getSelection()!.removeAllRanges();
     press({ button: 0 });
