@@ -1,0 +1,1 @@
+- Fixed: a streaming code block no longer nudges its code when the copy button arrives, because a code block's bar holds the copy button's height from the start.

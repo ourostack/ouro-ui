@@ -107,6 +107,21 @@ describe("Badge", () => {
     expect(getComputedStyle(labelled.badge.querySelector("svg")!).marginInlineStart).not.toBe("0px");
   });
 
+  it("tucks the icon unless the one child is an element whose classes include sr-only", async () => {
+    const tucked = async (child: ReactNode) => {
+      const { badge } = await render(<Badge icon={StarIcon}>{child}</Badge>);
+      return getComputedStyle(badge.querySelector("svg")!).marginInlineStart !== "0px";
+    };
+    expect(await tucked(<span className="sr-only">Add</span>)).toBe(false);
+    expect(await tucked(<span className="px-1 sr-only text-sm">Add</span>)).toBe(false);
+    expect(await tucked(<span>Add</span>)).toBe(true);
+    expect(await tucked(<span className="not-sr-only">Add</span>)).toBe(true);
+    expect(await tucked(<span className="sr-only-x">Add</span>)).toBe(true);
+    expect(await tucked(<span className="x-sr-only">Add</span>)).toBe(true);
+    const named = { toString: () => "sr-only" } as unknown as string;
+    expect(await tucked(<span className={named}>Add</span>)).toBe(true);
+  });
+
   it("is a quiet secondary label by default", async () => {
     const { badge } = await render(<Badge>Draft</Badge>);
     expect(badge.tagName).toBe("SPAN");
@@ -275,6 +290,29 @@ describe("Badge", () => {
     );
     expect(element).toBe(badge);
     expect(getComputedStyle(badge).marginInlineStart).toBe("8px");
+  });
+
+  it("trims its text label to cap height so the words sit centred in static, button, link and numeric badges", async () => {
+    const { host } = await render(
+      <OuroProvider linkComponent={RouterLink}>
+        <Badge tone="success" variant="soft">Accepted</Badge>
+        <Badge onClick={() => {}}>Filter</Badge>
+        <Badge href="/tags/vegan">Vegan</Badge>
+        <Badge>{42}</Badge>
+      </OuroProvider>,
+    );
+    const badges = [...host.querySelectorAll<HTMLElement>('[data-ouro="badge"]')];
+    expect(badges).toHaveLength(4);
+    for (const badge of badges) {
+      const label = badge.querySelector<HTMLElement>('[data-slot="badge-label"]');
+      expect(label).not.toBeNull();
+      if (CSS.supports("text-box", "trim-both cap alphabetic")) {
+        expect(getComputedStyle(label!).getPropertyValue("text-box-trim")).toBe("trim-both");
+        const box = badge.getBoundingClientRect();
+        const text = label!.getBoundingClientRect();
+        expect(Math.abs((text.top + text.height / 2) - (box.top + box.height / 2))).toBeLessThanOrEqual(0.5);
+      }
+    }
   });
 });
 

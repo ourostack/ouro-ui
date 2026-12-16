@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -30,9 +31,12 @@ const models: ModelPickerModels = [
   { value: "sonnet", name: "Claude Sonnet 5", description: "Best for code", badge: "1x" },
 ];
 
-function Kept() {
+/** Eight models: enough for the search. */
+const eight: ModelPickerModels = [...models, ...["Auto", "GPT-6", "Claude Opus 5", "Gemini 4", "Grok 4", "MAI Code 2"].map((name) => ({ value: name.toLowerCase(), name }))];
+
+function Kept({ list = models }: { list?: ModelPickerModels }) {
   const [model, setModel] = useState("mini");
-  return <ModelPicker label="Model" models={models} value={model} onValueChange={setModel} />;
+  return <ModelPicker label="Model" models={list} value={model} onValueChange={setModel} />;
 }
 
 it("gives its button a 44px target to a finger, and is 44px tall in a Composer", async () => {
@@ -67,4 +71,74 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   await commands.tap('[data-ouro-part="option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
   await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+});
+
+it("has no search row in the sheet of a list of seven models", async () => {
+  await render(<Kept list={eight.slice(0, 7)} />);
+  await commands.tap('[data-ouro-part="trigger"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  await expect.poll(() => sheet()).not.toBeNull();
+  expect(page.getByRole("option").elements()).toHaveLength(7);
+  expect(sheet()!.querySelector('[data-slot="model-picker-search"]')).toBeNull();
+});
+
+it("puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped", async () => {
+  await render(<Kept list={eight} />);
+  await commands.tap('[data-ouro-part="trigger"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]')!;
+  await expect.poll(() => sheet()).not.toBeNull();
+  await settled(sheet);
+  // The sheet takes focus, not the search, so the keyboard does not cover the list.
+  await expect.poll(() => sheet()!.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(search());
+  const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(getComputedStyle(search()).fontSize).toBe("16px");
+  // Dimmed behind, as the short list's sheet is.
+  expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
+  // Under the sheet's heading, over the rows.
+  expect(box.top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-title"]')!.getBoundingClientRect().bottom);
+  expect(box.bottom).toBeLessThanOrEqual(page.getByRole("option").elements()[0]!.getBoundingClientRect().top);
+  await commands.tap('[data-ouro-part="search"]');
+  await expect.poll(() => document.activeElement).toBe(search());
+  await userEvent.keyboard("sonnet");
+  await expect.poll(() => page.getByRole("option").elements().length).toBe(1);
+  await commands.tap('[data-ouro-part="option"]');
+  await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+});
+
+it("opens the effort list as a bottom sheet too, headed by its label, with no search", async () => {
+  const efforts: ModelPickerModels = [{ value: "sonnet", name: "Claude Sonnet 5", efforts: ["low", "high"] }];
+  await render(<ModelPicker label="Model" models={efforts} defaultValue="sonnet" />);
+  await commands.tap('[data-ouro-part="effort"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  await expect.poll(() => sheet()).not.toBeNull();
+  await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
+  expect(sheet()!.querySelector('[data-slot="model-picker-title"]')!.textContent).toBe("Reasoning effort");
+  expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
+  expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
+  expect(sheet()!.querySelector('[data-ouro-part="search"]')).toBeNull();
+  await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
+  await commands.tap('[data-ouro-part="effort-option"] >> nth=1');
+  await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+  await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
+});
+
+it("draws the footer at the foot of the sheet, under the rows and inside the screen, in the short list and the one with a search", async () => {
+  for (const list of [models, eight]) {
+    await render(<ModelPicker label="Model" models={list} defaultValue="mini" footer="~12k of ~200k tokens, estimated" />);
+    await commands.tap('[data-ouro-part="trigger"]');
+    const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+    await expect.poll(() => sheet()).not.toBeNull();
+    await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
+    const line = sheet()!.querySelector<HTMLElement>('[data-slot="model-picker-footer"]')!;
+    expect(line.textContent).toBe("~12k of ~200k tokens, estimated");
+    expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-list"]')!.getBoundingClientRect().bottom - 0.5);
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+    await act(async () => root!.unmount());
+  }
 });

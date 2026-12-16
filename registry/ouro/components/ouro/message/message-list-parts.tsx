@@ -39,6 +39,8 @@ function MessageFindLayer({
   onMarks,
   request,
   reserveJumpRoom,
+  scroll = true,
+  onSettled,
 }: {
   all: ReturnType<typeof Children.toArray>;
   keys: string[];
@@ -51,6 +53,10 @@ function MessageFindLayer({
   onMarks: (marks: string) => void;
   request: RefObject<(next: { key: string; id: null; child: boolean; forward: boolean; focus: boolean; block: "center" }) => void>;
   reserveJumpRoom: (room: boolean) => void;
+  /** Whether the layer still owns scrolling to the current match; false once a reader gesture already took the viewport. */
+  scroll?: boolean | undefined;
+  /** Called once the scroll the find owes has come, for the list's scroll thumb. */
+  onSettled: () => void;
 }): null {
   useLayoutEffect(() => onMarks(findMarkClasses), [onMarks]);
   const reduced = useReducedMotion();
@@ -60,7 +66,7 @@ function MessageFindLayer({
     [all, keys, query, fold, locale],
   );
   const current = find.current ?? 0;
-  useFindHighlights({ scroller, content, slot, find: { query, fold, locale }, result: found, current, reduced, reserveJumpRoom });
+  useFindHighlights({ scroller, content, slot, find: { query, fold, locale }, result: found, current, reduced, reserveJumpRoom, scroll, onSettled });
   const target = locateMatch(found, current);
   const reportRef = useRef(onFindMatches);
   useEffect(() => {
@@ -69,11 +75,11 @@ function MessageFindLayer({
   const targetKey = target?.key;
   const targetOccurrence = target?.occurrence;
   useLayoutEffect(() => {
-    if (targetKey === undefined) return;
+    if (!scroll || targetKey === undefined) return;
     const drawnNow = [...content.current!.querySelectorAll(`[${slot}]`)].some((element) => element.getAttribute(slot) === targetKey);
     if (!drawnNow) request.current({ key: targetKey, id: null, child: true, forward: true, focus: false, block: "center" });
   // Stryker disable next-line ArrayDeclaration: with no dependencies the effect asks to draw on every render, and each draw renders again, so the test run never ends.
-  }, [content, slot, targetKey, targetOccurrence, query, request]);
+  }, [content, slot, targetKey, targetOccurrence, query, request, scroll]);
   let currentIndex: number | null = null;
   if (target !== null) {
     currentIndex = found.order.slice(0, found.order.findIndex((entry) => entry.key === target.key)).reduce((sum, entry) => sum + entry.count, 0) + target.occurrence;

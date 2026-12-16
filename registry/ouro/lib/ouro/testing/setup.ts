@@ -55,12 +55,19 @@ beforeAll(async () => {
   await leaveEvent();
 });
 
+/** Which test this is, by its short id, its full title and its file, as the kit's trace and page watchdog name it. */
+function testIdentity(task: { id: string; name: string; suite?: { name: string; suite?: unknown } | undefined; file: { name: string } }) {
+  const names = [task.name];
+  for (let suite = task.suite as { name: string; suite?: unknown } | undefined; suite && suite.name; suite = suite.suite as typeof suite) names.unshift(suite.name);
+  return { id: task.id, title: names.join(" > "), file: task.file.name };
+}
+
 let environmentBeforeTest: Awaited<ReturnType<typeof commands.snapshotEnvironment>> | undefined;
 let testStartedAt = 0;
-beforeEach(async () => {
+beforeEach(async (context) => {
   testStartedAt = performance.now();
   // One round trip reads both snapshots, rather than doubling this hook's dispatch per test.
-  environmentBeforeTest = await commands.snapshotEnvironment();
+  environmentBeforeTest = await commands.snapshotEnvironment({ ...testIdentity(context.task), timeout: context.task.timeout });
   await leaveEvent();
 });
 // Runs after the file's own afterEach, so a test that changed media or the viewport in its body or
@@ -71,11 +78,7 @@ afterEach(async (context) => {
     await commands.saveTimeline(`${context.task.name.slice(0, 100)}-${context.task.id}`, JSON.stringify({ testStartedAt, endedAt: performance.now(), entries }, null, 1));
   }
   if (environmentBeforeTest) {
-    const { task } = context;
-    const names = [task.name];
-    for (let suite = task.suite; suite && suite.name; suite = suite.suite) names.unshift(suite.name);
-    const title = names.join(" > ");
-    await commands.restoreEnvironment(environmentBeforeTest, { id: task.id, title, file: task.file.name, keep: task.result?.state === "fail" });
+    await commands.restoreEnvironment(environmentBeforeTest, { ...testIdentity(context.task), keep: context.task.result?.state === "fail" });
   }
   environmentBeforeTest = undefined;
   await leaveEvent();
