@@ -224,11 +224,14 @@ describe("ModelPicker", () => {
     const { trigger, rerender } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
     await open(trigger());
     expect(rowFor("model")).toBeNull();
+    expect(popup()!.className).not.toContain("min-w-60");
     await userEvent.keyboard("{Escape}");
     await closed();
     await rerender(<ModelPicker key="sonnet" label="Model" models={models} defaultValue="sonnet-5" />);
     await open(trigger());
     expect(["model", "effort", "context-window"].map((part) => rowFor(part)?.textContent)).toEqual(["ModelClaude Sonnet 5", "EffortMedium", "Context window200K"]);
+    expect(["model", "effort", "context-window"].map((part) => rowFor(part)!.getAttribute("data-ouro-control"))).toEqual(["model-picker", "model-picker", "model-picker"]);
+    expect(popup()!.className).toContain("min-w-60");
   });
 
   it("chooses an effort and a context window from their rows, telling the app of each", async () => {
