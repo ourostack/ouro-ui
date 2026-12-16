@@ -1516,38 +1516,43 @@ describe("MessageList arrival", () => {
       const isoSpy = vi.spyOn(Date.prototype, "toISOString");
       const deliverOwnScroll = async (renderNext: () => void) => {
         const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+        await act(async () => renderNext());
         await act(async () => {
-          renderNext();
           await scrolled;
         });
       };
-      // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows, even after followEnd's own scroll event fires.
-      items = [...items, { id: "pt-100", role: "user", variant: "chat" }];
-      await deliverOwnScroll(() => root.render(view(items)));
-      const pt100 = host.querySelector<HTMLElement>("#pt-100")!;
-      expect(pt100).not.toBeNull();
-      expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-after-post")).toBe(true);
-      expect(pt100.getAttribute("aria-posinset")).toBe("101");
-      expect(pt100.getAttribute("aria-setsize")).toBe("101");
-      expect(isoSpy).toHaveBeenCalledTimes(1);
-      expect(earlier.getAttribute("aria-setsize")).toBe("100");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows, even after followEnd's own scroll event fires.
+        items = [...items, { id: "pt-100", role: "user", variant: "chat" }];
+        await deliverOwnScroll(() => root.render(view(items)));
+        const pt100 = host.querySelector<HTMLElement>("#pt-100")!;
+        expect(pt100).not.toBeNull();
+        expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-after-post")).toBe(true);
+        expect(pt100.getAttribute("aria-posinset")).toBe("101");
+        expect(pt100.getAttribute("aria-setsize")).toBe("101");
+        expect(isoSpy).toHaveBeenCalledTimes(1);
+        expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
-      // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef), marks the previous slot's run edge, and keeps tailSync armed across its own followEnd scroll.
-      items = [...items, { id: "pt-101", role: "user", variant: "chat", continued: true }];
-      await deliverOwnScroll(() => root.render(view(items)));
-      expect(host.querySelector("#pt-100")).not.toBeNull();
-      expect(host.querySelector("#pt-101")).not.toBeNull();
-      expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-run-next")).toBe(true);
-      expect(earlier.getAttribute("aria-setsize")).toBe("100");
+        // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef), marks the previous slot's run edge, and keeps tailSync armed across its own followEnd scroll.
+        items = [...items, { id: "pt-101", role: "user", variant: "chat", continued: true }];
+        await deliverOwnScroll(() => root.render(view(items)));
+        expect(host.querySelector("#pt-100")).not.toBeNull();
+        expect(host.querySelector("#pt-101")).not.toBeNull();
+        expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-run-next")).toBe(true);
+        expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
-      // After Frame 2 presents, runTail flushes aria-setsize synchronously, clears tailSyncRef, and updates the band cleanly.
-      await act(async () => {
-        heldFrames.step(16);
-        heldFrames.step(16);
-      });
-      expect(earlier.getAttribute("aria-setsize")).toBe("102");
-      expect(host.querySelector("#pt-100")).not.toBeNull();
-      expect(host.querySelector("#pt-101")).not.toBeNull();
+        // After Frame 2 presents, runTail flushes aria-setsize synchronously, clears tailSyncRef, and updates the band cleanly.
+        await act(async () => {
+          heldFrames.step(16);
+          heldFrames.step(16);
+        });
+        expect(earlier.getAttribute("aria-setsize")).toBe("102");
+        expect(host.querySelector("#pt-100")).not.toBeNull();
+        expect(host.querySelector("#pt-101")).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
       // Confirm runTail cleared tailSyncRef so a subsequent row resize runs windowSync immediately instead of staying suppressed.
       const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
       const rectsSpy = vi.spyOn(content, "getClientRects");

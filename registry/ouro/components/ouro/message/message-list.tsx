@@ -3846,10 +3846,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (moved) state.code = !state.going && !state.held;
       if (state.guard !== undefined) state.guard.top = moved && !state.code ? readTop(scroller) : null;
       ownTop.current = null;
-      if (moved) {
-        // Stryker disable next-line CallExpression: any reader scroll while tailSync is pending also updates band via windowSync and clears tailSyncRef in Effect B's else branch; cancelling here ends it immediately before windowSync or if hidden.
-        cancelTailSync(tailSyncRef);
-      } else if (tailSyncRef.current !== null) return;
+      if (!moved && tailSyncRef.current !== null) return;
+      // Stryker disable next-line CallExpression: when moved is true, windowSync also updates the band and clears tailSyncRef in Effect B's else branch; cancelling here ends it immediately before windowSync or if hidden (and when !moved, tailSyncRef is already null).
+      cancelTailSync(tailSyncRef);
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
       windowSync.current!(true, moved || state.going || state.held, event);
     };
