@@ -510,6 +510,34 @@ test("the motion sweep hovers a card of a stack again where it rests when the st
   }
 });
 
+test("the motion sweep hovers and presses a card that moves itself only once its own slide has ended, not once its easing's tail holds still (#6267)", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-lands-");
+  const work = scratchDir("feel-motion-lands-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/LandsLate", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const lands = report.attempts.find((a) => a.story === "feel-reach-fixture/LandsLate" && a.interaction === "exercise" && a.motion === motion);
+      assert.ok(lands, run.output);
+      // The card lets presses through until its slide ends, long after its box stops moving a pixel a frame: both hovers and,
+      // in normal motion, all three presses reach it only when they wait for the slide's end.
+      const card = Object.entries(lands.controls).filter(([name]) => />button:0$/.test(name));
+      assert.deepEqual(card.map(([, counts]) => counts.hover), [2], JSON.stringify(lands));
+      if (motion === "normal") assert.deepEqual(card.map(([, counts]) => counts.click), [3], JSON.stringify(lands));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep hovers and presses every link in a hover-opened panel without leaving the menu to close it", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-hover-panel-");
   const work = scratchDir("feel-motion-hover-panel-work-");
@@ -770,6 +798,20 @@ test("the motion sweep leaves more of a sampled catalogue that a key drew to its
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("the motion sweep names a list's rows once it has drawn them, after a fresh render and after each press, so it finds each row it queued", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FillsAfterReset", "FillsAfterPress"]);
+  // Clear takes the 18 rows away and Hide closes the 16 rows' panel, so the sweep reaches each row again through a fresh
+  // render or through Show, and the rows fill in upward a frame at a time each time: each is still found and pressed.
+  const found = Object.fromEntries([["FillsAfterReset", 18], ["FillsAfterPress", 16]].map(([story, rows]) => {
+    const exercise = attempt(story, "exercise", "normal");
+    const pressed = Object.entries(exercise.controls ?? {}).filter(([name, counts]) => name.includes("[fixture:item]") && counts.click >= 1).length;
+    const absent = (exercise.incomplete ?? []).filter((entry) => entry.includes("absent from the page")).length;
+    // A row the list redrew is pressed again under a name of its own (`~2`), so a list counts at least its rows.
+    return [story, { pressed: pressed >= rows ? `all ${rows}` : `${pressed} of ${rows}`, absent }];
+  }));
+  assert.deepEqual(found, { FillsAfterReset: { pressed: "all 18", absent: 0 }, FillsAfterPress: { pressed: "all 16", absent: 0 } }, run.output);
 });
 
 test("the motion sweep presses a scroller in the gap around the control it holds, so the viewer that control opens stays shut", { timeout: 300_000 }, async () => {

@@ -1977,8 +1977,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Confirmed again by a new name or switch, and by any change under the same name but a wholesale one, which may be the
         // next conversation's messages come ahead of its name.
         confirmed:
-          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: not equivalent for the two LogicalOperator mutants; "confirms nothing for messages that come back to a list emptied under the same name" and "adopts a name that comes after its messages" (message-list.test.tsx) fail on both, but per-test coverage attributes this expression to other tests, so the shard never runs them. A new name comes only with no pending name, so the last clause confirms it as well; with no keys held, or none now, every key is a stranger or nothing changes, so the set kept is the one that would be read.
-          named !== track.conversation || fresh || (pending === null && all.length > 0 && track.keys.size > 0 && sharesKey) ? nextKeys : track.confirmed,
+          // Stryker disable next-line ConditionalExpression: while pending is set, sharesKey holds only for appends to the current conversation, so confirming nextKeys keeps the same conversation confirmed.
+          named !== track.conversation || fresh || (pending === null && sharesKey) ? nextKeys : track.confirmed,
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a list that holds nothing is empty at its first commit, and its first messages open it either way.
         held: track.held || all.length > 0,
         // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
@@ -2807,7 +2807,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
-      // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
+      // Stryker disable next-line ConditionalExpression: a mutant that returns true only calls hold() when nothing moved, which is a no-op; the false and ArrowFunction mutants are killed by "drops the room at once when hasOlder ends".
       const floorMoved = () => floor !== 0 && content.offsetHeight !== floor;
       // A new row can finish measuring in a mount microtask, changing only its styles. In a short list its
       // initial height can fit, leaving the first scroll to ResizeObserver, after the next frame's callbacks.
@@ -2959,7 +2959,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
   const wide = useRef(false);
   // Whether the estimate is fixed: once the rows past the view's edges are first measured.
-  // Stryker disable next-line BooleanLiteral: not equivalent; "takes a switch from conversation alone: one whose messages share keys with the last is a switch, and messages re-keyed in the same one are not" (message-list.test.tsx) fails on it, but per-test coverage attributes the first measurement to another test, so the shard never runs it.
   const estimated = useRef(false);
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
@@ -2983,7 +2982,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       pending.timer = setTimeout(() => {
         widening.current = null;
-        // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
         wide.current = true;
         chunked.current = true;
         widenSlice.current = true;

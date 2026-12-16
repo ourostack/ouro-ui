@@ -847,7 +847,7 @@ jobs:
       # The motion evidence that run wrote, one partition per Vitest project and shard
       # (scripts/motion-reporter.mts), uploaded before the subset runs below rewrite it. The
       # motion-coverage step of the ci job merges it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-browser-${{ matrix.shard }}
           path: .tmp/motion/
@@ -855,14 +855,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       # A reduced run that selected no component measures no coverage, so none may be there.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-browser-${{ matrix.shard }}
           path: coverage/coverage-final.json
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -871,7 +871,7 @@ jobs:
           retention-days: 30
       # The tests over half their timeout on a run that only reports them (headroom-report.yml files them in one issue).
       - if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: headroom-browser-${{ matrix.shard }}
           path: .tmp/headroom/
@@ -881,7 +881,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-browser-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -1054,14 +1054,14 @@ jobs:
           if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: watchdog-subsets-${{ matrix.shard }}
           path: ${{ runner.temp }}/watchdog/
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-subsets-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1165,14 +1165,14 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/patterns.json') != '' }}
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-patterns-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/patterns.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1260,7 +1260,7 @@ jobs:
           # shellcheck disable=SC2046
           node scripts/run-script-tests.mjs --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/timings-node-reporter.mjs --test-reporter-destination="$TIMINGS" $(node scripts/shard.mjs scripts-browser "$SHARD")
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1343,7 +1343,7 @@ jobs:
       - name: Ouro check's Node tests, one piece
         run: node scripts/check-node-coverage.mjs run "$GROUP"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: check-coverage-${{ matrix.group }}
           path: .tmp/check-coverage/${{ matrix.group }}
@@ -1670,14 +1670,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-fallback-${{ matrix.shard }}
           path: .tmp/motion/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-fallback-${{ matrix.shard }}
           path: coverage/coverage-final.json
@@ -1686,7 +1686,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-fallback-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -1887,7 +1887,7 @@ jobs:
       - run: pnpm site:build
       - id: tree
         run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: ${{ steps.tree.outputs.name }}
           path: site/dist
@@ -2077,7 +2077,7 @@ jobs:
           STORIES: ${{ needs.plan.outputs.feel_gate_stories }}
         run: node scripts/feel-gate.mjs run --engine "$ENGINE" --shard "$SHARD" --stories "$STORIES"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: feel-gate-${{ matrix.engine }}-${{ matrix.shard }}
           path: .tmp/feel/gate
@@ -2527,7 +2527,7 @@ jobs:
         name: The checks prove they can fail
         run: pnpm conformance -t "can fail"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: conformance-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -2805,7 +2805,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
       - if: always() && steps.changed.outputs.run == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: stryker-survivors-${{ matrix.shard }}
           path: .tmp/stryker-survivors.jsonl
@@ -2818,7 +2818,7 @@ jobs:
           key: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.sha }}
       # This shard's results, survivors included, for the mutation job to merge and keep.
       - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: stryker-incremental-${{ matrix.shard }}
           path: .tmp/stryker-incremental.json
@@ -2979,7 +2979,7 @@ jobs:
           browsers: chromium webkit
       - run: pnpm test:visual
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: visual-diff
           path: |
@@ -3208,28 +3208,28 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/closure.json', '.tmp/size/page-css.json', '.tmp/size/shell-css.json') != '' }}
         run: echo "tree=$(git -c safe.directory="$PWD" rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-closure-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/closure.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/page-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-page-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/page-css.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/shell-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-shell-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/shell-css.json
           include-hidden-files: true
           retention-days: 30
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: e2e-report-${{ matrix.shard }}
           # With what the server answered and the machine's load when a page load timed out (#1845).
@@ -3240,7 +3240,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-e2e-${{ matrix.shard }}
           path: .tmp/timings/
@@ -3341,7 +3341,7 @@ jobs:
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-looks-${{ matrix.shard }}
           path: .tmp/looks/
@@ -3349,13 +3349,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-report-${{ matrix.shard }}
           path: playwright-report/
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-${{ matrix.shard }}
           path: .tmp/timings/
@@ -3437,7 +3437,7 @@ jobs:
         continue-on-error: true
         run: node scripts/sweeps-compare.mjs .tmp/looks .tmp/timings
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-compare
           path: .tmp/timings/
@@ -3537,7 +3537,7 @@ jobs:
       - run: pnpm site:build
       - run: site/scripts/theme-install-test.sh "$RUNNER_TEMP/theme-app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: theme-install-report
           path: |
@@ -3622,7 +3622,7 @@ jobs:
       - *pnpm-install-retry
       - run: node scripts/latency-retry.mjs pnpm test:latency $(node scripts/latency-shards.mjs ${{ matrix.shard }})
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: latency-report-${{ matrix.shard }}
           path: playwright-report/latency/
@@ -3709,7 +3709,7 @@ jobs:
       - *npm-day-old
       - run: npx --yes @lhci/cli@0.15.1 autorun --config=site/lighthouserc.json
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: lighthouse-reports
           path: .tmp/lhci/
@@ -3933,7 +3933,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/app.tar.zst
           key: ${{ steps.prepared.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/app.tar.zst
@@ -4085,21 +4085,21 @@ jobs:
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
           scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: ${{ env.PASSED }}
           path: ${{ runner.temp }}/passed/
           if-no-files-found: error
           retention-days: 1
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/timings/
           if-no-files-found: ignore
           retention-days: 7
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: |
@@ -4439,7 +4439,7 @@ jobs:
       - if: needs.plan.outputs.installs != 'skip'
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" ${{ github.event.pull_request.head.sha || github.sha }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}
           path: |
@@ -4587,7 +4587,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-upgrade
           path: |
@@ -4659,7 +4659,7 @@ jobs:
       - *pnpm-install-retry
       - run: scripts/install-test.sh current "$RUNNER_TEMP/app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-current
           path: |
@@ -4852,6 +4852,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4872,6 +4873,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4892,6 +4894,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4922,7 +4925,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
         run: node scripts/ci-budget.mjs --out "$RUNNER_TEMP/ci-timings.json"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: ci-timings
           path: ${{ runner.temp }}/ci-timings.json
