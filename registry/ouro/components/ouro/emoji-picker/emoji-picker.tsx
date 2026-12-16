@@ -922,13 +922,13 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           >
             <span
               aria-hidden="true"
-              data-slot="emoji-tone-ring"
+              data-slot="emoji-picker-tone-ring"
               className={cn("box-border flex size-ouro-9 items-center justify-center rounded-full border-2 border-solid border-transparent", option === tone && "border-primary forced-colors:border-[Highlight]")}
             >
-              <span data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+              <span data-slot="emoji-picker-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
             </span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
