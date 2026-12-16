@@ -320,6 +320,12 @@ export function createMotionProbe(options: MotionOptions) {
           record(settle, settle.pending);
           settle.pending = undefined;
         }
+        // A row that rested while out of sight or because keyboard focus landed it at once was cut short rather than
+        // settling on its own: judging only the prefix before it left would treat a normal spring's start as hurried.
+        if (!element.hasAttribute("data-ouro-settling")) {
+          judgeSettle(element, settle, "pressed");
+          continue;
+        }
       } else {
         const edges = [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
         takeStep(settle, { edges, across, down, ms, wait, release, span: 1 });
@@ -449,7 +455,8 @@ export function createMotionProbe(options: MotionOptions) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
           else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
-        if (keyboard && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
+        // Under reduced motion an opacity or colour fade is the allowed replacement, so only geometry counts as keyboard motion.
+        if (keyboard && !(reduced && !reducedForbidden.length) && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
     }
   };
