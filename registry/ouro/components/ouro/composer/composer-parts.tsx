@@ -634,21 +634,36 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
   else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
 }
 
-function toggleLinkOfSelection(): RangeSelection | null {
+// ⌘K: with the caret or selection in a link, gives back that link's words and address for the editor to edit in its own
+// popover; makes a selected web address a link to itself, and otherwise gives back the selection, for the popover to ask
+// for the address (with just the caret, the typed address becomes the new link's own text).
+interface LinkAsk {
+  selection: RangeSelection;
+  address: string;
+  label: string;
+  existing: boolean;
+}
+function $linkOfSelection(selection: RangeSelection): LinkNode | null {
+  for (const node of [selection.anchor.getNode(), selection.focus.getNode(), ...selection.getNodes()]) {
+    const link = $isLinkNode(node) ? node : node.getParent();
+    if ($isLinkNode(link)) return link;
+  }
+  return null;
+}
+function toggleLinkOfSelection(): LinkAsk | null {
   const selection = $getSelection();
   // Stryker disable next-line ConditionalExpression: this only runs from the editor's own ⌘K handler, inside an update
   // while the editor still has focus, so $getSelection() is always this RangeSelection; the guard only narrows its type.
   /* istanbul ignore if @preserve -- only the editor's own ⌘K handler calls this, with its RangeSelection in place; the guard only narrows the type */
   if (!$isRangeSelection(selection)) return null;
-  if (selection.getNodes().some((node) => $isLinkNode(node) || $isLinkNode(node.getParent()))) {
-    $toggleLink(null);
-    return null;
-  }
+  const link = $linkOfSelection(selection);
+  if (link) return { selection: selection.clone(), label: link.getTextContent(), address: link.getURL(), existing: true };
+  const label = selection.getTextContent();
   // Stryker disable next-line ConditionalExpression: a collapsed selection's getTextContent() is "", so removing this
   // branch still falls through to the !href return two lines down and clones the same selection either way.
-  if (selection.isCollapsed()) return selection.clone();
-  const href = safeHref(selection.getTextContent());
-  if (!href) return selection.clone();
+  if (selection.isCollapsed()) return { selection: selection.clone(), label, address: "", existing: false };
+  const href = safeHref(label);
+  if (!href) return { selection: selection.clone(), label, address: "", existing: false };
   $toggleLink(href);
   return null;
 }
@@ -958,7 +973,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (track.moved) marksChange.current?.(track.ranges);
   }, [track]);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<{ selection: RangeSelection; address: string } | null>(null);
+  const [linking, setLinking] = useState<LinkAsk | null>(null);
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
   if (linkConversation !== conversation) {
@@ -968,15 +983,40 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   const linkHref = linking ? safeHref(linking.address) : undefined;
   // Back to the words with the caret where it was, the link added or not. With no words to wrap (the caret alone asked),
   // the typed address becomes the new link's own text instead.
-  const endLinking = (href: string | undefined) => {
-    const selection = linking!.selection;
+  // Cancelling (no address, not unlinking) leaves an existing link as it was.
+  const endLinking = (href: string | undefined, label?: string, unlink = false) => {
+    const { selection } = linking!;
+    const editing = linking!.existing && (!!href || unlink);
     const collapsed = selection.isCollapsed();
     setLinking(null);
     editorRef.current!.update(() => {
       // Stryker disable next-line CallExpression: a test's popover never moves the real document selection away from the editor, so skipping the restore reads the same selection either way; a person who tabbed to the popover's own field would lose their place without it.
       $setSelection(selection.clone());
+      if (editing) {
+        const now = $getSelection();
+        const link = $isRangeSelection(now) ? $linkOfSelection(now) : null;
+        if (!link) return;
+        if (!href) return void $toggleLink(null);
+        link.setURL(href);
+        if (label && label !== link.getTextContent()) {
+          const first = link.getFirstDescendant();
+          const format = $isTextNode(first) ? first.getFormat() : 0;
+          const old = link.getChildren();
+          link.append($createTextNode(label).setFormat(format));
+          old.forEach((child) => child.remove());
+        }
+        return;
+      }
       if (!href) return;
       if (!collapsed) {
+        const now = $getSelection();
+        if (label && $isRangeSelection(now) && label !== now.getTextContent()) {
+          now.removeText();
+          const link = $createLinkNode(href);
+          link.append($createTextNode(label));
+          $getSelection()!.insertNodes([link]);
+          return;
+        }
         $toggleLink(href);
         return;
       }
@@ -986,7 +1026,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       /* istanbul ignore if @preserve -- current is the RangeSelection $setSelection just set; the guard only narrows the type */
       if (!$isRangeSelection(current)) return;
       const link = $createLinkNode(href);
-      link.append($createTextNode(href));
+      link.append($createTextNode(label || href));
       current.insertNodes([link]);
     },
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only forces this update's DOM reconciliation to flush before the function returns; a test that reads the result afterwards, as every one here does, cannot tell a flushed render from a microtask-later one apart.
@@ -1522,10 +1562,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     root.focus({ preventScroll: true });
   };
   const openLink = () => {
-    let ask: RangeSelection | null = null;
+    let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-    if (ask) setLinking({ selection: ask, address: "" });
+    if (ask) setLinking(ask);
   };
   const pasteHtml = (html: string, text: string) => {
     editorRef.current!.update(
@@ -1628,20 +1668,26 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         </span>
       )}
       {linking && (
-        <Popover title="Add a link" open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
+        <Popover title={linking.existing ? "Edit link" : "Add a link"} open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
-            className="flex items-end gap-2"
+            className="flex max-w-full flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (linkHref) endLinking(linkHref);
+              if (linkHref) endLinking(linkHref, linking.label.trim() || undefined);
             }}
           >
+            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0 flex-1" />
             <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0 flex-1" />
             <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
-              Add link
+              {linking.existing ? "Save" : "Add link"}
             </Button>
+            {linking.existing && (
+              <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
+                Unlink
+              </Button>
+            )}
           </form>
         </Popover>
       )}
