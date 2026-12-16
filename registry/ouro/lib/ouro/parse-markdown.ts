@@ -415,8 +415,9 @@ function scanMarks(text: string): Marks {
     if (char === "`") {
       // A code span binds tighter than links and emphasis, so what is inside it pairs with nothing outside it.
       const length = runAt(text, at);
-      let end = text.indexOf("`".repeat(length), at + length);
-      while (end !== -1 && runAt(text, end) !== length) end = text.indexOf("`".repeat(length), end + runAt(text, end));
+      const closer = "`".repeat(length);
+      let end = text.indexOf(closer, at + length);
+      while (end !== -1 && runAt(text, end) !== length) end = text.indexOf(closer, end + runAt(text, end));
       at = end === -1 ? at + length - 1 : end + length - 1;
       continue;
     }
