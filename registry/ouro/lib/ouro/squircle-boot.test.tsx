@@ -66,6 +66,8 @@ it("reads the hosts' size only after the first frames have laid out, so the star
   const host = document.body.appendChild(document.createElement("div"));
   host.className = "sq-probe";
   host.style.cssText = "width:80px;height:20px";
+  // Watchers the earlier tests started react to the nodes added above; let them settle before reads are counted.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const frames: FrameRequestCallback[] = [];
   const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
   const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
