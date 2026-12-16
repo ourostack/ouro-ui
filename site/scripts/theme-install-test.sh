@@ -19,6 +19,12 @@ mkdir -p "$app"
 app=$(cd "$app" && pwd)
 registry="$app/.registry"
 mkdir -p "$registry"
+# Match scripts/install-test.sh: retry transient npm fetches and resolve packages as the registry stood
+# a day ago through scripts/npm-cutoff, so a freshly published or unpropagated tarball (such as vite@8.4.4
+# returning 404 minutes after publish) cannot fail theme-install in the merge queue.
+export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+export PATH="$root/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$registry/npm-before}"
 
 echo "::group::Clean shadcn app with Checklist and Dialog"
 cp -R "$root/test/install-fixture/." "$app/"
