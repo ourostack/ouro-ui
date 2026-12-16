@@ -184,8 +184,21 @@ function ownerOf(node: Element): Element | undefined {
 }
 
 /**
- * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings; from
- * the nearest panel a control owns, the owner's place instead of the panel's (`<owner>⇢panel>…`).
+ * Which row of a long list an element is, where the list says so: a MessageList's slot (its child's key) or a windowed
+ * ConversationList's row (its conversation's id). Such a list draws only the rows near its view, so a row sits among
+ * different siblings each time it scrolls, and a fresh render draws its rows a frame at a time.
+ */
+function rowIdentity(node: Element): string | undefined {
+  const slot = node.getAttribute("data-ouro-message-list-slot");
+  if (slot !== null) return slot;
+  if (node.tagName === "LI" && node.hasAttribute("aria-posinset")) return node.querySelector(":scope > [data-chat-id]")?.getAttribute("data-chat-id") ?? undefined;
+  return undefined;
+}
+
+/**
+ * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings, or a
+ * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's place instead of the
+ * panel's (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
@@ -212,6 +225,12 @@ function place(element: Element): string {
     }
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
+    const row = rowIdentity(node);
+    if (row !== undefined) {
+      // What would end the segment or the name (`>`, `⇢`, a `~2`) is written escaped.
+      parts.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}@${row.replace(/[%>~⇢\s]/gu, (mark) => encodeURIComponent(mark))}`);
+      continue;
+    }
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
     // toast that comes and goes does not rename a menu beside it.
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
