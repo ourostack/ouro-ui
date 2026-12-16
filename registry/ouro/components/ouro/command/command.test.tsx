@@ -982,6 +982,27 @@ describe("Command results that stream in", () => {
     expect(region().textContent).toBe("2 results");
   });
 
+  it.each([
+    ["exactly when the last change was due", 500],
+    ["after the last change was due", 700],
+  ])("says the count at once, without arming again, when the timer wakes %s", async (_name, wake) => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const start = 1_000_000;
+    let now = start;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    now = start + 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    now = start + wake;
+    await act(async () => held[0]!.handler());
+    expect(held).toHaveLength(1);
+    expect(region().textContent).toBe("2 results");
+  });
+
   it("cancels the count's pending timer when the palette unmounts, so nothing is said after it", async () => {
     await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
     await settled();

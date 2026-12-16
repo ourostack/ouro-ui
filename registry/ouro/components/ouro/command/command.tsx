@@ -1350,6 +1350,7 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
     timer: null,
     dueAt: 0,
     armedAt: 0,
+    // Stryker disable next-line BooleanLiteral: the effect sets `bumped` before it arms the timer, so this starting value is never read.
     bumped: false,
     bumpedPerf: 0,
   });
