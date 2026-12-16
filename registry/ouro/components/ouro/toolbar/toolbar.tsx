@@ -517,6 +517,12 @@ function outerWidth(element: HTMLElement): number {
   return element.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
 }
 
+/** Whether the root sits in a `display: none` subtree, where its boxes are empty and the observer reports it anyway. */
+function undisplayed(root: HTMLElement): boolean {
+  // Stryker disable next-line ConditionalExpression: equivalent; a box-less element always has a zero client width, so the second test cannot differ from the first.
+  return root.getClientRects().length === 0 && root.clientWidth === 0;
+}
+
 /** The width in the root for entries and More: what is left after the padding and the trailing slot. */
 function roomFor(root: HTMLElement): number {
   const style = getComputedStyle(root);
@@ -583,6 +589,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const setRef = useMergedRef(ref, rootRef);
   const widths = useRef<readonly number[] | null>(null);
   const moreWidth = useRef(0);
+  const lastRoom = useRef<number | null>(null);
   const inputs = widthInputs(items);
   // Counts the times the entries' text changed under them (a font loading, a zoom), which measures them again.
   const [epoch, setEpoch] = useState(0);
@@ -642,6 +649,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Whether every entry fits; when not, More is drawn next to read its width.
     const plan = (): boolean => {
       pending.current = false;
+      lastRoom.current = roomFor(root);
       known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map(outerWidth);
       return rowFits(root, widths.current, alwaysMoreRef.current);
@@ -662,6 +670,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
     const measure = new ResizeObserver(() => {
+      if (undisplayed(root)) return;
       measure.disconnect();
       measured.current = true;
       const fits = plan();
@@ -677,7 +686,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const root = rootRef.current!;
     const stale = new ResizeObserver(() => {
       // The measure about to run reads every entry anew.
-      if (pending.current) return;
+      if (pending.current || undisplayed(root)) return;
       const measured = widths.current!;
       const changed = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].some(
         (element) => !(Math.abs(outerWidth(element) - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
@@ -714,8 +723,12 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
     // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
     for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
-    for (const element of now) entries.current!.observe(element);
     watched.current = now;
+    // WebKit raises a "ResizeObserver loop" error when a target is registered while a delivery is running.
+    const frame = requestAnimationFrame(() => {
+      for (const element of now) entries.current!.observe(element);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const shown = measuring ? items.length : layout.shown;
@@ -767,12 +780,16 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     () => {
       const root = rootRef.current!;
       const observer = new ResizeObserver(() => {
-        // Until the first measure has read the entries there is nothing to fit; it fits them itself.
-        if (pending.current) return;
+        // Until the first measure has read the entries there is nothing to fit; it fits them itself. A hidden row keeps its fit.
+        if (pending.current || undisplayed(root)) return;
         if (menuOpenRef.current) {
           resizeHeld.current = true;
           return;
         }
+        // A change in height alone leaves the fit as it was.
+        const room = roomFor(root);
+        if (lastRoom.current === room) return;
+        lastRoom.current = room;
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(refit);
       });

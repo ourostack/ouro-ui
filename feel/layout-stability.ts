@@ -1172,7 +1172,19 @@ function snapshot(): Snapshot {
     }
     finiteAnimated.add(target);
     if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
-    if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
+    const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
+    // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
+    // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
+    const isLayoutFinite =
+      animatedProperties.length === 0
+        ? animation instanceof CSSAnimation
+        : animatedProperties.some((property) => !/Color$|^--ouro-state$/.test(property));
+    if (isLayoutFinite) {
+      layoutFiniteAnimated.add(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) {
+        layoutFiniteAnimated.add(target.parentElement);
+      }
+    }
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
@@ -1540,7 +1552,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
       return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
     };
-    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+    // A panel that opens or closes along the inline axis takes its width from what sits beside it. Such an element keeps its
+    // height, keeps either its start edge or its width, and ends where the panel starts once it is open: it gave up at least the
+    // panel's width and no more than the room it shared with the panel. Anything else beside the panel that moves still counts.
+    const panelDw = (panelAfter?.width ?? 0) - (panelBefore?.width ?? 0);
+    const yieldsToPanel = (dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      const panel = panelDw > 0 ? panelAfter : panelBefore;
+      if (!panel || Math.abs(panelDw) < 1 || Math.abs(dy) >= 1 || Math.abs(dh) >= 1 || (Math.abs(dx) >= 1 && Math.abs(dw) >= 1)) return false;
+      const [closed, open] = panelDw > 0 ? [beforeBox, afterBox] : [afterBox, beforeBox];
+      const gave = closed.x + closed.width - (open.x + open.width);
+      return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
+    };
+    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
       if (phase === "split" && intended !== undefined) {
         // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
         const sibling = element !== intended && element.parentElement === intended.parentElement;
@@ -1550,6 +1573,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
+      if (!element.contains(intended) && yieldsToPanel(dy, dx, dw, dh, beforeBox, afterBox)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
       const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
       if (follows && Math.abs(dx) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1 && relabelled(element)) return true;
@@ -1557,9 +1581,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
     };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
-      if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
+      if (!element) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
+      if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
       if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
@@ -2101,7 +2126,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!hasAnimatedAncestor(target, after.finiteAnimated)) finishedTargets.add(target);
     }
     for (const target of finishedTargets) {
-      if (hasAnimatedAncestor(target, after.finiteAnimated)) continue;
+      if (hasAnimatedAncestor(target, after.finiteAnimated) || hasAnimatedAncestor(target, after.layoutFiniteAnimated)) continue;
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
@@ -2140,7 +2165,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // 3. Detect JS / rAF height or transform transitions that stabilize for 2 consecutive frames.
     for (const [element, nowBox] of after.visibleBoxes) {
-      if (hasAnimatedAncestor(element, after.finiteAnimated) || hasAnimatedAncestor(element, before.finiteAnimated)) {
+      if (
+        hasAnimatedAncestor(element, after.finiteAnimated) ||
+        hasAnimatedAncestor(element, before.finiteAnimated) ||
+        hasAnimatedAncestor(element, after.layoutFiniteAnimated) ||
+        hasAnimatedAncestor(element, before.layoutFiniteAnimated)
+      ) {
         motionTrack.delete(element);
         continue;
       }
