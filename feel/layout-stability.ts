@@ -1540,6 +1540,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+      if (phase === "split" && intended !== undefined) {
+        // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
+        const sibling = element !== intended && element.parentElement === intended.parentElement;
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
+        return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
+      }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
@@ -1977,6 +1984,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     const boxDelta = (a: Box, b: Box) =>
       Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 
+    // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
+    // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
+    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const inOwnMove = (element: Element) => {
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        if (movingNow.has(node)) return true;
+        // The siblings a moving box pushes along are in its move too.
+        for (const sibling of node.parentElement?.children ?? []) if (movingNow.has(sibling)) return true;
+      }
+      return false;
+    };
+
     const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
@@ -2035,6 +2054,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const nowBorders = after.borders.get(element);
       if (!nowBox || !nowBorders) {
         postSettleWatches.delete(element);
+        continue;
+      }
+      if (inOwnMove(element)) {
+        // The declared move owns these frames, so the watch starts again from here and a snap when the move clears still counts.
+        watch.baselineBox = nowBox;
+        watch.baselineBorders = nowBorders;
+        watch.baselineSnapshot = after;
         continue;
       }
       observed.postSettle += 1;
@@ -2171,6 +2197,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /** One engine layout unit (1/64 px): a size re-measured by a single unit is rounding, and paints the same pixels. */
+  const LAYOUT_UNIT = 1 / 64;
   const rowParents = new Map<Element, number>();
   const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
 
@@ -2185,7 +2213,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if ([...finishing].some((target) => target === element || target.contains(element))) continue;
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
-        const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
+        const valuePx = Math.max(0, ...changes.filter((value) => value > LAYOUT_UNIT && value < 1));
         if (valuePx > 0) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }
@@ -2257,7 +2285,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
-      if (previous) {
+      if (previous && !scrolled(previous, sample)) {
         recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
         recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
       }
