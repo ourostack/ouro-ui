@@ -46,4 +46,14 @@ describe("avatar pictures", () => {
     expect(isPictureReady(`later-${READY_PICTURES - 1}`)).toBe(true);
     expect(isPictureKnown("later-0")).toBe(false);
   });
+
+  it("forgetting a ready picture releases its image and makes the address unknown", async () => {
+    const image = await settledImage();
+    rememberPicture("forgotten", image);
+    expect(isPictureReady("forgotten")).toBe(true);
+    forgetPicture("forgotten");
+    expect(isPictureReady("forgotten")).toBe(false);
+    expect(isPictureKnown("forgotten")).toBe(false);
+    expect(image.getAttribute("src")).toBeNull();
+  });
 });

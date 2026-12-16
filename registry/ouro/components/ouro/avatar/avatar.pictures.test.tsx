@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
-import { markPicturesReady } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { isPictureKnown, markPicturesReady } from "@/registry/ouro/lib/ouro/avatar-pictures";
 
 // A 2x2 PNG that always loads, and one that never does.
 const photo =
@@ -106,6 +106,21 @@ describe("Avatar with pictures the app marked ready", () => {
     expect(avatar.querySelector("img")).toBeNull();
     expect(drawn(avatar)).toBe("AL");
     await expect.poll(() => avatar.getAttribute("data-image")).toBe("error");
+  });
+});
+
+describe("Avatar whose ready picture later fails", () => {
+  it("falls back to the initials and forgets the picture when its image errors", async () => {
+    const src = await freshPicture();
+    markPicturesReady([await settled(src)]);
+    const avatar = firstPaint(src);
+    const img = avatar.querySelector("img")!;
+    expect(avatar.getAttribute("data-image")).toBe("loaded");
+    flushSync(() => img.dispatchEvent(new Event("error")));
+    expect(avatar.getAttribute("data-image")).toBe("error");
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(drawn(avatar)).toBe("AL");
+    expect(isPictureKnown(src)).toBe(false);
   });
 });
 
