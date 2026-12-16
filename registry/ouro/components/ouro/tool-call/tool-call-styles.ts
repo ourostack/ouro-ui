@@ -119,7 +119,7 @@ const statusCellClass = "flex h-ouro-11 items-center self-start sm:pointer-fine:
 const iconClass = "size-ouro-4 shrink-0";
 
 /** @internal */
-const nameClass = "shrink-0 font-medium text-foreground";
+const nameClass = "min-w-0 truncate font-medium text-foreground";
 
 /**
  * The arguments' summary, in the code font, cut short with an ellipsis on one line.
