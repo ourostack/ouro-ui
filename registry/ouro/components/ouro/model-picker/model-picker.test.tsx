@@ -502,24 +502,21 @@ describe("ModelPicker search", () => {
   });
   it("opens a row's list toward the side of the window with room, whichever side its button is on", async () => {
     const many: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
-    const sideOf = async (justify: string) => {
-      const { host, trigger } = await render(
-        <div style={{ display: "flex", justifyContent: justify }}>
-          <ModelPicker label="Model" models={many} defaultValue="m0" />
-        </div>,
-      );
-      host.style.maxWidth = "240px";
-      host.style.marginLeft = justify === "flex-end" ? "auto" : "";
+    const sideOf = async (near: "start" | "end") => {
+      const { trigger } = await render(<ModelPicker label="Model" models={many} defaultValue="m0" />);
       await open(trigger());
+      const row = rowFor("model")!;
+      const width = document.documentElement.clientWidth;
+      const [left, right] = near === "start" ? [10, 60] : [width - 60, width - 10];
+      row.getBoundingClientRect = () => new DOMRect(left, 0, right - left, 40);
       await openRow("model");
-      await expect.poll(() => popups().length).toBeGreaterThan(1);
       const side = popups()[1]!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!.dataset.side;
       await userEvent.keyboard("{Escape}{Escape}");
       await closed();
       return side;
     };
-    expect(await sideOf("flex-start")).toBe("inline-end");
-    expect(await sideOf("flex-end")).toBe("inline-start");
+    expect(await sideOf("start")).toBe("inline-end");
+    expect(await sideOf("end")).toBe("inline-start");
   });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
