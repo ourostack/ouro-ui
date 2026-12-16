@@ -2,4 +2,4 @@ ceiling-raise: home initial JavaScript, gzip bytes +4 MessageList defers pinned 
 
 ceiling-raise: nautilus initial JavaScript, gzip bytes +4 The same MessageList pinned tail-append deferral and fast paths on the nautilus page: 302,691 bytes in the same run, 4 over the ceiling of 302,687.[^port12]
 
-[^port12]: https://github.com/ourostack/ouro-ui/actions/runs/49868043005/job/153678697008 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49868043005/job/153678697008) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const lastSlotOf =/)
+[^port12]: registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const lastSlotOf =/)
