@@ -1035,19 +1035,21 @@ describe("Tabs as links", () => {
     const { host, rerender } = await render(narrow(<Tabs label="Sections" items={many} currentPath="/s/9" />));
     const list = host.querySelector<HTMLElement>("ul")!;
     expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
-    expect(list.scrollLeft).toBeGreaterThan(0);
+    await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
     expect(inView(host)).toBe(true);
     // Back to the first link, which sits before the row's scrolled edge.
     await rerender(narrow(<Tabs label="Sections" items={many} currentPath="/s/0" />));
-    expect(list.scrollLeft).toBe(0);
+    await expect.poll(() => list.scrollLeft).toBe(0);
     expect(inView(host)).toBe(true);
     // A link already in view leaves the row where it is.
     await rerender(narrow(<Tabs label="Sections" items={many} currentPath="/s/1" />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(list.scrollLeft).toBe(0);
     const rtl = await render(<div dir="rtl">{narrow(<Tabs label="Sections" items={many} currentPath="/s/9" />)}</div>);
-    expect(rtl.host.querySelector("ul")!.scrollLeft).toBeLessThan(0);
+    await expect.poll(() => rtl.host.querySelector("ul")!.scrollLeft).toBeLessThan(0);
     expect(inView(rtl.host)).toBe(true);
     const none = await render(narrow(<Tabs label="Sections" items={many} currentPath="/elsewhere" />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(none.host.querySelector("ul")!.scrollLeft).toBe(0);
   });
 
