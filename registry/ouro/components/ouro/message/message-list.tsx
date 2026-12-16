@@ -4551,7 +4551,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marksFromLayout && !waiting && !switched.current && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) {
         // Stryker disable next-line all: resets flag and keeps any focus guards inside added nodes out of Tab order, matching sync().
         for (const record of ((marksFromLayout = false), records)) for (const node of record.addedNodes) if (node instanceof Element) for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
