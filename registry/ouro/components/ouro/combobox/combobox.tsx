@@ -820,6 +820,19 @@ function KeepPageExposed({ input, list }: { input: RefObject<HTMLElement | null>
 }
 
 /** The popup under (or over) the input, on wider screens and with a mouse. */
+let sideOffsetKey: string | undefined;
+let sideOffsetPx = 0;
+/** Half a rem, the popup's gap from the field, read again only when the page's density, classes, inline text size or window width (where the type step follows it) change. */
+function comboboxSideOffset(): number {
+  const html = document.documentElement;
+  const key = `${html.className}|${html.getAttribute("data-density")}|${html.style.fontSize}|${innerWidth}`;
+  if (key !== sideOffsetKey) {
+    sideOffsetKey = key;
+    sideOffsetPx = parseFloat(getComputedStyle(html).fontSize) / 2;
+  }
+  return sideOffsetPx;
+}
+
 function Popup({ input, loading, children }: { input: RefObject<HTMLElement | null>; loading: boolean | undefined; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("Combobox", true);
   const list = useRef<HTMLDivElement>(null);
@@ -830,7 +843,7 @@ function Popup({ input, loading, children }: { input: RefObject<HTMLElement | nu
     <BaseCombobox.Portal {...portal} data-ouro="combobox-portal" className="relative isolate z-[calc(var(--ouro-layer)+1000)]">
       <PortalScope>
         <KeepPageExposed input={input} list={list} />
-        <BaseCombobox.Positioner ref={positionerRef} sideOffset={() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 2} positionMethod={floatingPositionMethod} className="outline-none">
+        <BaseCombobox.Positioner ref={positionerRef} sideOffset={comboboxSideOffset} positionMethod={floatingPositionMethod} className="outline-none">
           <BaseCombobox.Popup data-ouro="combobox-popup" aria-busy={loading || undefined} className={popupClass}>
             {children}
           </BaseCombobox.Popup>
