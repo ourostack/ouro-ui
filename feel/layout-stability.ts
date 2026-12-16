@@ -1171,7 +1171,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
-    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
@@ -1882,18 +1882,32 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
+    const drifted = (first: Box, second: Box): boolean =>
+      Math.abs(first.x - second.x) > 0.5 ||
+      Math.abs(first.y - second.y) > 0.5 ||
+      Math.abs(first.width - second.width) > 0.5 ||
+      Math.abs(first.height - second.height) > 0.5;
     const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+      if (drifted(first, again)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
+        if (drifted(first, again)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      const move = (box: Box, from: Box, to: Box): Box => {
+        const sx = from.width > 0 ? to.width / from.width : 1;
+        const sy = from.height > 0 ? to.height / from.height : 1;
+        return {
+          x: to.x + (box.x - from.x) * sx,
+          y: to.y + (box.y - from.y) * sy,
+          width: box.width * sx,
+          height: box.height * sy,
+        };
+      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {
