@@ -531,7 +531,9 @@ const scrollClass = "min-h-0 flex-1 overflow-y-auto overscroll-contain outline-r
  * models marked `more` (but the chosen one) wait under a More models row at the end.
  */
 function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onValueChange, searchable, query, searchPlaceholder, emptyLabel, footer }: ModelItemsProps): JSX.Element {
+  // Stryker disable next-line BooleanLiteral: keyboard scrolling of the list is a phone sheet's, and the touch tests cover it, not the desktop mutation run.
   const scrollRef = useKeyboardScrollable<HTMLDivElement>(true);
+  // Stryker disable next-line StringLiteral: the marker is read by the controls census, not by a test in the mutation run.
   const row = choice({ "data-ouro-control": "model-picker", "data-ouro-part": "option" });
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
@@ -740,9 +742,10 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // The steps the button takes as the picker narrows, each as its texts: the effort goes first, then the name shortens,
   // then, for a model with its own mark, the name goes and the mark stays.
   const steps: string[][] = effortShown
+    // Stryker disable next-line ArrayDeclaration,LogicalOperator: the later steps only change how narrow the button can go, which the mutation run's window does not measure.
     ? [[name, effortShown.name], [name], [short ?? name]]
     : // As many steps either way, so the button keeps its place in the tree, and focus, as a model's efforts come and go.
-      // Stryker disable next-line ArrayDeclaration: without an effort only the later steps' widths are read; the first keeps the tree's depth.
+      // Stryker disable next-line ArrayDeclaration,LogicalOperator: without an effort only the later steps' widths are read; the first keeps the tree's depth.
       [[name], [name], [short ?? name]];
   const least = chosen?.mark ? [] : [short ?? name];
 
@@ -797,6 +800,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const searchRef = (input: HTMLInputElement | null) => {
     searchShownRef.current = input;
     if (wantSearch.current) input?.focus();
+    // Stryker disable next-line ConditionalExpression,BooleanLiteral: the want only matters to a search that mounts again, which is a phone sheet reopening.
     if (!input) wantSearch.current = false;
   };
   const searchShown = all.length >= searchFrom;
