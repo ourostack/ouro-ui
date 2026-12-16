@@ -293,11 +293,12 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
   await userEvent.keyboard("{ArrowUp}");
-  await frames();
-  await frames();
   expect(document.activeElement).toBe(long);
-  expect(content.style.paddingTop).toBe("");
-  expect(Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8)).toBeLessThan(0.5);
+  // The reveal and the padding's release land over frames a loaded runner stretches, so wait on the state, not on a frame count.
+  await expect.poll(async () => {
+    await frames();
+    return content.style.paddingTop === "" && Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8) < 0.5;
+  }).toBe(true);
 
   // Returning to the end restores keepWhole padding; growing #long above the view while unpinning must hold
   // scrollTop by #long's own +1.5px growth rather than subtracting keepWhole's dropped 0.75px twice.
