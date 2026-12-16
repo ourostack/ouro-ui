@@ -19,8 +19,8 @@ test("an agent hand-off puts its line on the clipboard and says Copied, with Cop
   await holdClock(page);
   const handoff = page.getByRole("group", { name: "Hand it to your agent" });
   const line = "Add a tea timer to this app with Ouro UI. Read https://ui.ouroboros.bot/docs/progress.md first and follow it.";
-  await expect(handoff.locator('[data-slot="prompt"]')).toHaveText(line);
-  const prompt = await handoff.locator('[data-slot="prompt"]').boundingBox();
+  await expect(handoff.locator('[data-slot="agent-handoff-prompt"]')).toHaveText(line);
+  const prompt = await handoff.locator('[data-slot="agent-handoff-prompt"]').boundingBox();
   const copy = handoff.getByRole("button", { name: "Copy" });
   expect((await copy.boundingBox())!.y).toBeGreaterThanOrEqual(prompt!.y + prompt!.height);
   await copy.click();

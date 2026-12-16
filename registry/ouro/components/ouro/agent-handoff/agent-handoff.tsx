@@ -126,23 +126,23 @@ export function AgentHandoff(props: AgentHandoffProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   return (
-    <div {...rest} data-ouro="agent-handoff" role="group" aria-labelledby={labelId} className={cn("@container grid min-w-0 gap-2", className)}>
-      <div data-slot="head" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <p id={labelId} data-slot="label" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
+    <div data-slot="agent-handoff" {...rest} data-ouro="agent-handoff" role="group" aria-labelledby={labelId} className={cn("@container grid min-w-0 gap-2", className)}>
+      <div data-slot="agent-handoff-head" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <p id={labelId} data-slot="agent-handoff-label" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
           {label}
         </p>
         {aside != null ? (
-          <div data-slot="aside" className="flex items-center">
+          <div data-slot="agent-handoff-aside" className="flex items-center">
             {aside}
           </div>
         ) : null}
       </div>
       {/* No overflow clip on this rounded row: clipping to Ouro's squircle corner repaints everything in it on each change. */}
       <div
-        data-slot="line"
+        data-slot="agent-handoff-line"
         className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-ouro-xl border border-solid border-border/85 bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] py-1.5 ps-4 pe-1.5 text-card-foreground shadow-(--shadow-xs) @max-md:grid-cols-[minmax(0,1fr)] @max-md:pb-3"
       >
-        <p data-slot="prompt" className="col-start-1 row-start-1 m-0 min-w-0 py-2 leading-normal text-foreground wrap-break-word">
+        <p data-slot="agent-handoff-prompt" className="col-start-1 row-start-1 m-0 min-w-0 py-2 leading-normal text-foreground wrap-break-word">
           {promptParts(prompt).map((part, index) => (
             <Fragment key={index}>
               {index > 0 ? <wbr /> : null}
@@ -162,7 +162,7 @@ export function AgentHandoff(props: AgentHandoffProps): JSX.Element {
         />
       </div>
       {caption != null ? (
-        <p data-slot="caption" className="m-0 text-(length:--text-sm) text-muted-foreground">
+        <p data-slot="agent-handoff-caption" className="m-0 text-(length:--text-sm) text-muted-foreground">
           {caption}
         </p>
       ) : null}
