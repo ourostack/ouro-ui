@@ -1564,6 +1564,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      if (phase === "split" && intended !== undefined && intended.matches('[data-ouro="composer"]')) {
+        // A composer's own edge sets its height: the box and the text in it take the new height and keep their sides and width.
+        return (element === intended || (intended.contains(element) && element.matches('textarea, [data-ouro-part="editor"]'))) && Math.abs(dx) < 1 && Math.abs(dw) < 1;
+      }
       if (phase === "split" && intended !== undefined) {
         // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
         const sibling = element !== intended && element.parentElement === intended.parentElement;
