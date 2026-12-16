@@ -47,5 +47,8 @@ describe("Composer reading its box", () => {
     const editor = await box();
     editor.innerHTML = '<p>a<br>b</p><p>c</p><p><span data-ouro-markdown="![x](y)"></span>d</p>';
     expect(editor.value).toBe("a\nb\nc\n![x](y)d");
+    // A paragraph that carries its own Markdown reads as that Markdown, not as the text it draws.
+    editor.innerHTML = '<p data-ouro-markdown="![x](y)">x</p>';
+    expect(editor.value).toBe("![x](y)");
   });
 });
