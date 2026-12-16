@@ -23,7 +23,6 @@
   ],
   "unnamed": {
     "a2ui-surface": 1,
-    "accordion": 6,
     "agent-handoff": 1,
     "agent-presence": 11,
     "app-window": 4,
@@ -45,7 +44,6 @@
     "color-scheme-toggle": 2,
     "combobox": 32,
     "command": 23,
-    "composed-surface": 8,
     "composer": 24,
     "confirm-dialog": 1,
     "conversation-find": 1,
@@ -70,7 +68,6 @@
     "image-field": 15,
     "inspector": 22,
     "install-prompt": 2,
-    "item": 8,
     "item-group": 4,
     "kbd": 3,
     "level-meter": 4,
@@ -111,7 +108,6 @@
     "stack": 1,
     "stacked-layout": 5,
     "sync-status": 6,
-    "tab-bar": 8,
     "table": 13,
     "text-area": 3,
     "thread-layout": 4,
@@ -122,7 +118,6 @@
     "toggle-group": 4,
     "toolbar": 5,
     "touch-target": 1,
-    "typing-indicator": 7,
     "unread-dot": 4
   }
 }
