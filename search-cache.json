@@ -1,37 +1,4 @@
 {
-  "spoonjoy/spoonjoy-v2": {
-    "defineCommand": {
-      "commit": "f5133ed9f682cc3bcda76114645e657546ed815d",
-      "at": "2026-12-16T21:19:41.765Z",
-      "total": 5,
-      "paths": [
-        "app/lib/ouro/ax/ax-command.ts",
-        "scripts/ouro/ax/xray.kit.mts",
-        "scripts/ouro/ax/xray.ts",
-        "tools/ouro-actions/ouro-actions.mts",
-        "app/lib/ouro/ax/ax-moved.d.ts"
-      ]
-    },
-    "bindAx": {
-      "commit": "f5133ed9f682cc3bcda76114645e657546ed815d",
-      "at": "2026-12-16T21:19:48.194Z",
-      "total": 4,
-      "paths": [
-        "app/lib/ouro/ax/component.ts",
-        "actions/generated/web.ts",
-        "scripts/ouro/ax/xray.ts",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
-    },
-    "ax-mcp": {
-      "commit": "f5133ed9f682cc3bcda76114645e657546ed815d",
-      "at": "2026-12-16T21:19:54.701Z",
-      "total": 1,
-      "paths": [
-        "app/lib/ouro/ax/ax-claims.ts"
-      ]
-    }
-  },
   "spoonjoy/spoonjoy-apple": {
     "OuroButton": {
       "commit": "5ce2dd64da837483c4151e5dad3e569ccd696306",
@@ -280,52 +247,6 @@
     "\"import OuroAX\"": {
       "commit": "8eb5861ddb0c59478457794fbb238f7dd9c80f4a",
       "at": "2026-12-16T07:17:07.046Z",
-      "total": 0,
-      "paths": []
-    }
-  },
-  "ourostack/ouroboros": {
-    "components/ouro/": {
-      "commit": "ea73be87aa05ae0bf2a5c5945cb72af79965cca4",
-      "at": "2026-12-16T20:19:07.399Z",
-      "total": 4,
-      "paths": [
-        "deploy/eval/u/build/kit-config.mjs",
-        "deploy/eval/u/results/k1-package.json",
-        "deploy/eval/u/results/ouro-baseline-summary.json",
-        "deploy/eval/u/results/ouro-rewrite.json"
-      ]
-    },
-    "\"ouro-ui-core\"": {
-      "commit": "ea73be87aa05ae0bf2a5c5945cb72af79965cca4",
-      "at": "2026-12-16T20:19:57.697Z",
-      "total": 18,
-      "paths": [
-        "docs/bundle-declared-tools.md",
-        "src/repertoire/mcp-declared-tools.ts",
-        "engine/crates/ouro-cli/src/ax.rs",
-        "docs/audits/2026-12-07-owned-dependencies-audit.md",
-        "engine/actions/package.json",
-        "docs/rfc/0001-ouroboros-v2-rust-engine.md",
-        "engine/crates/ouro-cli/src/lib.rs",
-        "engine/crates/ouro-daemon/src/composed_ui.rs",
-        "tools/ouro-actions/ouro-actions.mts",
-        "engine/senses/sense-teams/src/outbound.rs",
-        "engine/senses/sense-imessage/src/outbound.rs",
-        "engine/senses/sense-telegram/src/outbound.rs",
-        "tools/ouro-actions/actions.claims.json",
-        "deploy/eval/u/results/ouro-rewrite.json",
-        "src/__tests__/repertoire/fixtures/declared-tools/SOURCE.md",
-        "engine/crates/ouro-cli/tests/ax_conformance.rs",
-        "engine/crates/ouro-sense-host/tests/choice_card.rs",
-        "engine/actions/package-lock.json"
-      ]
-    }
-  },
-  "ourostack/factory": {
-    "components/ouro/": {
-      "commit": "b99e14aa6ef1fc5750e526ca1ff742d8ead64376",
-      "at": "2026-12-16T21:28:42.198Z",
       "total": 0,
       "paths": []
     }
