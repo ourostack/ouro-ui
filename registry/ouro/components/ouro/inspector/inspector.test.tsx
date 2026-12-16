@@ -1922,6 +1922,7 @@ describe("Inspector", () => {
       // Opened synchronously, so the check runs before the frame in which a layer with nothing to fade drops its entering state.
       flushSync(() => setOpen(true));
       const opened = layer()!;
+      expect(opened.getAttribute("data-starting-style")).toBe("");
       if (reduced) {
         await expectNoMotion(opened, { stem: "inspector", state: "data-starting-style", reduced });
         // Nothing moves: no transform runs on any outline either.
