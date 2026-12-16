@@ -40,7 +40,7 @@ export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "caps
  */
 export const gatedMotion = {
   motionSettleJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
@@ -73,7 +73,7 @@ export const gatedMotion = {
  */
 export const gatedStability = {
   bootGeometryJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip",
     "button", "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox",
     "checkbox-group", "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle",
@@ -94,7 +94,7 @@ export const gatedStability = {
     "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
   ],
   bootScrollJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio", "attachment",
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio", "attachment",
     "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",

@@ -101,8 +101,7 @@ interface Receipt {
   dismissChanged: () => void;
 }
 
-const idle: Receipt = { key: null, names: undefined, register: () => () => {}, setPending: () => {}, dismissChanged: () => {} };
-const ReceiptContext = createContext<Receipt>(idle);
+const ReceiptContext = createContext<Receipt | null>(null);
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
@@ -179,7 +178,6 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const setPending = useCallback(
     (id: string, on: boolean) =>
       setPendingSet((current) => {
-        if (current.has(id) === on) return current;
         const next = new Set(current);
         if (on) next.add(id);
         else next.delete(id);
@@ -317,7 +315,11 @@ function inView(entry: IntersectionObserverEntry): boolean {
 export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Element {
   const { name, before, after, isEqual = sameValue, children, className } = props;
   const receipt = useContext(ReceiptContext);
-  const { key, names, register, setPending, dismissChanged } = receipt;
+  const key = receipt?.key ?? null;
+  const names = receipt?.names;
+  const register = receipt?.register;
+  const setPending = receipt?.setPending;
+  const dismissChanged = receipt?.dismissChanged;
   const id = useId();
   const reduced = useReducedMotion();
   const element = useRef<HTMLDivElement>(null);
@@ -327,7 +329,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   const replayed = !changed || reduced || shown === key;
   const highlighted = changed && replayed;
 
-  useEffect(() => register(id, { element: element.current!, changed }), [register, id, changed]);
+  useEffect(() => register?.(id, { element: element.current!, changed }), [register, id, changed]);
 
   // The wash is drawn first, then fades: reading the style settles the first one, so setting data-faded is a transition.
   useEffect(() => {
@@ -340,8 +342,8 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
 
   useEffect(() => {
     if (changed && !replayed) {
-      setPending(id, true);
-      return () => setPending(id, false);
+      setPending!(id, true);
+      return () => setPending!(id, false);
     }
   }, [changed, replayed, id, setPending]);
 
@@ -384,7 +386,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   useEffect(() => {
     const previous = last.current;
     last.current = { key, after, changed };
-    if (previous.changed && previous.key === key && !isEqual(previous.after, after)) dismissChanged();
+    if (previous.changed && previous.key === key && !isEqual(previous.after, after)) dismissChanged!();
   });
 
   const finish = () => {

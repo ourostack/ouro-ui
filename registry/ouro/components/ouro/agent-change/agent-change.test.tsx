@@ -248,14 +248,40 @@ describe("AgentChange", () => {
     // @ts-expect-error text is not a field.
     await render(<AgentChange change={{ ...textSize, text: "Text size set to Large" }} onDismiss={() => {}} />);
     await render(<AgentChange change={{ summary: " ", by: "Your agent" }} onDismiss={() => {}} />);
+    await render(<AgentChange change={textSize} onDismiss={() => {}} className="bg-red-500" />);
     const said = warn.mock.calls.map((call: unknown[]) => String(call[0]));
     expect(said).toEqual(
       expect.arrayContaining([
         "[ouro-ui] AgentChange: onClose is not a prop; dismissing is onDismiss. Fix: <AgentChange onDismiss={(kind) => setChange(null)}>.",
         "[ouro-ui] AgentChange: change.text is not a field; what changed is summary. Fix: change={{ summary, by }}.",
         "[ouro-ui] AgentChange: change.summary is empty; name the setting, as in 'Text size set to Large'. Fix: <AgentChange change={{ summary: 'Text size set to Large', by: 'Your agent' }}>.",
+        '[ouro-ui] AgentChange: "bg-red-500" sets appearance, and className is for layout only. Fix: remove "bg-red-500"; AgentChange sets its own look from the theme.',
       ]),
     );
+  });
+
+  it("replays after the hold and cancels its timer on unmount when IntersectionObserver is unavailable", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("IntersectionObserver", undefined);
+    try {
+      const clearSpy = vi.spyOn(globalThis, "clearTimeout");
+      const first = await render(<Pane />);
+      expect(field("Text size").value).toBe("medium");
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(field("Text size").value).toBe("large");
+      await first.rerender(null);
+
+      clearSpy.mockClear();
+      const second = await render(<Pane />);
+      expect(field("Text size").value).toBe("medium");
+      await second.rerender(null);
+      expect(clearSpy).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("replays only the targets the receipt names, and every one it names", async () => {
