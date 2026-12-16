@@ -508,6 +508,7 @@ describe("ModelPicker search", () => {
           <ModelPicker label="Model" models={many} defaultValue="m0" />
         </div>,
       );
+      host.style.maxWidth = "240px";
       host.style.marginLeft = justify === "flex-end" ? "auto" : "";
       await open(trigger());
       await openRow("model");
