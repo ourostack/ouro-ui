@@ -24,6 +24,7 @@ afterEach(async ({ task }) => {
         `scroller=${scroller ? `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.clientHeight}` : "none"}`,
     );
   }
+  frameBails = 0;
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
@@ -2696,6 +2697,17 @@ describe("MessageList windowing", () => {
     expect(older().length).toBeLessThanOrEqual(OLDER_CHUNK);
     frames.release();
     await settle(scroller);
+    // The drip draws a chunk a frame, so a runner whose frames stall can read as settled before the band has filled.
+    await expect
+      .poll(() => {
+        try {
+          expectBand(scroller, [199]);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .toBe(true);
     expectBand(scroller, [199]);
     expect(older().length).toBeGreaterThan(OLDER_CHUNK);
   });
