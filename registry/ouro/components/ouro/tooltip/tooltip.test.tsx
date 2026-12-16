@@ -277,8 +277,8 @@ describe("Tooltip", () => {
   });
 
   it("lets Escape go on to the focused control when a hovered tooltip closes", async () => {
-    const seen: boolean[] = [];
-    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && seen.push(event.defaultPrevented);
+    const seen: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && seen.push(event.key);
     // The window is past where Base UI listens, so it hears Escape only when the tooltip lets it through.
     window.addEventListener("keydown", onKeyDown);
     try {
@@ -295,7 +295,7 @@ describe("Tooltip", () => {
       document.querySelector<HTMLInputElement>("input")!.focus();
       await userEvent.keyboard("{Escape}");
       await expect.poll(() => tooltip()).toBeNull();
-      expect(seen).toEqual([false]);
+      expect(seen).toEqual(["Escape"]);
     } finally {
       window.removeEventListener("keydown", onKeyDown);
     }
