@@ -654,6 +654,16 @@ describe("Menu items", () => {
     expect(name.element().getAttribute("aria-checked")).toBe("false");
   });
 
+  it("omits the radio group label when none is given", async () => {
+    await openDropdown(
+      {},
+      <MenuRadioGroup defaultValue="name">
+        <MenuRadioItem value="name">Name</MenuRadioItem>
+      </MenuRadioGroup>,
+    );
+    expect(document.querySelector('[data-slot="menu-label"]')).toBeNull();
+  });
+
   it("indents every item when the menu has checkbox or radio items, so labels line up", async () => {
     await openDropdown(
       {},

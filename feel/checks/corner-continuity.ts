@@ -19,6 +19,8 @@ export type CornerShapeKind = "round" | "squircle" | "auto";
 export type ShadowZone = "outer" | "inner" | "both";
 export type CutoffAxis = "horizontal" | "vertical";
 export type CutoffDirection = "outward-clip" | "inward-cutout";
+export type TargetCoveragePolicy = "required" | "optional";
+export type TargetCoverageStatus = "measured" | "unmeasured" | "intentionally-skipped";
 
 /** Per-corner radii in CSS pixels. */
 export interface CornerRadii {
@@ -42,8 +44,16 @@ export interface CornerContinuityTarget {
   corners?: readonly CornerName[] | undefined;
   /** Expected corner curve geometry. Defaults to `"round"`. */
   shape?: CornerShapeKind | undefined;
-  /** Which checks to run for this target. Defaults to both enabled. */
+  /** Which checks to run for this target. Setting `false` is an explicit intentional skip. Defaults to both enabled. */
   checks?: { shadow?: boolean | undefined; border?: boolean | undefined } | undefined;
+  /**
+   * Coverage contract for enabled checks on this target.
+   * - `"required"` (default): every enabled measure must measure `>= 1` corner (or all corners with `requireAllCorners`).
+   * - `"optional"`: absent shadow/border ink is recorded as an intentional skip, while hard geometry/bounds errors still fail completeness.
+   */
+  coverage?: TargetCoveragePolicy | undefined;
+  /** When true, every corner in `corners` must be measured for this target to count as complete. */
+  requireAllCorners?: boolean | undefined;
   /** Shadow zones to inspect: outside/spandrel, inside the rounded corner, or both. Defaults to `"both"`. */
   shadowZone?: ShadowZone | undefined;
   /** CSS pixels outside the border box to inspect for shadow continuity. */
@@ -70,6 +80,8 @@ export interface CornerContinuityOptions {
   minMissingArcFraction?: number | undefined;
   /** Minimum border coverage ratio relative to straight-edge stroke to count an arc angle as intact. Defaults to 0.24. */
   minArcCoverageRatio?: number | undefined;
+  /** When true, every requested corner of every required target must be measured for completeness. Defaults to `false`. */
+  requireAllCorners?: boolean | undefined;
 }
 
 /** One detected shadow-cutoff or border-arc discontinuity finding. */
@@ -109,11 +121,36 @@ export interface CornerContinuitySkipped {
   reason: string;
 }
 
+/** Per-target coverage record for one measure. */
+export interface CornerContinuityTargetCoverage {
+  target: string;
+  measuredCorners: number;
+  requestedCorners: number;
+  status: TargetCoverageStatus;
+  reason?: string;
+}
+
+/** Per-measure target-level completeness summary. */
+export interface CornerContinuityMeasureCompleteness {
+  /** True only when at least one required target was requested and zero required targets went unmeasured. */
+  complete: boolean;
+  requestedTargets: number;
+  measuredTargets: number;
+  unmeasuredTargets: number;
+  intentionallySkippedTargets: number;
+  unmeasuredTargetIds: string[];
+  targets: CornerContinuityTargetCoverage[];
+}
+
 /** Full result returned by {@link measureCornerContinuity}. */
 export interface CornerContinuityResult {
-  /** Per-measure finding counts; a measure with zero measured corners is omitted (never reported as clean `0`). */
+  /**
+   * Per-measure finding counts. When any required target is unmeasured:
+   * - Clean `0` is withheld (omitted) so an incomplete run can never pass as clean.
+   * - Real positive findings (`> 0`) are preserved alongside `unmeasured[measure]`.
+   */
   measures: Partial<Record<CornerContinuityMeasure, number>>;
-  /** Reason a measure could not be judged when omitted from `measures`. */
+  /** Reason a measure could not be judged completely (set both when 0 targets measured and when any required target was skipped). */
   unmeasured: Partial<Record<CornerContinuityMeasure, string>>;
   /** All detected continuity defects, ordered deterministically by target, corner, measure, zone, axis. */
   findings: CornerContinuityFinding[];
@@ -121,12 +158,13 @@ export interface CornerContinuityResult {
   visibility: CornerVisibility[];
   /** Count of corners that passed positive visibility and were judged per measure. */
   measuredCorners: Record<CornerContinuityMeasure, number>;
+  /** Target-level completeness per measure, distinguishing intentional skips from unmeasured gaps. */
+  completeness: Record<CornerContinuityMeasure, CornerContinuityMeasureCompleteness>;
   /** Per-corner reasons when a measure could not be judged on a corner. */
   skipped: CornerContinuitySkipped[];
 }
 
 type Rgb = [number, number, number];
-
 type ResolvedOptions = { [K in keyof CornerContinuityOptions]-?: NonNullable<CornerContinuityOptions[K]> };
 
 const ALL_CORNERS: readonly CornerName[] = ["tl", "tr", "br", "bl"];
@@ -140,6 +178,7 @@ const DEFAULTS: ResolvedOptions = {
   minKinkRatio: 2.2,
   minMissingArcFraction: 0.14,
   minArcCoverageRatio: 0.24,
+  requireAllCorners: false,
 };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -948,6 +987,7 @@ export function measureCornerContinuity(
     minKinkRatio: userOptions.minKinkRatio ?? DEFAULTS.minKinkRatio,
     minMissingArcFraction: userOptions.minMissingArcFraction ?? DEFAULTS.minMissingArcFraction,
     minArcCoverageRatio: userOptions.minArcCoverageRatio ?? DEFAULTS.minArcCoverageRatio,
+    requireAllCorners: userOptions.requireAllCorners ?? DEFAULTS.requireAllCorners,
   };
 
   const findings: CornerContinuityFinding[] = [];
@@ -956,6 +996,24 @@ export function measureCornerContinuity(
   const measuredCorners: Record<CornerContinuityMeasure, number> = {
     cornerShadowCutoff: 0,
     cornerBorderGap: 0,
+  };
+  const emptyCompleteness = (reason?: string): CornerContinuityMeasureCompleteness => {
+    const entries: CornerContinuityTargetCoverage[] = (targets ?? []).map((target) => ({
+      target: target.id,
+      measuredCorners: 0,
+      requestedCorners: (target.corners ?? ALL_CORNERS).length,
+      status: "unmeasured",
+      ...(reason ? { reason } : {}),
+    }));
+    return {
+      complete: false,
+      requestedTargets: entries.length,
+      measuredTargets: 0,
+      unmeasuredTargets: entries.length,
+      intentionallySkippedTargets: 0,
+      unmeasuredTargetIds: entries.map((entry) => entry.target),
+      targets: entries,
+    };
   };
 
   if (
@@ -973,6 +1031,7 @@ export function measureCornerContinuity(
       findings,
       visibility,
       measuredCorners,
+      completeness: { cornerShadowCutoff: emptyCompleteness(reason), cornerBorderGap: emptyCompleteness(reason) },
       skipped,
     };
   }
@@ -985,21 +1044,50 @@ export function measureCornerContinuity(
       findings,
       visibility,
       measuredCorners,
+      completeness: { cornerShadowCutoff: emptyCompleteness(), cornerBorderGap: emptyCompleteness() },
       skipped,
     };
   }
 
-  let wantsShadow = false;
-  let wantsBorder = false;
+  const coverageRecords: Record<CornerContinuityMeasure, CornerContinuityTargetCoverage[]> = {
+    cornerShadowCutoff: [],
+    cornerBorderGap: [],
+  };
+  let anyEnabledShadow = false;
+  let anyEnabledBorder = false;
 
   for (const target of targets) {
     const checkShadow = target.checks?.shadow ?? true;
     const checkBorder = target.checks?.border ?? true;
-    if (checkShadow) wantsShadow = true;
-    if (checkBorder) wantsBorder = true;
+    const isOptional = target.coverage === "optional";
+    const chosenCorners = target.corners ?? ALL_CORNERS;
+    const requireAll = target.requireAllCorners ?? options.requireAllCorners;
+    const neededCorners = chosenCorners.length === 0 ? 1 : requireAll ? chosenCorners.length : 1;
+
+    if (checkShadow) anyEnabledShadow = true;
+    else {
+      coverageRecords.cornerShadowCutoff.push({
+        target: target.id,
+        measuredCorners: 0,
+        requestedCorners: 0,
+        status: "intentionally-skipped",
+        reason: "disabled via target.checks.shadow = false",
+      });
+    }
+    if (checkBorder) anyEnabledBorder = true;
+    else {
+      coverageRecords.cornerBorderGap.push({
+        target: target.id,
+        measuredCorners: 0,
+        requestedCorners: 0,
+        status: "intentionally-skipped",
+        reason: "disabled via target.checks.border = false",
+      });
+    }
 
     const scale = target.scale ?? 1;
     const { box } = target;
+    // Hard geometry/bounds errors always mark enabled checks as unmeasured, even for optional targets.
     if (
       !Number.isFinite(scale) ||
       scale <= 0 ||
@@ -1011,8 +1099,14 @@ export function measureCornerContinuity(
       box.height < 12
     ) {
       const reason = "target box or scale is invalid or too small";
-      if (checkShadow) skipped.push({ target: target.id, corner: "all", measure: "cornerShadowCutoff", reason });
-      if (checkBorder) skipped.push({ target: target.id, corner: "all", measure: "cornerBorderGap", reason });
+      if (checkShadow) {
+        skipped.push({ target: target.id, corner: "all", measure: "cornerShadowCutoff", reason });
+        coverageRecords.cornerShadowCutoff.push({ target: target.id, measuredCorners: 0, requestedCorners: chosenCorners.length, status: "unmeasured", reason });
+      }
+      if (checkBorder) {
+        skipped.push({ target: target.id, corner: "all", measure: "cornerBorderGap", reason });
+        coverageRecords.cornerBorderGap.push({ target: target.id, measuredCorners: 0, requestedCorners: chosenCorners.length, status: "unmeasured", reason });
+      }
       continue;
     }
 
@@ -1022,20 +1116,35 @@ export function measureCornerContinuity(
     const bh = box.height * scale;
     if (bx < 0 || by < 0 || bx + bw > image.width || by + bh > image.height) {
       const reason = "target box extends outside image bounds";
-      if (checkShadow) skipped.push({ target: target.id, corner: "all", measure: "cornerShadowCutoff", reason });
-      if (checkBorder) skipped.push({ target: target.id, corner: "all", measure: "cornerBorderGap", reason });
+      if (checkShadow) {
+        skipped.push({ target: target.id, corner: "all", measure: "cornerShadowCutoff", reason });
+        coverageRecords.cornerShadowCutoff.push({ target: target.id, measuredCorners: 0, requestedCorners: chosenCorners.length, status: "unmeasured", reason });
+      }
+      if (checkBorder) {
+        skipped.push({ target: target.id, corner: "all", measure: "cornerBorderGap", reason });
+        coverageRecords.cornerBorderGap.push({ target: target.id, measuredCorners: 0, requestedCorners: chosenCorners.length, status: "unmeasured", reason });
+      }
       continue;
     }
 
     const radii = resolveRadii(target.radii, box);
-    const chosenCorners = target.corners ?? ALL_CORNERS;
+    let targetShadowMeasured = 0;
+    let targetBorderMeasured = 0;
+    let firstShadowSkip: string | undefined;
+    let firstBorderSkip: string | undefined;
 
     for (const corner of chosenCorners) {
       const radiusCss = radii[corner];
       if (radiusCss < options.minRadiusPx) {
         const reason = `corner radius ${round2(radiusCss)}px is below minimum ${options.minRadiusPx}px`;
-        if (checkShadow) skipped.push({ target: target.id, corner, measure: "cornerShadowCutoff", reason });
-        if (checkBorder) skipped.push({ target: target.id, corner, measure: "cornerBorderGap", reason });
+        if (checkShadow) {
+          skipped.push({ target: target.id, corner, measure: "cornerShadowCutoff", reason });
+          firstShadowSkip ??= reason;
+        }
+        if (checkBorder) {
+          skipped.push({ target: target.id, corner, measure: "cornerBorderGap", reason });
+          firstBorderSkip ??= reason;
+        }
         continue;
       }
 
@@ -1054,9 +1163,12 @@ export function measureCornerContinuity(
         innerShadowDelta = shadow.innerShadowDelta;
         if (shadow.measured) {
           measuredCorners.cornerShadowCutoff++;
+          targetShadowMeasured++;
           findings.push(...shadow.findings);
         } else {
-          skipped.push({ target: target.id, corner, measure: "cornerShadowCutoff", reason: shadow.reason ?? "unmeasured" });
+          const reason = shadow.reason ?? "unmeasured";
+          skipped.push({ target: target.id, corner, measure: "cornerShadowCutoff", reason });
+          firstShadowSkip ??= reason;
         }
       }
 
@@ -1066,9 +1178,12 @@ export function measureCornerContinuity(
         verticalBorderInk = border.verticalBorderInk;
         if (border.measured) {
           measuredCorners.cornerBorderGap++;
+          targetBorderMeasured++;
           if (border.finding) findings.push(border.finding);
         } else {
-          skipped.push({ target: target.id, corner, measure: "cornerBorderGap", reason: border.reason ?? "unmeasured" });
+          const reason = border.reason ?? "unmeasured";
+          skipped.push({ target: target.id, corner, measure: "cornerBorderGap", reason });
+          firstBorderSkip ??= reason;
         }
       }
 
@@ -1081,25 +1196,98 @@ export function measureCornerContinuity(
         verticalBorderInk,
       });
     }
+
+    const recordCoverage = (measure: CornerContinuityMeasure, count: number, firstSkip: string | undefined) => {
+      if (count >= neededCorners) {
+        coverageRecords[measure].push({
+          target: target.id,
+          measuredCorners: count,
+          requestedCorners: chosenCorners.length,
+          status: "measured",
+        });
+      } else if (isOptional && count === 0) {
+        coverageRecords[measure].push({
+          target: target.id,
+          measuredCorners: 0,
+          requestedCorners: chosenCorners.length,
+          status: "intentionally-skipped",
+          reason: firstSkip ?? "no visible ink on optional target",
+        });
+      } else {
+        const reason =
+          count > 0 && requireAll
+            ? `only ${count} of ${chosenCorners.length} requested corners measured (${firstSkip ?? "unmeasured"})`
+            : (firstSkip ?? "no corners could be measured");
+        coverageRecords[measure].push({
+          target: target.id,
+          measuredCorners: count,
+          requestedCorners: chosenCorners.length,
+          status: "unmeasured",
+          reason,
+        });
+      }
+    };
+
+    if (checkShadow) recordCoverage("cornerShadowCutoff", targetShadowMeasured, firstShadowSkip);
+    if (checkBorder) recordCoverage("cornerBorderGap", targetBorderMeasured, firstBorderSkip);
   }
+
+  const summarizeCompleteness = (measure: CornerContinuityMeasure): CornerContinuityMeasureCompleteness => {
+    const list = coverageRecords[measure];
+    const measuredTargets = list.filter((entry) => entry.status === "measured").length;
+    const unmeasuredList = list.filter((entry) => entry.status === "unmeasured");
+    const intentionallySkippedTargets = list.filter((entry) => entry.status === "intentionally-skipped").length;
+    const requestedTargets = measuredTargets + unmeasuredList.length;
+    return {
+      complete: requestedTargets > 0 && unmeasuredList.length === 0,
+      requestedTargets,
+      measuredTargets,
+      unmeasuredTargets: unmeasuredList.length,
+      intentionallySkippedTargets,
+      unmeasuredTargetIds: unmeasuredList.map((entry) => entry.target),
+      targets: list,
+    };
+  };
+
+  const completeness: Record<CornerContinuityMeasure, CornerContinuityMeasureCompleteness> = {
+    cornerShadowCutoff: summarizeCompleteness("cornerShadowCutoff"),
+    cornerBorderGap: summarizeCompleteness("cornerBorderGap"),
+  };
 
   const measures: Partial<Record<CornerContinuityMeasure, number>> = {};
   const unmeasured: Partial<Record<CornerContinuityMeasure, string>> = {};
 
-  const finalize = (measure: CornerContinuityMeasure, wanted: boolean) => {
-    if (!wanted) return;
-    if (measuredCorners[measure] > 0) {
-      measures[measure] = findings.filter((item) => item.measure === measure).length;
-    } else {
-      const firstReason = skipped.find((entry) => entry.measure === measure)?.reason ?? "no corners could be measured";
-      unmeasured[measure] = firstReason;
+  const finalize = (measure: CornerContinuityMeasure, anyEnabled: boolean) => {
+    if (!anyEnabled) return;
+    const comp = completeness[measure];
+    const findingCount = findings.filter((item) => item.measure === measure).length;
+
+    if (comp.complete) {
+      measures[measure] = findingCount;
+      return;
+    }
+
+    const gaps = comp.targets.filter((entry) => entry.status === "unmeasured");
+    const gapReason =
+      gaps.length === 0
+        ? (comp.targets.find((entry) => entry.reason)?.reason ?? "no corners could be measured")
+        : comp.measuredTargets === 0 && gaps.length === 1
+          ? (gaps[0]!.reason ?? "no corners could be measured")
+          : `${gaps.length} of ${comp.requestedTargets} requested targets unmeasured (${gaps
+              .map((entry) => `${entry.target}: ${entry.reason ?? "unmeasured"}`)
+              .join("; ")})`;
+
+    unmeasured[measure] = gapReason;
+    // Preserve real positive findings alongside completeness gaps, while withholding clean `0` whenever any requested target went unmeasured.
+    if (findingCount > 0) {
+      measures[measure] = findingCount;
     }
   };
 
-  finalize("cornerShadowCutoff", wantsShadow);
-  finalize("cornerBorderGap", wantsBorder);
+  finalize("cornerShadowCutoff", anyEnabledShadow);
+  finalize("cornerBorderGap", anyEnabledBorder);
 
-  return { measures, unmeasured, findings, visibility, measuredCorners, skipped };
+  return { measures, unmeasured, findings, visibility, measuredCorners, completeness, skipped };
 }
 
 /**
@@ -1109,7 +1297,12 @@ export function measureCornerContinuity(
 export function collectCornerContinuityTargets(
   root: ParentNode = document,
   selector = "[data-ouro]",
-  options: { minRadiusPx?: number | undefined; shadowZone?: ShadowZone | undefined; marginPx?: number | undefined } = {},
+  options: {
+    minRadiusPx?: number | undefined;
+    shadowZone?: ShadowZone | undefined;
+    marginPx?: number | undefined;
+    coverage?: TargetCoveragePolicy | undefined;
+  } = {},
 ): CornerContinuityTarget[] {
   const minRadius = options.minRadiusPx ?? DEFAULTS.minRadiusPx;
   const scale = typeof window !== "undefined" && window.devicePixelRatio ? window.devicePixelRatio : 1;
@@ -1151,6 +1344,7 @@ export function collectCornerContinuityTargets(
       shape,
       ...(options.shadowZone ? { shadowZone: options.shadowZone } : {}),
       ...(options.marginPx !== undefined ? { marginPx: options.marginPx } : {}),
+      ...(options.coverage ? { coverage: options.coverage } : {}),
       ...(maxBorderWidth > 0 ? { borderWidthPx: maxBorderWidth } : {}),
     });
   }
