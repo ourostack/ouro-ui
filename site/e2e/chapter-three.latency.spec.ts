@@ -29,6 +29,36 @@ async function giveOrder(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
+async function waitForScrollRest(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = scrollY;
+        let still = 0;
+        const step = () => {
+          if (Math.abs(scrollY - last) < 0.5) {
+            if (++still >= 3) return done();
+          } else {
+            last = scrollY;
+            still = 0;
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+}
+
+/**
+ * Sail again moves focus to the alarm and starts a smooth scroll up to the encounter after paint
+ * (chapter-three.tsx). Wait for both before opening the non-modal Orders menu, or the delayed
+ * focus move closes and detaches the menu mid-click (#4611).
+ */
+async function waitForSailAgain(page: Page): Promise<void> {
+  await expect(alarm(page)).toBeFocused();
+  await waitForScrollRest(page);
+}
+
 /** Up, the deck lamp, and the organ: the saloon offers the way on. None of it raises a toast, so no press pays for one leaving (#1484). */
 async function finish(page: Page): Promise<void> {
   if (!(await saloon(page).locator("[data-chapter-next]").count())) {
@@ -60,7 +90,10 @@ const steps: Record<(typeof CHAPTER_THREE_CONTROLS)[number], { press: Step; befo
       await giveOrder(page, ORDERS.feathers);
     },
     press: (page) => saloon(page).getByRole("button", { name: SALOON.play }).click(),
-    after: (page) => saloon(page).getByRole("button", { name: SALOON.again }).click(),
+    after: async (page) => {
+      await saloon(page).getByRole("button", { name: SALOON.again }).click();
+      await waitForSailAgain(page);
+    },
   },
   // Show me's press turns X-ray on; turning it off again, and X-ray's outlines going, is set-up.
   reveal: {
@@ -77,7 +110,7 @@ const steps: Record<(typeof CHAPTER_THREE_CONTROLS)[number], { press: Step; befo
     press: (page) => saloon(page).locator("[data-chapter-control='handoff'] [data-ouro='copy-button'] button").click(),
   },
   components: { before: async (page) => (await finish(page), holdLinks(page)), press: (page) => saloon(page).getByRole("link", { name: SALOON.components }).click() },
-  again: { before: finish, press: (page) => saloon(page).getByRole("button", { name: SALOON.again }).click() },
+  again: { before: finish, press: (page) => saloon(page).getByRole("button", { name: SALOON.again }).click(), after: waitForScrollRest },
 };
 
 /**

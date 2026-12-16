@@ -9,7 +9,7 @@ export default function NavbarDemo(): JSX.Element {
   return (
     <Navbar
       label="Demo"
-      className="w-full"
+      className="w-full max-sm:py-2"
       brand={
         <Text>
           <strong>Spoonjoy</strong>

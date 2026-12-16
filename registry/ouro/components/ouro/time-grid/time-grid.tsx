@@ -1077,20 +1077,21 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             <div
               key={day}
               aria-hidden="true"
+              data-slot="time-grid-day-header"
               data-today={index === todayIndex ? "" : undefined}
               data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
               data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
               className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
               style={markOf(day)?.style}
             >
-              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
-              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
+              <span data-slot="time-grid-day-header-inner" className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
+              <span data-slot="time-grid-day-number" className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
                 {
                   // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
                   formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
                 }
               </span>
-              <span className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
+              <span data-slot="time-grid-weekday" className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
               </span>
               {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
             </div>
@@ -1102,7 +1103,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             <>
               <div aria-hidden="true" />
               {days.map((day) => (
-                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
+                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-slot="time-grid-day-summary" data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
                   {renderDaySummary(day)}
                 </div>
               ))}
@@ -1137,8 +1138,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       !placed || lines === 1 ? (
         // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
         // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
-        <span className={small ? "flex h-2.5 flex-wrap content-start overflow-hidden text-[10px] leading-none" : "flex h-4 flex-wrap content-start overflow-hidden"} {...leftOut}>
-          <span dir="auto" className="min-w-0 max-w-full overflow-hidden font-medium @max-[5.25rem]/text:text-ellipsis">
+        <span data-slot="time-grid-event-line" className={small ? "flex h-2.5 flex-wrap content-start overflow-hidden text-[10px] leading-none" : "flex h-4 flex-wrap content-start overflow-hidden"} {...leftOut}>
+          <span dir="auto" data-slot="time-grid-event-title" className="min-w-0 max-w-full overflow-hidden font-medium @max-[5.25rem]/text:text-ellipsis">
             {event.title}
           </span>
           {start ? (
@@ -1154,7 +1155,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
         // holds: a line past them isn't drawn, and none ends in "…" unless one word is wider than a narrow card.
         <>
-          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
+          <span data-slot="time-grid-event-title" className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
             {event.title}
           </span>{" "}
           <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`} {...leftOut}>
@@ -1163,7 +1164,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {lines >= 3 && event.description ? (
             <>
               {" "}
-              <span dir="auto" className={mutedLineClass} {...leftOut}>
+              <span dir="auto" data-slot="time-grid-event-description" className={mutedLineClass} {...leftOut}>
                 <span>{event.description}</span>
               </span>
             </>
@@ -1184,23 +1185,23 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       <>
         <TouchTarget />
         {bar ? (
-          <span aria-hidden="true" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
+          <span aria-hidden="true" data-slot="time-grid-event-bar" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
           // it is drawn short or a free or unanswered event's border. The box is exactly the lines the count promised, so
           // a line it leaves out starts where the box ends and no line is ever cut through. A piece shorter than a line
           // takes the text up so its line is centred on the piece, not hanging from its top.
-          <span className="@container/text flex h-[calc(var(--ouro-lines)*1rem)] min-w-0 flex-none flex-col overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ "--ouro-lines": lines, marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` } as CSSProperties}>{content}</span>
+          <span data-slot="time-grid-event-body" className="@container/text flex h-[calc(var(--ouro-lines)*1rem)] min-w-0 flex-none flex-col overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ "--ouro-lines": lines, marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` } as CSSProperties}>{content}</span>
         )}
       </>
     );
     const tooltipContent = bar ? (
           <>
-            <span className="block tabular-nums">
+            <span data-slot="time-grid-event-tip-time" className="block tabular-nums">
               <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(start!, end!)}</span>
             </span>
-            <span dir="auto" className="block font-medium">
+            <span dir="auto" data-slot="time-grid-event-tip-title" className="block font-medium">
               {event.title}
             </span>
           </>
@@ -1279,6 +1280,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     return (
       <li
         key={key}
+        data-slot="time-grid-stack-item"
         className="pointer-events-auto absolute end-0 start-0"
         data-ouro-allow="lone-word"
         data-ouro-allow-why={ownLines}
@@ -1289,6 +1291,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           trigger={
             <button
               type="button"
+              data-slot="time-grid-stack"
               data-ouro-control="time-grid"
               data-ouro-part="stack"
               data-ouro-event-key={key}
@@ -1302,8 +1305,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               className={cn(eventClass, eventHitClass, toneBarClass.secondary, backgroundFillClass, statusClass.busy, timedClass, "z-[9]")}
             >
               <TouchTarget />
-              <span className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
-                <span className={`${lineClass} font-medium`} {...leftOut}>
+              <span data-slot="time-grid-stack-body" className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
+                <span data-slot="time-grid-stack-title" className={`${lineClass} font-medium`} {...leftOut}>
                   <span>{stackLabel(stack.length)}</span>
                 </span>{" "}
                 <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`} {...leftOut}>{startAndRest(membersRange(members))}</span>
@@ -1314,7 +1317,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {members.map((piece) => (
             <MenuItem key={piece.key} href={piece.event.href} onClick={() => onEventSelect?.(piece.event, { element: element(), background })}>
               <span dir="auto">{piece.event.title}</span>
-              <span className={mutedClass}> {rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
+              <span data-slot="time-grid-menu-time" className={mutedClass}> {rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
             </MenuItem>
           ))}
         </Menu>
@@ -1379,12 +1382,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   return (
     <div
+      data-slot="time-grid"
       {...rest}
       ref={setRoot}
       data-ouro="time-grid"
       data-view={view}
       className={cn(
-        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
+        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground [&_[data-scroll-viewport][data-overflow-y-end]]:shadow-[inset_0_-1px_0_0_var(--border)]",
         "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3.25rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
@@ -1399,7 +1403,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       onKeyDown={onKeyDown}
     >
       <ScrollArea label={label} className="min-h-0 flex-1 overflow-visible">
-        <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color,box-shadow] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:shadow-(--shadow-sm) [[data-overflow-y-start]_&]:forced-colors:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
+        <div data-slot="time-grid-header" data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color,box-shadow] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:shadow-(--shadow-sm) [[data-overflow-y-start]_&]:forced-colors:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
             {coveredCursor ? (
               <span dir="ltr" data-slot="time-grid-slot-text" className="max-w-full break-words text-end text-[11px] leading-4 font-semibold tabular-nums [unicode-bidi:isolate]">
@@ -1411,17 +1415,18 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {daySummaryNodes}
           {allDay.length > 0 ? (
             <>
-          <div aria-hidden="true" className="flex items-start justify-end py-1 pe-2 text-[11px] leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+          <div aria-hidden="true" data-slot="time-grid-all-day-label" className="flex items-start justify-end py-1 pe-2 text-[11px] leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
             {allDayLabel}
           </div>
             <ul
               role="list"
               aria-label={allDayLabel}
+              data-slot="time-grid-all-day"
               className="m-0 grid list-none auto-rows-[1.5rem] gap-y-0.5 p-0 py-2"
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.map((span) => (
-                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+                <li key={span.key} data-slot="time-grid-all-day-item" className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
                   {eventControl(allDaySpecs.get(span.key)!)}
                 </li>
               ))}
@@ -1429,7 +1434,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             </>
           ) : null}
         </div>
-        <div data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength) }}>
+        <div data-slot="time-grid-body" data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength) }}>
           {onSlotSelect && days.length > 0 ? (
             <div
               role="grid"
@@ -1465,11 +1470,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </div>
             </div>
           ) : null}
-          <div aria-hidden="true" className="relative">
+          <div aria-hidden="true" data-slot="time-grid-gutter" className="relative">
             {hourLabelNodes}
             {nowAt && todayIndex >= 0 ? (
-              <span data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
-                {nowAdornment ? <span className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
+              <span data-slot="time-grid-now-label" data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
+                {nowAdornment ? <span data-slot="time-grid-now-adornment" className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
                 <span dir="ltr" data-slot="time-grid-now-text" className="[unicode-bidi:isolate] rounded-ouro-sm bg-background px-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap text-destructive tabular-nums">
                   {nowText}
                 </span>
@@ -1486,11 +1491,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             return (
               <div key={day} data-ouro-time-grid-day="" data-slot="time-grid-day" className="relative @container/col min-w-0 border-0 border-s border-solid border-border">
                 {off ? (
-                  <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
+                  <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
                 ) : (
                   <>
-                    <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 top-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ height: minutesTall(workingHours.start * 60) }} />
-                    <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 bottom-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ top: minutesTall(workingHours.end * 60) }} />
+                    <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 top-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ height: minutesTall(workingHours.start * 60) }} />
+                    <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 bottom-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ top: minutesTall(workingHours.end * 60) }} />
                   </>
                 )}
                 {markOf(day) ? (
@@ -1501,6 +1506,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                 {onSlotSelect ? (
                   <div
                     aria-hidden="true"
+                    data-slot="time-grid-slot-layer"
                     data-ouro-time-grid-slots=""
                     className="absolute inset-0 cursor-cell select-none"
                     onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
@@ -1572,6 +1578,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     ) : null}
                     {hover?.day === index && !drag && !coveredAt(index, hover.minutes) ? (
                       <span
+                        data-slot="time-grid-hover-slot"
                         data-ouro-time-grid-slot=""
                         className={cn(
                           `pointer-events-none absolute box-border rounded-ouro-md border border-dashed border-primary px-1.5 text-[11px] leading-4 ${markedMutedClass}`,
@@ -1591,6 +1598,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                 {nowAt && todayIndex >= 0 ? (
                   <div
                     aria-hidden="true"
+                    data-slot="time-grid-now"
                     data-ouro-time-grid-now={index === todayIndex ? "today" : ""}
                     className={cn(
                       "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid",
@@ -1599,7 +1607,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     // Over a selected or expanded event in its day (theirs is z-20), set inline so no new rule grows the stylesheet.
                     style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieceByKey.get(placed.key)!.event.id)) ? 25 : undefined }}
                   >
-                    {index === todayIndex ? <span className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
+                    {index === todayIndex ? <span data-slot="time-grid-now-dot" className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
                   </div>
                 ) : null}
                 {timed[index]!.length > 0 ? (
@@ -1607,6 +1615,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     role="list"
                     aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")}
                     aria-current={index === todayIndex ? "date" : undefined}
+                    data-slot="time-grid-events"
                     className="pointer-events-none absolute inset-0 m-0 list-none p-0"
                   >
                     {timedSpecs[index]!.map((item) => eventControl(item.spec, item))}
@@ -1617,6 +1626,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                   <ul
                     role="list"
                     aria-label={`${formats.fullDay.format(utcDate(day))}, ${backgroundLabel}`}
+                    data-slot="time-grid-background-events"
                     data-ouro-time-grid-background=""
                     className="pointer-events-none absolute inset-y-0 start-0 m-0 box-border w-(--ouro-time-grid-lane) list-none p-0"
                   >
@@ -1662,11 +1672,11 @@ const TimeGridEventControl = memo(function TimeGridEventControl({
   };
   const control =
     event.href === undefined ? (
-      <button type="button" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
+      <button type="button" data-slot="time-grid-event" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
         {body}
       </button>
     ) : (
-      <RouterLink href={event.href} data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
+      <RouterLink href={event.href} data-slot="time-grid-event" data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
         {body}
       </RouterLink>
     );
@@ -1674,7 +1684,7 @@ const TimeGridEventControl = memo(function TimeGridEventControl({
   const node = bar ? <Tooltip content={tooltipContent}>{control}</Tooltip> : control;
   if (!placed) return node;
   return (
-    <li className="pointer-events-auto absolute" data-ouro-allow={placed.allow} data-ouro-allow-why={placed.why} style={placed.liStyle}>
+    <li data-slot="time-grid-event-item" className="pointer-events-auto absolute" data-ouro-allow={placed.allow} data-ouro-allow-why={placed.why} style={placed.liStyle}>
       {node}
     </li>
   );
