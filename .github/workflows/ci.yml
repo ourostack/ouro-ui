@@ -610,6 +610,9 @@ jobs:
       - *pnpm-install-retry
       # A changes/ fragment line that is not one `- ` change would stop the next release at its own check (scripts/changes.mjs).
       - run: node scripts/changes.mjs lint changes
+      # AGENTS.md loads into every agent session, so it grows only by a pull request that raises its budget
+      # in .github/agents-md-budget.json and says why (scripts/agents-md-budget.mjs, eng-system step 2).
+      - run: node scripts/agents-md-budget.mjs
       - run: pnpm run docs --check
       - run: pnpm typecheck
       # Apps still build with TypeScript 5.9, whose DOM types lack some of 6.0's (focusVisible), so
