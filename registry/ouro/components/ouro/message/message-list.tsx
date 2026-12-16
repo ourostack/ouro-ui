@@ -3131,7 +3131,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const toppedRef = useRef<HTMLElement | null>(null);
   const paddedRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
-  const keyboardMark = useRef<((deferTail?: boolean) => void) | undefined>(undefined);
+  const keyboardMark = useRef<((tailItem?: HTMLElement) => void) | undefined>(undefined);
   const syncSizeRef = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
   const wide = useRef(false);
@@ -3722,7 +3722,25 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The post marks go in before the early return below, since a child's variant can change on a render that reads nothing
     // else, and the counts the keyboard's marks place by with them. A mark that already holds writes nothing, and reading
     // attributes, siblings and children forces no layout.
-    const markSlots = () => {
+    const now = viewRef.current;
+    const last = synced.current;
+    synced.current = now;
+    const pendingTailKeys = pendingTailKeysRef.current;
+    if (now.band !== null) for (const key of pendingTailKeys) if (now.band.held.has(key)) pendingTailKeys.delete(key);
+    const tailAppend = !switched.current && isTailAppend(last, now);
+    const singleTailAppend = tailAppend && now.keys.length === last!.keys.length + 1;
+    const newKey = now.keys.at(-1);
+    const lastSlot = singleTailAppend ? lastSlotOf(content) : null;
+    let tailItem: HTMLElement | undefined;
+    if (singleTailAppend && lastSlot?.getAttribute(SLOT) === newKey) {
+      markPostAfter(lastSlot);
+      markRunNext(lastSlot);
+      markRunNext(lastSlot.previousElementSibling);
+      const tailItems = topItems(lastSlot);
+      counts.current.set(newKey!, tailItems.length);
+      // Stryker disable next-line EqualityOperator: < 4 vs <= 4 is an arbitrary burst cap on kept tail sends before forcing band eviction.
+      if (now.windowed && pinned.current && wide.current && pendingTailKeys.size < 4 && tailItems.length === 1 && tailItems[0]!.getAttribute("data-role") === "user") tailItem = tailItems[0];
+    } else {
       for (const slot of content.children) {
         const key = slot.getAttribute(SLOT);
         // Stryker disable next-line ConditionalExpression: non-slot children (older-room, JumpRoom, spacers) hold no messages, so skipping them only avoids no-op attribute checks and a never-read null key in counts.
@@ -3735,29 +3753,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,CallExpression: the window counts the children again just after this, and the observer that follows marks each message by those counts, so the marks end the same without this.
         if (!same || !counts.current.has(key)) counts.current.set(key, topItems(slot).length);
       }
-    };
-    const now = viewRef.current;
-    const last = synced.current;
-    synced.current = now;
-    if (now.band !== null) for (const key of pendingTailKeysRef.current) if (now.band.held.has(key)) pendingTailKeysRef.current.delete(key);
-    const singleTailAppend = last !== null && !switched.current && isTailAppend(last, now) && now.keys.length === last.keys.length + 1;
-    let deferPinnedTail = false;
-    if (singleTailAppend) {
-      const newKey = now.keys[now.keys.length - 1]!;
-      const lastSlot = lastSlotOf(content);
-      if (lastSlot?.getAttribute(SLOT) === newKey) {
-        markPostAfter(lastSlot);
-        markRunNext(lastSlot);
-        markRunNext(lastSlot.previousElementSibling);
-        const tailItems = topItems(lastSlot);
-        counts.current.set(newKey, tailItems.length);
-        // Stryker disable next-line EqualityOperator: < 4 vs <= 4 is an arbitrary burst cap on kept tail sends before forcing band eviction.
-        deferPinnedTail = now.windowed && pinned.current && wide.current && pendingTailKeysRef.current.size < 4 && tailItems.length === 1 && tailItems[0]!.getAttribute("data-role") === "user";
-      } else markSlots();
-      if (now.windowed && !deferPinnedTail) arriving.current.add(newKey);
-    } else {
-      markSlots();
     }
+    if (singleTailAppend && now.windowed && tailItem === undefined) arriving.current.add(newKey!);
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,OptionalChaining,ArrowFunction: this only spares reading the layout on a render that changed nothing the window reads, as the app draws again while someone types.
     if (last?.windowed === now.windowed && last.band === now.band && last.measured === now.measured && last.reach === now.reach && last.keys.length === now.keys.length && last.keys.every((key, index) => key === now.keys[index])) return;
     // Children that came since the window last looked, which the band waits to draw where the view does not show them. A list
@@ -3769,7 +3766,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     }
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
-    keyboardMark.current?.(deferPinnedTail);
+    keyboardMark.current?.(tailItem);
     if (guardEnabled) {
       // Input initialized the guard; BeforeBand only snapshots a changed band.
       const guard = reader.current.guard!;
@@ -3788,8 +3785,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // A whole-list append needs only the growth observers' rounding. In a windowed list the newest child
     // always draws; on a pinned single-message append, defer off-screen height/band eviction past Frame 2 presentation
     // so sending paints in one React commit without synchronous setBand double-renders.
-    if (deferPinnedTail) {
-      pendingTailKeysRef.current.add(now.keys[now.keys.length - 1]!);
+    if (tailItem !== undefined) {
+      pendingTailKeys.add(newKey!);
       cancelTailSync(tailSyncRef);
       const runTail = () => {
         // Stryker disable next-line ConditionalExpression: guards against a stale fallback timer after cancelTailSync or Frame 2 already cleared tailSyncRef.
@@ -3802,14 +3799,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       };
       // Stryker disable next-line CallExpression: 300ms fallback only fires when a background tab pauses requestAnimationFrame.
       const pending: TailSync = [0, 0, setTimeout(runTail, 300)];
-      pending[0] = requestAnimationFrame(() => {
-        pending[1] = requestAnimationFrame(runTail);
-      });
+      pending[0] = requestAnimationFrame(() => (pending[1] = requestAnimationFrame(runTail)));
       tailSyncRef.current = pending;
     } else {
       cancelTailSync(tailSyncRef);
-      pendingTailKeysRef.current.clear();
-      if (switched.current || !isTailAppend(last, now) || (now.windowed && !pinned.current)) {
+      pendingTailKeys.clear();
+      if (!tailAppend || (now.windowed && !pinned.current)) {
         windowSync.current(false);
       } else if (now.windowed) {
         queueMicrotask(() => {
@@ -4083,24 +4078,24 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const relevant = records.filter(matters);
       if (relevant.length === 0) return;
       // Fast path: a single non-busy user message appended at the tail needs no full-list DOM query or Map/Set rebuild.
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator,MethodExpression: fast path updates the same announcement tracking state in O(1); falling through to check() yields the identical observable state.
-      const only = relevant.length === 1 && waiting.size === 0 ? relevant[0]! : null;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: fast path falls through to check() on any mismatch.
-      if (only && only.type === "childList" && only.target === content && only.removedNodes.length === 0 && only.addedNodes.length === 1) {
-        const addedSlot = only.addedNodes[0];
+      const only = relevant[0]!;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: fast path updates the same announcement tracking state in O(1); falling through to check() yields the identical observable state.
+      if (relevant.length === 1 && waiting.size === 0 && only.type === "childList" && only.target === content && only.removedNodes.length === 0 && only.addedNodes.length === 1) {
+        const tail = lastSlotOf(content);
         const currentKeys = viewRef.current.keys;
         const newest = currentKeys.at(-1);
+        const prevEnd = lastKeys.at(-1);
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator: fast path falls through to check() on any mismatch.
-        if (addedSlot instanceof Element && addedSlot === lastSlotOf(content) && newest !== undefined && addedSlot.getAttribute(SLOT) === newest && lastKeys.length > 0 && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys[lastKeys.length - 1] === lastKeys[lastKeys.length - 1] && lastHeard === lastKeys[lastKeys.length - 1]) {
-          const added = topItems(addedSlot);
-          if (added.length === 1 && added[0]!.getAttribute("data-role") === "user" && !busy(added[0]!)) {
-            const msg = added[0]!;
-            known.push(msg);
-            texts.set(msg, textOf(msg));
+        if (tail !== null && only.addedNodes[0] === tail && tail.getAttribute(SLOT) === newest && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys.at(-2) === prevEnd && lastHeard === prevEnd) {
+          const added = topItems(tail);
+          const [msg] = added;
+          if (added.length === 1 && msg!.getAttribute("data-role") === "user" && !busy(msg!)) {
+            known.push(msg!);
+            texts.set(msg!, textOf(msg!));
             lastKeys = currentKeys;
-            keysHeard.add(newest);
-            lastHeard = newest;
-            heardRef.current = newest;
+            keysHeard.add(newest!);
+            lastHeard = newest!;
+            heardRef.current = newest!;
             // Stryker disable next-line ConditionalExpression: while pinned, the same send stays at the end; away from the end, reserves room for the jump pill.
             if (!pinned.current) setJumpRoom(true);
             return;
@@ -4516,34 +4511,22 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
     // O(1) tail-slot marking for unfocused pinned single tail-appends, deferring aria-setsize rewrites on earlier rows until Frame 2 or focus/keydown.
     let marksFromLayout = false;
-    const markTailSlot = (): boolean => {
-      if (tops.length === 0 || scroller.contains(doc.activeElement)) return false;
-      const { keys } = viewRef.current;
-      const newKey = keys.at(-1);
-      const slot = lastSlotOf(content);
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: mismatch falls back to full markItems().
-      if (!slot || newKey === undefined || slot.getAttribute(SLOT) !== newKey) return false;
-      const added = topItems(slot);
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: empty or already-tracked tail falls back to full markItems().
-      if (added.length === 0 || tops.at(-1) === added.at(-1)) return false;
-      let size = 0;
-      for (const key of keys) size += counts.current.get(key) ?? 1;
-      const base = size - added.length;
-      added.forEach((item, place) => {
-        markRow(item, String(base + place + 1), String(size), false);
-        tops.push(item);
-      });
-      sizeStale = true;
-      return true;
-    };
-
     sync(true);
-    keyboardMark.current = (deferTail = false) => {
+    keyboardMark.current = (tailItem) => {
       marksFromLayout = true;
-      queueMicrotask(() => {
-        marksFromLayout = false;
-      });
-      if (deferTail && markTailSlot()) return;
+      queueMicrotask(() => (marksFromLayout = false));
+      if (tailItem !== undefined && !scroller.contains(doc.activeElement)) {
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: when prior rows held no messages, falling back to markItems() lets sync() place the first Tab stop.
+        if (tops.length > 0) {
+          let size = 0;
+          for (const key of viewRef.current.keys) size += counts.current.get(key) ?? 1;
+          const text = String(size);
+          markRow(tailItem, text, text, false);
+          tops.push(tailItem);
+          sizeStale = true;
+          return;
+        }
+      }
       markItems();
     };
     syncSizeRef.current = flushSize;
