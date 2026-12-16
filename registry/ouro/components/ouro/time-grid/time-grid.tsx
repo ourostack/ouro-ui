@@ -793,55 +793,68 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
-    const open = () => {
+    const open = (measuredHeight?: number) => {
       // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
       const opened = openedAt.get(viewport);
       // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
       if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
+      // The caller's reading of the body, when it has one, so the opening reads the body's height once, or not at all.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a measure of zero falls back to the read, which gives the same zero.
+      const bodyHeight = measuredHeight !== undefined && measuredHeight > 0 ? measuredHeight : body.offsetHeight;
       let line = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
       // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
-      const shown = (viewport.clientHeight / Math.max(1, body.offsetHeight)) * dayLength;
+      const shown = (viewport.clientHeight / Math.max(1, bodyHeight)) * dayLength;
       if (nowAt && todayIndex >= 0 && shown > 0 && nowAt.minutes > line + shown - 30) line = nowAt.minutes - shown * 0.6;
       // The line sits half an hour above every timed event, so no event is cut in half under the header.
-      const top = (between(0, line, dayLength) / dayLength) * body.offsetHeight;
+      const top = (between(0, line, dayLength) / dayLength) * bodyHeight;
       // Opens a little above the line, so it sits clear of the header's own hairline instead of drawing a double edge against it. The browser clamps a negative scrollTop to the top.
       viewport.scrollTop = top - 8;
       openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
-    // Seen when it is not under an inert ancestor and has a height to place the line in (a viewport with none still opens, at the working day's opening).
-    const visible = () => !viewport.closest("[inert]") && body.offsetHeight > 0;
-    // Opened here, in the commit, so the first frame drawn is the opened one: an observer's report can come after a frame has
-    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer, from a microtask so a
-    // parent's layout effects (a header that folds and resizes the grid) have settled when the viewport is read.
+    // Opened from the commit's microtask, so the first frame drawn is the opened one: an observer's report can come after a frame has
+    // painted on a loaded machine, and an empty day's hours would slide up under the reader. A microtask, so a parent's layout effects
+    // (a header that folds and resizes the grid) have settled when the viewport is read; the body's height is read there too, so the
+    // commit forces no layout ahead of them. Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens
+    // the first time it is seen, as that ancestor stops being inert (in the same task, before its first frame) or as it gets its
+    // size, so it never scrolls where nobody can.
     let cancelled = false;
-    if (visible()) {
-      queueMicrotask(() => {
-        if (!cancelled) open();
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    // Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens the first time it is seen, as
-    // that ancestor stops being inert (in the same task, before its first frame) or as it gets its size, so it never scrolls
-    // where nobody can.
     const watchers: { disconnect(): void }[] = [];
-    const seen = () => {
-      if (!visible()) return;
-      for (const watcher of watchers) watcher.disconnect();
-      open();
+    const watch = () => {
+      if (cancelled || watchers.length > 0) return;
+      const ahead = viewport.closest<HTMLElement>("[inert]");
+      const seen = (entries?: readonly ResizeObserverEntry[]) => {
+        if (viewport.closest("[inert]")) return;
+        const box = entries?.[entries.length - 1]?.borderBoxSize?.[0]?.blockSize;
+        const height = typeof box === "number" && box > 0 ? box : body.offsetHeight;
+        if (height <= 0) return;
+        for (const watcher of watchers) watcher.disconnect();
+        open(height);
+      };
+      const resized = new ResizeObserver(seen);
+      resized.observe(body);
+      watchers.push(resized);
+      if (ahead) {
+        const changed = new MutationObserver(() => seen());
+        changed.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
+        watchers.push(changed);
+      }
     };
-    const resized = new ResizeObserver(seen);
-    resized.observe(body);
-    watchers.push(resized);
-    const ahead = viewport.closest<HTMLElement>("[inert]");
-    if (ahead) {
-      const changed = new MutationObserver(seen);
-      changed.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
-      watchers.push(changed);
+    if (viewport.closest("[inert]")) watch();
+    else {
+      queueMicrotask(() => {
+        if (cancelled) return;
+        if (viewport.closest("[inert]")) return watch();
+        const opened = openedAt.get(viewport);
+        // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
+        if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
+        const height = body.offsetHeight;
+        if (height > 0) open(height);
+        else watch();
+      });
     }
     // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
     return () => {
+      cancelled = true;
       // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
       for (const watcher of watchers) watcher.disconnect();
     };
