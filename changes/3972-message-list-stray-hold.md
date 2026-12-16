@@ -1,0 +1,1 @@
+- Fix: `MessageList` keeps its layout-hold window armed across stray scroll reclaims until the hold expires or reader input arrives.

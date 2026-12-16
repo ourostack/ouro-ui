@@ -252,6 +252,17 @@ describe("MessageList prepending older history", () => {
     expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
   });
 
+  it("puts back a second stray scroll within the same hold window after reclaiming an earlier stray pixel (#3972)", async () => {
+    const { scroller, at } = await held();
+    const setRaw = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!;
+    setRaw.call(scroller, at - 1);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+    setRaw.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+  });
+
   it("does not reclaim a scroll at the end of the reader's input grace period after a new layout hold", async () => {
     const list = await mountScrolledUp(false);
     const before = list.scroller.scrollTop;

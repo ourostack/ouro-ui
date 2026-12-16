@@ -2834,6 +2834,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
+        held.current = true;
         return;
       }
       // Any other move ends it: a scroll after that is the reader's or the app's, judged from where that move left the list.
