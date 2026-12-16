@@ -63,22 +63,32 @@ async function unhoverAndHoldExit(leaving: HTMLElement) {
   }
 }
 
+// The transitions the bar runs once it is in the page, read each frame: the fade starts a frame after the bar is added.
+function watchFade() {
+  const seen: string[] = [];
+  let frame = 0;
+  const tick = () => {
+    const next = bar();
+    const running = next === null ? [] : next.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty);
+    if (running.length > 0 && seen.length === 0) seen.push(...running);
+    frame = requestAnimationFrame(tick);
+  };
+  tick();
+  return { seen, stop: () => cancelAnimationFrame(frame) };
+}
+
 describe("MessageList bar fade", () => {
   it.each([false, true])("fades the bar in as it first shows, with reduced motion %s", async (reduced) => {
     await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    slowFade();
     await render();
-    const seen: string[] = [];
-    const watch = new MutationObserver(() => {
-      const first = bar();
-      if (first !== null && seen.length === 0) seen.push(...first.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty));
-    });
-    watch.observe(document.body, { childList: true, subtree: true });
+    const watch = watchFade();
     try {
       await shown("m0");
+      await expect.poll(() => watch.seen).toEqual(["opacity"]);
     } finally {
-      watch.disconnect();
+      watch.stop();
     }
-    expect(seen).toEqual(["opacity"]);
     await expect.poll(() => getComputedStyle(bar()!).opacity).toBe("1");
   });
 
@@ -124,18 +134,13 @@ describe("MessageList bar fade", () => {
     await expect.poll(() => bar()!.getAnimations().length).toBe(0);
     await userEvent.unhover(document.body);
     await expect.poll(() => bar()).toBeNull();
-    const seen: string[] = [];
-    const watch = new MutationObserver(() => {
-      const next = bar();
-      if (next !== null && seen.length === 0) seen.push(...next.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty));
-    });
-    watch.observe(document.body, { childList: true, subtree: true });
+    const watch = watchFade();
     try {
       await shown("m0");
+      await expect.poll(() => watch.seen).toEqual(["opacity"]);
     } finally {
-      watch.disconnect();
+      watch.stop();
     }
-    expect(seen).toEqual(["opacity"]);
     await expect.poll(() => getComputedStyle(bar()!).opacity).toBe("1");
   });
 
