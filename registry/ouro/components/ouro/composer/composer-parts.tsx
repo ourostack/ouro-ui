@@ -174,13 +174,12 @@ function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
   const lines = markdown.split("\n");
   if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
   const blocks = root.getChildren();
+  // Stryker disable next-line ConditionalExpression: with new lines kept, the import makes one block for each line except where a list item takes the next line in or a code fence spans several, and the checks either side turn both away, so the counts always match here; it stays so each block takes its own line.
   if (blocks.length !== lines.length) return;
-  const nodes = blocks.map((block) => ($isParagraphNode(block) ? block.getChildren() : null));
-  if (nodes.some((leaves) => !leaves || leaves.length > 1 || (leaves[0] && (!$isTextNode(leaves[0]) || leaves[0].getFormat() !== 0)))) return;
-  nodes.forEach((leaves, i) => {
-    const leaf = leaves![0];
-    if ($isTextNode(leaf)) leaf.setTextContent(lines[i]!);
-  });
+  // Lexical's import gives every line a text node, an empty line an empty one.
+  const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
+  if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
+  leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
