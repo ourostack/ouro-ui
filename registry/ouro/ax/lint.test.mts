@@ -5,8 +5,8 @@ import { exampleCli } from "#ouro-ax/example-cli.ts";
 import { lintCli } from "#ouro-ax/lint.ts";
 
 test("the example tool conforms: every command typed, no problems", () => {
-  assert.deepEqual(lintCli(exampleCli), { typed: ["rooms", "read", "note", "post", "watch"], loose: [], bypassed: [], undeclared: [], stale: [], problems: [], ok: true });
-  assert.equal(lintCli(exampleCli, { inventory: ["rooms", "read", "note", "post", "watch"] }).ok, true);
+  assert.deepEqual(lintCli(exampleCli), { typed: ["rooms", "read", "note", "post", "watch", "feedback"], loose: [], bypassed: [], undeclared: [], stale: [], problems: [], ok: true });
+  assert.equal(lintCli(exampleCli, { inventory: ["rooms", "read", "note", "post", "watch", "feedback"] }).ok, true);
 });
 
 test("each missing piece is one line with its fix, and loose commands are counted", () => {
@@ -37,11 +37,11 @@ test("each missing piece is one line with its fix, and loose commands are counte
 });
 
 test("against the tool's own inventory: a registered command with no declaration, and a declaration with no command", () => {
-  const r = lintCli(exampleCli, { inventory: ["rooms", "read", "note", "post", "watch", "send-all"] });
+  const r = lintCli(exampleCli, { inventory: ["rooms", "read", "note", "post", "watch", "feedback", "send-all"] });
   assert.deepEqual(r.undeclared, ["send-all"]);
   assert.match(r.problems[0]!, /^notes send-all: is registered but not declared, so it runs outside the kit\. Fix: defineCommand/);
   const s = lintCli(exampleCli, { inventory: ["rooms", "note", "post"] });
-  assert.deepEqual(s.stale, ["read", "watch"]);
+  assert.deepEqual(s.stale, ["read", "watch", "feedback"]);
   assert.equal(s.ok, false);
 });
 

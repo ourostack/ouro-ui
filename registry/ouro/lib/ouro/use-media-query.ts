@@ -17,12 +17,20 @@ import { useCallback, useSyncExternalStore } from "react";
 let lists: Map<string, MediaQueryList> | null = null;
 // The `matchMedia` that made the lists: one swapped in (a test's stub) makes its own.
 let listsFrom: typeof matchMedia | null = null;
+let taskEnd: MessageChannel | null = null;
 
 function listFor(query: string): MediaQueryList {
   if (lists === null || listsFrom !== matchMedia) {
     lists = new Map();
     listsFrom = matchMedia;
-    queueMicrotask(() => (lists = null));
+    // The lists go once the task's work is done: a microtask would drop them between renders of one long task, and a message
+    // is a task of its own that a test's fake timers leave alone.
+    if (taskEnd === null) {
+      taskEnd = new MessageChannel();
+      taskEnd.port1.onmessage = () => (lists = null);
+      window.addEventListener("resize", () => (lists = null));
+    }
+    taskEnd.port2.postMessage(null);
   }
   const kept = lists.get(query);
   if (kept !== undefined) return kept;

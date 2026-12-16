@@ -33,6 +33,10 @@ import type { PageIssue } from "./size-check.ts";
 //   hero-dark-art a registry Hero whose picture has no night art: a picture in its media frame and no dark twin
 //               (`picture={{ light, dark }}`) beside it, so dark mode shows the day scene. Read from the markup, so it
 //               is found in either theme; live media (`media`) that is not a picture is left alone
+//   theme-tree  an element whose classes hide, show or reorder it only in dark, with increased contrast or in forced colours
+//               (`dark:hidden`, a `contrast-more` variant of an order utility), so a screen reader reads another tree there; with no twin
+//               (a sibling that changes with the scheme and reads the same name) and not aria-hidden. Core's
+//               theme.same-tree rule: a theme never changes the accessibility tree
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element by its words, the same at every size; `detail` says what was read.
@@ -194,6 +198,48 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     const art = frame ? [...frame.children].filter((el) => el.localName === "picture") : [];
     if (!art.length || art.some((el) => el.getAttribute("data-scheme") === "dark")) continue;
     issues.push({ ref: ref(hero), rule: "hero-dark-art", element: describe(hero), detail: "shows its day picture in dark mode too; give it night art with picture={{ light, dark }}" });
+  }
+
+  // Tree changes by scheme: a class that hides, un-hides or reorders an element only in dark, with increased contrast or in forced
+  // colours gives a screen reader another tree there. The classes sit in the markup in every scheme, so this reads them, not the styles.
+  const segments = (token: string) => {
+    const parts: string[] = [];
+    let depth = 0;
+    let at = 0;
+    for (let i = 0; i < token.length; i++) {
+      if (token[i] === "[" || token[i] === "(") depth++;
+      else if (token[i] === "]" || token[i] === ")") depth--;
+      else if (token[i] === ":" && depth === 0) {
+        parts.push(token.slice(at, i));
+        at = i + 1;
+      }
+    }
+    parts.push(token.slice(at));
+    return parts;
+  };
+  const schemeVariant = (variant: string) => /^(dark|contrast-more|contrast-less|forced-colors)$/.test(variant) || /^\[@media\(.*(prefers-color-scheme|prefers-contrast|forced-colors)/.test(variant);
+  const schemeTree = (el: Element) => {
+    const tokens = (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+    const hidesByDefault = tokens.includes("hidden");
+    const tree: string[] = [];
+    for (const token of tokens) {
+      const parts = segments(token);
+      const utility = parts[parts.length - 1]!.replace(/^[!-]+|!$/g, "");
+      if (!parts.slice(0, -1).some(schemeVariant)) continue;
+      if (/^(hidden|invisible|collapse|order-.+)$/.test(utility) || (hidesByDefault && /^(block|flex|grid|inline|inline-block|inline-flex|inline-grid|contents|table)$/.test(utility))) tree.push(token);
+    }
+    return tree;
+  };
+  const nameOf = (el: Element) => (el.getAttribute("aria-label") || el.querySelector("img[alt]")?.getAttribute("alt") || (el as HTMLElement).textContent || "").trim().replace(/\s+/g, " ");
+  for (const el of document.body.querySelectorAll("[class]")) {
+    const tree = schemeTree(el);
+    if (!tree.length || el.closest('[hidden], [aria-hidden="true"], template') || optedOut(el, "theme-tree")) continue;
+    const name = nameOf(el);
+    const order = tree.some((token) => /order-/.test(token));
+    if (!order && !name && !el.querySelector("a[href], button, input, select, textarea, [tabindex]")) continue;
+    // A twin is a sibling that changes with the scheme and reads the same name, so each scheme has the same one node.
+    if (!order && [...el.parentElement!.children].some((twin) => twin !== el && schemeTree(twin).length && nameOf(twin) === name)) continue;
+    issues.push({ ref: ref(el), rule: "theme-tree", element: describe(el), detail: `${tree.join(" ")} changes what a screen reader reads in that scheme; ${order ? "keep the order the same in every scheme" : "pair it with a twin of the same name for the other scheme, or aria-hidden"}` });
   }
 
   // Dark-mode misses.
