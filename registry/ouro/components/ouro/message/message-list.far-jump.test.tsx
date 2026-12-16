@@ -472,6 +472,9 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
     // A draw the list asked for in its last frame runs in the task after it, which the held frames do not reach: let it finish, so only the held frames can draw the insertion.
     await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     await settle(scroller);
+    // The far scroll's band has committed once the rows it left far below the view, past what stays drawn, have unmounted: a list still waiting for its band would draw the insertion with its first commit.
+    const below = scroller.getBoundingClientRect().bottom + 2200;
+    await expect.poll(() => [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter((message) => message.id !== "m199" && message.getBoundingClientRect().top > below).length).toBe(0);
   }
   const frames = edge === "oldest with an insertion" ? holdFrames() : null;
   if (frames !== null) {
