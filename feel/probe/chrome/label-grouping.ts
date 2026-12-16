@@ -76,8 +76,8 @@ function visuallyHidden(element: Element): boolean {
   return width <= 2 || height <= 2;
 }
 
-/** Intersects a text box with any overflow-clipping ancestors up to `stop`; null when nothing is painted. */
-function clippedToAncestors(rect: DOMRect, parent: Element, stop: Element): DOMRect | null {
+/** Intersects a text box with any overflow-clipping ancestors, those above the label too; null when nothing is painted. */
+function clippedToAncestors(rect: DOMRect, parent: Element): DOMRect | null {
   let { left, top, right, bottom } = rect;
   for (let up: Element | null = parent; up; up = up.parentElement) {
     const style = getComputedStyle(up);
@@ -95,7 +95,6 @@ function clippedToAncestors(rect: DOMRect, parent: Element, stop: Element): DOMR
       }
       if (right <= left || bottom <= top) return null;
     }
-    if (up === stop) break;
   }
   return new DOMRect(left, top, right - left, bottom - top);
 }
@@ -116,7 +115,7 @@ function wordBoxes(label: Element): DOMRect[] {
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {
-      const painted = clippedToAncestors(rect, parent, label);
+      const painted = clippedToAncestors(rect, parent);
       if (painted) boxes.push(painted);
     }
   }

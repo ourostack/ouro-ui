@@ -1,0 +1,31 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.15.2",
+  "note": "Copied from the ouro-ui-core release byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "test/fixtures/behaviour/ouro-replay.mts": {
+      "from": "dist/hx/ouro-replay.mts",
+      "sha256": "7adb2b5539417f7c9b6881dc562eccdad1bc0ae2ffe8ae48b5fd71c6cb111624"
+    },
+    "test/fixtures/behaviour/replay.cases.json": {
+      "from": "dist/hx/replay.cases.json",
+      "sha256": "3d898fc557b7178bd7d366f05b88142156577e39461ad86f6492c1e36efd62f8"
+    },
+    "test/fixtures/behaviour/button.spec.json": {
+      "from": "standard/hx/components/button.spec.json",
+      "sha256": "bca5fba0c95120e9e442f994fe12b13423301e8588672d62aa413ef89c4d5321"
+    },
+    "test/fixtures/behaviour/switch.spec.json": {
+      "from": "standard/hx/components/switch.spec.json",
+      "sha256": "ba87fd5b7dac01fd902b14948b07d7b3445437900ddce65f5195d11d342fef53"
+    },
+    "test/fixtures/behaviour/select.spec.json": {
+      "from": "standard/hx/components/select.spec.json",
+      "sha256": "92eaa47ebc3fbe275b77a1e3a8505fdaac346a0e342b4bb18ae59e6775b6742f"
+    },
+    "test/fixtures/behaviour/dialog.spec.json": {
+      "from": "standard/hx/components/dialog.spec.json",
+      "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+    }
+  }
+}

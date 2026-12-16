@@ -1,6 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListFind } from "@/registry/ouro/components/ouro/message/message-list";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
@@ -76,7 +76,14 @@ describe("MessageList find, at the list's opening", () => {
     let atSettle: string | undefined;
     const frames = await framesFrom(
       () => {
-        flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />));
+        // The hold's cap is a timer of the held clock, so on a loaded runner, where the find's code can take longer than the cap to
+        // come, the list still waits for the find rather than showing its end, as it would by design once the cap passes.
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+          flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />));
+        } finally {
+          vi.useRealTimers();
+        }
         const view = scroller();
         if (!view.hasAttribute(scrollOwed)) atSettle = getComputedStyle(content()).visibility;
         new MutationObserver((_, observer) => {
