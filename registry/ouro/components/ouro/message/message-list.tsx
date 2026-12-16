@@ -4532,6 +4532,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const text = String(size);
           // Stryker disable next-line all: mirrors markItems() control, part and tabindex marks for the newly appended row; aria-posinset and aria-setsize are asserted directly by the pinned-tail test.
           void (tailItem !== current && mark(tailItem, "tabindex", "-1"), mark(tailItem, "data-ouro-control", "message-list"), mark(tailItem, "data-ouro-part", "item"));
+          // Stryker disable next-line StringLiteral: mirrors markItems() app-override lookup; newly appended Message rows carry no app aria-posinset override.
           const own = tailItem.getAttribute("aria-posinset");
           // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: mirrors markItems() article and app-override guard; newly appended Message rows always match article without an override.
           if (tailItem.matches('article:not([role]), [role="article"]') && (own === null || own === text)) {
