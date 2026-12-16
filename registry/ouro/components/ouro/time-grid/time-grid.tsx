@@ -1053,7 +1053,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     [formats.time, nowTime],
   );
   // Labels are one line (1rem) tall, so two overlap when their centres are under 1rem apart: 60 / (rem per hour) minutes, 20 at the default 3rem hour.
-  const nowOverlap = 60 / (hourHeight !== undefined && hourHeight > 0 ? hourHeight : 3);
+  const hourRem = hourHeight ?? 0;
+  const nowOverlap = 60 / (hourRem > 0 ? hourRem : 3);
   const hourLabelNodes = useMemo(
     () =>
       Array.from({ length: 23 }, (_, index) => index + 1)
