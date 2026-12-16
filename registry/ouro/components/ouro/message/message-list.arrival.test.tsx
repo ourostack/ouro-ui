@@ -1255,9 +1255,11 @@ describe("MessageList arrival", () => {
       scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 20);
       scroller.dispatchEvent(new Event("scroll"));
     });
+    let revealed!: Promise<boolean>;
     await act(async () => {
-      await actions.current!.reveal("j14", { block: "nearest" });
+      revealed = actions.current!.reveal("j14", { block: "nearest" });
     });
+    expect(await revealed).toBe(true);
     expect(host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     expect(host.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
 
