@@ -466,6 +466,14 @@ describe("useRowHover", () => {
     getSelection()!.selectAllChildren(text);
     press({ button: 2 });
     expect(right()).toBe(false);
+    // Nothing held at a press a child stops: a selection made afterwards does not keep the browser's menu.
+    getSelection()!.removeAllRanges();
+    press({ button: 2 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    getSelection()!.selectAllChildren(text);
+    press({ button: 2 });
+    expect(right()).toBe(false);
     // The press is spent by the event it belongs to.
     press({ button: 2 });
     expect(right()).toBe(false);
