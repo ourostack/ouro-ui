@@ -1,6 +1,6 @@
 "use client";
 
-import { Toggle as BaseToggle } from "@base-ui/react/toggle";
+import { NativeToggle } from "@/registry/ouro/lib/ouro/native-button";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -8,6 +8,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -72,7 +73,7 @@ function GroupItem(props: {
   const dataAttributes = useMemo(() => Object.fromEntries(Object.entries(item).filter(([name]) => name.startsWith("data-"))), [item]);
   const iconOnly = Boolean(iconOnlyItem && Icon);
   const toggle = (
-    <BaseToggle
+    <NativeToggle
       {...dataAttributes}
       pressed={pressed}
       onPressedChange={(next) => {
@@ -96,7 +97,7 @@ function GroupItem(props: {
       {Icon && <Icon aria-hidden="true" className={cn(iconClass, "relative", !iconOnlyItem && "-ms-0.5")} />}
       {!iconOnly && <span className={cn("relative", iconOnlyItem && "sr-only")}>{label}</span>}
       {reason.note}
-    </BaseToggle>
+    </NativeToggle>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{toggle}</Tooltip> : toggle;
 }
@@ -453,6 +454,7 @@ function ScrollRow(props: {
   const { labelId, outerRef, onKeyDown, pressedKey, children } = props;
   const pressedRef = useRef<HTMLDivElement>(null);
   const rowRef = useMergedRef(outerRef, pressedRef);
+  const scrollerRef = useMergedRef(rowRef, scrollThumbsRef);
   const scrolledTo = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     // Stryker disable next-line OptionalChaining: the ref is attached by the time this effect runs
@@ -468,7 +470,7 @@ function ScrollRow(props: {
   }, [pressedKey]);
   return (
     <div
-      ref={rowRef}
+      ref={scrollerRef}
       data-slot="toggle-group-scroller"
       role="group"
       aria-labelledby={labelId}

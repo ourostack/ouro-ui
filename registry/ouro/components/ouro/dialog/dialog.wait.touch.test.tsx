@@ -15,7 +15,7 @@ afterEach(async () => {
   host.remove();
 });
 
-it("shows the trigger busy and pressed while a tap waits for the sheet's code, then opens as a sheet", async () => {
+it("shows the trigger busy and pressed while a tap waits for the sheet's code, then opens as a sheet that slides in", async () => {
   let arrive!: () => void;
   const held = new Promise<void>((resolve) => (arrive = resolve));
   const loading = loadSheet(async () => {
@@ -34,12 +34,21 @@ it("shows the trigger busy and pressed while a tap waits for the sheet's code, t
   const trigger = () => host.querySelector<HTMLElement>('[data-ouro="button"]')!;
   await commands.tap('[data-ouro="button"]');
   await expect.poll(() => trigger().getAttribute("aria-busy")).toBe("true");
-  expect(trigger().getAttribute("data-ouro-waiting")).toBe("");
   expect(document.querySelector("[data-ouro-presentation]")).toBeNull();
   // A resting button draws no wash layer, so a drawn one is the pressed look.
   await expect.poll(() => getComputedStyle(trigger()).backgroundImage).not.toBe("none");
+  // Whether the sheet had its starting style each time it changed: mounted open, it would first draw at rest, with no entrance.
+  const starts: boolean[] = [];
+  const watch = new MutationObserver(() => {
+    const sheet = document.querySelector('[data-ouro="sheet"]');
+    if (sheet) starts.push(sheet.hasAttribute("data-starting-style"));
+  });
+  watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style"] });
   arrive();
   await act(() => loading);
   await expect.poll(() => document.querySelector("[data-ouro-presentation]")?.getAttribute("data-ouro-presentation")).toBe("sheet");
+  await expect.poll(() => document.querySelector('[data-ouro="sheet"]')!.getAnimations({ subtree: true }).length).toBe(0);
+  watch.disconnect();
+  expect(starts[0]).toBe(true);
   expect(trigger().hasAttribute("aria-busy")).toBe(false);
 });

@@ -1,0 +1,1 @@
+- Fixed: typing in an editable control inside a keyboard-scrollable container no longer schedules a fresh observation of the container's children while typing.

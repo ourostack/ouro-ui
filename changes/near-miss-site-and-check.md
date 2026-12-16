@@ -1,0 +1,1 @@
+- Fix: `ouro-check` resets scroll after its paint scan and skips `fixed` or scrolled `sticky` headers paired with scrolling page content in `near-miss`.
