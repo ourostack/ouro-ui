@@ -289,8 +289,9 @@ const modelRow = (model: ModelPickerModel): Row => ({
 });
 
 /** The app's footer line under the model list, drawn only when there is something to say. */
+const hasFooter = (footer: ReactNode) => !(footer === undefined || footer === null || footer === false || footer === "");
 const footerOf = (footer: ReactNode) =>
-  footer === undefined || footer === null || footer === false || footer === "" ? null : (
+  !hasFooter(footer) ? null : (
     <div data-slot="model-picker-footer" className={footerClass}>
       {footer}
     </div>
@@ -610,7 +611,7 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
       <BaseMenu.Empty data-slot="model-picker-empty" className={emptyClass}>
         {emptyLabel}
       </BaseMenu.Empty>
-      <div ref={scrollRef} data-ouro-control="model-picker" role="group" data-ouro-part="list" data-slot="model-picker-list" className={`${scrollClass} border-0 border-t border-solid border-border`}>
+      <div ref={scrollRef} data-ouro-control="model-picker" role="group" data-ouro-part="list" data-slot="model-picker-list" className={`${scrollClass} border-0 border-t border-solid border-border ${hasFooter(footer) ? "" : "border-b"}`}>
         <BaseMenu.List>{items}</BaseMenu.List>
       </div>
       {footerOf(footer)}

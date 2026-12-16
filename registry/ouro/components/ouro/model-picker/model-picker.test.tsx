@@ -952,6 +952,21 @@ describe("ModelPicker searchable list edge", () => {
     expect(style.borderTopStyle).toBe("solid");
     expect(parseFloat(style.borderTopWidth)).toBeGreaterThan(0);
   });
+
+  it("draws a line under the rows when no footer does, so a row scrolled under the popup's edge is not cut off unframed", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
+    await open(trigger());
+    const list = popup()!.querySelector<HTMLElement>('[data-slot="model-picker-list"]')!;
+    expect(getComputedStyle(list).borderBottomStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(list).borderBottomWidth)).toBeGreaterThan(0);
+  });
+
+  it("leaves the line under the rows to the footer when there is one", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" footer="~12k of ~200k tokens" />);
+    await open(trigger());
+    const list = popup()!.querySelector<HTMLElement>('[data-slot="model-picker-list"]')!;
+    expect(parseFloat(getComputedStyle(list).borderBottomWidth)).toBe(0);
+  });
 });
 
 describe("ModelPicker footer", () => {
