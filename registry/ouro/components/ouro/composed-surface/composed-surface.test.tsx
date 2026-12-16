@@ -147,6 +147,16 @@ describe("ComposedSurface", () => {
     expect(busy).not.toContain("true");
   });
 
+  it("keeps the origin of the press that opened the confirm sheet when it is confirmed", async () => {
+    const onPress = vi.fn<(press: PersonPress, button: ComposedNode) => void>();
+    const host = await render(<ComposedSurface {...props({ onPress })} />);
+    const share = host.querySelector<HTMLButtonElement>('button[data-action="share_recipe"]')!;
+    share.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Share recipe" }));
+    expect(onPress.mock.calls[0]![0].origin).toBe("keyboard");
+  });
+
   it("asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm", async () => {
     const onPress = vi.fn();
     const host = await render(<ComposedSurface {...props({ onPress })} />);
