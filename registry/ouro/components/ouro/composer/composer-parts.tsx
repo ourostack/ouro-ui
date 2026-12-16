@@ -1672,22 +1672,24 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
-            className="flex max-w-full flex-wrap items-end gap-2"
+            className="flex w-72 max-w-full flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               if (linkHref) endLinking(linkHref, linking.label.trim() || undefined);
             }}
           >
-            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0 flex-1" />
-            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0 flex-1" />
-            <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
-              {linking.existing ? "Save" : "Add link"}
-            </Button>
-            {linking.existing && (
-              <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
-                Unlink
+            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
+            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0" />
+            <div className="flex items-center justify-end gap-2">
+              {linking.existing && (
+                <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
+                  Unlink
+                </Button>
+              )}
+              <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
+                {linking.existing ? "Save" : "Add link"}
               </Button>
-            )}
+            </div>
           </form>
         </Popover>
       )}
