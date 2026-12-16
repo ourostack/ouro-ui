@@ -35,6 +35,15 @@ describe("Composer frame focus", () => {
     expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
   });
 
+  it("unmarks its frame when focus moves to another composer's box", async () => {
+    const first = await render();
+    const second = await render();
+    await act(async () => first.box.focus());
+    await act(async () => second.box.focus());
+    expect(first.frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
+    expect(second.frame.hasAttribute("data-ouro-composer-focused")).toBe(true);
+  });
+
   it("marks its frame invalid while the box is marked invalid, and only then", async () => {
     const valid = await render();
     await act(async () => valid.box.focus());
