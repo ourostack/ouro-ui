@@ -117,6 +117,7 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
   useLayoutEffect(() => {
     const opened = open && !wasOpen.current;
     wasOpen.current = open;
+    // Stryker disable next-line OptionalChaining: the pane is mounted whenever a layout effect runs, so the chain never meets null.
     const box = pane.current?.nextElementSibling;
     if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
     const style = getComputedStyle(box);
