@@ -47,6 +47,9 @@ async function shown(id: string) {
   await expect.poll(async () => (await hover(id), document.getElementById(id)!.contains(bar()))).toBe(true);
 }
 
+// Past its first frame: the starting style is cleared and the fade-in it starts has finished.
+const settled = () => !bar()!.hasAttribute("data-entering") && bar()!.getAnimations().length === 0;
+
 async function unhoverAndHoldExit(leaving: HTMLElement) {
   // Pause in the page as the exit starts, before the pointer action's round trip can outlast it.
   const watch = new MutationObserver(() => {
@@ -103,7 +106,7 @@ describe("MessageList bar fade", () => {
     slowFade();
     await render();
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     const leaving = bar()!;
     await unhoverAndHoldExit(leaving);
     expect(bar()).toBe(leaving);
@@ -131,7 +134,7 @@ describe("MessageList bar fade", () => {
     slowFade();
     await render();
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     await userEvent.unhover(document.body);
     await expect.poll(() => bar()).toBeNull();
     const watch = watchFade();
@@ -150,25 +153,25 @@ describe("MessageList bar fade", () => {
     const held: boolean[] = [];
     const watch = new MutationObserver(() => {
       const next = bar();
-      if (next !== null && next.hasAttribute("data-starting-style") && held.length === 0) {
-        queueMicrotask(() => held.push(next.hasAttribute("data-starting-style")));
+      if (next !== null && next.hasAttribute("data-entering") && held.length === 0) {
+        queueMicrotask(() => held.push(next.hasAttribute("data-entering")));
       }
     });
-    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-starting-style"] });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-entering"] });
     try {
       await shown("m0");
     } finally {
       watch.disconnect();
     }
     expect(held).toEqual([true]);
-    await expect.poll(() => bar()!.hasAttribute("data-starting-style")).toBe(false);
+    await expect.poll(() => bar()!.hasAttribute("data-entering")).toBe(false);
     await expect.poll(() => bar()!.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
   });
 
   it("keeps the same bar, unfaded, when the pointer comes back during the exit", async () => {
     await render();
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     const before = bar()!;
     // An exit no run outlasts: the test is about a return during the exit, and a stalled runner must not turn it into a return after it.
     slowFade("3600s");
@@ -176,7 +179,7 @@ describe("MessageList bar fade", () => {
     expect(before.hasAttribute("data-ending-style")).toBe(true);
     const restyled: string[] = [];
     const watch = new MutationObserver((records) => restyled.push(...records.map((record) => record.attributeName!)));
-    watch.observe(before, { attributes: true, attributeFilter: ["data-starting-style"] });
+    watch.observe(before, { attributes: true, attributeFilter: ["data-entering"] });
     await hover("m0");
     expect(bar()).toBe(before);
     expect(before.hasAttribute("data-ending-style")).toBe(false);
@@ -205,7 +208,7 @@ describe("MessageList bar fade", () => {
       ),
     );
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     await userEvent.click(bar()!.querySelector<HTMLElement>('[data-ouro-part="menu"]')!);
     await expect.element(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
     expect(bar()).toBeNull();
@@ -228,7 +231,7 @@ describe("MessageList bar fade", () => {
       ),
     );
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     await userEvent.click(bar()!.querySelector<HTMLElement>('[data-ouro-part="menu"]')!);
     await expect.element(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -245,7 +248,7 @@ describe("MessageList bar fade", () => {
   it("moves the bar from one message to the next without a fade", async () => {
     await render();
     await shown("m0");
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     const before = bar()!;
     await shown("m1");
     expect(bar()).toBe(before);
@@ -282,7 +285,7 @@ describe("MessageList bar fade", () => {
     expect(bar()!.closest("[data-ouro-message-actions-room]")).not.toBeNull();
     expect(seen).toEqual(["opacity"]);
     for (const animation of bar()!.getAnimations()) animation.finish();
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     const leaving = bar()!;
     await unhoverAndHoldExit(leaving);
     // Still mounted while the toolbar's own exit fade is paused, then gone once it finishes.
@@ -310,7 +313,7 @@ describe("MessageList bar fade", () => {
     );
     await shown("m0");
     for (const animation of bar()!.getAnimations()) animation.finish();
-    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    await expect.poll(settled).toBe(true);
     const row = document.getElementById("m0")!;
     const leaving = bar()!;
     const room = leaving.closest<HTMLElement>("[data-ouro-message-actions-room]")!;
