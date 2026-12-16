@@ -24,9 +24,9 @@
     "after:left-[calc(100%-1px)]": "the overscroll fill behind a sheet from side=\"right\" sits off its right edge"
   },
   "registry/ouro/components/ouro/navigation-menu/navigation-menu.tsx": {
-    "motion-safe:data-starting-style:data-[activation-direction=left]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
+    "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=left]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
   }
 }

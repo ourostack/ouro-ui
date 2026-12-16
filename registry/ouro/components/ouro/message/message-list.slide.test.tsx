@@ -418,9 +418,14 @@ describe("MessageList slide to see times", () => {
       }
     }
     // Once the swipe rests the times fade out, then go.
-    await act(async () => vi.advanceTimersByTime(200));
+    // Read as the release lands: the fade is 150ms of real time, and a slow frame after it would find it done and the layer gone.
+    let fading: string[] = [];
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      fading = layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty);
+    });
     expect(layer.hasAttribute("data-open")).toBe(false);
-    expect(layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
+    expect(fading).toEqual(["opacity"]);
     await expect.poll(() => times(host)).toEqual([]);
   });
 
@@ -431,8 +436,12 @@ describe("MessageList slide to see times", () => {
     await wheelX(scroller, 60);
     const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
     await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
-    await act(async () => vi.advanceTimersByTime(200));
-    expect(layer.getAnimations()).toHaveLength(1);
+    let fading = 0;
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      fading = layer.getAnimations().length;
+    });
+    expect(fading).toBe(1);
     await wheelX(scroller, 10);
     await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
     expect(layer.hasAttribute("data-open")).toBe(true);
