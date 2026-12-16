@@ -373,6 +373,7 @@ describe("chrome check fixtures", () => {
     ["ghostAvatarGutter", "ghost-gutter-avatarless"],
     ["floatingPlaneTangent", "floating-composer-tangent"],
     ["floatingPlaneTangent", "floating-composer-asymmetric"],
+    ["floatingPlaneTangent", "floating-composer-incoming-only-tangent"],
   ] as const)("%s identifies %s", async (measure, fixtureName) => {
     await fixture(fixtureName);
     expect(chromeChecks[measure]().length).toBeGreaterThan(0);
@@ -397,6 +398,13 @@ describe("chrome check fixtures", () => {
     const asymmetric = chromeChecks.floatingPlaneTangent();
     expect(asymmetric).toHaveLength(1);
     expect(asymmetric[0]!.measurements).toMatchObject({ leftOverhangPx: 32, rightOverhangPx: 12, asymmetryPx: 20, tangentOrWider: 0, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-incoming-only-tangent");
+    const columnTangent = chromeChecks.floatingPlaneTangent();
+    expect(columnTangent).toHaveLength(1);
+    expect(columnTangent[0]!.measurements).toMatchObject({ leftOverhangPx: 16, rightOverhangPx: 0, asymmetryPx: 16, columnEdge: 1, tangentOrWider: 1, asymmetric: 1 });
     await act(async () => roots.pop()!.unmount());
     hosts.pop()!.remove();
   });
@@ -444,6 +452,7 @@ describe("chrome check fixtures", () => {
       ["ghostAvatarGutter", "ghost-gutter-with-avatars"],
       ["ghostAvatarGutter", "ghost-gutter-allowed"],
       ["floatingPlaneTangent", "floating-composer-clean"],
+      ["floatingPlaneTangent", "floating-composer-incoming-only-clean"],
       ["floatingPlaneTangent", "floating-composer-allowed"],
     ] as const) {
       await fixture(fixtureName);

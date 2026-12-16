@@ -359,10 +359,13 @@ const controlFix = "<EmojiPicker open={open} onOpenChange={setOpen} anchor={butt
  * A closed picker makes nothing from its emoji, so one in each conversation's reply box costs
  * next to nothing to mount; the first to open makes what it shows from a catalogue, once for every
  * picker given that catalogue.
+ * For a reaction, pass the message as `anchor`, not the button that opens the picker: the picker then stays clear of
+ * the message, so the person sees what they react to, and focus still returns to the button on close.
  *
  * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an
  * EmojiPicker beside it for the rest. Use `Command` instead for a searchable list of actions.
  *
+ * @claim "the picker then stays clear of" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > stays clear of a message it is anchored to in a %s window (%s×%s) at the %s)
  * @claim "A closed picker makes nothing from its" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/emoji-picker

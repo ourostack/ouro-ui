@@ -37,7 +37,7 @@ function Painting({ scene, sizes, alt = false, className }: { scene: SceneName; 
             <source type="image/webp" srcSet={wide("webp")} sizes={sizes} />
             <img
               src={header}
-              alt={alt ? ((night ? SCENES[scene].night.alt : undefined) ?? SCENES[scene].alt) : ""}
+              alt={alt ? SCENES[scene].alt : ""}
               width={1536}
               height={1024}
               loading="lazy"
@@ -482,7 +482,7 @@ const EncounterStatus = memo(function EncounterStatus(): JSX.Element {
   return (
     <div className="grid gap-2">
       <p className="site-eyebrow">{ENCOUNTER.status}</p>
-      <p className="m-0 flex flex-wrap gap-1.5" data-chapter-status="">
+      <p className="m-0 flex flex-wrap gap-2" data-chapter-status="">
         <Badge tone={won ? "success" : "destructive"} variant="soft">
           {won ? ENCOUNTER.free : ENCOUNTER.held}
         </Badge>
