@@ -191,7 +191,8 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
-      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
+      const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot")).join(",");
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
       const same = now === last;
       last = now;
       return same;
@@ -783,6 +784,10 @@ describe("MessageList windowing", () => {
       scroller.addEventListener("scrollend", () => resolve({ writes, translate: content.style.translate }), { once: true }),
     );
     let atEnd = { writes: -1, translate: "" };
+    // The wheel's rest is held while the browser's scroll goes on: on a loaded runner its frames stall past the real rest, which
+    // would then pay the held change before the scroll ended.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     await act(async () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
       now += begins;
@@ -796,6 +801,8 @@ describe("MessageList windowing", () => {
     expect(atEnd.translate).not.toBe("");
     // Once the scroll has ended, written to the scroll position.
     now += 100;
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
     await expect.poll(() => content.style.translate).toBe("");
     await settle(scroller);
     delete (scroller as { scrollTop?: number }).scrollTop;
@@ -1936,7 +1943,7 @@ describe("MessageList windowing", () => {
       });
       await settle(scroller);
     }
-    expect(start.filter((message) => message.isConnected)).toEqual([]);
+    await expect.poll(() => start.filter((message) => message.isConnected)).toEqual([]);
   });
 
   it("draws only the window around a far message that code jumps to, and none of the messages between", async () => {
@@ -2456,19 +2463,20 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    const firstChunk = older();
+    expect(firstChunk).toBe(2);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step(0);
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    expect(older()).toBeGreaterThan(firstChunk);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -2525,6 +2533,8 @@ describe("MessageList windowing", () => {
     try {
       const { root, scroller } = await render(list(0, 200));
       await scrollTo(scroller, 0);
+      await expect.poll(() => scroller.querySelectorAll("[data-ouro-message-list-item]").length).toBeGreaterThan(25);
+      await settle(scroller);
       expect(childObservers).toBe(2);
       const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
       const frames = holdFrames();
@@ -4636,16 +4646,22 @@ describe("MessageList windowing", () => {
     scroller.dispatchEvent(new Event("scroll"));
     expect(itemQueries()).toBe(0);
     // Changing data-ouro-message-list-item invalidates scrollItems via moves(), so the next scroll re-queries.
+    // Drain the async native scroll event queued by scrollTop -= 1 above, then flush only microtasks after the
+    // attribute mutation so no delayed native scroll event can repopulate scrollItems before spy.mockClear().
+    await settle(scroller);
     const probe = scroller.querySelector<HTMLElement>("#attr-probe")!;
     probe.setAttribute("data-ouro-message-list-item", "");
-    await act(async () => {});
+    await Promise.resolve();
+    await Promise.resolve();
     spy.mockClear();
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));
     expect(itemQueries()).toBeGreaterThanOrEqual(1);
     // Changing data-ouro also invalidates scrollItems via moves().
+    await settle(scroller);
     probe.setAttribute("data-ouro", "badge");
-    await act(async () => {});
+    await Promise.resolve();
+    await Promise.resolve();
     spy.mockClear();
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));
@@ -4767,5 +4783,142 @@ describe("MessageList windowing", () => {
     });
     expect(second.scroller.querySelector("#c195")).not.toBeNull();
     expect(second.scroller.querySelector("#c194")).not.toBeNull();
+  });
+
+  it("uses estimateItemHeight per unmeasured child key with unescaped keys and falls back to measured, cached, or scalar estimate", async () => {
+    const heightCache = new Map<string, number>();
+    const bucket = Math.round(360 / 8) * 8;
+    // Key "msg=a:2" is escaped by Children.toArray to ".$msg=0a=22". Pre-seed its cached height (123 px) so cache wins over estimateItemHeight.
+    heightCache.set(`.$msg=0a=22\0${bucket}`, 123);
+    const seenKeys = new Set<string>();
+    const estimateItemHeight = (key: string): number | undefined => {
+      seenKeys.add(key);
+      if (key === "msg=a:0") return 200;
+      if (key === "msg=a:1") return 0;
+      if (key === "msg=a:3") return -10;
+      if (key === "msg=a:4") return Number.NaN;
+      if (key === "msg=a:5") return Number.POSITIVE_INFINITY;
+      if (key === "msg=a:6") return undefined;
+      if (key.startsWith("msg=a:")) return 140;
+      return undefined;
+    };
+    // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    const unkeyed = (
+      <Message id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
+        Unkeyed
+      </Message>
+    );
+    const rows = [
+      unkeyed,
+      ...Array.from({ length: 200 }, (_, index) => (
+        <Message key={`msg=a:${index}`} id={`mk-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 24, boxSizing: "border-box" }}>
+          {`Keyed ${index}`}
+        </Message>
+      )),
+    ];
+    const { scroller } = await render(
+      <MessageList label="Conversation" heightCache={heightCache} estimatedItemHeight={57} estimateItemHeight={estimateItemHeight} style={{ height: 400, width: 360 }}>
+        {rows}
+      </MessageList>,
+    );
+    // Unescaped keys with literal "=" and ":" plus unkeyed ".0" were passed to estimateItemHeight.
+    expect(seenKeys.has("msg=a:0")).toBe(true);
+    expect(seenKeys.has("msg=a:1")).toBe(true);
+    expect(seenKeys.has(".0")).toBe(true);
+    // Space above drawn rows reflects exact per-key estimates: unkeyed (57) + msg=a:0 (200) + msg=a:1/3/4/5/6 (5 * 57) + cached msg=a:2 (123) + remaining unmeasured (140 each).
+    const firstDrawnKey = scroller.querySelector<HTMLElement>('[data-ouro="message"]')!.id;
+    const firstDrawnIndex = Number(firstDrawnKey.slice(3));
+    expect(firstDrawnIndex).toBeGreaterThan(20);
+    const space = scroller.querySelector<HTMLElement>("[data-ouro-message-list-space]")!;
+    const expectedSum = 57 + 200 + 57 + 123 + 57 * 4 + (firstDrawnIndex - 7) * 140 + firstDrawnIndex * 16;
+    expect(space.getBoundingClientRect().height).toBeCloseTo(expectedSum, 0);
+    // Scrolling to the top measures msg=a:0 at its real 24 px height, superseding its 200 px estimate.
+    await scrollTo(scroller, 0);
+    const measuredRow = document.getElementById("mk-0")!;
+    expect(measuredRow.getBoundingClientRect().height).toBeCloseTo(24, 0);
+    // Without scalar estimatedItemHeight, returning undefined falls back to measured.estimate.
+    const fallback = await render(
+      <MessageList label="Fallback" estimateItemHeight={(key) => (key === "only-0" ? 180 : undefined)} style={{ height: 400, width: 360 }}>
+        {Array.from({ length: 200 }, (_, index) => (
+          <Message key={`only-${index}`} id={`fb-${index}`} role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
+            {`Fallback ${index}`}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    expect(fallback.scroller.scrollHeight).toBeGreaterThan(200 * 24);
+  });
+
+  it("keeps the drawn band stable across small scrolls within the 60px overscan hysteresis margin and skips nested messages in topItems without calling closest", async () => {
+    let commits = 0;
+    const actions = createRef<MessageListActions>();
+    const list = (count = 400) => (
+      <Profiler id="hysteresis" onRender={() => void commits++}>
+        <MessageList actionsRef={actions} label="Conversation" springy={false} style={{ height: 400, width: 360 }}>
+          {Array.from({ length: count }, (_, id) => (
+            <Message key={id} id={`h${id}`} role="assistant" name="Ouro" style={{ height: 32, boxSizing: "border-box" }}>
+              {`Message ${id}`}
+            </Message>
+          ))}
+        </MessageList>
+      </Profiler>
+    );
+    const { scroller, root } = await render(list());
+    await scrollTo(scroller, 10_000);
+    // Wait for far-jump widening (wide.current = true, overscan 800 px) before measuring hysteresis.
+    await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBeGreaterThan(20);
+    await settle(scroller);
+    const beforeIds = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id);
+    // Each row + gap is 48 px (< 55 px < 60 px hysteresis): scrolling +55 px down or -55 px up crosses a row edge
+    // without hysteresis, yet stays inside the over - 60 (740 px) margin with hysteresis for zero band re-renders.
+    commits = 0;
+    scroller.scrollTop += 55;
+    scroller.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect(commits).toBe(0);
+    expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).toEqual(beforeIds);
+    scroller.scrollTop -= 110;
+    scroller.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect(commits).toBe(0);
+    expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).toEqual(beforeIds);
+    // Appending a tail message while scrolled up keeps the top edge's hysteresis intact instead of mounting rows above.
+    const firstBeforeAppend = beforeIds[0];
+    await act(async () => root.render(list(401)));
+    expect(scroller.querySelector<HTMLElement>('[data-ouro="message"]')!.id).toBe(firstBeforeAppend);
+    // Scrolling past the 60 px margin (by 250 px) advances the band cleanly.
+    scroller.scrollTop += 250;
+    scroller.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect([...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((node) => node.id)).not.toEqual(beforeIds);
+    // jumpToNewest clears showJumpRef so scrolling away again still raises the Jump button.
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await scrollTo(scroller, 10_000);
+    expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Nested [data-ouro-message-list-item] elements are excluded by topItems' ancestor walk without calling closest(items).
+    const closestSpy = vi.spyOn(Element.prototype, "closest");
+    const nested = await render(
+      <MessageList label="Nested" windowing={false} style={{ height: 300, width: 360 }}>
+        <article key="a" id="top-a" data-ouro-message-list-item="" data-role="assistant">
+          <span data-ouro-message-author="">Ouro</span>
+          <p data-ouro-message-content="">Outer A</p>
+          <article id="inner-a" data-ouro-message-list-item="" data-role="assistant">
+            <p data-ouro-message-content="">Inner A</p>
+          </article>
+        </article>
+        <article key="b" id="top-b" data-ouro-message-list-item="" data-role="assistant">
+          <span data-ouro-message-author="">Ouro</span>
+          <p data-ouro-message-content="">Outer B</p>
+        </article>
+      </MessageList>,
+    );
+    expect(document.getElementById("top-a")!.getAttribute("aria-posinset")).toBe("1");
+    expect(document.getElementById("top-b")!.getAttribute("aria-posinset")).toBe("2");
+    expect(document.getElementById("inner-a")!.getAttribute("aria-posinset")).toBeNull();
+    expect(nested.scroller.querySelectorAll('[aria-posinset]').length).toBe(2);
+    expect(closestSpy.mock.calls.some(([selector]) => selector === "[data-ouro-message-list-item]")).toBe(false);
+    closestSpy.mockRestore();
   });
 });

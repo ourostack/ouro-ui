@@ -24,7 +24,7 @@ export interface NavPlatform {
 }
 
 const four = (name: string, paths: readonly [string, string, string, string]): NavPlatform["pages"] => [
-  { label: "Overview", path: paths[0], hint: `Ouro UI for ${name}` },
+  { label: "Overview", path: paths[0], hint: `Overview — Ouro UI for ${name}` },
   { label: "Ouro HX", path: paths[1], hint: `Ouro HX for ${name}` },
   { label: "Ouro AX", path: paths[2], hint: `Ouro AX for ${name}` },
   { label: "Get started", path: paths[3], hint: `Get started on ${name}` },
@@ -218,6 +218,7 @@ export function Head({ page, title, hint, current, end }: { page?: NavPage; titl
  * long before a person can open one: a page nobody ever points at the header on never pays for them. */
 let navPanels: typeof import("./nav-panels") | undefined;
 export const loadNavPanels = () => import("./nav-panels").then((module) => (navPanels = module));
+export const navPanelsLoaded = () => navPanels !== undefined;
 const LazyPlatformsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PlatformsPanel })));
 const LazyPartsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PartsPanel })));
 const LazyProofPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.ProofPanel })));
