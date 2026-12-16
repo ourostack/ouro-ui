@@ -1,15 +1,20 @@
 export {
+  cachedSavedText,
   clampSize,
+  fitSizes,
   gripClass,
   groupClass,
   handleClass,
   initialSizes,
   KEY_STEP,
   limits,
+  notifySavedText,
   panelClass,
   parseSaved,
   readSavedText,
+  sameContent,
   storageKey,
+  subscribeSavedText,
   subscribeStorage,
   type PanelLimits,
 };
@@ -190,8 +195,7 @@ function isSavedLayout(value: unknown, count: number): value is number[] {
  * @claim "The text saved under `autoSaveId`, or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable autoSaveId > keeps working when storage throws)
  * @claim "The text saved under `autoSaveId`, or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable autoSaveId > starts at the default sizes when nothing is saved yet)
  */
-function readSavedText(autoSaveId: string | undefined): string | null {
-  if (!autoSaveId) return null;
+function readSavedText(autoSaveId: string): string | null {
   try {
     return localStorage.getItem(storageKey(autoSaveId));
   } catch {
@@ -235,8 +239,94 @@ function parseSaved(text: string | null, panels: readonly PanelLimits[]): number
   return sizes;
 }
 
+/**
+ * `sizes` fitted into each panel's limits, so what is drawn, what the handle says and where a drag starts agree: a size under
+ * a panel's minSize (one `minPx` raised for the group's length) or over its maxSize is clamped, and the difference goes to the
+ * panels that still have room, in order. A collapsible panel under its minSize keeps its size: closed, or in the gap a press
+ * snaps it out of.
+ *
+ * @internal
+ * @claim "`sizes` fitted into each panel's limits" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > fits a default size outside a panel's minSize or maxSize into them, and a drag starts from there)
+ */
+function fitSizes(sizes: readonly number[], panels: readonly PanelLimits[]): number[] {
+  // Stryker disable next-line EqualityOperator: at minSize itself the size and the floor are the same number, so <= reads the same.
+  const floor = (panel: PanelLimits, size: number) => (panel.collapsible && size < panel.minSize ? size : panel.minSize);
+  const fitted = sizes.map((size, index) => Math.min(Math.max(size, floor(panels[index]!, size)), panels[index]!.maxSize));
+  let rest = sizes.reduce((sum, size) => sum + size, 0) - fitted.reduce((sum, size) => sum + size, 0);
+  fitted.forEach((size, index) => {
+    const room = rest > 0 ? panels[index]!.maxSize - size : floor(panels[index]!, size) - size;
+    const change = rest > 0 ? Math.min(rest, room) : Math.max(rest, room);
+    fitted[index] = size + change;
+    rest -= change;
+  });
+  return fitted;
+}
+
 /** Re-reads saved layouts when another tab saves one. @internal */
 function subscribeStorage(onChange: () => void): () => void {
   addEventListener("storage", onChange);
   return () => removeEventListener("storage", onChange);
+}
+
+const savedCache = new Map<string, { storage: Storage | undefined; text: string | null }>();
+const savedListeners = new Map<string, Set<() => void>>();
+const currentStorage = () => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    // Storage is unavailable: the layout is neither read nor kept.
+  }
+};
+
+/** The saved text for an id, read from storage once and kept until a save or another tab's change. @internal */
+function cachedSavedText(autoSaveId: string | undefined): string | null {
+  // Stryker disable next-line ConditionalExpression: an id-less read would find nothing in storage too, so the guard only spares a cache entry.
+  if (!autoSaveId) return null;
+  const storage = currentStorage();
+  const hit = savedCache.get(autoSaveId);
+  if (hit && hit.storage === storage) return hit.text;
+  const text = readSavedText(autoSaveId);
+  savedCache.set(autoSaveId, { storage, text });
+  return text;
+}
+
+/** Records a layout this window just saved and tells the groups sharing its id. @internal */
+function notifySavedText(autoSaveId: string, text: string | null): void {
+  savedCache.set(autoSaveId, { storage: currentStorage(), text });
+  savedListeners.get(autoSaveId)?.forEach((listener) => listener());
+}
+
+/** Calls back when a layout under this id is saved here or in another tab. @internal */
+function subscribeSavedText(autoSaveId: string | undefined, onChange: () => void): () => void {
+  // Without an id nothing is read from storage, so there is nothing to watch.
+  if (!autoSaveId) return () => {};
+  const stop = subscribeStorage(() => {
+    savedCache.delete(autoSaveId);
+    onChange();
+  });
+  const listeners = savedListeners.get(autoSaveId) ?? new Set<() => void>();
+  savedListeners.set(autoSaveId, listeners);
+  listeners.add(onChange);
+  return () => {
+    listeners.delete(onChange);
+    if (listeners.size === 0) {
+      // Stryker disable next-line CallExpression: frees the empty listener set so unmounted ids do not accumulate.
+      savedListeners.delete(autoSaveId);
+      savedCache.delete(autoSaveId);
+    }
+    stop();
+  };
+}
+
+/** Whether values hold the same content: equal, or arrays whose items are equal or objects with equal fields. @internal */
+function sameContent(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((item: unknown, index) => {
+    const other: unknown = b[index];
+    if (Object.is(item, other)) return true;
+    if (!item || !other || typeof item !== "object" || typeof other !== "object") return false;
+    const keys = Object.keys(item);
+    return keys.length === Object.keys(other).length && keys.every((key) => Object.is((item as Record<string, unknown>)[key], (other as Record<string, unknown>)[key]));
+  });
 }

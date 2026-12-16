@@ -475,7 +475,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
       </div>
       {/* With every slide in view there is nowhere to step. The buttons stay in the page, so a
           keyboard handler that presses them still finds them. */}
-      <div data-ouro-carousel-buttons="" className={cn(buttonsClass, lastIndex === 0 && "hidden")}>
+      <div data-ouro-carousel-buttons="" data-ouro-scroll-affordance="" className={cn(buttonsClass, lastIndex === 0 && "hidden")}>
         {pagerHref && (
           <nav aria-label={pagerLabel} className={pagerClass}>
             {Array.from({ length: lastIndex + 1 }, (_, position) => (

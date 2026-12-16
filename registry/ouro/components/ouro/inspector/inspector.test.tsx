@@ -965,7 +965,7 @@ describe("Inspector", () => {
     }
   });
   it("tags a part's own root with the item it ships in, and its docs", () => {
-    expect([itemFor("time-grid-nav"), itemFor("toast"), itemFor("time-grid"), itemFor("snap-pip-frame"), itemFor("snap-pip-hint"), itemFor("page-section")]).toEqual(["time-grid", "toaster", "time-grid", "snap-pip", "snap-pip", "page-shell"]);
+    expect([itemFor("time-grid-nav"), itemFor("toast"), itemFor("time-grid"), itemFor("snap-pip-frame"), itemFor("snap-pip-hint"), itemFor("page-section"), itemFor("model-picker-popup")]).toEqual(["time-grid", "toaster", "time-grid", "snap-pip", "snap-pip", "page-shell", "model-picker"]);
   });
 
   it("outlines every Ouro component on the page, each tagged with its item and linked to its docs", async () => {
@@ -1958,6 +1958,12 @@ describe("Inspector", () => {
         ]);
         // The scan has gone below the screen, and every outline shows.
         expect(scan.getBoundingClientRect().top).toBeGreaterThanOrEqual(innerHeight);
+        // Its slide over, the band is hidden, so a browser still reading the old style cannot draw it moving.
+        expect(scan.style.visibility).toBe("hidden");
+        // Another property's transition ending leaves the band as it is.
+        scan.style.visibility = "";
+        scan.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "opacity", bubbles: true }));
+        expect(scan.style.visibility).toBe("");
       }
       // Every outline shows: the clip ends as the whole screen, and the tags take the pointer where they sit.
       expect(getComputedStyle(outlines).clipPath).toBe("inset(0px)");
