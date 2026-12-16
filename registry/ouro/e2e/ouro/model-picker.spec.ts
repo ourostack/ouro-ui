@@ -9,13 +9,13 @@ test("picks a model in a compose box and puts the caret back in the text", async
   await expect(model).toContainText("Claude Sonnet 5");
   await model.click();
   await page.getByRole("menuitem", { name: /^Model/ }).click();
-  // Six models are a short list, with no search.
+  // A few models are a short list, with no search.
   await expect(page.getByRole("textbox", { name: "Search" })).toHaveCount(0);
-  await page.getByRole("menuitemradio", { name: /^Claude Haiku 5/ }).click();
-  await expect(model).toContainText("Claude Haiku 5");
+  await page.getByRole("menuitemradio", { name: /^GPT-6 mini/ }).click();
+  await expect(model).toContainText("GPT-6 mini");
   await expect(text).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("list", { name: "Sent" })).toHaveText("Fix the failing test (claude-haiku-5)");
+  await expect(page.getByRole("list", { name: "Sent" })).toHaveText("Fix the failing test (gpt-6-mini)");
 });
 
 test("shows why a model can't be chosen", async ({ page }) => {
@@ -32,10 +32,10 @@ test("searches the models and picks one, each marked by its provider", async ({ 
   await page.getByRole("menuitem", { name: /^Model/ }).click();
   const search = page.getByPlaceholder("Search");
   await expect(search).toBeFocused();
-  await search.pressSequentially("GPT-6.2");
-  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
-  const sol = page.getByRole("menuitemradio", { name: /^OpenAI,\s*GPT-6\.2 Sol/ });
-  await expect(sol.locator('[data-slot="model-picker-mark"]')).toHaveText("O");
-  await sol.click();
-  await expect(model).toContainText("GPT-6.2 Sol");
+  await search.pressSequentially("Claude");
+  await expect(page.getByRole("menuitemradio")).toHaveCount(3);
+  const haiku = page.getByRole("menuitemradio", { name: /^Anthropic,\s*Claude Haiku 5\.5/ });
+  await expect(haiku.locator('[data-slot="model-picker-mark"]')).toHaveText("A");
+  await haiku.click();
+  await expect(model).toContainText("Claude Haiku 5.5");
 });
