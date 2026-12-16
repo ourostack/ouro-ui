@@ -1,0 +1,1 @@
+- Added: stable `data-slot` part names on `Carousel`, `DatePicker`, `Form`, `NumberField` and `Pagination`.
