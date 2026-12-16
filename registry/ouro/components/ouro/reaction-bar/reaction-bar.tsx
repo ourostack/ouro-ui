@@ -254,6 +254,12 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const reasonId = `${id}-reason`;
   const reasoned = disabledReason ? disabledReason : undefined;
   const offered = onReact ? quickOptions.filter((option) => !shown.some((reaction) => reaction.key === option.key)) : [];
+  // A quick reaction keeps its place among the quick ones once it has a count, so pressing it moves nothing across its neighbours.
+  const quickSlots = onReact ? quickOptions : [];
+  const slots = [
+    ...shown.filter((reaction) => !quickSlots.some((option) => option.key === reaction.key)),
+    ...quickSlots.map((option) => shown.find((reaction) => reaction.key === option.key) ?? option),
+  ];
   if (shown.length === 0 && offered.length === 0 && !onMore) return null;
   // With a reason the buttons are soft-disabled: aria-disabled, still focusable, so the tooltip and the description reach a keyboard.
   const softOff = reasoned ? ({ "aria-disabled": true, "data-disabled": "" } as const) : {};
@@ -261,7 +267,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
     <>
       {/* One keyed list, counts then quick reactions: a quick reaction once chosen, or the last one
           taken back, keeps its button, so keyboard focus stays on it. */}
-      {[...shown, ...offered].map((entry, index) => {
+      {slots.map((entry, index) => {
         const reaction: Partial<Reaction> & ReactionOption = entry;
         const described = reaction.tooltip ? `${id}-${index}` : undefined;
         const counted = reaction.count !== undefined;
@@ -378,7 +384,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
     for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
-    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: item.offsetWidth, part: item.dataset.ouroPart });
+    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width) || item.offsetWidth, part: item.dataset.ouroPart });
     const style = getComputedStyle(own);
     const duration = parseDuration(style.getPropertyValue("--ouro-duration-base"));
     const easing = style.getPropertyValue("--ouro-ease-out").trim() || "ease-out";
