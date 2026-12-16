@@ -3732,7 +3732,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const newKey = now.keys.at(-1);
     const lastSlot = singleTailAppend ? lastSlotOf(content) : null;
     let tailItem: HTMLElement | undefined;
-    if (singleTailAppend && lastSlot?.getAttribute(SLOT) === newKey) {
+    if (singleTailAppend && lastSlot !== null && lastSlot.getAttribute(SLOT) === newKey) {
       markPostAfter(lastSlot);
       markRunNext(lastSlot);
       markRunNext(lastSlot.previousElementSibling);
