@@ -4,7 +4,7 @@ import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOv
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton" | "fadeMaskedJumps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -173,11 +173,14 @@ const BOX_THRESHOLD_PX = 0.5;
 const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
 /** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
 const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
+/** Controls that move a scroll surface from elsewhere in the dialog around it, as Lightbox's glass group steps a carousel whose own buttons give way. */
+const SCROLL_AFFORDANCE_IN_DIALOG = "[data-ouro-scroll-affordance-in-dialog]";
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
 /** Under a line of text: a nudge this small or smaller is no line arriving or leaving above it. */
 const TEXT_NUDGE_MAX_PX = 4;
 const PINNED_DRIFT_THRESHOLD_PX = 0.5;
 const RADIUS_SNAP_THRESHOLD_PX = 4;
+const FADE_MASKED_JUMP_PX = 2;
 const CONTROL = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [data-ouro-control]';
 const numbersOf = (value: string): number[] | null => {
   const text = value.trim();
@@ -215,6 +218,7 @@ function staleFinishedTransition(animation: Animation): boolean {
 const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
+const TRANSIENT_END_FRAME_MS = 2;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
@@ -281,6 +285,7 @@ const MEASURES: LayoutResult["measures"] = {
   postSettleSnaps: 0,
   unframedScrollClips: 0,
   textOverSkeleton: 0,
+  fadeMaskedJumps: 0,
 };
 
 function describe(element: Element): string {
@@ -692,12 +697,15 @@ const SCROLL_REST_MS = 2500;
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
-  for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+  const dialog = scroller.closest('[role="dialog"]');
+  const marks = [...around.querySelectorAll(SCROLL_AFFORDANCE), ...(dialog ? dialog.querySelectorAll(SCROLL_AFFORDANCE_IN_DIALOG) : [])];
+  for (const mark of marks) {
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
-    for (let node: Element | null = mark; node && node !== around.parentElement; node = node.parentElement) {
+    for (let node: Element | null = mark; node && node !== document.documentElement; node = node.parentElement) {
       if (getComputedStyle(node).opacity === "0") transparent = true;
+      if (node === around.parentElement || node === dialog) break;
     }
     if (!transparent) return true;
   }
@@ -1124,6 +1132,7 @@ function snapshot(): Snapshot {
     return found;
   };
   const continuous = new Set<Element>();
+  const continuousGeometry = new Set<Element>();
   const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
   const resizableEditors = new Set<Element>();
@@ -1158,11 +1167,24 @@ function snapshot(): Snapshot {
     const isGeometry = properties.some((property) => GEOMETRY_PROPERTIES.has(property));
     if (infinite) {
       if (isGeometry || properties.includes("opacity")) continuous.add(target);
+      if (isGeometry) continuousGeometry.add(target);
       continue;
     }
     finiteAnimated.add(target);
-    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
-    if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
+    // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
+    // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
+    const isLayoutFinite =
+      animatedProperties.length === 0
+        ? animation instanceof CSSAnimation
+        : animatedProperties.some((property) => !/Color$|^--ouro-state$/.test(property));
+    if (isLayoutFinite) {
+      layoutFiniteAnimated.add(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) {
+        layoutFiniteAnimated.add(target.parentElement);
+      }
+    }
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
@@ -1191,7 +1213,18 @@ function snapshot(): Snapshot {
   for (const element of document.body.querySelectorAll("*")) {
     if (element.scrollLeft !== 0 || element.scrollTop !== 0) scroll.set(element, [element.scrollLeft, element.scrollTop]);
     if (element.tagName === "SCRIPT" || element.tagName === "STYLE" || element.tagName === "NOSCRIPT" || element.tagName === "TEMPLATE") continue;
-    if ([...continuous].some((target) => target === element || target.contains(element))) continue;
+    if ([...continuous].some((target) => target === element || target.contains(element))) {
+      // A loading skeleton breathes without end, but only its opacity moves: its box holds still, so text over it is judged.
+      if (element.matches(SKELETON) && ![...continuousGeometry].some((target) => target === element || target.contains(element))) {
+        const ownContext = context(element);
+        const visibleBox = ownContext.displayHidden || styleOf(element).visibility !== "visible" ? null : shown(rectOf(element), clipsCached(element));
+        const inView = visibleBox ? intersect(visibleBox, viewport) : null;
+        if (inView && inView.width > TEXT_CONTROL_OVERLAP_PX && inView.height > TEXT_CONTROL_OVERLAP_PX) {
+          skeletons.push({ element, box: inView, raw: rectOf(element), overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
+        }
+      }
+      continue;
+    }
     const style = styleOf(element);
     const ownContext = context(element, style);
     if (ownContext.displayHidden || style.visibility === "hidden" || style.visibility === "collapse") {
@@ -1411,7 +1444,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0, skeleton: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0, transient: 0, textControl: 0, controlOverlap: 0, edge: 0, postSettle: 0, scrollClip: 0, skeleton: 0, fadeMasked: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -1449,7 +1482,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1513,19 +1546,50 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A panel that leaves the layout (unmounted or display: none) shrinks to nothing, and one that enters grows from nothing.
     const panelDh = panelBefore || panelAfter ? (panelAfter?.height ?? 0) - (panelBefore?.height ?? 0) : 0;
     // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
-    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+    // A toggle that says something else once it is pressed ("Show more", then "Show less") may change width with its words: it is
+    // the control answering the press, and only its own text and the words inside it count. Its start edge and height still hold.
+    const relabelled = (element: Element) => {
+      const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
+      return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
+    };
+    // A panel that opens or closes along the inline axis takes its width from what sits beside it. Such an element keeps its
+    // height, keeps either its start edge or its width, and ends where the panel starts once it is open: it gave up at least the
+    // panel's width and no more than the room it shared with the panel. Anything else beside the panel that moves still counts.
+    const panelDw = (panelAfter?.width ?? 0) - (panelBefore?.width ?? 0);
+    const yieldsToPanel = (dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      const panel = panelDw > 0 ? panelAfter : panelBefore;
+      if (!panel || Math.abs(panelDw) < 1 || Math.abs(dy) >= 1 || Math.abs(dh) >= 1 || (Math.abs(dx) >= 1 && Math.abs(dw) >= 1)) return false;
+      const [closed, open] = panelDw > 0 ? [beforeBox, afterBox] : [afterBox, beforeBox];
+      const gave = closed.x + closed.width - (open.x + open.width);
+      return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
+    };
+    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      if (phase === "split" && intended !== undefined && intended.matches('[data-ouro="composer"]')) {
+        // A composer's own edge sets its height: the box and the text in it take the new height and keep their sides and width.
+        return (element === intended || (intended.contains(element) && element.matches('textarea, [data-ouro-part="editor"]'))) && Math.abs(dx) < 1 && Math.abs(dw) < 1;
+      }
+      if (phase === "split" && intended !== undefined) {
+        // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
+        const sibling = element !== intended && element.parentElement === intended.parentElement;
+        const stacked = element.parentElement !== null && getComputedStyle(element.parentElement).flexDirection.startsWith("column");
+        const along = stacked ? Math.abs(dx) < 1 && Math.abs(dw) < 1 : Math.abs(dy) < 1 && Math.abs(dh) < 1;
+        return (element === intended || sibling) && element.matches('[data-ouro="resizable-panel"]') && along;
+      }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
+      if (!element.contains(intended) && yieldsToPanel(dy, dx, dw, dh, beforeBox, afterBox)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
       const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (follows && Math.abs(dx) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1 && relabelled(element)) return true;
       return follows && Math.abs(dx) < 1 && Math.abs(dw) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1;
     };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
-      if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
+      if (!element) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
+      if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
+      if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -1680,6 +1744,33 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /**
+   * An element whose opacity is fading whose box moves or resizes by at least 2 CSS px in one frame with no geometry
+   * animation, no transform animation and no scrolling to carry it: the fade hides a layout jump instead of the layout
+   * easing there.
+   */
+  function recordFadeMaskedJumps(before: Snapshot, after: Snapshot, atMs: number): void {
+    if (scrolled(before, after)) return;
+    for (const element of after.opacityFades) {
+      const was = before.boxes.get(element);
+      const now = after.boxes.get(element);
+      if (!was || !now) continue;
+      const own = (set: Set<Element>) => [...set].some((target) => target === element || target.contains(element));
+      if (own(before.animated) || own(after.animated) || own(before.sliding) || own(after.sliding) || own(before.transforming) || own(after.transforming)) continue;
+      observed.fadeMasked += 1;
+      // A parent that carries the element along (content grew above it) is the parent's layout, not the fade hiding a jump.
+      const parent = element.parentElement;
+      const parentWas = parent ? before.boxes.get(parent) : undefined;
+      const parentNow = parent ? after.boxes.get(parent) : undefined;
+      const carried = (own: number, by: number) => (Math.abs(own - by) < FADE_MASKED_JUMP_PX ? own - by : own);
+      const dx = parentWas && parentNow ? parentNow.x - parentWas.x : 0;
+      const dy = parentWas && parentNow ? parentNow.y - parentWas.y : 0;
+      const valuePx = Math.max(Math.abs(carried(now.x - was.x, dx)), Math.abs(carried(now.y - was.y, dy)), Math.abs(now.width - was.width), Math.abs(now.height - was.height));
+      if (valuePx < FADE_MASKED_JUMP_PX) continue;
+      record({ measure: "fadeMaskedJumps", phase, element: describe(element), measurement: "box-jump-during-fade", frame, atMs: Math.round(atMs), valuePx, before: was, after: now }, element);
+    }
+  }
+
   const isClearlyVisible = (state: ElementVisibility | undefined): state is ElementVisibility & { visible: Box } =>
     Boolean(
       state &&
@@ -1716,7 +1807,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const [element, state] of after.visibility) {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
-      if (entry?.status === "gone") {
+      if (entry?.status === "gone" && !entry.goneAtEnd) {
         reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
@@ -1735,9 +1826,21 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       const reason = goneReasonOf(state);
+      if (reason === "vanished-opacity" && element.parentElement?.closest("[data-ouro][data-loading]")) {
+        // A loading control hands its label to the spinner by design; the control itself vanishing would not be excused.
+        transientTrack.delete(element);
+        continue;
+      }
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
+        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
+        for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
+          entry.goneAtEnd = node.getAnimations().some((a) => {
+            const duration = Number(a.effect?.getComputedTiming().duration);
+            return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
+          });
+        }
       }
     }
     if (reappeared.length > 0) {
@@ -1774,7 +1877,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
     // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together.
+    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
     const sharesTransform = (a: Element, b: Element): boolean => {
       for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
       return false;
@@ -1783,18 +1886,32 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
-    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] => {
+    const drifted = (first: Box, second: Box): boolean =>
+      Math.abs(first.x - second.x) > 0.5 ||
+      Math.abs(first.y - second.y) > 0.5 ||
+      Math.abs(first.width - second.width) > 0.5 ||
+      Math.abs(first.height - second.height) > 0.5;
+    const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+      if (drifted(first, again)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return [boxA, boxB];
+        if (drifted(first, again)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      const move = (box: Box, from: Box, to: Box): Box => {
+        const sx = from.width > 0 ? to.width / from.width : 1;
+        const sy = from.height > 0 ? to.height / from.height : 1;
+        return {
+          x: to.x + (box.x - from.x) * sx,
+          y: to.y + (box.y - from.y) * sy,
+          width: box.width * sx,
+          height: box.height * sy,
+        };
+      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {
@@ -1822,7 +1939,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const [lineBox, controlBox] = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          if (!pair) continue;
+          const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
         }
         if (!overlap) continue;
@@ -1843,7 +1962,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.controlOverlap += 1;
         let overlap = controlsCollide(control, other);
         if (overlap) {
-          const [controlBox, otherBox] = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          const pair = together(control.element, control.box, control.raw, other.element, other.box, other.raw);
+          if (!pair) continue;
+          const [controlBox, otherBox] = pair;
           overlap = controlsCollide({ ...control, box: controlBox }, { ...other, box: otherBox });
         }
         if (!overlap) continue;
@@ -1919,6 +2040,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     const boxDelta = (a: Box, b: Box) =>
       Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 
+    // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
+    // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
+    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const inOwnMove = (element: Element) => {
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        if (movingNow.has(node)) return true;
+        // The siblings a moving box pushes along are in its move too.
+        for (const sibling of node.parentElement?.children ?? []) if (movingNow.has(sibling)) return true;
+      }
+      return false;
+    };
+
     const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
@@ -1979,6 +2112,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
         postSettleWatches.delete(element);
         continue;
       }
+      if (inOwnMove(element)) {
+        // The declared move owns these frames, so the watch starts again from here and a snap when the move clears still counts.
+        watch.baselineBox = nowBox;
+        watch.baselineBorders = nowBorders;
+        watch.baselineSnapshot = after;
+        continue;
+      }
       observed.postSettle += 1;
       const shiftPx = boxDelta(watch.baselineBox, nowBox);
       if (shiftPx >= POST_SETTLE_SHIFT_PX) {
@@ -2004,7 +2144,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!hasAnimatedAncestor(target, after.finiteAnimated)) finishedTargets.add(target);
     }
     for (const target of finishedTargets) {
-      if (hasAnimatedAncestor(target, after.finiteAnimated)) continue;
+      if (hasAnimatedAncestor(target, after.finiteAnimated) || hasAnimatedAncestor(target, after.layoutFiniteAnimated)) continue;
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
@@ -2043,7 +2183,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // 3. Detect JS / rAF height or transform transitions that stabilize for 2 consecutive frames.
     for (const [element, nowBox] of after.visibleBoxes) {
-      if (hasAnimatedAncestor(element, after.finiteAnimated) || hasAnimatedAncestor(element, before.finiteAnimated)) {
+      if (
+        hasAnimatedAncestor(element, after.finiteAnimated) ||
+        hasAnimatedAncestor(element, before.finiteAnimated) ||
+        hasAnimatedAncestor(element, after.layoutFiniteAnimated) ||
+        hasAnimatedAncestor(element, before.layoutFiniteAnimated)
+      ) {
         motionTrack.delete(element);
         continue;
       }
@@ -2113,6 +2258,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /** One engine layout unit (1/64 px): a size re-measured by a single unit is rounding, and paints the same pixels. */
+  const LAYOUT_UNIT = 1 / 64;
   const rowParents = new Map<Element, number>();
   const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
 
@@ -2127,7 +2274,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if ([...finishing].some((target) => target === element || target.contains(element))) continue;
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
-        const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
+        const valuePx = Math.max(0, ...changes.filter((value) => value > LAYOUT_UNIT && value < 1));
         if (valuePx > 0) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }
@@ -2183,6 +2330,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       recordTextNudges(previous, sample, atMs);
       recordPinnedDrift(previous, sample, atMs);
       recordRadiusSnaps(previous, sample, atMs);
+      recordFadeMaskedJumps(previous, sample, atMs);
     }
     finishing = lastAnimated;
     lastAnimated = sample.animated;
@@ -2194,11 +2342,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
-      if (previous) {
+      if (previous && !scrolled(previous, sample)) {
         recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
         recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
       }
@@ -2289,6 +2437,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["postSettleSnaps", observed.postSettle],
         ["unframedScrollClips", observed.scrollClip],
         ["textOverSkeleton", observed.skeleton],
+        ["fadeMaskedJumps", observed.fadeMasked],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -2333,6 +2482,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "no visible control or text line was seen at rest inside a box that draws an edge";
         } else if (measure === "postSettleSnaps" && seen === 0) {
           unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
+        } else if (measure === "fadeMaskedJumps" && seen === 0) {
+          unmeasured[measure] = "no element was seen in two frames in a row while its opacity was transitioning without a geometry or transform animation";
         } else if (measure === "unframedScrollClips" && seen === 0) {
           unmeasured[measure] = "no overflowing vertical scroll viewport with visible text content was measured at rest";
         } else if (measure === "textOverSkeleton" && seen === 0) {

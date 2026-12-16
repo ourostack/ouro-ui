@@ -295,7 +295,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
 
-  const { sheet, asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const { sheet, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   const SheetFrame = sheet?.SheetFrame;
   const hasHeader = !hideTitle || description !== undefined;
   const hasDescriptionRow = !hideTitle && description !== undefined;
@@ -400,7 +400,7 @@ export function Popover(props: PopoverProps): JSX.Element {
           closeLabel={closeLabel}
           description={description}
           side="bottom"
-          open={isOpenNow}
+          open={isOpenNow && !entering}
           onOpenChange={setOpen}
           presentation="sheet"
           finalFocus={trigger !== undefined ? triggerRef : (returnFocus ?? anchor)}

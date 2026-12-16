@@ -803,7 +803,19 @@ test("on a phone the docs menu's folded lists hold no pages until they unfold, t
   // halves the slide's length in this test only.
   // It assumes the Collapsible slides with a CSS transition on `grid-template-rows`, with no delay past half its length and no
   // easing that overshoots: a slide moved to `height` or `max-height`, a Web Animation or script fails it and needs this test changed.
-  await group.evaluate((element) => {
+  // Slow the row transition for the unfold so a loaded runner's delayed transitionrun still finds the live CSSTransition
+  // before it finishes (#3496); the test still verifies the unmodified shipped duration and finishes the slide at 10x speed.
+  const slow = 10;
+  await group.evaluate((element, factor) => {
+    const targetPanel = element.querySelector<HTMLElement>("[data-ouro-collapsible-panel]")!;
+    const style = getComputedStyle(targetPanel);
+    const props = style.transitionProperty.split(",").map((part) => part.trim());
+    const durations = style.transitionDuration.split(",").map((part) => part.trim());
+    const at = props.indexOf("grid-template-rows");
+    const raw = durations[at >= 0 ? at % durations.length : 0] ?? "0s";
+    const baseMs = raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000;
+    element.dataset["baseDuration"] = String(baseMs);
+    if (baseMs > 0) (element as HTMLElement).style.setProperty("--ouro-duration-base", `${baseMs * factor}ms`);
     const height = (event: Event) => (event as TransitionEvent).propertyName === "grid-template-rows" && (event.target as Element).matches("[data-ouro-collapsible-panel]");
     element.addEventListener("transitionrun", (event) => {
       if (!height(event) || element.dataset["midway"]) return;
@@ -814,23 +826,26 @@ test("on a phone the docs menu's folded lists hold no pages until they unfold, t
         return;
       }
       const duration = Number(slide.effect!.getComputedTiming().duration);
-      element.dataset["duration"] = String(duration);
+      element.dataset["duration"] = String(duration / factor);
       slide.pause();
       slide.currentTime = duration / 2;
       element.dataset["midway"] = String(target.getBoundingClientRect().height);
+      slide.playbackRate = factor;
       slide.play();
     });
     for (const [type, end] of [["transitionend", "ended"], ["transitioncancel", "cancelled"]] as const)
       element.addEventListener(type, (event) => {
         if (height(event) && element.dataset["midway"] && !element.dataset["slide"]) element.dataset["slide"] = end;
       });
-  });
+  }, slow);
   const heights = heightsUntilStill(panel);
   await group.locator('[aria-expanded="false"]').click();
   const full = (await heights).at(-1)!;
   expect(full).toBeGreaterThan(100);
   await expect(group).toHaveAttribute("data-slide", "ended");
-  // Long enough to be seen as a slide.
+  await group.evaluate((element) => (element as HTMLElement).style.removeProperty("--ouro-duration-base"));
+  // Long enough to be seen as a slide (both the unmodified CSS duration and the running transition's duration).
+  expect(Number(await group.getAttribute("data-base-duration"))).toBeGreaterThanOrEqual(100);
   expect(Number(await group.getAttribute("data-duration"))).toBeGreaterThanOrEqual(100);
   const midway = Number(await group.getAttribute("data-midway"));
   expect(midway).toBeGreaterThan(0);

@@ -58,18 +58,23 @@ export function changedLines(diff) {
   return files;
 }
 
-/** The node kinds Stryker's mutators change: operators, conditions, literals, blocks, collections. */
+/** The node kinds Stryker's mutators change: operators, conditions, literals, blocks, collections, loops and regexes. */
 const mutable = new Set([
   "BinaryExpression",
   "LogicalExpression",
   "ConditionalExpression",
   "IfStatement",
+  "ForStatement",
+  "WhileStatement",
+  "DoWhileStatement",
+  "SwitchCase",
   "UnaryExpression",
   "UpdateExpression",
   "AssignmentExpression",
   "BooleanLiteral",
   "StringLiteral",
   "TemplateLiteral",
+  "RegExpLiteral",
   "BlockStatement",
   "ArrayExpression",
   "ObjectExpression",
@@ -77,6 +82,34 @@ const mutable = new Set([
   "OptionalCallExpression",
   "ArrowFunctionExpression",
 ]);
+
+/** Method names Stryker's MethodExpression mutator changes on CallExpression. */
+const mutableMethods = new Set([
+  "charAt", "endsWith", "startsWith", "every", "some", "filter", "reverse", "slice", "sort", "substr", "substring",
+  "toLocaleLowerCase", "toLocaleUpperCase", "toLowerCase", "toUpperCase", "trim", "trimEnd", "trimStart", "min", "max",
+  "setDate", "setTime", "setFullYear", "setMonth", "setHours", "setMinutes", "setSeconds", "setMilliseconds",
+  "setUTCDate", "setUTCFullYear", "setUTCMonth", "setUTCHours", "setUTCMinutes", "setUTCSeconds", "setUTCMilliseconds",
+]);
+
+/** Whether a Babel NodePath is one Stryker's mutators directly mutate (excluding Tailwind class strings). */
+function isMutableNode(node) {
+  if ((node.isStringLiteral() || node.isTemplateLiteral()) && ignoreReason(node)?.startsWith("Tailwind")) return false;
+  if (mutable.has(node.type)) return true;
+  if (node.isCallExpression()) {
+    const { callee } = node.node;
+    if (callee.type === "Identifier" && callee.name === "Array") return true;
+    return (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") && callee.property.type === "Identifier" && mutableMethods.has(callee.property.name);
+  }
+  if (node.isNewExpression()) return node.node.callee.type === "Identifier" && node.node.callee.name === "Array";
+  return false;
+}
+
+/** Whether a statement is one Stryker's empty-expression mutator replaces only when it holds no inner mutant. */
+function isLeafMutableStatement(node) {
+  if (node.isExpressionStatement()) return node.node.expression.type === "CallExpression" && node.node.expression.callee.type !== "Super";
+  if (node.isThrowStatement()) return node.node.argument?.type === "NewExpression";
+  return false;
+}
 
 /**
  * About how many mutants Stryker makes of a file's changed lines (`ranges`, 1-based and
@@ -89,9 +122,8 @@ export function estimateMutants(text, path, ranges) {
   let count = 0;
   (traverse.default ?? traverse)(ast, {
     enter(node) {
-      if (!mutable.has(node.type) || !within(node.node.loc?.start.line ?? 0)) return;
-      if ((node.isStringLiteral() || node.isTemplateLiteral()) && ignoreReason(node)?.startsWith("Tailwind")) return;
-      count += 1;
+      if (!within(node.node.loc?.start.line ?? 0)) return;
+      if (isMutableNode(node)) count += 1;
     },
   });
   return count;
@@ -122,18 +154,45 @@ export const HANG_UNIT_MUTANTS = 3;
  */
 export const HEAVY_TEST_SECONDS = 60;
 
+/** Whether source position `a` comes strictly before `b`. */
+const comparePositions = (a, b) => a.line - b.line || a.column - b.column;
+
+/** Whether `outer` wholly contains `inner` (both AST node locations, never partially overlapping). */
+const contains = (outer, inner) =>
+  comparePositions(outer.start, inner.start) <= 0 && comparePositions(outer.end, inner.end) >= 0;
+
 /** The nodes that lie wholly in a range (1-based, inclusive), each with whether it counts as a mutant (`estimateMutants`). */
 function nodesIn(text, path, range) {
   const ast = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"] });
   const nodes = [];
+  const leafCandidates = [];
   (traverse.default ?? traverse)(ast, {
     enter(node) {
       const { start, end } = node.node.loc;
       if (node.isProgram() || start.line < range[0] || end.line > range[1]) return;
-      const counts = mutable.has(node.type) && !((node.isStringLiteral() || node.isTemplateLiteral()) && ignoreReason(node)?.startsWith("Tailwind"));
-      nodes.push({ start: start.line, end: end.line, startColumn: start.column, endColumn: end.column, counts });
+      const counts = isMutableNode(node);
+      const entry = { start: start.line, end: end.line, startColumn: start.column, endColumn: end.column, counts, wrapper: false };
+      nodes.push(entry);
+      if (!counts && isLeafMutableStatement(node)) leafCandidates.push(entry);
     },
   });
+  // Stryker's empty-expression mutator replaces a bare call or `throw new ...` statement only when
+  // its subtree has no other unignored mutant. When it has no inner mutable node, include it as a
+  // mutable node so node-level splitting never drops it; when it does have inner mutable nodes, mark
+  // it as a `wrapper` so `unitNodeExclusions` excludes the statement in any shard that owns an
+  // ancestor block without owning any node inside the statement (otherwise ignoring its inner args
+  // makes Stryker's filter think it is a leaf call and emit a spurious CallExpression mutant).
+  for (const candidate of leafCandidates) {
+    const outer = { start: { line: candidate.start, column: candidate.startColumn }, end: { line: candidate.end, column: candidate.endColumn } };
+    const hasInner = nodes.some(
+      (other) =>
+        other !== candidate &&
+        other.counts &&
+        contains(outer, { start: { line: other.start, column: other.startColumn }, end: { line: other.end, column: other.endColumn } }),
+    );
+    if (hasInner) candidate.wrapper = true;
+    else candidate.counts = true;
+  }
   return nodes;
 }
 
@@ -182,9 +241,6 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
-/** Whether source position `a` comes strictly before `b`. */
-const comparePositions = (a, b) => a.line - b.line || a.column - b.column;
-
 /**
  * Locations grouped into units of about `most` mutants each, in encounter order (`nodeUnits`,
  * `spanningNodeUnits`): sorted by start, ties broken by the larger range first, so an ancestor is
@@ -228,6 +284,23 @@ function chunkNodes(nodes, most) {
   return parts;
 }
 
+function buildNodeParts(nodes, most) {
+  const grouped = new Map();
+  const wrappers = [];
+  for (const node of nodes) {
+    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
+    if (node.wrapper) {
+      wrappers.push(location);
+      continue;
+    }
+    if (!node.counts) continue;
+    const key = JSON.stringify(location);
+    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
+    grouped.get(key).mutants += 1;
+  }
+  return Object.assign(chunkNodes([...grouped.values()], most), { wrappers });
+}
+
 /**
  * A range's spanning mutants (`spanningMutants`), as individual node locations chunked into units
  * of about `most` each, so one node too large for any part (a long function body a heavy file's
@@ -235,15 +308,7 @@ function chunkNodes(nodes, most) {
  * unit instead of collecting them all into a single, uncapped spanning unit.
  */
 export function spanningNodeUnits(text, path, range, parts, most) {
-  const grouped = new Map();
-  for (const node of nodesIn(text, path, range)) {
-    if (!node.counts || withinOne(node, parts)) continue;
-    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
-    const key = JSON.stringify(location);
-    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
-    grouped.get(key).mutants += 1;
-  }
-  return chunkNodes([...grouped.values()], most);
+  return buildNodeParts(nodesIn(text, path, range).filter((node) => !withinOne(node, parts)), most);
 }
 
 /** A slow test's partition with the smallest largest unit, including the spanning unit. */
@@ -296,9 +361,27 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
           continue;
         }
       }
-      for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
+      const partUnits = parts.map((part) => ({ part, mutants: estimateMutants(text, path, [part]) }));
+      // Line-based splitting cannot cut inside a dense line (such as a chained ternary/regex helper in a
+      // file with a slow test suite, e.g. message-list-styles.ts in #6241) or an over-target part: when
+      // any part still holds more than HANG_UNIT_MUTANTS mutants and alone exceeds SHARD_TARGET_SECONDS,
+      // split the range at AST-node boundaries instead so every unit stays bounded.
+      const overTarget = (mutants) =>
+        mutants > HANG_UNIT_MUTANTS &&
+        shardCost([path], { [path]: { path, mutants, ...tests } }, seconds) > SHARD_TARGET_SECONDS;
+      if (partUnits.some(({ mutants }) => overTarget(mutants))) {
+        const nodeParts = nodeUnits(text, path, range, HANG_UNIT_MUTANTS);
+        if (nodeParts.length > 1) {
+          for (const [index, nodePart] of nodeParts.entries()) {
+            const id = `${path}:${range[0]}-${range[1]}@${index}`;
+            units[id] = { path, range, nodes: nodePart.nodes, nodeParts, mutants: nodePart.mutants, ...tests };
+          }
+          continue;
+        }
+      }
+      for (const { part, mutants } of partUnits) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants, ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
-      if (spanning !== null && heavy && spanning > HANG_UNIT_MUTANTS) {
+      if (spanning !== null && (heavy || path in hangRates) && spanning > HANG_UNIT_MUTANTS) {
         const nodeParts = spanningNodeUnits(text, path, range, parts, HANG_UNIT_MUTANTS);
         for (const [index, nodePart] of nodeParts.entries()) {
           const id = `${path}:${range[0]}-${range[1]}@${index}`;
@@ -312,17 +395,9 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   return units;
 }
 
-/** Same-line changed ranges split at mutable AST-node locations when line cuts cannot balance the mutants. */
+/** Changed ranges split at mutable AST-node locations when line cuts cannot keep every unit under target. */
 export function nodeUnits(text, path, range, most = 1) {
-  const grouped = new Map();
-  for (const node of nodesIn(text, path, range)) {
-    if (!node.counts) continue;
-    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
-    const key = JSON.stringify(location);
-    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
-    grouped.get(key).mutants += 1;
-  }
-  return chunkNodes([...grouped.values()], most);
+  return buildNodeParts(nodesIn(text, path, range), most);
 }
 
 /** The changed lines of some units, by file, as `changedLines` gives them. */
@@ -352,35 +427,28 @@ export function unitExclusions(ids, units) {
   return excluded;
 }
 
-/** Whether `outer` wholly contains `inner` (both AST node locations, never partially overlapping). */
-const contains = (outer, inner) =>
-  comparePositions(outer.start, inner.start) <= 0 && comparePositions(outer.end, inner.end) >= 0;
-
 /**
- * Another unit's own node, structurally nested inside one of this shard's own nodes: in scope for
- * this shard's Stryker run by containment (`unitMutateRanges`'s mutate ranges are per-node, but a
- * mutate range still holds every node wholly within it, not only the one node it names), so it must
- * be excluded here to avoid double-mutating it, the other unit already covering it on its own.
- *
- * Never an *ancestor* of one of this shard's own nodes, even though an ancestor is just as surely
- * "another unit's node": `chunkNodes`'s ordering (ancestor always placed before its descendants)
- * guarantees that any node another unit owns is either disjoint from this shard's own nodes or
- * nested inside one of them, never containing one -- so filtering by containment here naturally
- * excludes only descendants, which is what keeps this exclusion safe to apply at all (see
- * `chunkNodes`'s comment for why excluding an ancestor would be wrong).
+ * Another unit's own node (or a non-leaf call/throw statement wrapper with no owned inner mutant)
+ * structurally nested inside one of this shard's own nodes, excluding nothing that contains an
+ * owned node of this shard (see `chunkNodes`).
  */
 export function unitNodeExclusions(ids, units) {
-  const owned = ids.flatMap((id) => units[id].nodes ?? []);
-  const ownedKeys = new Set(owned.map((location) => JSON.stringify(location)));
   const excluded = {};
   const seen = new Set();
   for (const id of ids) {
     const { path, nodeParts } = units[id];
     if (!nodeParts || seen.has(nodeParts)) continue;
     seen.add(nodeParts);
-    for (const node of nodeParts.flatMap(({ nodes }) => nodes)) {
+    const owned = ids.filter((other) => units[other].nodeParts === nodeParts).flatMap((other) => units[other].nodes ?? []);
+    const ownedKeys = new Set(owned.map((location) => JSON.stringify(location)));
+    for (const node of [...nodeParts.flatMap(({ nodes }) => nodes), ...(nodeParts.wrappers ?? [])]) {
       if (ownedKeys.has(JSON.stringify(node))) continue;
-      if (owned.some((ownedNode) => contains(ownedNode, node))) (excluded[path] ??= []).push(node);
+      // Never exclude a node that contains one of this shard's own nodes: Stryker's ignorer skips an
+      // excluded node's entire subtree, so excluding an ancestor between two owned units would blank
+      // the deeper owned unit's mutants.
+      if (owned.some((ownedNode) => contains(ownedNode, node)) && !owned.some((ownedNode) => contains(node, ownedNode))) {
+        (excluded[path] ??= []).push(node);
+      }
     }
   }
   return excluded;
