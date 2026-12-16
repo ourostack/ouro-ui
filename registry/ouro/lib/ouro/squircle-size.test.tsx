@@ -188,8 +188,9 @@ describe("watchSquircleHosts", () => {
     };
     const sheet = document.createElement("link");
     sheet.rel = "stylesheet";
+    // Appended to the body, where the head watcher cannot see it, so only the load event can bring the list.
     const load = () => {
-      document.head.append(sheet);
+      document.body.append(sheet);
       sheet.dispatchEvent(new Event("load"));
       sheet.remove();
     };
