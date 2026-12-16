@@ -1539,7 +1539,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
       return said !== undefined && says !== undefined && said !== says && element.closest("button, [role='button'], a[href]") !== null;
     };
-    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+    // A panel that opens or closes along the inline axis takes its width from what sits beside it. Such an element keeps its
+    // height, keeps either its start edge or its width, and ends where the panel starts once it is open: it gave up at least the
+    // panel's width and no more than the room it shared with the panel. Anything else beside the panel that moves still counts.
+    const panelDw = (panelAfter?.width ?? 0) - (panelBefore?.width ?? 0);
+    const yieldsToPanel = (dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      const panel = panelDw > 0 ? panelAfter : panelBefore;
+      if (!panel || Math.abs(panelDw) < 1 || Math.abs(dy) >= 1 || Math.abs(dh) >= 1 || (Math.abs(dx) >= 1 && Math.abs(dw) >= 1)) return false;
+      const [closed, open] = panelDw > 0 ? [beforeBox, afterBox] : [afterBox, beforeBox];
+      const gave = closed.x + closed.width - (open.x + open.width);
+      return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
+    };
+    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
       if (phase === "split" && intended !== undefined && intended.matches('[data-ouro="composer"]')) {
         // A composer's own edge sets its height: the box and the text in it take the new height and keep their sides and width.
         return (element === intended || (intended.contains(element) && element.matches('textarea, [data-ouro-part="editor"]'))) && Math.abs(dx) < 1 && Math.abs(dw) < 1;
@@ -1553,6 +1564,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       }
       if (phase !== "panel-toggle" || intended === undefined) return false;
       if (intended.contains(element)) return true;
+      if (!element.contains(intended) && yieldsToPanel(dy, dx, dw, dh, beforeBox, afterBox)) return true;
       if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
       const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
       if (follows && Math.abs(dx) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1 && relabelled(element)) return true;
@@ -1560,9 +1572,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
     };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
-      if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
+      if (!element) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
+      if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
       if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
@@ -1988,6 +2001,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
     const boxDelta = (a: Box, b: Box) =>
       Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 
+    // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
+    // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
+    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const inOwnMove = (element: Element) => {
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        if (movingNow.has(node)) return true;
+        // The siblings a moving box pushes along are in its move too.
+        for (const sibling of node.parentElement?.children ?? []) if (movingNow.has(sibling)) return true;
+      }
+      return false;
+    };
+
     const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
@@ -2046,6 +2071,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const nowBorders = after.borders.get(element);
       if (!nowBox || !nowBorders) {
         postSettleWatches.delete(element);
+        continue;
+      }
+      if (inOwnMove(element)) {
+        // The declared move owns these frames, so the watch starts again from here and a snap when the move clears still counts.
+        watch.baselineBox = nowBox;
+        watch.baselineBorders = nowBorders;
+        watch.baselineSnapshot = after;
         continue;
       }
       observed.postSettle += 1;
@@ -2182,6 +2214,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /** One engine layout unit (1/64 px): a size re-measured by a single unit is rounding, and paints the same pixels. */
+  const LAYOUT_UNIT = 1 / 64;
   const rowParents = new Map<Element, number>();
   const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
 
@@ -2196,7 +2230,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if ([...finishing].some((target) => target === element || target.contains(element))) continue;
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
-        const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
+        const valuePx = Math.max(0, ...changes.filter((value) => value > LAYOUT_UNIT && value < 1));
         if (valuePx > 0) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }
