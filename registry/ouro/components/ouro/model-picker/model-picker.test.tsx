@@ -560,11 +560,11 @@ describe("ModelPicker marks", () => {
     expect(trigger().getAttribute("aria-label")).toBe("Model, Alpha, High");
     expect(picker().querySelector('[data-slot="model-picker-forms"]')!.className).toContain("sr-only");
     expect(picker().querySelector('[data-slot="model-picker-sizer-mark"]')).not.toBeNull();
-    await rerender(<ModelPicker label="Model" models={withMark} defaultValue="b" />);
+    await rerender(<ModelPicker label="Model" key="b" models={withMark} defaultValue="b" />);
     expect(trigger().getAttribute("aria-label")).toBe("Model, Beta");
     expect(picker().querySelector('[data-slot="model-picker-forms"]')!.className).not.toContain("sr-only");
     expect(picker().querySelector('[data-slot="model-picker-sizer-mark"]')).toBeNull();
-    await rerender(<ModelPicker label="Model" models={withMark} />);
+    await rerender(<ModelPicker label="Model" key="none" models={withMark} />);
     expect(trigger().getAttribute("aria-label")).toBe("Model");
   });
 
