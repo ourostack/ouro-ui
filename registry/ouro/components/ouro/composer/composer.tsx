@@ -866,10 +866,13 @@ function bindComposerFrameFocus(frame: Element): () => void {
   const sync = (target: EventTarget | null) =>
     frame.toggleAttribute("data-ouro-composer-focused", target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]"));
   sync(frame.ownerDocument.activeElement);
+  // The listeners are dropped only as the composer unmounts, when its frame and they go anyway: whether the signal reaches them shows in no test.
   const listening = new AbortController();
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
   frame.addEventListener("focusin", (event) => sync(event.target), { signal: listening.signal });
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
   frame.addEventListener("focusout", (event) => sync((event as FocusEvent).relatedTarget), { signal: listening.signal });
-  // Stryker disable next-line all: equivalent; it runs only as the composer unmounts, and its frame and the listeners on it go with it.
+  // Stryker disable next-line all: equivalent; see above.
   return () => listening.abort();
 }
 
