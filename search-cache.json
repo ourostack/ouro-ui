@@ -488,6 +488,14 @@
       ]
     }
   },
+  "ourostack/factory": {
+    "components/ouro/": {
+      "commit": "656cd001a244d1a16fbe8182c833c147ebd4a6f4",
+      "at": "2026-12-16T03:17:18.638Z",
+      "total": 0,
+      "paths": []
+    }
+  },
   "ourostack/ouroboros-website": {
     "components/ouro/": {
       "commit": "cf8259c83bd1b8b8bca0275ebf4c6e110ab8beb9",
