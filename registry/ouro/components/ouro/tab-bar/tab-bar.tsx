@@ -286,9 +286,10 @@ export function TabBar(props: TabBarProps): JSX.Element {
   const aside = useSyncExternalStore(subscribeKept, keptKeyboardUp, serverFalse);
 
   return (
-    <div data-ouro="tab-bar" className={cn(rootClass, breakpoints[hideFrom], className)}>
+    <div data-slot="tab-bar" data-ouro="tab-bar" className={cn(rootClass, breakpoints[hideFrom], className)}>
       <nav
         ref={ref}
+        data-slot="tab-bar-nav"
         aria-label={label}
         data-ouro-part="bar"
         data-open={aside ? undefined : ""}
@@ -296,14 +297,14 @@ export function TabBar(props: TabBarProps): JSX.Element {
         inert={aside}
         className={barClass}
       >
-        <ul className={listClass}>
+        <ul data-slot="tab-bar-list" className={listClass}>
           {items.map((item, index) => (
-            <li key={index} className="flex min-w-0 flex-1">
+            <li key={index} data-slot="tab-bar-item" className="flex min-w-0 flex-1">
               <RouterLink href={item.href} aria-current={isCurrent(index)} data-ouro-control="tab-bar" data-ouro-part="tab" className={tabClass}>
-                <span aria-hidden="true" className={iconClass}>
+                <span aria-hidden="true" data-slot="tab-bar-icon" className={iconClass}>
                   {item.icon}
                 </span>
-                <span className={labelClass}>{item.label}</span>
+                <span data-slot="tab-bar-label" className={labelClass}>{item.label}</span>
               </RouterLink>
             </li>
           ))}
@@ -316,10 +317,10 @@ export function TabBar(props: TabBarProps): JSX.Element {
             data-ouro-part="accessory"
             className={accessoryClass}
           >
-            <span aria-hidden="true" className={cn(iconClass, "size-ouro-6")}>
+            <span aria-hidden="true" data-slot="tab-bar-accessory-icon" className={cn(iconClass, "size-ouro-6")}>
               {accessory.icon}
             </span>
-            <span className="sr-only">{accessory.label}</span>
+            <span data-slot="tab-bar-accessory-label" className="sr-only">{accessory.label}</span>
           </RouterLink>
         )}
       </nav>

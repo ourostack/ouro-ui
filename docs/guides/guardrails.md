@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.878 ourostack/ouro-ui/ouro-source-rules#v1.3.878
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1156 ourostack/ouro-ui/ouro-source-rules#v1.3.1156
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -300,6 +300,7 @@ The check reads the styles the browser computed for the theme a person can't use
 | `unbidden-ring` | The control that holds focus before any key press (the page is not in keyboard modality) and draws a ring: its look changes when it loses focus, as a dialog's first button does after a click. A text field is left out, since the browser rings it whatever put focus there; a control opts out with `data-ouro-allow="unbidden-ring"` and a reason.[^check-unbidden-ring] |
 | `dark-miss` | On a page whose own background is dark, a surface of 48 × 24px or more still filled a light neutral (relative luminance 0.6 or more, little colour), the white, grey or cream a light theme fills with.[^check-theme-limits] A control's fill and a saturated fill are accents, a fill in the page's own text colour is an inversion on purpose, and a surface drawn over a picture, such as a speech bubble on a comic's art, is part of the picture: each passes.[^check-theme-dark-pass] So does a fill from a token the theme gives a dark value of its own, under a selector that names dark (shadcn's `.dark`) or in `@media (prefers-color-scheme: dark)`, as nova's near-white dark `primary` is: the theme chose it for dark. A token with no dark value still fails.[^check-dark-token] A page whose own background is light is left alone.[^check-theme-dark-pass] |
 | `hero-dark-art` | A registry `Hero` whose media frame holds a picture with no dark twin beside it, so dark mode shows the day scene; pass `picture={{ light, dark }}`, the same scene by day and at night.[^check-hero-dark] It reads the markup, so it finds the hero in light mode too; live media that isn't a picture passes, and the rule takes no allow, since a hero has night art.[^check-hero-dark-pass] |
+| `theme-tree` | An element whose classes hide, show or reorder it only in dark mode, with increased contrast or in forced colours (`dark:hidden`, `contrast-more:order-2`), so a screen reader reads another tree there.[^check-theme-tree] It reads the markup, so it finds the element in any scheme. A twin passes, a sibling that changes with the scheme and reads the same name, as `Hero`'s day and night pictures do, and so does an element that is `aria-hidden`, hidden or empty; a reorder has no twin, since it moves focus.[^check-theme-tree-pass] An element opts out with `data-ouro-allow="theme-tree"` and a reason.[^check-theme-tree-pass] |
 | `dark-art` | A dark page whose hero art, the largest picture of 60,000 square CSS pixels or more in the first screen, is the same file the light theme shows: day art on a night page.[^check-dark-art] Where `hero-dark-art` reads a registry `Hero`'s markup, this compares the files drawn in light and in dark, so it finds a hand-built hero's art too. The check reads it at each size in light first, then in dark.[^check-dark-art] A picture marked `data-ouro-allow="dark-art"` with its reason, such as a screen capture recorded in its light theme, is left out.[^check-dark-art] |
 
 ### Styles that bypass the theme
@@ -320,6 +321,7 @@ The check reads each disabled control for a reason the page gives for it, as App
 | Rule | What it finds |
 | --- | --- |
 | `disabled-no-reason` | A disabled control (`disabled`, `aria-disabled="true"`, or in a disabled fieldset) with no reason tied to it: no `title`, no `aria-description` and no `aria-describedby` text, on it or its disabled fieldset.[^check-interaction] A hint beside it that nothing ties to it isn't enough. Three cases explain themselves and pass: a busy control (`aria-busy`, such as a loading Button), a control that moves one way (Previous, Next, Back, Later, Zoom out, Undo) at its end, and a control beside an empty field in its form or in a box up to three out, such as Send under an empty message.[^check-interaction-pass] A field on the page itself, such as a search box in the header, excuses nothing.[^check-interaction-pass] |
+| `accessible-name` | A visible control or meaningful picture whose accessible name is empty, breaks the line or holds a control character, holds no letter or number (such as a bare `×` or emoji), holds a machine id (GUID, hex id or token), or leaves out the words the control shows in their order (WCAG 2.5.3, Label in Name).[^check-accessible-name] Judged by core's vendored `ouro-accessible-name.mts` (`name.well-formed`), on the page at rest and inside popups the walk opens; explicitly decorative pictures (`alt=""`, `role="presentation"` or `role="none"`) pass.[^check-accessible-name] |
 | `decision` | An element that breaks a decision recorded in `ouro-check.json`: see [Keep a decision as a check](#keep-a-decision-as-a-check).[^check-decision] |
 | `pointer-not-control` | A pointing-hand cursor, where it starts (a child inherits it), on an element that is no control, isn't in one and holds none, such as a pane or a heading set to `cursor: pointer`: a person expects a press to do something there, and a keyboard can't reach it.[^check-pointer] |
 | `linked-card-dead-zone` | A card or row that is one link (Ouro's `data-linked`, or a box around a link whose `::after` is stretched over it) where a click at some spot outside its own controls opens nothing, as when the page positions one of its parts and the link's layer stops there. The check hit-tests a grid of spots on each card, as a click would land, and runs none of the page's code.[^check-dead-zone] A card whose root opens its link from any click on it says so with `data-follows-link` and passes; Ouro's Card, Item and Table do.[^check-dead-zone] |
@@ -403,7 +405,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.878
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1156
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -500,7 +502,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.878
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1156
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -510,7 +512,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.878
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1156
         with:
           merge: "true"
 ```
@@ -530,7 +532,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.878
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1156
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -613,7 +615,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.878
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1156
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -837,6 +839,8 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-theme-dark-pass]: test:test/check-theme-in-page.test.ts::findThemeIssues: dark-miss > passes accents, controls, an inversion, translucent, dim, small, hidden, picture-filled and allowed surfaces, and surfaces on a picture; test:test/check-theme-in-page.test.ts::findThemeIssues: dark-miss > leaves a light page alone, whatever it fills, and a page with no fill of its own is white verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: dark-miss > passes accents, controls, an inversion, translucent, dim, small, hidden, picture-filled and allowed surfaces, and surfaces on a picture) verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: dark-miss > leaves a light page alone, whatever it fills, and a page with no fill of its own is white)
 [^check-hero-dark]: test:test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > finds a hero whose picture has no night art, in light mode too, named by its words verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > finds a hero whose picture has no night art, in light mode too, named by its words)
 [^check-hero-dark-pass]: test:test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > passes a hero with night art, live media, words only and a picture outside the hero's frame; test:test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > takes no allow, even with a reason verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > passes a hero with night art, live media, words only and a picture outside the hero's frame) verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: hero-dark-art > takes no allow, even with a reason)
+[^check-theme-tree]: test:test/check-theme-in-page.test.ts::findThemeIssues: theme-tree > finds an element that a scheme hides or reorders with no twin, named by its words verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: theme-tree > finds an element that a scheme hides or reorders with no twin, named by its words)
+[^check-theme-tree-pass]: test:test/check-theme-in-page.test.ts::findThemeIssues: theme-tree > passes twins of one name, aria-hidden, empty and hidden elements, the opt-out and a variant that changes only looks verify:testExists(test/check-theme-in-page.test.ts::findThemeIssues: theme-tree > passes twins of one name, aria-hidden, empty and hidden elements, the opt-out and a variant that changes only looks)
 [^check-theme-limits]: registry/ouro/check/theme-check.ts verify:fileLine(registry/ouro/check/theme-check.ts, /maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15/)
 [^check-dead-zone]: test:test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > runs none of the page's code: a root's own click handler never runs, and only a root marked data-follows-link passes; test:test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > finds a card whose body the page positions, which keeps the link's layer off the picture, and never follows the link; test:test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > passes Ouro's Card with its body positioned over the media by the page, which opens its link from a click anywhere verify:testExists(test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > runs none of the page's code: a root's own click handler never runs, and only a root marked data-follows-link passes) verify:testExists(test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > finds a card whose body the page positions, which keeps the link's layer off the picture, and never follows the link) verify:testExists(test/check-reach-in-page.test.tsx::findDeadZones: linked-card-dead-zone > passes Ouro's Card with its body positioned over the media by the page, which opens its link from a click anywhere)
 [^check-reveal-reflow]: test:test/check-reach-in-page.test.tsx::revealLayout and movedSince: reveal-reflow > sees a reveal that makes room move the card, on hover and on keyboard focus; test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(test/check-reach-in-page.test.tsx::revealLayout and movedSince: reveal-reflow > sees a reveal that makes room move the card, on hover and on keyboard focus) verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
@@ -917,3 +921,4 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-decision]: scripts/check/check.test.mts verify:testExists(scripts/check/check.test.mts::Ouro check > a decision in the config is a check: it fails where its expectation, count or only breaks, and holds where the page, width or a veil leaves it out)
 
 [^check-watch]: scripts/check/check-watch.test.mts verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > watch reruns a running server's page and prints only the findings a run opened and closed, headless) verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > waitForChange resolves on a clock, and a quiet 300 ms after a file changes) verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > reads every option, and refuses what it cannot run)
+[^check-accessible-name]: test:scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens; test:test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones verify:testExists(scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens) verify:testExists(test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones)
