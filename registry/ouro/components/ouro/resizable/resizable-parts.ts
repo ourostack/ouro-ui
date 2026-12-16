@@ -34,7 +34,7 @@ function resolved(style: () => CSSStyleDeclaration, value: string | undefined): 
   return (name ? style().getPropertyValue(name) : value)?.trim() || undefined;
 }
 
-/** One style read of the element, taken the first time a token needs it and shared by every token after. */
+/** One style read of the element, taken the first time a token needs it and kept for the tokens after it. */
 function styleOf(element: HTMLElement): () => CSSStyleDeclaration {
   let style: CSSStyleDeclaration | undefined;
   return () => (style ??= getComputedStyle(element));

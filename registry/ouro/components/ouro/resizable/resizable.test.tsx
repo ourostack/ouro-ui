@@ -2245,6 +2245,9 @@ describe("Resizable slide", () => {
     expect(back[0]!.playState).toBe("idle");
     const root = getComputedStyle(document.documentElement);
     expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+    const fast = root.getPropertyValue("--ouro-duration-fast").trim();
+    expect(back[0]!.effect!.getTiming().duration).toBe(fast.endsWith("ms") ? parseFloat(fast) : parseFloat(fast) * 1000);
+    expect(back[0]!.effect!.getTiming().duration).not.toBe(240);
     await screen.unmount();
     expect(fades[0]!.playState).toBe("idle");
   });
