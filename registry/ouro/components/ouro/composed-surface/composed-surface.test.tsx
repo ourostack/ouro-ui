@@ -126,6 +126,8 @@ describe("ComposedSurface", () => {
     await userEvent.click(shop);
     shop.focus();
     await userEvent.keyboard("{Enter}");
+    // The key's mark clears on a task after its keyup; a click before that is still the keyboard's, so let two frames pass.
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
     await act(async () => shop.click());
     const origins = onPress.mock.calls.map(([press]) => press.origin);
     expect(origins).toEqual(["pointer", "keyboard", "assistive-technology"]);
