@@ -264,9 +264,7 @@ toast.dismiss = function dismiss(id?: string): void {
 };
 
 function clearPendingFlag(): void {
-  /* istanbul ignore if @preserve -- server only */
-  if (typeof window === "undefined") return;
-  delete (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+  delete (globalThis as { __ouroToastPending?: boolean }).__ouroToastPending;
 }
 
 /** A Sonner shortcut: it works, and warns in development with the Ouro UI call. */
