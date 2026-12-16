@@ -420,6 +420,44 @@ describe("useRowHover", () => {
     getSelection()!.removeAllRanges();
   });
 
+  it("a word the browser selects at a right-click press does not block the row menu, while a selection that existed at the press keeps the browser's", async () => {
+    const menu = vi.fn(() => true);
+    await render(<List count={2} menu={menu} />);
+    const text = row("r0").querySelector("[data-text]")!;
+    const press = () => text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    const contextmenu = () => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 });
+      text.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // The mousedown listener captures so a child stopping propagation still records that no selection existed at press.
+    const stopper = (event: Event) => event.stopPropagation();
+    text.addEventListener("mousedown", stopper);
+    press();
+    text.removeEventListener("mousedown", stopper);
+    getSelection()!.selectAllChildren(text);
+    expect(contextmenu()).toBe(true);
+    getSelection()!.removeAllRanges();
+    // A pre-existing selection inside a Text node (non-Element commonAncestorContainer) keeps the browser menu.
+    const range = document.createRange();
+    range.setStart(text.firstChild!, 0);
+    range.setEnd(text.firstChild!, 1);
+    getSelection()!.addRange(range);
+    press();
+    expect(contextmenu()).toBe(false);
+    getSelection()!.removeAllRanges();
+    // A pre-existing selection whose commonAncestorContainer is an Element keeps the browser menu too.
+    getSelection()!.selectAllChildren(text);
+    press();
+    expect(contextmenu()).toBe(false);
+    getSelection()!.removeAllRanges();
+    // Unmounting removes the capture mousedown listener from the list root.
+    const remove = vi.spyOn(list(), "removeEventListener");
+    await act(async () => roots.pop()!.unmount());
+    expect(remove).toHaveBeenCalledWith("mousedown", expect.any(Function), true);
+    remove.mockRestore();
+  });
+
   it("a key that finds the row already shown leaves how it got there alone: a pointer's hover is not retagged as a keyboard focus", async () => {
     await render(<List count={2} />);
     await userEvent.hover(row("r0").querySelector("[data-text]")!);
