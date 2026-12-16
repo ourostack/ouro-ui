@@ -59,7 +59,7 @@ const overlap = (frames: DOMRect[][]) => Math.max(...frames.flatMap((boxes) => b
 const step = (frames: DOMRect[][]) => Math.max(...frames.slice(1).flatMap((boxes, frame) => boxes.map((box, index) => Math.abs(box.left - frames[frame]![index]!.left))));
 
 const glides = (button: HTMLElement) =>
-  button.getAnimations().filter((animation) => !(animation instanceof CSSTransition) && animation.effect!.getKeyframes().some((frame) => "width" in frame || "translate" in frame));
+  button.getAnimations().filter((animation) => !(animation instanceof CSSTransition) && (animation.effect as KeyframeEffect).getKeyframes().some((frame) => "width" in frame || "translate" in frame));
 
 async function mount(reduced: boolean, style?: Record<string, string>) {
   await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
