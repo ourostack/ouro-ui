@@ -310,13 +310,18 @@ describe("Toaster", () => {
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     // A bottom toaster `avoid` lifted past the middle (an inline bottom) stays at the bottom.
     viewport()!.style.bottom = `${window.innerHeight / 2 + 40}px`;
+    const synchronous = vi.spyOn(viewport()!, "getBoundingClientRect");
     window.dispatchEvent(new Event("resize"));
+    expect(synchronous).not.toHaveBeenCalled();
+    synchronous.mockRestore();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     viewport()!.style.bottom = "";
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
     // A resize reads the edge again: a viewport whose top edge is at the middle counts as the bottom.
     viewport()!.style.top = "50vh";
     window.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
   });
 

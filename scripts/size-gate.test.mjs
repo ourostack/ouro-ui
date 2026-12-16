@@ -7,8 +7,12 @@ import { join } from "node:path";
 import { badRaise, fold } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes as judgeWith, mainBreaches as breachesWith, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
 import * as sizeGate from "./size-gate.mjs";
+
+// These tests judge made-up sizes, so they never read the raise files of the pull request they run in.
+const judgeSizes = (sizes, options) => judgeWith(sizes, { raises: {}, own: {}, exact: false, ...options });
+const mainBreaches = (sizes, raises = {}) => breachesWith(sizes, raises);
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -137,7 +141,7 @@ test("on main, the sizes a commit's tree measured are read from its artifacts, a
     if (url.endsWith("/actions/artifacts/7/zip")) return new globalThis.Response(zip("closure.json", JSON.stringify(docs(192_051))));
     return new globalThis.Response("not found", { status: 404 });
   };
-  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch });
+  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch, raises: {} });
   assert.deepEqual(found, { breaches: ["docs initial JavaScript, gzip bytes: 192051 bytes, over its ceiling of 192003"], missing: ["size-patterns-maintree"] });
 });
 
@@ -258,9 +262,16 @@ test("a raise that matches the run's measurement to the byte passes", () => {
   assert.equal(judgeSizes(docs(192_103), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: true }).ok, true);
 });
 
+test("a raise that only buys growth past the budget is exact at the growth it needs, even far under the ceiling", () => {
+  const base = { [named]: { bytes: 196_804, ceiling: 200_000, budget: 512, raise: 0 } };
+  const run = (raise) => judgeSizes(docs(197_340, 200_000), { mode: "pull", base, raises: { [named]: raise }, exact: true });
+  assert.equal(run(24).ok, true, "536 grown over a 512 budget needs +24");
+  assert.deepEqual(run(25).failures, [`${named}: 197340 bytes, under the ceiling of 200025 this pull request raised by 25: 1 bytes of slack. Set the raise to +24, the exact figure this run measured`]);
+});
+
 test("a raise a pull request did not need at all fails, and says to drop it", () => {
   const verdict = judgeSizes(docs(191_990), { mode: "pull", base: recorded(191_980, 0), raises: { [named]: 100 }, exact: true });
-  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 113 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
+  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 100 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
 });
 
 test("only this pull request's own raise is judged: the raises its base already carried are not", () => {

@@ -23,6 +23,7 @@
 // surfaces, the exemptions and the required jobs and checks (docs: claim, in Ouro UI's docs).
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1235,9 +1236,39 @@ async function verifyClaims(claims, context) {
   return failures;
 }
 
-/** Writes the addresses `--network` checked into the URL cache, sorted. */
+/**
+ * Orders URL cache entries so every key already in `existing` keeps its relative position and each
+ * newly added key inserts before the existing entry picked by its SHA-256 hash (#6340): two pull
+ * requests adding sequential CI job URLs then touch different lines instead of colliding at the end
+ * of the `actions/runs/` block, and the last entry's closing brace is never rewritten.
+ *
+ * @claim "Orders URL cache entries" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::orderUrlCache keeps existing entries in place, places new entries by URL hash, and lets git merge-file merge two concurrent CI job URLs without conflict)
+ */
+export function orderUrlCache(existing, next) {
+  const existingKeys = Array.isArray(existing) ? existing : Object.keys(existing ?? {});
+  const kept = existingKeys.filter((url) => Object.hasOwn(next, url));
+  const keptSet = new Set(kept);
+  const added = Object.keys(next)
+    .filter((url) => !keptSet.has(url))
+    .map((url) => ({ url, digest: createHash("sha256").update(url).digest() }));
+  if (added.length === 0) return Object.fromEntries(kept.map((url) => [url, next[url]]));
+  const compareAdded = (a, b) => a.digest.compare(b.digest) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+  if (kept.length === 0) return Object.fromEntries(added.sort(compareAdded).map(({ url }) => [url, next[url]]));
+  const buckets = Array.from({ length: kept.length }, () => []);
+  for (const entry of added) buckets[entry.digest.readUInt32BE(0) % kept.length].push(entry);
+  const ordered = [];
+  for (let index = 0; index < kept.length; index++) {
+    for (const { url } of buckets[index].sort(compareAdded)) ordered.push([url, next[url]]);
+    ordered.push([kept[index], next[kept[index]]]);
+  }
+  return Object.fromEntries(ordered);
+}
+
+/** Writes the addresses `--network` checked into the URL cache, keeping existing entries in place and placing new ones by hash. */
 function saveUrlCache(context) {
-  if (context.cacheChanged) writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(Object.fromEntries(Object.entries(context.cache).sort()), null, 2)}\n`);
+  if (!context.cacheChanged) return;
+  const existing = readJson(context.root, context.urlCache) ?? {};
+  writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(orderUrlCache(existing, context.cache), null, 2)}\n`);
 }
 
 /** A claim's text as a generated file would repeat it: without code marks or link targets, in single spaces. */

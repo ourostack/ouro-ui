@@ -1,4 +1,4 @@
-export { sheetSides, sideWarning, iosBackdrop, footerClass, sheetHint, registerSheetProperties, guardSheetFocusListeners };
+export { sheetSides, sideWarning, iosBackdrop, footerClass, sheetHint, registerSheetProperties, guardSheetFocusListeners, guardCompositeTouchEnd, releaseCompositeTouchEnd };
 export type { SheetSide };
 
 // Shared class strings, value lists and dev-message helpers for Sheet, its parts and
@@ -156,4 +156,47 @@ function guardSheetFocusListeners(popup: HTMLElement): () => void {
     if (ownRemove) Object.defineProperty(popup, "removeEventListener", ownRemove);
     else delete (popup as { removeEventListener?: unknown }).removeEventListener;
   };
+}
+
+const compositeItemSelector =
+  '[role="option"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="treeitem"],[role="gridcell"],[role="tab"],[role="radio"],[role="checkbox"],[role="switch"],[role="link"]';
+const nativeInteractiveSelector = 'input,textarea,label,button,a[href],[role="button"],select,[tabindex]:not([tabindex="-1"])';
+
+let restoreCompositeTouch: (() => void) | null = null;
+
+/**
+ * Keeps Base UI's virtual-keyboard input hit slop from stealing a touch on a non-focusable ARIA composite item
+ * (`[role="option"]`, `[role="menuitem"]`, etc.) near an input inside a Sheet (#5022). Temporarily marks the touched
+ * item focusable only for the synchronous `Drawer.Viewport` `onTouchEnd` pass, then restores its exact `tabindex`
+ * attribute immediately so keyboard navigation is unchanged.
+ * @internal
+ * @claim "Keeps Base UI's virtual-keyboard input hit slop" registry/ouro/components/ouro/sheet/sheet.touch.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.touch.test.tsx::Sheet on a phone > lets a tap on a non-focusable composite option within 16px of an input select the option without stealing focus (#5022))
+ */
+function guardCompositeTouchEnd(event: {
+  currentTarget: HTMLElement;
+  changedTouches: { readonly length: number; readonly [index: number]: { readonly clientX: number; readonly clientY: number } | undefined };
+}): void {
+  releaseCompositeTouchEnd();
+  const touch = event.changedTouches[0];
+  if (!touch) return;
+  const root = event.currentTarget.getRootNode() as Document | ShadowRoot;
+  const exact = root.elementFromPoint(touch.clientX, touch.clientY);
+  if (!exact || exact.closest(nativeInteractiveSelector) || (exact as HTMLElement).isContentEditable) return;
+  const item = exact.closest(compositeItemSelector);
+  if (!item || !event.currentTarget.contains(item)) return;
+  const previous = item.getAttribute("tabindex");
+  item.setAttribute("tabindex", "0");
+  const restore = () => {
+    if (restoreCompositeTouch !== restore) return;
+    restoreCompositeTouch = null;
+    if (previous === null) item.removeAttribute("tabindex");
+    else item.setAttribute("tabindex", previous);
+  };
+  restoreCompositeTouch = restore;
+  queueMicrotask(restore);
+}
+
+/** Restores any `tabindex` set by {@link guardCompositeTouchEnd} once `Drawer.Viewport`'s `onTouchEnd` finishes. @internal */
+function releaseCompositeTouchEnd(): void {
+  restoreCompositeTouch?.();
 }
