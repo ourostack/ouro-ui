@@ -816,9 +816,10 @@ fi
 # The Node-only tools, added by the CLI where it puts them. A strict app tsconfig with no Node types must
 # pass with them installed beside the app's own files, each Ouro AX file must install once, the kit's
 # tests must run in Node through the imports entry alone, the check's help must run, and Ouro Feel's probe
-# must arrive unchanged. Only the check
-# job runs this (OURO_CHECK_ONLY, on an app it restored and may change: it saves nothing).
-if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ]; then
+# must arrive unchanged. Only the shadcn/nova check job runs this (OURO_CHECK_ONLY, on an app it restored
+# and may change: it saves nothing); vega does not change the Node-only tools and checks tsc, vite build
+# and install-check above.
+if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ] && [ "${OURO_PRESET:-nova}" = nova ]; then
 echo "::group::The Node-only tools where the CLI puts them: a strict type check, the kit's tests, the check's help"
 # The check job restores the app without building a registry, so this builds this commit's, as the delta path does.
 node "$root/scripts/registry.mts" --out "$registry/registry.json" --deps "$registry/r/{name}.json"

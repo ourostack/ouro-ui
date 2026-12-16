@@ -2040,7 +2040,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
 
 /** The values of a matrix key in a job's block, or undefined. */
 const matrixValues = (block, key) =>
-  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
+  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
     .split(",")
     .map((value) => value.trim().replace(/^"(.*)"$/, "$1"));
 
@@ -2130,7 +2130,7 @@ test("every required check is still a job that reports, under the name the rules
   // ruleset 24881709 requires these; required-checks.yml holds the file to the live rules.
   for (const check of ["ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
   const installShards = shardCount(jobs["install-shard"]);
-  const installs = ["shadcn, nova", "shadcn, vega", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
+  const installs = ["shadcn, nova", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
   assert.deepEqual(checkNames(jobs["install-shard"], "install-shard"), installs);
   // conformance and mutation report under the names the ruleset will require once this workflow is on main.
   for (const check of ["conformance", "mutation"]) assert.ok(names.has(check), `${check} is not among ${[...names.keys()].join(", ")}`);
@@ -2783,13 +2783,20 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const markers = scratchDir("ouro-install-gate-");
   mkdirSync(join(markers, "passed"));
   for (let shard = 1; shard < count; shard++) writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${shard}`), "");
-  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "success" };
+  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "success", RUN_SHARDS: "true" };
   assert.match(gate, /^ {10}SHARDS: \$\{\{ needs\.install-shard\.result \}\}$/m);
   const missing = runStep(counting, passed);
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, new RegExp(`^::error::install \\(shadcn, vega, ${count}/${count}\\) did not pass`, "m"));
   writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${count}`), "");
   assert.equal(runStep(counting, passed).status, 0);
+  // On pull requests and merge_group (outside release/*), vega gates install-prep and install-checks without waiting on skipped vega shards.
+  const vegaChecksOnly = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "false" });
+  assert.equal(vegaChecksOnly.status, 0);
+  assert.match(vegaChecksOnly.stdout, /::notice::install \(shadcn, vega\) verified install-prep and install-checks/);
+  const vegaChecksFailed = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "false" });
+  assert.equal(vegaChecksFailed.status, 1);
+  assert.match(vegaChecksFailed.stdout, /^::error::the type check, build or install check of the prepared app did not pass \(failure\)/m);
   // Every marker, but from an earlier attempt: this attempt's failed shard still fails the check.
   const rerun = runStep(counting, { ...passed, SHARDS: "failure" });
   assert.equal(rerun.status, 1);
@@ -2813,12 +2820,24 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const judging = stepScript(gate, "Quarantined failures alone are forgiven; anything else still fails");
   // Only the id whose own result is not success is named: judgeOwnRun treats a listed id with no
   // failing instance of its own as a problem, not as nothing to explain.
-  assert.match(judging, /if \[ "\$SHARDS" != success \]; then ids\+=\(install-shard\); fi/);
+  assert.match(judging, /if \[ "\$RUN_SHARDS" != false \] && \[ "\$SHARDS" != success \]; then ids\+=\(install-shard\); fi/);
   assert.match(judging, /if \[ "\$CHECKS" != success \]; then ids\+=\(install-checks\); fi/);
   assert.match(judging, /node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" "\$\{ids\[@\]\}"$/m);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "success", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
-  assert.match(runStep(judging, { SHARDS: "success", CHECKS: "failure", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "false", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  // shadcn/vega runs install-prep + single install-checks on PRs and merge_group (skipping duplicate Node-only AX shard 2 and 10 duplicate Vitest/Playwright shards),
+  // while keeping full vega shards on release/*, main pushes, workflow_dispatch and scheduled-install.yml.
+  assert.match(block, /preset: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && !startsWith\(github\.head_ref, 'release\/'\) && '\["nova"\]' \|\| '\["nova","vega"\]'\) \}\}/);
+  assert.deepEqual(checkNames(jobs["install-checks"], "install-checks"), [
+    "install checks (shadcn, nova, 1)",
+    "install checks (shadcn, nova, 2)",
+    "install checks (shadcn, vega, 1)",
+    "install checks (ouro, nova, 1)",
+  ]);
+  assert.match(workflow("scheduled-install.yml"), /preset: vega/);
+  assert.match(workflow("scheduled-install.yml"), /OURO_PRESET: \$\{\{ matrix\.preset \|\| 'nova' \}\}/);
   const forgiveness = stepBlock(gate, "Every shard passed, or was forgiven as quarantined");
   assert.match(forgiveness, /^ {8}if: always\(\)$/m);
   assert.match(forgiveness, /steps\.parts\.outcome.*success/);
