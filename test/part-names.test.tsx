@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -120,6 +121,7 @@ describe("part names", () => {
   });
 
   it("name the roots and parts of Chart, Lightbox, Menu, Sidebar and TimeGrid", async () => {
+    await page.viewport(1280, 800);
     const host = await render(
       <div>
         <Chart
