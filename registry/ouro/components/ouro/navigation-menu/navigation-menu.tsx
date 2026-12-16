@@ -167,9 +167,9 @@ const positioner =
 const popup = cn(
   "relative box-border h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-ouro-lg bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] outline-none " +
   "ring-1 ring-border/60 shadow-(--shadow-lg) " +
-  "transition-opacity duration-(--ouro-duration-fast) data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-fast) " +
+  "transition-opacity duration-(--ouro-duration-fast) not-data-ouro-instant:data-starting-style:opacity-0 not-data-ouro-instant:data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-fast) " +
     "motion-safe:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out),scale_var(--ouro-duration-fast)_var(--ouro-ease-out),width_var(--ouro-duration-fast)_var(--ouro-ease-out),height_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-    "motion-safe:data-starting-style:scale-96 motion-safe:data-ending-style:scale-96 motion-safe:data-ending-style:[transition-duration:var(--ouro-duration-fast)]",
+    "motion-safe:not-data-ouro-instant:data-starting-style:scale-96 motion-safe:not-data-ouro-instant:data-ending-style:scale-96 motion-safe:data-ending-style:[transition-duration:var(--ouro-duration-fast)]",
   easeOut,
   instantly,
 );
@@ -178,10 +178,10 @@ const popup = cn(
 // scrolls inside itself only when its content can't fit there.
 const panel = cn(
   "box-border h-full max-h-(--available-height) overflow-y-auto overscroll-contain w-[calc(100vw-2rem)] p-2 sm:w-max sm:min-w-ouro-64 sm:max-w-md data-wide:sm:max-w-2xl data-fit:sm:max-w-[calc(100vw-2rem)] data-fit:sm:p-4 " +
-    "transition-opacity duration-(--ouro-duration-fast) data-starting-style:opacity-0 data-ending-style:opacity-0 " +
+    "transition-opacity duration-(--ouro-duration-fast) not-data-ouro-instant:data-starting-style:opacity-0 not-data-ouro-instant:data-ending-style:opacity-0 " +
     "motion-safe:transition-[opacity,translate] motion-safe:duration-(--ouro-duration-fast) " +
-    "motion-safe:data-starting-style:data-[activation-direction=left]:-translate-x-[30%] motion-safe:data-starting-style:data-[activation-direction=right]:translate-x-[30%] " +
-    "motion-safe:data-ending-style:data-[activation-direction=left]:translate-x-[30%] motion-safe:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]",
+    "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=left]:-translate-x-[30%] motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=right]:translate-x-[30%] " +
+    "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=left]:translate-x-[30%] motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]",
   easeOut,
   instantly,
 );

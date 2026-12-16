@@ -25,15 +25,21 @@ const stepRun = (file, name) => {
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };
 
-/** Release auto's wait_for function, then its check of the workflow files, as the step runs them. */
+/** Release auto's retry_fetch and wait_for functions, then its check of the workflow files, as the step runs them. */
 const autoCheck = () => {
   const text = readFileSync(join(root, ".github/workflows/release-auto.yml"), "utf8");
+  const retryStart = text.indexOf("          retry_fetch() {\n");
+  const retryEnd = text.indexOf("\n          }\n", retryStart);
   const fnStart = text.indexOf("          wait_for() {\n");
   const fnEnd = text.indexOf("\n          }\n", fnStart);
   const start = text.indexOf("          # The workflow files Release pushes");
   const end = text.indexOf("          for status in queued in_progress; do");
-  assert.ok(fnStart !== -1 && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no wait_for and workflow-file check before the release loop");
-  return `${dedent(text.slice(fnStart, fnEnd + "\n          }".length))}\n${dedent(text.slice(start, end))}`;
+  assert.ok(retryStart !== -1 && retryEnd > retryStart && fnStart > retryEnd && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no retry_fetch, wait_for and workflow-file check before the release loop");
+  return [
+    dedent(text.slice(retryStart, retryEnd + "\n          }".length)),
+    dedent(text.slice(fnStart, fnEnd + "\n          }".length)),
+    dedent(text.slice(start, end)),
+  ].join("\n");
 };
 
 /** Git with a fixed identity; `at` (Unix seconds) dates the commits the fixture makes. */
@@ -145,7 +151,7 @@ function runPush(f, extra = {}) {
  * tag. It prints "proceeds" when it lets the release on. The release's scripts are copied in, and `bin` holds a stand-in
  * gh that logs its calls to bin/calls.log.
  */
-function runAutoCheck(f, sha, { last = "", bin } = {}) {
+function runAutoCheck(f, sha, { last = "", bin, extra = {} } = {}) {
   for (const script of ["scheduled-failure.sh", "release-wait.mjs", "changes.mjs"]) {
     mkdirSync(join(f.work, "scripts"), { recursive: true });
     copyFileSync(join(root, "scripts", script), join(f.work, "scripts", script));
@@ -162,6 +168,7 @@ function runAutoCheck(f, sha, { last = "", bin } = {}) {
       GITHUB_REPOSITORY: "ourostack/ouro-ui",
       GITHUB_RUN_ID: "42",
       GH_REPO: "ourostack/ouro-ui",
+      ...extra,
     }, bin ? [bin] : []),
   });
   return { ...result, summary: () => (existsSync(summary) ? readFileSync(summary, "utf8") : "") };
@@ -327,4 +334,50 @@ esac
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = readFileSync(join(bin, "calls.log"), "utf8");
   assert.doesNotMatch(calls, /^issue create/m);
+});
+
+test("every shallow fetch in release-auto.yml goes through retry_fetch", () => {
+  const step = stepRun("release-auto.yml", "Release the newest commit whose runs passed");
+  const rawFetches = step.match(/\bgit fetch\b/g) ?? [];
+  assert.equal(rawFetches.length, 1, "only retry_fetch itself may call git fetch directly");
+  const retryCalls = step.match(/\bretry_fetch\s+-q\b/g) ?? [];
+  assert.equal(retryCalls.length, 6, "every shallow fetch in release-auto.yml uses retry_fetch");
+});
+
+test("release auto retries a shallow fetch that fails twice with a transient git error, and stops after three", () => {
+  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  const makeFailingGit = (failCount) => {
+    const bin = scratchDir("ouro-release-fetch-git-");
+    const countFile = join(bin, "fetch-count");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/usr/bin/env bash
+if [ "\${1:-}" = fetch ]; then
+  n=$(cat "${countFile}" 2>/dev/null || echo 0)
+  n=$((n + 1))
+  echo "$n" > "${countFile}"
+  if [ "$n" -le ${failCount} ]; then
+    echo "fatal: error processing shallow info: 4" >&2
+    exit 128
+  fi
+fi
+exec "${realGit}" "$@"
+`,
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    return { bin, countFile };
+  };
+
+  const f1 = fixture();
+  const g1 = makeFailingGit(2);
+  const ok = runAutoCheck(f1, f1.released, { bin: g1.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.stdout, "proceeds\n");
+  assert.equal(readFileSync(g1.countFile, "utf8").trim(), "3");
+
+  const f2 = fixture();
+  const g2 = makeFailingGit(3);
+  const fail = runAutoCheck(f2, f2.released, { bin: g2.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  assert.equal(fail.status, 1, fail.stdout + fail.stderr);
+  assert.equal(readFileSync(g2.countFile, "utf8").trim(), "3");
 });
