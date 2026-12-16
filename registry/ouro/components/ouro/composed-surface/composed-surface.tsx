@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type JSX, type ReactNode, type SVGProps, useState } from "react";
+import { Fragment, type JSX, type ReactNode, type SVGProps, useRef, useState } from "react";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -18,6 +18,7 @@ import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { asText, COMPONENTS, getPointer, personPress, resolveButton, setPointer, type ComposedNode, type Json, type Obj, type PersonPress } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -352,10 +353,15 @@ function ActionButton({ node, ctx }: { node: ComposedNode; ctx: Context }): JSX.
   const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
   const primary = p.emphasis === "primary";
-  const send = (confirmed?: true) => ctx.onPress(personPress(node, confirmed, ctx.data), live);
+  // How the press that started this action arrived; a confirmed press keeps the origin of the click that opened its sheet.
+  const origin = useRef<PersonPress["origin"]>("pointer");
+  const send = (confirmed?: true) => ctx.onPress(personPress(node, confirmed, ctx.data, origin.current), live);
   const button = (onClick: () => void, end?: typeof HandoffIcon) => (
     // A primary button is Button's default, solid in the primary tone.
-    <Button {...(primary ? {} : SECONDARY)} loading={pending} endIcon={end} onClick={onClick} data-action={p.action}>
+    <Button {...(primary ? {} : SECONDARY)} loading={pending} endIcon={end} onClick={(event) => {
+        origin.current = pressOrigin(event);
+        onClick();
+      }} data-action={p.action}>
       {p.label}
     </Button>
   );
