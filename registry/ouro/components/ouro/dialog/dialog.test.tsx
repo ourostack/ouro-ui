@@ -2228,6 +2228,54 @@ describe("DialogContent", () => {
 
   it("matches the popup's bottom squircle corners when no footer follows it, and keeps square edges beside a header or footer", async () => {
     const native = CSS.supports("corner-shape", "squircle");
+    const assertBottomSquircle = async (element: HTMLElement) => {
+      const scroller = element.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!;
+      const ring = element.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!;
+      const popupStyle = getComputedStyle(element);
+      const scrollerStyle = getComputedStyle(scroller);
+      const ringStyle = getComputedStyle(ring);
+      const radius = parseFloat(popupStyle.borderBottomLeftRadius);
+      expect(popupStyle.boxShadow).not.toBe("none");
+      expect(scrollerStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+      expect(scrollerStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+      expect(ringStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+      expect(ringStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+      expect(scrollerStyle.borderTopLeftRadius).toBe("0px");
+      expect(scrollerStyle.borderTopRightRadius).toBe("0px");
+      if (radius <= 0) return radius;
+      if (native) {
+        expect(scrollerStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+        expect(ringStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+      } else {
+        expect(scrollerStyle.clipPath).toMatch(/^shape\(/);
+      }
+      // For a superellipse(2) corner of radius r, points within (1 - 2^-0.25) * r (~0.159 * r) of the corner
+      // along both axes lie strictly outside the curve; 0.05 * r stays well outside even for small theme radii.
+      const box = scroller.getBoundingClientRect();
+      const inset = Math.min(1, radius * 0.05);
+      expect(scroller.contains(document.elementFromPoint(box.left + inset, box.bottom - inset))).toBe(false);
+      expect(scroller.contains(document.elementFromPoint(box.right - inset, box.bottom - inset))).toBe(false);
+      // An opaque scroller surface must not spill outside the popup's bottom squircle corners.
+      scroller.style.backgroundColor = "rgb(255, 0, 0)";
+      const image = new Image();
+      image.src = `data:image/png;base64,${await page.screenshot({ save: false, element, animations: "disabled" })}`;
+      await image.decode();
+      const shot = document.createElement("canvas");
+      shot.width = image.naturalWidth;
+      shot.height = image.naturalHeight;
+      const context = shot.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const scale = image.naturalWidth / element.getBoundingClientRect().width;
+      // Only check the corner device pixel when its centre (0.5 / scale CSS px from each edge) lies outside the curve.
+      if (radius * (1 - 2 ** -0.25) > 0.5 / scale) {
+        const px = Math.min(shot.width - 1, Math.floor(inset * scale));
+        const py = Math.max(0, shot.height - 1 - Math.floor(inset * scale));
+        const cornerPixel = [...context.getImageData(px, py, 1, 1).data.slice(0, 3)];
+        expect(cornerPixel[0]! - cornerPixel[1]!).toBeLessThan(40);
+      }
+      return radius;
+    };
+
     await render(
       <Dialog title="Notes" trigger={<Button>Open</Button>}>
         <div style={{ height: 1200 }}>Body</div>
@@ -2235,43 +2283,34 @@ describe("DialogContent", () => {
     );
     await userEvent.click(trigger());
     await settled();
-    const element = popup()!;
-    const scroller = element.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!;
-    const ring = element.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!;
-    const popupStyle = getComputedStyle(element);
-    const scrollerStyle = getComputedStyle(scroller);
-    const ringStyle = getComputedStyle(ring);
-    expect(popupStyle.boxShadow).not.toBe("none");
-    expect(parseFloat(popupStyle.borderBottomLeftRadius)).toBeGreaterThan(0);
-    expect(scrollerStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
-    expect(scrollerStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
-    expect(ringStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
-    expect(ringStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
-    expect(scrollerStyle.borderTopLeftRadius).toBe("0px");
-    expect(scrollerStyle.borderTopRightRadius).toBe("0px");
-    if (native) {
-      expect(scrollerStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
-      expect(ringStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
-    } else {
-      expect(scrollerStyle.clipPath).toMatch(/^shape\(/);
-    }
-    const box = scroller.getBoundingClientRect();
-    expect(scroller.contains(document.elementFromPoint(box.left + 1, box.bottom - 1))).toBe(false);
-    expect(scroller.contains(document.elementFromPoint(box.right - 1, box.bottom - 1))).toBe(false);
-    // An opaque scroller surface must not spill outside the popup's bottom squircle corners.
-    scroller.style.backgroundColor = "rgb(255, 0, 0)";
-    const image = new Image();
-    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element, animations: "disabled" })}`;
-    await image.decode();
-    const shot = document.createElement("canvas");
-    shot.width = image.naturalWidth;
-    shot.height = image.naturalHeight;
-    const context = shot.getContext("2d", { willReadFrequently: true })!;
-    context.drawImage(image, 0, 0);
-    const cornerPixel = [...context.getImageData(1, shot.height - 2, 1, 1).data.slice(0, 3)];
-    expect(cornerPixel[0]! - cornerPixel[1]!).toBeLessThan(40);
+    await assertBottomSquircle(popup()!);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => popup()).toBeNull();
+
+    // Small-radius themes (such as --radius: 6px, where --radius-ouro-xl is 8.4px) must pass the same probe.
+    const rootStyle = document.documentElement.style;
+    const prevRadius = rootStyle.getPropertyValue("--radius");
+    const prevScale = rootStyle.getPropertyValue("--ouro-radius-scale");
+    rootStyle.setProperty("--radius", "6px");
+    rootStyle.setProperty("--ouro-radius-scale", "1");
+    try {
+      await render(
+        <Dialog title="Notes" trigger={<Button>Open small radius</Button>}>
+          <div style={{ height: 1200 }}>Body</div>
+        </Dialog>,
+      );
+      await userEvent.click(page.getByRole("button", { name: "Open small radius" }));
+      await settled();
+      const smallRadius = await assertBottomSquircle([...document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')].at(-1)!);
+      expect(smallRadius).toBeCloseTo(8.4, 1);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+    } finally {
+      if (prevRadius) rootStyle.setProperty("--radius", prevRadius);
+      else rootStyle.removeProperty("--radius");
+      if (prevScale) rootStyle.setProperty("--ouro-radius-scale", prevScale);
+      else rootStyle.removeProperty("--ouro-radius-scale");
+    }
 
     // With a footer below the body, the normal-flow seam stays square and descendants keep --radius-ouro-xl.
     await render(
