@@ -12,13 +12,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function render(invalid?: boolean | "true") {
+async function render(invalid?: boolean | "true", autoFocus = false) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(<Composer label="Message" aria-invalid={invalid} onSend={() => {}} />));
+  await act(async () => root.render(<Composer label="Message" aria-invalid={invalid} autoFocus={autoFocus} onSend={() => {}} />));
   return {
     frame: host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!,
     box: host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!,
@@ -33,6 +33,12 @@ describe("Composer frame focus", () => {
     expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(true);
     await act(async () => box.blur());
     expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
+  });
+
+  it("marks its frame at once when it mounts with focus already in its box", async () => {
+    const { frame, box } = await render(undefined, true);
+    await expect.poll(() => document.activeElement === box).toBe(true);
+    expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(true);
   });
 
   it("unmarks its frame when focus moves to another composer's box", async () => {
