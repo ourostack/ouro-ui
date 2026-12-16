@@ -57,6 +57,7 @@ describe("ThreadLayout opening", () => {
     expect(glide().effect!.getTiming()).toMatchObject({ duration: 5000, easing: "linear" });
     const [from, to] = (glide().effect as KeyframeEffect).getKeyframes();
     expect(from!.maxWidth).toBe("0px");
+    expect([from!.overflow, to!.overflow]).toEqual(["hidden", "hidden"]);
     glide().cancel();
     expect(to!.maxWidth).toBe(`${threadBox().offsetWidth}px`);
     await act(async () => root!.unmount());
@@ -80,7 +81,7 @@ describe("ThreadLayout opening", () => {
   });
 
   it("makes no glide when the thread takes the whole box", async () => {
-    await open(false, {}, "320px");
+    await open(false, { "--ouro-duration-base": "5s" }, "320px");
     expect(threadBox().offsetWidth).toBe(host!.offsetWidth);
     expect(threadBox().getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { glideTiming } from "@/registry/ouro/lib/ouro/glide-timing";
 import { Children, useCallback, useLayoutEffect, useRef, type FocusEvent, type JSX, type ReactNode } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -120,14 +121,8 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
     // Stryker disable next-line OptionalChaining: the pane is mounted whenever a layout effect runs, so the chain never meets null.
     const box = pane.current?.nextElementSibling;
     if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
-    const style = getComputedStyle(box);
-    const token = style.getPropertyValue("--ouro-duration-base").trim();
-    const duration = token.endsWith("ms") ? Number.parseFloat(token) : token.endsWith("s") ? Number.parseFloat(token) * 1000 : 0;
-    if (duration <= 0) return;
-    box.animate(
-      [{ maxWidth: "0px", overflow: "hidden" }, { maxWidth: `${box.offsetWidth}px`, overflow: "hidden" }],
-      { duration, easing: style.getPropertyValue("--ouro-ease-out").trim() || "ease-out" },
-    );
+    const { duration, easing } = glideTiming(getComputedStyle(box));
+    box.animate([{ maxWidth: "0px", overflow: "hidden" }, { maxWidth: `${box.offsetWidth}px`, overflow: "hidden" }], { duration, easing });
   }, [open, reduced]);
   const remember = (event: FocusEvent<HTMLElement>) => void (lastFocused.current = event.target);
 
