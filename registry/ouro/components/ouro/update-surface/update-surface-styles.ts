@@ -10,9 +10,9 @@ import { defineComponentAx } from "@/registry/ouro/ax/component";
 const updateStates = ["notChecked", "checking", "current", "updateAvailable", "installing", "readyToRelaunch", "installed", "unavailable", "failed"] as const;
 type UpdateState = (typeof updateStates)[number];
 
-/** A state's label, badge tone and bar, as Swift's `ReleaseUpdateViewState` has them. */
+/** A state's label, badge tone and bar, in sentence case. */
 const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary" | "success" | "warning" | "destructive"; progress: boolean; wash: string }>> = {
-  notChecked: { label: "Not Checked", tone: "secondary", progress: false, wash: "" },
+  notChecked: { label: "Not checked", tone: "secondary", progress: false, wash: "" },
   checking: { label: "Checking", tone: "secondary", progress: true, wash: "" },
   current: { label: "Current", tone: "success", progress: false, wash: "" },
   updateAvailable: { label: "Available", tone: "warning", progress: false, wash: "bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))]" },
@@ -46,7 +46,7 @@ const updateSurfaceAx = defineComponentAx({
   reads: [
     {
       id: "update",
-      summary: "The app's update state, versions, progress, What's New and which actions are allowed now.",
+      summary: "The app's update state, versions, progress, What's new and which actions are allowed now.",
       fields: ["state", "current", "version", "progress", "message", "whatsNew", "back", "actions"],
       consent: "none",
     },
@@ -84,7 +84,7 @@ interface UpdateSnapshot {
 
 /**
  * Reads an update's state as an `UpdateSnapshot`: the state name, versions, `progress` (a fraction,
- * or null when indeterminate), What's New, the earlier version and the actions
+ * or null when indeterminate), What's new, the earlier version and the actions
  * allowed now.
  *
  * @example
