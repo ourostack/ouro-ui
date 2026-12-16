@@ -6,6 +6,7 @@ import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { scrollPositions } from "./scroll-rest.ts";
@@ -332,6 +333,10 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+// Each test file loads its own copy of this module into a reused Playwright page: scoping the test id per module
+// ensures a click abandoned when an opener left the page mid-press (OpenerGoneError) can never match a later file's
+// `ouro-opener-N` in the same page (#5738, #5924, #5943).
+const clickScope = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join("");
 /** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
 let pressNote: ((text: string) => void) | undefined;
 /**
@@ -341,7 +346,7 @@ let pressNote: ((text: string) => void) | undefined;
  */
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
-  const id = `ouro-opener-${clickId}`;
+  const id = `ouro-opener-${clickScope}-${clickId}`;
   pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
@@ -426,11 +431,28 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
       pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
     }
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
-    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
-    press.catch(() => {});
-    gone.catch(() => {});
+    // A Base UI Select opens its list over the trigger on mousedown and enables mouseup item selection
+    // after 400 ms (`SELECTED_DELAY`). On a loaded WebKit runner Playwright's press-to-release round trip
+    // can exceed 400 ms (#6057), so the release lands on the option under the pointer and closes the list.
+    // Hold `setTimeout`/`clearTimeout` across the press while flushing 0 ms timers on a macrotask right
+    // after mousedown, so Base UI's 0 ms focus/mouseup-guard timers run before mouseup and the 400 ms
+    // release window stays closed until the click resolves.
+    const holdClock = !vi.isFakeTimers() && element.matches('[data-slot="select-trigger"], [role="combobox"][aria-haspopup="listbox"]:not(input)');
+    const channel = holdClock ? new MessageChannel() : undefined;
+    const flushZero = () => {
+      if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
+    };
+    const scheduleFlushZero = () => channel?.port1.postMessage(null);
+    if (channel) {
+      channel.port2.onmessage = flushZero;
+      element.addEventListener("mousedown", scheduleFlushZero, { capture: true });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    }
     try {
+      const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position, timeout: waitOptions.timeout });
+      // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+      press.catch(() => {});
+      gone.catch(() => {});
       await Promise.race([press, gone]);
       pressNote?.(`clickExactly #${clickId} press resolved`);
     } catch (error) {
@@ -441,6 +463,18 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const named = cover === null ? "nothing" : `<${cover.localName}${cover.className ? ` class="${String(cover.className)}"` : ""}${cover.getAttribute("data-ouro") ? ` data-ouro="${cover.getAttribute("data-ouro")}"` : ""}>`;
       throw new Error(`the opener ${accessibleName(element)} is covered at every point tried; at its center is ${named}`, { cause: error });
     } finally {
+      if (channel) {
+        element.removeEventListener("mousedown", scheduleFlushZero, { capture: true });
+        channel.port1.close();
+        channel.port2.close();
+        try {
+          await act(async () => {
+            if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
+          });
+        } finally {
+          vi.useRealTimers();
+        }
+      }
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
       element.removeEventListener("click", click, { capture: true });
@@ -454,6 +488,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
 
 /** Opens a trigger the way its only users do: focus, then Enter. */
 async function openFromKeyboard(element: HTMLElement): Promise<void> {
+  if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
   element.focus();
   await userEvent.keyboard("{Enter}");
 }
@@ -464,7 +499,8 @@ async function openFromKeyboard(element: HTMLElement): Promise<void> {
  * as SwipeActions' actions button is on a phone), then, at the top level, the plain openers by
  * accessible name and the shortcut. A disabled trigger (a disabled Select in a states story)
  * opens nothing, so it is left out, and so is an expanded one, whose popup is already open (a
- * combobox input over its inline list). At the top level the scope also takes the component
+ * combobox input over its inline list), or one inside a closing `[data-ending-style]` bar or
+ * overlay that is fading out to unmount (#5935). At the top level the scope also takes the component
  * roots a story keeps in a portal of their own while nothing is open (X-ray's bar), which are
  * part of what it shows; an overlay's portals (`*-portal`) are not.
  * Throws when a plain opener is missing.
@@ -477,7 +513,7 @@ export function overlayOpeners(
 ): Opener[] {
   const roots = [...(Array.isArray(scope) ? scope : [scope]), ...(top ? [...document.querySelectorAll<HTMLElement>('body > [data-ouro]:not([data-ouro$="-portal"])')] : [])];
   const triggers = [...new Set(roots.flatMap((root) => [...root.querySelectorAll<HTMLElement>(popupTriggerSelector)]))]
-    .filter((element) => !element.matches(':disabled, [aria-disabled="true"], [data-disabled]') && isVisible(element))
+    .filter((element) => !element.matches(':disabled, [aria-disabled="true"], [data-disabled]') && !element.closest("[data-ending-style]") && isVisible(element))
     .map((element) =>
       // A trigger that lets taps through until shown (a message's action bar on a touch screen) is opened from the keyboard too.
       clipped(element) || getComputedStyle(element).pointerEvents === "none"
@@ -520,13 +556,21 @@ export async function settle(): Promise<void> {
     // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
     const load = sheetLoad();
     if (load !== undefined) await load.catch(() => undefined);
+    // A surface whose first scroll is still to come (MessageList waiting for its find layer to load and bring its match into
+    // view) has not settled yet: reading or dragging it before that scroll lands sees its unopened end, or catches the scroll
+    // mid-gesture (#6039).
+    await vi.waitFor(() => {
+      if (document.querySelector(`[${scrollOwed}]`)) throw new Error("a surface still owes its first scroll");
+    }, waitOptions);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
     await vi.waitFor(() => {
       if (document.querySelector("[data-starting-style]")) throw new Error("an overlay still has its starting style");
     }, waitOptions);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await (quiet === 0
+      ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      : new Promise((resolve) => requestAnimationFrame(resolve)));
     // A pending animation has not started yet: it is unfinished too.
     const unsettled = document
       .getAnimations()
@@ -537,7 +581,7 @@ export async function settle(): Promise<void> {
     before = after;
     if (scrolled && unsettled.length === 0) scrolling++;
     else round++;
-    if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]")) {
+    if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]") && !document.querySelector(`[${scrollOwed}]`)) {
       if (++quiet === 2) return;
       continue;
     }

@@ -335,6 +335,10 @@ export function Porthole(props: PortholeProps): JSX.Element {
   useLayoutEffect(() => {
     if (!measured.current) {
       measured.current = true;
+      // A microtask runs before the first paint on every engine, where the resize observer's first report can come a frame later (WebKit), which would paint the content's own width first.
+      queueMicrotask(() => {
+        if (pill.current) fit();
+      });
       return;
     }
     fit();

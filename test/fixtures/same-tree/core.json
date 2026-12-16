@@ -1,0 +1,15 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.15.2",
+  "note": "Copied from the ouro-ui-core release's dist/hx assets, byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "test/fixtures/same-tree/ouro-same-tree.mts": {
+      "from": "dist/hx/ouro-same-tree.mts",
+      "sha256": "ba167b741938a150cf98494dd33ee1e796ce8e0fbf09f22d3d98ae8ef665756a"
+    },
+    "test/fixtures/same-tree/same-tree.cases.json": {
+      "from": "dist/hx/same-tree.cases.json",
+      "sha256": "da47122747da45caab6d093aa7971713c0097c4b30d2ff4a76ce7265a2e44bc4"
+    }
+  }
+}

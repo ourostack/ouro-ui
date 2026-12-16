@@ -33,6 +33,7 @@ const testOrStory = /(^|\/)[^/]+\.(test\.(ts|tsx|mts|mjs)|test-d\.ts|stories\.ts
 /** What neither the install test nor the heavy tier reads: only prose, other workflows and Node script tests. */
 const quiet = [
   [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
   [/^AGENTS\.md$/, "the contributors' rules"],
   [/^flows\//, "a Flow review flow"],
   [/^feel\//, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -65,6 +66,7 @@ export const targets = {
     // (vitest.config.ts), with what they import and what vitest.config.ts loads.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
       [/^feel\/(?!checks\/|probe\/(?:chrome\/|probe\.ts$)|fixture\/chrome-fixtures)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -86,6 +88,7 @@ export const targets = {
     // reads) and Ouro check over site/dist, with .github/ouro-check.json and .github/actions/check.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
       [/^feel\/(?!probe\/(?:inspection\.ts$|chrome\/))/, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -112,17 +115,17 @@ export const targets = {
   check: {
     name: "Ouro check's Node tests",
     // They load registry/ouro/check/, scripts/check/, a few registry/ouro/lib files, scripts/scratch.mjs and
-    // site/public/fonts, with the lockfile and toolchain: so this list names only what none of that touches,
-    // and does not take the scoped CI rules, whose helpers (check-node-coverage.mjs among them) it reads.
+    // site/public/fonts, with the lockfile and toolchain, plus the check-tier helpers in scripts/ci-paths.mjs.
     unread: [
       ...quiet,
       [/^registry\/ouro\/components\//, "a component, its tests and stories, which Ouro check's tests never load"],
       [/^registry\/ouro\/e2e\//, "an end-to-end spec, which Playwright runs"],
       [/^site\/(?!public\/fonts\/)/, "the site, which these tests do not build (they read only its fonts)"],
-      [/^test\/(?!install-fixture)/, "the shared browser test setup and baselines"],
+      [/^test\/(?!install-fixture|fixtures\/accessible-name\/)/, "the shared browser test setup and baselines"],
       [/^(stories|docs)\//, "a repository-only story or a docs page"],
       [/^\.storybook\//, "Storybook's configuration"],
       [/^(?!registry\/ouro\/check\/|scripts\/check\/).+\.(test\.(ts|tsx|mts)|test-d\.ts|stories\.tsx)$/, "a test, type test or story outside Ouro check"],
+      ...unreadBy("check"),
     ],
     readers: [/^scripts\/check\/.+\.mts$/, /^registry\/ouro\/check\/.+\.ts$/],
   },

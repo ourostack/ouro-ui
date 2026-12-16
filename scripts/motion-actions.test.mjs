@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
+import { actions, actionsFor, baselineAndEngines, baselineFrom, baselinePath, compareBaselines, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -98,6 +98,26 @@ test("a sweep that makes fewer hovers, presses, reversals or keys on a gated con
   // A control merely named in another control's entry does not excuse it.
   const elsewhere = attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }) }, { skipped: ["menu>item: one of a catalogue"] });
   assert.equal(dropsAgainst(stories, report([elsewhere])).length, 2);
+  // An item that never showed, because its trigger's press went elsewhere, still fails, and its line says what the attempt
+  // left incomplete.
+  const unopened = attempt("chromium", { trigger: counts({ hover: 2, Enter: 1 }) }, { incomplete: ["trigger: its press went elsewhere and took it away, so the popup it opens was not visited"] });
+  assert.match(describeDrops(dropsAgainst(stories, report([unopened])))[0], /^- chromium menu\/Items normal exercise: `item#\w+` had 2 hover, now 0, with no skipped or incomplete entry naming it; the attempt left incomplete: trigger: its press went elsewhere and took it away, so the popup it opens was not visited$/);
+});
+
+test("a sweep that ran only some motion preferences owes nothing in the others, and an update from it keeps their counts", () => {
+  const both = report([attempt("chromium", { bar: counts({ hover: 2, click: 1 }) }), attempt("chromium", { bar: counts({ hover: 2, click: 1 }) }, { motion: "reduced" })]);
+  const stories = baselineFrom([both], ["menu"]);
+  assert.deepEqual(Object.keys(stories).sort(), ["menu/Items normal exercise", "menu/Items reduced exercise"]);
+  const normalOnly = { ...report([attempt("chromium", { bar: counts({ hover: 2, click: 1 }) })]), modes: ["normal"] };
+  assert.deepEqual(dropsAgainst(stories, normalOnly), []);
+  // A report that says nothing of its preferences swept both, so a missing reduced attempt is a drop, as before.
+  assert.deepEqual(dropsAgainst(stories, { ...normalOnly, modes: undefined }).map(({ motion, action }) => [motion, action]), [["reduced", "hover"], ["reduced", "click"]]);
+  // A normal attempt that fell short still fails under the narrower sweep.
+  const short = { ...report([attempt("chromium", { bar: counts({ hover: 2 }) })]), modes: ["normal"] };
+  assert.deepEqual(dropsAgainst(stories, short).map(({ motion, action }) => [motion, action]), [["normal", "click"]]);
+  // An update from the narrower sweep keeps the reduced counts it never measured.
+  const { stories: next } = baselineAndEngines([normalOnly], ["menu"], { stories });
+  assert.deepEqual(next["menu/Items reduced exercise"], stories["menu/Items reduced exercise"]);
 });
 
 test("a skipped or incomplete entry excuses a control's drop only when another attempt of the run counted it fully; one incomplete or gone in every attempt, or gone from the run, fails", () => {
@@ -230,4 +250,156 @@ test("each engine keeps its own counts where they exceed the shared baseline, so
   const lower = { ...engines, chromium: { [key]: { [controlKey("trigger")]: "0.1" } } };
   assert.throws(() => updated({ stories, engines }, stories, undefined, "2026-01-01", undefined, undefined, lower), /lowers 1 counts/);
   assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n {4}"chromium": \{\n {6}"menu\/Items normal exercise"/);
+});
+
+test("an engine's own counts never fall below the shared ones, on any action or control, so the shared count stays the floor of every engine's bar", () => {
+  const key = "menu/Items normal exercise";
+  const trigger = controlKey("trigger");
+  // WebKit's press goes elsewhere in every run, so its own count of clicks keeps its committed 3, while both engines pressed
+  // at least 5 times and the shared count rises to 5.
+  const pressed = [report([
+    attempt("chromium", { trigger: counts({ click: 5 }) }),
+    attempt("webkit", { trigger: counts({ click: 6 }) }, { incomplete: ["trigger: its press 2 went elsewhere"] }),
+  ])];
+  const stories = baselineFrom(pressed, ["menu"], { [key]: { [trigger]: "0.2" } });
+  assert.equal(stories[key][trigger], "0.5");
+  assert.deepEqual(overridesFrom(stories, pressed, ["menu"], { webkit: { [key]: { [trigger]: "0.3" } } }), {});
+  // WebKit timed out, so the story keeps its committed shared counts; Chromium never reached the item this time, and keeps
+  // it at the shared count, not dropping it from its own bar.
+  const item = controlKey("item");
+  const timedOut = [{ selected: [{ engine: "chromium", story: "menu/Items" }, { engine: "webkit", story: "menu/Items" }], attempts: [attempt("chromium", { trigger: counts({ click: 4 }) })] }];
+  const kept = baselineFrom(timedOut, ["menu"], { [key]: { [item]: "1", [trigger]: "0.2" } });
+  assert.deepEqual(kept[key], { [item]: "1", [trigger]: "0.2" });
+  assert.deepEqual(overridesFrom(kept, timedOut, ["menu"]), { chromium: { [key]: { [item]: "1", [trigger]: "0.4" } } });
+  // Both engines made the same counts: no engine has counts of its own, whatever order its controls' keys sort in.
+  const same = [report([attempt("chromium", { "x>b": counts({ click: 1 }), "y>a": counts({ click: 1 }) }), attempt("webkit", { "x>b": counts({ click: 1 }), "y>a": counts({ click: 1 }) })])];
+  assert.deepEqual(overridesFrom(baselineFrom(same, ["menu"]), same, ["menu"]), {});
+});
+
+test("a new baseline passes the check of every sweep it was built from, so a control one engine reaches in only some runs keeps the lower count", () => {
+  const absent = { incomplete: ["item: not reachable by pointer: absent from the page"] };
+  const both = (webkit) => report([attempt("chromium", { trigger: counts({ click: 1 }) }), webkit]);
+  // WebKit reaches the item in one run of two; Chromium never shows it.
+  const flaps = [both(attempt("webkit", { trigger: counts({ click: 1 }), item: counts({ click: 1 }) })), both(attempt("webkit", { trigger: counts({ click: 1 }) }, absent))];
+  const flapping = baselineAndEngines(flaps, ["menu"]);
+  assert.deepEqual(flapping.engines, {});
+  assert.deepEqual(flaps.flatMap((swept) => dropsAgainst(flapping.stories, swept, flapping.engines)), []);
+  // Both engines reach it in one run of two: the shared count is the lower one too.
+  const shared = [report([attempt("chromium", { item: counts({ click: 1 }) }), attempt("webkit", { item: counts({ click: 1 }) })]),
+    report([attempt("chromium", { item: counts({}) }, absent), attempt("webkit", { item: counts({}) }, absent)])];
+  const both2 = baselineAndEngines(shared, ["menu"]);
+  assert.deepEqual(both2, { stories: {}, engines: {} });
+  // Where the other attempt of the run counted it fully, the incomplete run is excused, and the higher count stays.
+  const excused = [report([attempt("webkit", { item: counts({ click: 1 }) }), attempt("webkit", { item: counts({ click: 1 }) }, { motion: "reduced" })]),
+    report([attempt("webkit", { item: counts({}) }, absent), attempt("webkit", { item: counts({ click: 1 }) }, { motion: "reduced" })])];
+  assert.equal(baselineAndEngines(excused, ["menu"]).stories["menu/Items normal exercise"][controlKey("item")], "0.1");
+});
+
+test("a skipped or incomplete entry is excused only by another attempt of its own engine that met that engine's own count", () => {
+  const key = "menu/Items normal exercise";
+  const bar = controlKey("bar");
+  const stories = { [key]: { [bar]: "0.0.0.1" }, "menu/Items reduced exercise": { [bar]: "0.0.0.1" } };
+  const gone = { incomplete: ["bar: gone before Tab"] };
+  // WebKit's full count in the same report excuses nothing of Chromium's.
+  const mixed = { selected: [{ engine: "chromium", story: "menu/Items" }, { engine: "webkit", story: "menu/Items" }], attempts: [attempt("chromium", { bar: counts({}) }, gone), attempt("webkit", { bar: counts({ Tab: 1 }) })] };
+  assert.deepEqual(dropsAgainst({ [key]: stories[key] }, mixed).map(({ engine, motion, action }) => `${engine} ${motion} ${action}`), ["chromium normal Tab"]);
+  // Chromium's other attempt met the shared count but not Chromium's own.
+  const own = { chromium: { "menu/Items reduced exercise": { [bar]: "0.0.0.3" } } };
+  const short = report([attempt("chromium", { bar: counts({}) }, gone), attempt("chromium", { bar: counts({ Tab: 1 }), other: counts({ Tab: 2 }) }, { motion: "reduced" })]);
+  assert.deepEqual(dropsAgainst(stories, short, own).map(({ motion, action }) => `${motion} ${action}`), ["normal Tab"]);
+  assert.deepEqual(dropsAgainst(stories, short).map(({ motion, action }) => `${motion} ${action}`), []);
+});
+
+test("comparing two baselines compares the shared counts and each engine's own, so an engine's own count that falls fails", () => {
+  const key = "menu/Items normal exercise";
+  const previous = { stories: { [key]: { "trigger#a": "0.2" } }, engines: { chromium: { [key]: { "trigger#a": "0.4" } } } };
+  // The shared count rose and Chromium's own fell back to it: Chromium's total fell.
+  const next = { stories: { [key]: { "trigger#a": "0.3" } } };
+  const { falls, text } = compareBaselines(previous, next);
+  assert.deepEqual(falls.map(({ engine, key: at, action, before, after }) => [engine, at, action, before, after]), [["chromium", key, "click", 4, 3]]);
+  assert.match(text, /^#### Shared\n\n\| Story attempt \| Action \| Before \| After \|\n[^]*\| menu\/Items normal exercise \| click \| 2 \| 3 \|/);
+  assert.match(text, /#### chromium\n\n\| Story attempt \| Action \| Before \| After \|\n[^]*\| menu\/Items normal exercise \| click \| 4 \| 3 \|/);
+  assert.deepEqual(compareBaselines(previous, next, ["menu/Items"]).falls, []);
+  // Chromium keeps its own 4 and WebKit gains its own 5: nothing falls.
+  assert.deepEqual(compareBaselines(previous, { ...next, engines: { chromium: { [key]: { "trigger#a": "0.4" } }, webkit: { [key]: { "trigger#a": "0.5" } } } }).falls, []);
+  assert.equal(compareBaselines(previous, previous).text, "#### Shared\n\nAll other 1 story attempts have the same total of every action.\n\n#### chromium\n\nAll other 1 story attempts have the same total of every action.");
+});
+
+test("an incomplete entry protects only the actions it covers in baselineFrom and updated, while one naming no action protects them all", () => {
+  const key = "menu/Items normal exercise";
+  const id = controlKey("tip");
+  // Acceptance case (#5986): every run marks the control "gone before Tab" and counts 0 hovers against a committed 2 hovers, 1 click, 1 Tab.
+  const committed = { [key]: { [id]: "2.1.0.1" } };
+  const runs = [
+    report([
+      attempt("chromium", { tip: counts({ click: 1 }) }, { incomplete: ["tip: gone before Tab"] }),
+      attempt("webkit", { tip: counts({ click: 1 }) }, { incomplete: ["tip: gone before Tab"] }),
+    ]),
+  ];
+  const next = baselineFrom(runs, ["menu"], committed);
+  assert.equal(next[key][id], "0.1.0.1");
+  assert.equal(unpacked(next[key][id])[at("hover")], 0);
+  assert.equal(unpacked(next[key][id])[at("Tab")], 1);
+  // Updating the committed baseline with a reason records 0 hovers and keeps Tab.
+  const written = updated({ stories: committed }, next, "#5986 tooltip hovers now dropped cleanly", "2026-12-12");
+  assert.equal(written.stories[key][id], "0.1.0.1");
+  // Even when a control made 0 actions in every run (omitted from counts), "gone before Tab" keeps Tab and lets hover fall to 0.
+  const zeroRuns = [
+    report([
+      attempt("chromium", {}, { incomplete: ["tip: gone before Tab"] }),
+      attempt("webkit", {}, { incomplete: ["tip: gone before Tab"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(zeroRuns, ["menu"], { [key]: { [id]: "2.0.0.1" } })[key][id], "0.0.0.1");
+  // "not reachable for repeated hover" protects hover only, so a drop in click falls while hover stays at its committed 2.
+  const hoverOnly = [
+    report([
+      attempt("chromium", { tip: counts({ Tab: 1 }) }, { incomplete: ["tip: not reachable for repeated hover: absent"] }),
+      attempt("webkit", { tip: counts({ Tab: 1 }) }, { incomplete: ["tip: not reachable for repeated hover: absent"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(hoverOnly, ["menu"], committed)[key][id], "2.0.0.1");
+  // An entry naming no specific action still protects every action of the control.
+  const generic = [
+    report([
+      attempt("chromium", { tip: counts({}) }, { incomplete: ["tip: unexpected failure"] }),
+      attempt("webkit", { tip: counts({}) }, { incomplete: ["tip: unexpected failure"] }),
+    ]),
+  ];
+  assert.equal(baselineFrom(generic, ["menu"], committed)[key][id], "2.1.0.1");
+});
+
+test("a control the sweep never visited because it appeared after its last step excuses its drop only when another attempt counted it fully", () => {
+  const stories = baselineFrom([report([attempt("chromium", { row: counts({ click: 1 }) }), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])], ["menu"]);
+  const late = { incomplete: ["row: appeared after the sweep's last step and was never visited"] };
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", {}, { ...late, motion: "reduced" })])).map(({ motion, action }) => `${motion} ${action}`), ["normal click", "reduced click"]);
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])), []);
+});
+
+test("a skipped or incomplete entry in dropsAgainst excuses only the actions it covers, while one naming no action excuses them all", () => {
+  const full = counts({ hover: 2, click: 3, reversal: 1, Tab: 1, Enter: 1, Space: 1 });
+  const stories = baselineFrom([report([attempt("chromium", { bar: full }), attempt("chromium", { bar: full }, { motion: "reduced" })])], ["menu"]);
+  const otherFull = attempt("chromium", { bar: full }, { motion: "reduced" });
+  const dropped = (normalAttempt) => dropsAgainst(stories, report([normalAttempt, otherFull])).map(({ action, named }) => [action, !!named]);
+  // "gone before Tab" excuses Tab (counted fully in reduced), but does NOT excuse a silent hover drop.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1, Enter: 1, Space: 1 }) }, { incomplete: ["bar: gone before Tab"] })),
+    [["hover", false]]);
+  // "its hover 1 went to ..." excuses hover, but does NOT excuse a click drop.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 1, reversal: 1, Tab: 1, Enter: 1, Space: 1 }) }, { skipped: ["bar: its hover 1 went to div, not to it, so it is not counted"] })),
+    [["click", false]]);
+  // "gone after its first press, so it was not pressed again" excuses click and reversal, but does NOT excuse Tab.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ hover: 2, click: 1, Enter: 1, Space: 1 }) }, { skipped: ["bar: gone after its first press, so it was not pressed again"] })),
+    [["Tab", false]]);
+  // "unjudged for Enter" breaks out of the key loop, excusing Enter and Space, but does NOT excuse Tab or hover.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1 }) }, { incomplete: ["bar: unjudged for Enter, still hidden by a modal"] })),
+    [["hover", false], ["Tab", false]]);
+  // An entry naming no specific action still excuses all actions when another attempt counted the control fully.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({}) }, { incomplete: ["bar: unexpected failure"] })), []);
+  // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
+  assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
+  assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
+  assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);
+  assert.deepEqual(actionsFor("its menu press 2 went to div, not to it, so it is not counted"), ["menu"]);
+  assert.deepEqual(actionsFor("visually hidden, so only the keyboard reaches it"), ["hover", "click", "reversal"]);
+  assert.deepEqual(actionsFor("not reachable by pointer: absent from the page"), actions);
 });

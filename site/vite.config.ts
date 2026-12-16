@@ -166,6 +166,10 @@ export function voyageSmallModules(): Rolldown.CodeSplittingGroup {
     const page = site("./src/pages/voyage.tsx");
     const shell = closure(site("./src/entry-client.tsx"), ctx);
     const docs = closure(site("./src/pages/docs.tsx"), ctx);
+    // The preset chunk is in the docs page's closure, so what its modules import is already loaded there.
+    for (const module of closure(page, ctx)) {
+      if (PRESET_CHUNK.has(sourceName(repo, module))) for (const dependency of closure(module, ctx)) docs.add(dependency);
+    }
     const small = (module: string) => !/\.css($|\?)/.test(module) && (ctx.getModuleInfo(module)?.code?.length ?? Infinity) <= SMALL_MODULE;
     const candidates = [...closure(page, ctx)].filter((module) => module !== page && !shell.has(module) && small(module));
     const shared = new Set(candidates.filter((module) => docs.has(module)));

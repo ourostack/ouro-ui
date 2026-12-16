@@ -177,7 +177,8 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       if (!shows[axis]) continue;
       const end = Math.max(inset, Math.min(corner || 0, client / 4));
       const track = client - end * 2;
-      const length = Math.min(track, Math.max(track * (client / (client + hidden)), shortest));
+      // Whole pixels, so content that grows under the thumb moves it a pixel at a time, never by a fraction.
+      const length = Math.round(Math.min(track, Math.max(track * (client / (client + hidden)), shortest)));
       const x = down ? (rtl ? left + inset : left + scroller.clientWidth - inset - thickness) : left + end;
       const y = down ? top + end : top + scroller.clientHeight - inset - thickness;
       travel[axis] = [hidden, track - length, !down && rtl, down ? y : x, 0];
