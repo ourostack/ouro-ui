@@ -784,6 +784,10 @@ describe("MessageList windowing", () => {
       scroller.addEventListener("scrollend", () => resolve({ writes, translate: content.style.translate }), { once: true }),
     );
     let atEnd = { writes: -1, translate: "" };
+    // The wheel's rest is held while the browser's scroll goes on: on a loaded runner its frames stall past the real rest, which
+    // would then pay the held change before the scroll ended.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     await act(async () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
       now += begins;
@@ -797,6 +801,8 @@ describe("MessageList windowing", () => {
     expect(atEnd.translate).not.toBe("");
     // Once the scroll has ended, written to the scroll position.
     now += 100;
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
     await expect.poll(() => content.style.translate).toBe("");
     await settle(scroller);
     delete (scroller as { scrollTop?: number }).scrollTop;
@@ -1997,7 +2003,7 @@ describe("MessageList windowing", () => {
       now += 400;
       await settle(scroller);
     }
-    expect(start.filter((message) => message.isConnected)).toEqual([]);
+    await expect.poll(() => start.filter((message) => message.isConnected)).toEqual([]);
   });
 
   it("draws only the window around a far message that code jumps to, and none of the messages between", async () => {

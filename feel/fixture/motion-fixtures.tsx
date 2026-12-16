@@ -1508,6 +1508,84 @@ function ClippedOnHover() {
   );
 }
 
+/**
+ * A scroll box whose rows sit inside a padded wrapper (`div:0`): pressing Space on the first row starts a multi-frame
+ * smooth scroll (as Chromium's Space key does on MessageList) that carries the next row past the scroller's top edge
+ * while `locate` waits for it to rest, leaving its clipped box overlapping the wrapper above the scroller (#6276).
+ */
+function ScrolledOutWhileSettling() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const frameId = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frameId.current), []);
+  const startSmoothScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    cancelAnimationFrame(frameId.current);
+    let step = 0;
+    const tick = () => {
+      step += 1;
+      // Carry row 2 to top ~ -28..36 (clipped above the scroller's y=36 edge, overlapping the padded wrapper at y=0..36).
+      box.scrollTop = Math.min(188, step * 24);
+      if (step < 8) frameId.current = requestAnimationFrame(tick);
+    };
+    frameId.current = requestAnimationFrame(tick);
+  };
+  return (
+    <div style={{ padding: 36 }}>
+      <div ref={scroller} style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}>
+        {Array.from({ length: 8 }, (_, index) => (
+          <button
+            key={index}
+            type="button"
+            style={{ height: 64, flexShrink: 0 }}
+            onKeyDown={(event) => {
+              if (index === 0 && event.key === " ") startSmoothScroll();
+            }}
+          >
+            Row {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A scroll box that once puts its scroll position back on the first scroll away from the bottom (as MessageList's
+ * stray-scroll hold can yank back `scrollIntoView` before disarming), leaving a row clipped above the scroller over
+ * its padded wrapper until scrolled again (#6276).
+ */
+function YankedClippedRow() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const yanked = useRef(false);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    // Start so Item 1 sits at y = -40..24 (clipped above scroller top y = 36, with its lower sample points at y = 8..14 over the wrapper).
+    if (box) box.scrollTop = 76;
+  }, []);
+  return (
+    <div style={{ padding: 36 }}>
+      <div
+        ref={scroller}
+        style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}
+        onScroll={(event) => {
+          const box = event.currentTarget;
+          if (!yanked.current && box.scrollTop !== 76) {
+            yanked.current = true;
+            box.scrollTop = 76;
+          }
+        }}
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <button key={index} type="button" style={{ height: 64, flexShrink: 0 }}>
+            Item {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
 const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
@@ -1812,4 +1890,6 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PlayFails": withPlay(Revealed, async () => {
     throw new Error("the story never reached the state it shows");
   }),
+  "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
+  "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
 };

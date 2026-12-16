@@ -127,16 +127,19 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
   const settle = async () => {
     await expect.poll(() => frame.getAttribute("data-ouro-moving")).toBeNull();
     if (!recording) return;
-    // Composer's own move lifecycle (composer.tsx's useLayoutEffect) already waits for every
-    // animation on the frame's subtree to finish, and one more requestAnimationFrame, before it
-    // clears data-ouro-moving, so the DOM is already static by the read above. Under this story's
-    // backdrop-filter, Chromium keeps delivering screencast frames of a page that has stopped
-    // changing rather than ever falling idle (a 20s wait for a 300ms-quiet window never once saw
-    // one here), so wait for new captures instead of for the stream to go quiet. Counting frames
-    // delivered is not enough: on a loaded runner CDP can still be delivering frames it captured
-    // during the move, so the batch could end before the final paint. Each frame carries the time
-    // it was captured, so wait for one captured after the DOM was read static: that is the final paint.
-    const settled = await page.evaluate(() => Date.now() / 1000);
+    // Composer's own move lifecycle (composer.tsx's useLayoutEffect) clears data-ouro-moving inside a
+    // requestAnimationFrame callback, before Blink has painted and committed that static frame to
+    // Viz. Under this story's backdrop-filter, Chromium keeps delivering screencast frames of a page
+    // that has stopped changing rather than ever falling idle (a 20s wait for a 300ms-quiet window
+    // never once saw one here), so wait for a capture taken after the static frame is committed
+    // instead of for the stream to go quiet. Reading Date.now() immediately when data-ouro-moving
+    // clears can still fall before the final paint commits, so an in-flight penultimate animation
+    // frame's capture timestamp can already exceed it and stop the screencast one frame early. Wait
+    // two animation frames so the static paint has committed first, then wait for a frame captured
+    // after that timestamp.
+    const settled = await page.evaluate(
+      () => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(Date.now() / 1000)))),
+    );
     await expect.poll(() => shots.some((shot) => shot.at > settled)).toBe(true);
   };
   const measure = (
