@@ -279,7 +279,8 @@ export function AgentPresence(props: AgentPresenceProps): JSX.Element | null {
   const names = agents.map((agent) => agent.name);
   const several = agents.length > 1;
   const said = several ? text.many(agents.length) : text.one(names[0]!);
-  const spoken = [several ? `${said}: ${names.join(", ")}` : said, unread && text.unread].filter(Boolean).join(". ");
+  const chipName = several ? `${said}: ${names.join(", ")}` : compact ? `${agents.length}: ${said}` : said;
+  const spoken = [chipName, unread && text.unread].filter(Boolean).join(". ");
   const stopAll = onStopAll ?? (() => agents.forEach((agent) => onStop(agent.id)));
 
   return (

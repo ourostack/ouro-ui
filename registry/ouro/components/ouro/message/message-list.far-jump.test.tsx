@@ -437,11 +437,12 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
     </MessageList>
   );
   const settle = async (scroller: HTMLElement) => {
-    let last = -1;
+    let last = "";
     await expect.poll(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     }, { interval: 0 }).toBe(true);
     await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 16 }).toBeNull();
@@ -452,10 +453,12 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   await settle(scroller);
   scroller.scrollTop -= 1200;
   scroller.dispatchEvent(new Event("scroll"));
-  // A far scroll draws the view first and the rows above it a frame and a task later, which a loaded runner can hold past
-  // settle's frames: wait for the first drawn row to leave the view.
+  // A far scroll widens overscan across frames: wait until at least four drawn rows sit above the view so
+  // inserting -1 after first + 1 stays well above viewTop even on a loaded runner.
   const viewTop = scroller.getBoundingClientRect().top;
-  await expect.poll(() => scroller.querySelector('[data-ouro="message"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
+  await expect
+    .poll(() => scroller.querySelectorAll('[data-ouro="message"]')[3]?.getBoundingClientRect().bottom ?? Infinity)
+    .toBeLessThanOrEqual(viewTop);
   await settle(scroller);
   const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
   const first = drawn[0]!;
