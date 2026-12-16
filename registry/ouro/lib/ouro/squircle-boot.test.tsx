@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { bootSquircle } from "@/registry/ouro/lib/ouro/squircle-boot";
 
 it("loads nothing where corner-shape is supported", async () => {
@@ -72,6 +72,13 @@ it("reads the hosts' size only after the first frames have laid out, so the star
   const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
   const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
   const read = vi.spyOn(window, "getComputedStyle");
+  onTestFinished(() => {
+    request.mockRestore();
+    supports.mockRestore();
+    read.mockRestore();
+    style.remove();
+    host.remove();
+  });
   bootSquircle();
   supports.mockRestore();
   await import("@/registry/ouro/lib/ouro/squircle-size");
@@ -81,15 +88,16 @@ it("reads the hosts' size only after the first frames have laid out, so the star
   read.mockRestore();
   while (frames.length > 0) frames.shift()!(performance.now());
   await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
-  style.remove();
-  host.remove();
 });
 
 it("stops observing the root once its first size report has started the watcher", async () => {
   const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
   const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
+  onTestFinished(() => {
+    supports.mockRestore();
+    disconnect.mockRestore();
+  });
   bootSquircle();
   supports.mockRestore();
   await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(0);
-  disconnect.mockRestore();
 });
