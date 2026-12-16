@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, createContext, isValidElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Children, createContext, isValidElement, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -397,15 +397,16 @@ function useImageStatus(src: string | undefined): { status: "idle" | "loading" |
     () => false,
   );
   // Once this mounted Avatar has observed `src` ready, keep it loaded even if eviction or trimming drops `src`.
-  const readySrc = useRef<string | undefined>(undefined);
-  if (src !== readySrc.current) readySrc.current = src && ready ? src : undefined;
+  const [held, setHeld] = useState<string | undefined>(undefined);
+  const readySrc = src !== held ? (src && ready ? src : undefined) : held;
+  if (readySrc !== held) setHeld(readySrc);
   // The status of the picture last asked for: an avatar with no picture never sets state, so it never draws twice.
   const [fetched, setFetched] = useState<{ src: string; status: "loading" | "loaded" | "error" } | null>(null);
   const failed = fetched?.src === src && fetched?.status === "error";
-  const settledReady = !failed && (ready || (!!src && readySrc.current === src));
+  const settledReady = !failed && (ready || (!!src && readySrc === src));
   const onError = () => {
     if (!src) return;
-    if (readySrc.current === src) readySrc.current = undefined;
+    if (readySrc === src) setHeld(undefined);
     forgetPicture(src);
     setFetched({ src, status: "error" });
   };
