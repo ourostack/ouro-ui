@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { bindRichControl, composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -973,6 +973,34 @@ function drawBox(root: HTMLElement, text: string): void {
   );
 }
 
+function selectBox(root: HTMLElement, start: number, end: number): void {
+  const range = document.createRange();
+  range.setStart(...boxPoint(root, start));
+  range.setEnd(...boxPoint(root, end));
+  getSelection()!.removeAllRanges();
+  getSelection()!.addRange(range);
+}
+
+/** What the plain box answers, in a textarea's terms, until the editor binds over it. */
+const plainBoxControl: RichControl = {
+  readValue: (root) => readBox(root).text,
+  readSelection: (root) => {
+    const selection = getSelection()!;
+    // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
+    const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
+    const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
+    return { start: Math.min(anchor, focus), end: Math.max(anchor, focus) };
+  },
+  setSelectionRange: selectBox,
+  setRangeText: (root, text, start, end) => {
+    if (root.getAttribute("contenteditable") !== "true") return;
+    const now = readBox(root).text;
+    drawBox(root, now.slice(0, start) + text + now.slice(end));
+    if (document.activeElement === root) selectBox(root, start + text.length, start + text.length);
+    root.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  },
+};
+
 type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
 
 type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
@@ -1029,14 +1057,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const [described, setDescribed] = useState(() => Editor !== undefined && describeHighlights(value, normalizeHighlights(highlights, value.length)) !== "");
   const marksId = useId();
   const describing = [describedBy, described ? marksId : undefined].filter(Boolean).join(" ") || undefined;
-  const select = (start: number, end: number) => {
-    const root = rootRef.current!;
-    const range = document.createRange();
-    range.setStart(...boxPoint(root, start));
-    range.setEnd(...boxPoint(root, end));
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(range);
-  };
+  const select = (start: number, end: number) => selectBox(rootRef.current!, start, end);
   const focusEnd = () => {
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
     rootRef.current!.focus({ preventScroll: true });
@@ -1045,28 +1066,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   };
   useLayoutEffect(() => {
     const root = rootRef.current!;
-    const caret = (end: boolean) => {
-      const selection = getSelection()!;
-      // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
-      const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
-      const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
-      return end ? Math.max(anchor, focus) : Math.min(anchor, focus);
-    };
-    Object.defineProperties(root, {
-      value: { configurable: true, get: () => readBox(root).text },
-      selectionStart: { configurable: true, get: () => caret(false) },
-      selectionEnd: { configurable: true, get: () => caret(true) },
-    });
-    Object.assign(root, {
-      setSelectionRange: select,
-      setRangeText: (text: string, start: number, end: number) => {
-        if (root.getAttribute("contenteditable") !== "true") return;
-        const now = readBox(root).text;
-        drawBox(root, now.slice(0, start) + text + now.slice(end));
-        if (document.activeElement === root) select(start + text.length, start + text.length);
-        root.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      },
-    });
+    const unbind = bindRichControl(root, plainBoxControl);
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
@@ -1075,6 +1075,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       select(from.start, from.end);
     } else if (autoFocus) focusEnd();
     // The box is drawn and focused once, at mount, as the editor binds to it once.
+    return unbind;
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
   // takes that over.
