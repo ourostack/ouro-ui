@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -156,5 +156,29 @@ function canTransitionScrollBand(s: {
   return (
     (s.drawnFrom === 0 || s.starts[s.drawnFrom]! <= s.viewTop - s.safePx) &&
     (s.drawnTo === s.lastIndex || s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + s.safePx)
+  );
+}
+
+/**
+ * Whether a steady scroll stays strictly inside the already-drawn contiguous overscan band so `windowSync` can return in constant time.
+ *
+ * @internal
+ */
+function isSteadyBandHit(
+  drawnFrom: number,
+  drawnTo: number,
+  lastIndex: number,
+  byCode: boolean,
+  overscan: number,
+  starts: readonly number[],
+  extents: readonly number[],
+  viewTop: number,
+  viewBottom: number,
+): boolean {
+  const margin = Math.max(0, overscan - 60);
+  const keep = (byCode ? 8 : 2) * overscan;
+  return (
+    (drawnFrom === 0 || (starts[drawnFrom]! <= viewTop - margin && starts[drawnFrom]! + extents[drawnFrom]! > viewTop - keep)) &&
+    (drawnTo === lastIndex || (starts[drawnTo]! + extents[drawnTo]! >= viewBottom + margin && starts[drawnTo]! < viewBottom + keep))
   );
 }
