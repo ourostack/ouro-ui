@@ -362,6 +362,49 @@ describe("AgentChange", () => {
     expect(field("Text size").value).toBe("large");
   });
 
+  it("hands focus to a setting that becomes changed after mount", async () => {
+    function Delayed() {
+      const [change, setChange] = useState<AgentChangeInfo | null>(null);
+      return (
+        <>
+          <button type="button" onClick={() => setChange(textSize)}>
+            Trigger
+          </button>
+          <AgentChange change={change} onDismiss={() => setChange(null)}>
+            <AgentChangeTarget name="Text size" before="medium" after="large">
+              {(value) => <Field label="Text size" value={value} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </>
+      );
+    }
+    await render(<Delayed />);
+    const trigger = [...document.querySelectorAll("button")].find((b) => b.textContent === "Trigger")!;
+    await act(async () => trigger.click());
+    await expect.poll(() => button("Dismiss")).toBeTruthy();
+    await act(async () => button("Dismiss")!.click());
+    expect(document.activeElement).toBe(field("Text size"));
+  });
+
+  it("does not dismiss when a new receipt replaces the current one with a new after value", async () => {
+    const onDismiss = vi.fn();
+    const view = await render(
+      <AgentChange change={{ ...textSize, id: "first" }} onDismiss={onDismiss}>
+        <AgentChangeTarget name="Text size" before="medium" after="large">
+          {(value) => <Field label="Text size" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    await view.rerender(
+      <AgentChange change={{ summary: "Text size set to Extra large", by: "Your agent", id: "second" }} onDismiss={onDismiss}>
+        <AgentChangeTarget name="Text size" before="large" after="xl">
+          {(value) => <Field label="Text size" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
   it("hands focus to the changed setting's control on Dismiss, not to a setting before it", async () => {
     await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
     const scrolled = window.scrollY;
