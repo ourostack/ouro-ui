@@ -235,10 +235,13 @@ describe("AgentChange", () => {
         <AgentChangeTarget name="Mixed" before={["Mon"] as unknown} after={"Mon" as unknown}>
           {(value) => <Field label="Mixed" value={String(value)} />}
         </AgentChangeTarget>
+        <AgentChangeTarget name="Reversed" before={"Mon" as unknown} after={["Mon"] as unknown}>
+          {(value) => <Field label="Reversed" value={String(value)} />}
+        </AgentChangeTarget>
       </AgentChange>,
     );
     await expect.poll(() => field("Swapped").value).toBe("Mon,Wed");
-    expect(["Longer", "Swapped", "Mixed"].map((name) => row(name).hasAttribute("data-highlighted"))).toEqual([true, true, true]);
+    expect(["Longer", "Swapped", "Mixed", "Reversed"].map((name) => row(name).hasAttribute("data-highlighted"))).toEqual([true, true, true, true]);
   });
 
   it("names the fix for a guessed prop and an empty summary in development", async () => {
@@ -246,7 +249,10 @@ describe("AgentChange", () => {
     // @ts-expect-error onClose is not a prop.
     await render(<AgentChange change={textSize} onDismiss={() => {}} onClose={() => {}} />);
     // @ts-expect-error text is not a field.
-    await render(<AgentChange change={{ ...textSize, text: "Text size set to Large" }} onDismiss={() => {}} />);
+    await render(<AgentChange change={{ summary: " ", by: "Your agent", text: "Text size set to Large" }} onDismiss={() => {}} />);
+    expect(warn.mock.calls.map((call: unknown[]) => String(call[0]))).not.toEqual(
+      expect.arrayContaining([expect.stringContaining("change.summary is empty")]),
+    );
     await render(<AgentChange change={{ summary: " ", by: "Your agent" }} onDismiss={() => {}} />);
     await render(<AgentChange change={textSize} onDismiss={() => {}} className="bg-red-500" />);
     const said = warn.mock.calls.map((call: unknown[]) => String(call[0]));
@@ -261,10 +267,9 @@ describe("AgentChange", () => {
   });
 
   it("replays after the hold and cancels its timer on unmount when IntersectionObserver is unavailable", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     vi.stubGlobal("IntersectionObserver", undefined);
     try {
-      const clearSpy = vi.spyOn(globalThis, "clearTimeout");
       const first = await render(<Pane />);
       expect(field("Text size").value).toBe("medium");
       await act(async () => {
@@ -273,15 +278,326 @@ describe("AgentChange", () => {
       expect(field("Text size").value).toBe("large");
       await first.rerender(null);
 
-      clearSpy.mockClear();
-      const second = await render(<Pane />);
+      const second = await render(
+        <AgentChange change={textSize} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
       expect(field("Text size").value).toBe("medium");
-      await second.rerender(null);
-      expect(clearSpy).toHaveBeenCalled();
+      const beforeUnmount = vi.getTimerCount();
+      // Unmounting only the target must cancel its 1000ms hold timer while AgentChange stays mounted.
+      await second.rerender(<AgentChange change={textSize} onDismiss={() => {}} />);
+      expect(vi.getTimerCount()).toBe(beforeUnmount - 1);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("re-announces when summary or reason changes without an id and omits an empty reason", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const heard = watchAnnouncements();
+    const texts = () => heard.changes.filter((a) => a.text !== "").map((a) => a.text);
+    try {
+      const view = await render(<AgentChange change={{ summary: "Text size set to Large", by: "Your agent", reason: "" }} onDismiss={() => {}} />);
+      expect(document.querySelector('[data-slot="agent-change-reason"]')).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(texts()).toEqual(["Text size set to Large. Your agent"]);
+
+      // Switching between "" and undefined keeps the same derived key and does not re-announce.
+      await view.rerender(<AgentChange change={{ summary: "Text size set to Large", by: "Your agent", reason: undefined }} onDismiss={() => {}} />);
+      expect(document.querySelector('[data-slot="agent-change-reason"]')).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(texts()).toEqual(["Text size set to Large. Your agent"]);
+
+      // Changing reason or summary without an id derives a new key and announces again.
+      await view.rerender(<AgentChange change={{ summary: "Text size set to Large", by: "Your agent", reason: "for legibility" }} onDismiss={() => {}} />);
+      expect(document.querySelector('[data-slot="agent-change-reason"]')?.textContent).toBe("for legibility");
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(texts()).toEqual(["Text size set to Large. Your agent", "Text size set to Large. Your agent. for legibility"]);
+
+      await view.rerender(<AgentChange change={{ summary: "Text size set to Large", by: "Your agent", reason: "for contrast" }} onDismiss={() => {}} />);
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(texts()).toEqual([
+        "Text size set to Large. Your agent",
+        "Text size set to Large. Your agent. for legibility",
+        "Text size set to Large. Your agent. for contrast",
+      ]);
+
+      await view.rerender(<AgentChange change={{ summary: "Reduce motion turned on", by: "Your agent" }} onDismiss={() => {}} />);
+      expect(document.querySelector('[data-slot="agent-change-reason"]')).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(texts()).toHaveLength(4);
+    } finally {
+      heard.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips unchanged and unmounted targets when handing focus back on Dismiss", async () => {
+    function Dynamic() {
+      const [change, setChange] = useState<AgentChangeInfo | null>(textSize);
+      const [showRemoved, setShowRemoved] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setShowRemoved(false)}>
+            Remove first
+          </button>
+          <AgentChange change={change} onDismiss={() => setChange(null)}>
+            <AgentChangeTarget name="Unchanged" before="same" after="same">
+              {(value) => <Field label="Unchanged" value={value} />}
+            </AgentChangeTarget>
+            {showRemoved ? (
+              <AgentChangeTarget name="Removed" before="old" after="new">
+                {(value) => <Field label="Removed" value={value} />}
+              </AgentChangeTarget>
+            ) : null}
+            <AgentChangeTarget name="Kept" before="old" after="new">
+              {(value) => <Field label="Kept" value={value} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </>
+      );
+    }
+    await render(<Dynamic />);
+    const removeButton = [...document.querySelectorAll("button")].find((b) => b.textContent === "Remove first")!;
+    await act(async () => removeButton.click());
+    await expect.poll(() => button("Dismiss")).toBeTruthy();
+    await act(async () => button("Dismiss")!.click());
+    expect(document.activeElement).toBe(field("Kept"));
+  });
+
+  it("marks both fold wrappers with data-leaving while dismissing, clears leaving on a new receipt, and sets no timer at rest", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = await render(
+        <OuroProvider motion="full">
+          <AgentChange change={null} onDismiss={() => {}} />
+        </OuroProvider>,
+      );
+      expect(vi.getTimerCount()).toBe(0);
+
+      await view.rerender(
+        <OuroProvider motion="full">
+          <AgentChange change={textSize} onDismiss={() => {}} />
+        </OuroProvider>,
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      const fold = () => document.querySelector<HTMLElement>('[data-slot="agent-change-fold"]');
+      const inner = () => document.querySelector<HTMLElement>('[data-slot="agent-change-fold-inner"]');
+      expect(fold()?.getAttribute("data-leaving")).toBeNull();
+      expect(inner()?.getAttribute("data-leaving")).toBeNull();
+
+      await view.rerender(
+        <OuroProvider motion="full">
+          <AgentChange change={null} onDismiss={() => {}} />
+        </OuroProvider>,
+      );
+      expect(fold()?.getAttribute("data-leaving")).toBe("");
+      expect(inner()?.getAttribute("data-leaving")).toBe("");
+      expect(vi.getTimerCount()).toBe(1);
+
+      await view.rerender(
+        <OuroProvider motion="full">
+          <AgentChange change={{ summary: "Theme set to Dark", by: "Your agent" }} onDismiss={() => {}} />
+        </OuroProvider>,
+      );
+      // The leaving timer is cleared immediately, leaving only the new receipt's announce timer.
+      expect(vi.getTimerCount()).toBe(1);
+      expect(fold()?.getAttribute("data-leaving")).toBeNull();
+      expect(inner()?.getAttribute("data-leaving")).toBeNull();
+
+      // If leaving was not cleared when the new receipt arrived, switching to reduced motion + null would still draw the stale leaving receipt.
+      await view.rerender(
+        <OuroProvider motion="reduced">
+          <AgentChange change={null} onDismiss={() => {}} />
+        </OuroProvider>,
+      );
+      expect(receipt()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resets replay state when cleared so the same receipt replays again, and clears data-faded and data-highlighted", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("IntersectionObserver", undefined);
+    try {
+      const same: AgentChangeInfo = { ...textSize, id: "same-receipt" };
+      const view = await render(
+        <AgentChange change={same} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
+      expect(row("Text size").hasAttribute("data-faded")).toBe(false);
+      expect(row("Text size").getAttribute("data-highlighted")).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(row("Text size").getAttribute("data-highlighted")).toBe("");
+      expect(row("Text size").hasAttribute("data-faded")).toBe(true);
+
+      await view.rerender(
+        <AgentChange change={null} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
+      expect(row("Text size").hasAttribute("data-faded")).toBe(false);
+
+      await view.rerender(
+        <AgentChange change={same} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
+      expect(field("Text size").value).toBe("medium");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("scrolls only changed targets with exact options, reacts when a target becomes changed, and cancels pending scroll frames on unmount", async () => {
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+    const view = await render(
+      <AgentChange change={null} onDismiss={() => {}}>
+        <AgentChangeTarget name="Text size" before="medium" after="large">
+          {(value) => <Field label="Text size" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    await view.rerender(
+      <AgentChange change={textSize} onDismiss={() => {}}>
+        <AgentChangeTarget name="Text size" before="medium" after="large">
+          {(value) => <Field label="Text size" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    await expect.poll(() => scrollSpy.mock.calls.length).toBeGreaterThan(0);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: "nearest", inline: "nearest", behavior: "smooth" });
+
+    scrollSpy.mockClear();
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(4242);
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const ephemeral = await render(<Pane />);
+    expect(rafSpy).toHaveBeenCalled();
+    await ephemeral.rerender(null);
+    expect(cancelSpy).toHaveBeenCalledWith(4242);
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  it("disconnects IntersectionObserver on first intersection, cleans up observer and hold timer on unmount, and observes targets changed after mount", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let latestCallback: IntersectionObserverCallback | undefined;
+    const disconnects: ReturnType<typeof vi.fn>[] = [];
+    const observes: ReturnType<typeof vi.fn>[] = [];
+    class FakeObserver {
+      disconnect = vi.fn();
+      observe = vi.fn();
+      unobserve = vi.fn();
+      takeRecords = () => [];
+      root = null;
+      rootMargin = "";
+      thresholds = [0, 0.5, 1];
+      constructor(callback: IntersectionObserverCallback) {
+        latestCallback = callback;
+        disconnects.push(this.disconnect);
+        observes.push(this.observe);
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    try {
+      // Observes only once a target becomes changed after mount, and disconnects on first intersection.
+      const delayed = await render(
+        <AgentChange change={null} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
+      expect(observes).toHaveLength(0);
+      await delayed.rerender(
+        <AgentChange change={textSize} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <Field label="Text size" value={value} />}
+          </AgentChangeTarget>
+        </AgentChange>,
+      );
+      expect(observes).toHaveLength(1);
+      const firstDisconnect = disconnects[0]!;
+      expect(firstDisconnect).not.toHaveBeenCalled();
+      await act(async () => {
+        latestCallback!([{ isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+      expect(firstDisconnect).toHaveBeenCalledTimes(1);
+      const beforeUnmount = vi.getTimerCount();
+      // Unmounting only the target cancels its 1000ms hold timer while AgentChange stays mounted.
+      await delayed.rerender(<AgentChange change={textSize} onDismiss={() => {}} />);
+      expect(vi.getTimerCount()).toBe(beforeUnmount - 1);
+
+      // Unmounting before intersection disconnects the observer cleanly.
+      const unmountedEarly = await render(<Pane />);
+      const secondDisconnect = disconnects[1]!;
+      expect(secondDisconnect).not.toHaveBeenCalled();
+      await unmountedEarly.rerender(null);
+      expect(secondDisconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not re-render an unchanged or reduced-motion target when pressed during an active receipt", async () => {
+    let unchangedRenders = 0;
+    let reducedRenders = 0;
+    await render(
+      <OuroProvider motion="reduced">
+        <AgentChange change={textSize} onDismiss={() => {}}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => {
+              reducedRenders++;
+              return <Field label="Text size" value={value} />;
+            }}
+          </AgentChangeTarget>
+          <AgentChangeTarget name="Theme" before="light" after="light">
+            {(value) => {
+              unchangedRenders++;
+              return <Field label="Theme" value={value} />;
+            }}
+          </AgentChangeTarget>
+        </AgentChange>
+      </OuroProvider>,
+    );
+    const beforeUnchanged = unchangedRenders;
+    const beforeReduced = reducedRenders;
+    await act(async () => {
+      field("Theme").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      field("Text size").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    expect(unchangedRenders).toBe(beforeUnchanged);
+    expect(reducedRenders).toBe(beforeReduced);
   });
 
   it("replays only the targets the receipt names, and every one it names", async () => {

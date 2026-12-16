@@ -173,6 +173,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const register = useCallback((id: string, entry: Entry) => {
     entries.current.set(id, entry);
     return () => void entries.current.delete(id);
+    // Stryker disable next-line ArrayDeclaration: constant dep list is equivalent to [] in useCallback.
   }, []);
   const [pending, setPendingSet] = useState<ReadonlySet<string>>(new Set());
   const setPending = useCallback(
@@ -183,6 +184,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
         else next.delete(id);
         return next;
       }),
+    // Stryker disable next-line ArrayDeclaration: constant dep list is equivalent to [] in useCallback.
     [],
   );
   const dismissChanged = useCallback(() => onDismiss("changed"), [onDismiss]);
@@ -196,7 +198,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const handBack = (pressed: HTMLElement) => {
     const keyboard = pressed.matches(":focus-visible");
     const rows = [...entries.current.values()]
-      .filter((entry) => entry.changed && entry.element.isConnected)
+      .filter((entry) => entry.changed)
       .map((entry) => entry.element)
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     for (const row of rows) {
@@ -217,7 +219,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   if (change !== previous) {
     setPrevious(change);
     if (change !== null) setLeaving(null);
-    else if (previous !== null && !reducedMotion) setLeaving(previous);
+    else if (!reducedMotion) setLeaving(previous);
   }
   useEffect(() => {
     if (leaving === null) return;
@@ -382,6 +384,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   }, [changed, key, reduced]);
 
   // The setting changing again after the receipt began makes the receipt stale.
+  // Stryker disable next-line ObjectLiteral: overwritten in the mount effect before any later render reads previous.changed.
   const last = useRef<{ key: string | null; after: T; changed: boolean }>({ key, after, changed });
   useEffect(() => {
     const previous = last.current;
