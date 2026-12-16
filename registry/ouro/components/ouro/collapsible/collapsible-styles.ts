@@ -55,7 +55,7 @@ const triggerClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The title button of a compact row: a wrapping title sits beside a chevron aligned to its first line, with no padding.
+ * The title button of a compact row: a wrapping title sits beside a chevron aligned to its first line, the button fitted to its title.
  *
  * @internal
  */

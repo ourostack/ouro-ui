@@ -26,7 +26,7 @@ export interface CollapsibleProps {
    * @claim "Stretches the title button across the row" registry/ouro/components/ouro/collapsible/collapsible.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.test.tsx::Collapsible > stretches the title button across the row with fill, so every row's trailing edge lines up)
    */
   fill?: boolean | undefined;
-  /** A quiet row for a title that wraps over several lines: smaller muted text, no padding around the button, and no inset around the opened content. Off: the full-size button. */
+  /** A quiet row for a title that wraps over several lines: smaller muted text, a button that fits its title, and an opened panel flush with its content. Off: the full-size button. */
   compact?: boolean | undefined;
   /** Layout only: margins, width, grid placement (`mt-4`). Appearance classes warn in development. */
   className?: string | undefined;
