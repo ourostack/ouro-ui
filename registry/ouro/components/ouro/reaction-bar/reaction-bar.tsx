@@ -256,11 +256,14 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   if ([...remembered].some(([key, count]) => lastCounts.get(key) !== count)) setLastCounts(remembered);
   // Set once the first render has committed, so only a reaction added later eases in.
   const [growsIn, setGrowsIn] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setGrowsIn(true));
-    return () => cancelAnimationFrame(frame);
+  useEffect(
+    () => {
+      const frame = requestAnimationFrame(() => setGrowsIn(true));
+      return () => cancelAnimationFrame(frame);
+    },
     // Stryker disable next-line ArrayDeclaration: a constant dependency list still runs this effect once on mount.
-  }, []);
+    [],
+  );
 
   const reasonId = `${id}-reason`;
   const reasoned = disabledReason ? disabledReason : undefined;
