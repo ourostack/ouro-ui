@@ -982,7 +982,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           other.setAttribute("style", siblingStyle);
         }
       };
-      let showNested = () => {};
+      let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
       try {
         showNested = hideNested(nested);
@@ -1694,7 +1694,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         restore(layer.el, "transition", layer.saved.get("transition")!);
       }
       for (const layer of layers) restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
-      showNested();
+      showNested?.();
       decoded.clear();
     }
       done[position] = 1;
