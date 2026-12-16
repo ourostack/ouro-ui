@@ -57,4 +57,19 @@ describe("a rich composer's value and selection", () => {
     unbindFirst();
     expect(names.filter((name) => Object.hasOwn(first, name) || Object.hasOwn(second, name))).toEqual([]);
   });
+
+  it("answer empty and do nothing when kept and called on a box that has gone, instead of throwing", () => {
+    const box = document.createElement("div");
+    const unbind = bindRichControl(box, { readValue: () => "kept", readSelection: () => ({ start: 1, end: 3 }), setSelectionRange: () => {}, setRangeText: () => {} });
+    const read = (name: string) => Object.getOwnPropertyDescriptor(box, name)!.get!;
+    const [value, selectionStart, selectionEnd] = [read("value"), read("selectionStart"), read("selectionEnd")];
+    const { setSelectionRange, setRangeText } = box as unknown as Record<"setSelectionRange" | "setRangeText", (...args: unknown[]) => void>;
+    unbind();
+    // An app's task that took these before the box went still holds them; with nothing bound they read as an empty textarea.
+    expect(value.call(box)).toBe("");
+    expect(selectionStart.call(box)).toBe(0);
+    expect(selectionEnd.call(box)).toBe(0);
+    expect(() => setSelectionRange.call(box, 0, 1)).not.toThrow();
+    expect(() => setRangeText.call(box, "x", 0, 0)).not.toThrow();
+  });
 });
