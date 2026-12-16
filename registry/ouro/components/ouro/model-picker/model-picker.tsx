@@ -351,6 +351,7 @@ function keepSheetFocus(event: ReactFocusEvent<HTMLDivElement> & { preventBaseUI
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
 function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: (() => HTMLElement | true) | undefined; children: ReactNode }): JSX.Element {
+  // Stryker disable next-line BooleanLiteral,StringLiteral: the name and flag only word a development message and pick a layer a story cannot tell apart.
   const portal = usePortalContainer("ModelPicker", true);
   const presentation = sheet ? "sheet" : undefined;
   const surface = (
@@ -362,6 +363,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           className={positionerClass}
           positionMethod={floatingPositionMethod}
           // The first opens above the button, as a Composer sits at the bottom of a chat; the others beside their rows, their first row level with it.
+          // Stryker disable next-line ObjectLiteral,UnaryOperator: the pixel gap and shift of a submenu beside its row are visual.
           {...(sub ? { side, sideOffset: 4, alignOffset: -4 } : { side: "top", align: "start", sideOffset: 6 })}
           collisionPadding={8}
           data-ouro-presentation={presentation}

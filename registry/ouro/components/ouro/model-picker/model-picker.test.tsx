@@ -472,6 +472,27 @@ describe("ModelPicker search", () => {
     expect(search()).toBeNull();
   });
 
+  it("opens above its button from the start edge, in a panel only a script can focus", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
+    await open(trigger());
+    expect(popup()!.getAttribute("tabindex")).toBe("-1");
+    const positioner = popup()!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!;
+    expect(positioner.dataset.side).toBe("top");
+    expect(positioner.dataset.align).toBe("start");
+  });
+  it("puts focus in the search of the Model list after a press on its row, and not after the pointer only passed over it", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
+    await open(trigger());
+    await openRow("model");
+    await expect.poll(() => document.activeElement).toBe(search());
+    await userEvent.keyboard("{Escape}{Escape}");
+    await closed();
+    await open(trigger());
+    await userEvent.hover(rowFor("model")!);
+    await expect.poll(() => popups().length).toBeGreaterThan(1);
+    await settled(popup);
+    expect(document.activeElement).not.toBe(search());
+  });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
     await open(trigger());
