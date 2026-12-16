@@ -82,3 +82,12 @@ it("reads the hosts' size only after the first frames have laid out, so the star
   style.remove();
   host.remove();
 });
+
+it("stops observing the root once its first size report has started the watcher", async () => {
+  const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+  const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
+  bootSquircle();
+  supports.mockRestore();
+  await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(0);
+  disconnect.mockRestore();
+});
