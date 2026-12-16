@@ -46,6 +46,13 @@ describe("Composer rich editor mount", () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
+  it("keeps the backslashes of a plain draft as written", async () => {
+    for (const draft of ["keeps \\_marker here", "keeps \\\\\\\\\\\\_marker here", "one\n\ntwo \\\\_x"]) {
+      const editor = await render(<Composer label="Message" format="rich" defaultValue={draft} onSend={() => {}} />);
+      expect(editor.value).toBe(draft);
+    }
+  });
+
   it("reads an unfocused box's text without asking the page for its selection", async () => {
     const editor = await render(<Composer label="Message" format="rich" defaultValue="first draft" onSend={() => {}} />);
     const getSelection = vi.spyOn(window, "getSelection");

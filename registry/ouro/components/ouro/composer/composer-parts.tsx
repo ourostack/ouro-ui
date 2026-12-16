@@ -166,6 +166,21 @@ function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: 
   $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
   $restoreMarkMemory(node ?? $getRoot());
+  if (!node) $keepLiteralBackslashes(markdown);
+}
+
+// Markdown reads `\\` as one backslash, but a draft with no mark in it is plain text whose backslashes are its own, so each line goes back in as it was written.
+function $keepLiteralBackslashes(markdown: string) {
+  const lines = markdown.split("\n");
+  if (!lines.some(literalBackslashLine) || !lines.every((line) => line === "" || literalBackslashLine(line) || (!/[*~`\uE000\\_]/.test(line) && !PLAIN_BLOCK_LINE.test(line)))) return;
+  const blocks = $getRoot().getChildren();
+  if (blocks.length !== lines.length) return;
+  const nodes = blocks.map((block) => ($isParagraphNode(block) ? block.getChildren() : null));
+  if (nodes.some((leaves) => !leaves || leaves.length > 1 || (leaves[0] && (!$isTextNode(leaves[0]) || leaves[0].getFormat() !== 0)))) return;
+  nodes.forEach((leaves, i) => {
+    const leaf = leaves![0];
+    if ($isTextNode(leaf)) leaf.setTextContent(lines[i]!);
+  });
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
@@ -676,6 +691,12 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 }
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
+
+// A line whose backslashes are the person's own words: with no mark that one could open, and no `_` that could pair, the engine keeps it as typed and sends it as typed, so neither import nor export may take a backslash off it or put one on.
+function literalBackslashLine(line: string): boolean {
+  if (!line.includes("\\") || /[*~`\uE000]/.test(line) || PLAIN_BLOCK_LINE.test(line)) return false;
+  return !/_/.test(line.replaceAll(/\\_|(?<=\w)_(?=\w)/g, ""));
+}
 // Fast path when every block is a plain ParagraphNode of unformatted TextNodes with no Markdown syntax: plain text and
 // Markdown (and their character offsets) are identical, avoiding $convertToMarkdownString and scratch discrete updates.
 function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
@@ -688,7 +709,7 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
       for (const node of block.getChildren()) {
         if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
-        if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;
+        if (PLAIN_MARKDOWN_UNSAFE.test(text) && !literalBackslashLine(text)) return null;
         line += text;
       }
       line = line.replaceAll("\u200b", "");
