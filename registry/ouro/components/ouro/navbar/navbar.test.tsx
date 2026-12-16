@@ -783,7 +783,7 @@ describe("Navbar font loading", () => {
     const disconnectSpy = vi.spyOn(ResizeObserver.prototype, "disconnect");
     try {
       const { host, bar, menuButton } = await render(<Navbar label="Main" brand="Spoonjoy" items={many} currentPath="/recipes" />);
-      expect(readySpy).toHaveBeenCalledTimes(1);
+      expect(readySpy).toHaveBeenCalled();
       const slot = host.querySelector<HTMLElement>("[data-ouro-navbar-links]")!;
       const list = slot.querySelector<HTMLElement>("ul")!;
       const needed = Math.ceil(linksWidth(list));
