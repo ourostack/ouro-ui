@@ -1514,22 +1514,27 @@ describe("MessageList arrival", () => {
     const heldFrames = holdFrames();
     try {
       const isoSpy = vi.spyOn(Date.prototype, "toISOString");
-      // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows.
+      const deliverOwnScroll = async (renderNext: () => void) => {
+        const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+        await act(async () => {
+          renderNext();
+          await scrolled;
+        });
+      };
+      // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows, even after followEnd's own scroll event fires.
       items = [...items, { id: "pt-100", role: "user", variant: "chat" }];
-      await act(async () => root.render(view(items)));
+      await deliverOwnScroll(() => root.render(view(items)));
       const pt100 = host.querySelector<HTMLElement>("#pt-100")!;
       expect(pt100).not.toBeNull();
       expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-after-post")).toBe(true);
       expect(pt100.getAttribute("aria-posinset")).toBe("101");
       expect(pt100.getAttribute("aria-setsize")).toBe("101");
       expect(isoSpy).toHaveBeenCalledTimes(1);
-      // A pinned scroll event from followEnd during the 2-frame deferral must not eagerly flush aria-setsize on earlier rows.
-      scroller.dispatchEvent(new Event("scroll"));
       expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
-      // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef) and marks the previous slot's run edge.
+      // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef), marks the previous slot's run edge, and keeps tailSync armed across its own followEnd scroll.
       items = [...items, { id: "pt-101", role: "user", variant: "chat", continued: true }];
-      await act(async () => root.render(view(items)));
+      await deliverOwnScroll(() => root.render(view(items)));
       expect(host.querySelector("#pt-100")).not.toBeNull();
       expect(host.querySelector("#pt-101")).not.toBeNull();
       expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-run-next")).toBe(true);

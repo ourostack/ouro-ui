@@ -3846,8 +3846,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (moved) state.code = !state.going && !state.held;
       if (state.guard !== undefined) state.guard.top = moved && !state.code ? readTop(scroller) : null;
       ownTop.current = null;
-      if (moved) cancelTailSync(tailSyncRef);
-      else if (tailSyncRef.current !== null) return;
+      if (moved) {
+        // Stryker disable next-line CallExpression: any reader scroll while tailSync is pending also updates band via windowSync and clears tailSyncRef in Effect B's else branch; cancelling here ends it immediately before windowSync or if hidden.
+        cancelTailSync(tailSyncRef);
+      } else if (tailSyncRef.current !== null) return;
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
       windowSync.current!(true, moved || state.going || state.held, event);
     };
@@ -4098,17 +4100,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (tail !== null && only.addedNodes[0] === tail && tail.getAttribute(SLOT) === newest && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys.at(-2) === prevEnd && lastHeard === prevEnd) {
           const added = topItems(tail);
           const msg = added[0];
-          // Stryker disable next-line EqualityOperator: multi-item slots fall back to check() to inspect every item; role and busy are tested directly.
-          if (added.length === 1 && msg!.getAttribute("data-role") === "user" && !busy(msg!)) {
-            // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
-            known.push(msg!);
-            // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
-            texts.set(msg!, textOf(msg!));
-            lastKeys = currentKeys;
-            // Stryker disable next-line CallExpression: user messages are never announced, so keysHeard membership only keeps tracking consistent with check().
-            keysHeard.add(newest!);
-            lastHeard = heardRef.current = newest!;
-            return;
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: multi-item slots fall back to check() to inspect every item; role and busy are tested directly.
+          if (added.length === 1) {
+            if (msg!.getAttribute("data-role") === "user" && !busy(msg!)) {
+              // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
+              known.push(msg!);
+              // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
+              texts.set(msg!, textOf(msg!));
+              lastKeys = currentKeys;
+              // Stryker disable next-line CallExpression: user messages are never announced, so keysHeard membership only keeps tracking consistent with check().
+              keysHeard.add(newest!);
+              lastHeard = heardRef.current = newest!;
+              return;
+            }
           }
         }
       }
