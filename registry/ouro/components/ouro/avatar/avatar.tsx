@@ -440,13 +440,17 @@ const AGENT_GLYPH: ReactNode = (
   </svg>
 );
 
+function agentCornerGlyph(own: boolean): JSX.Element {
+  return (
+    <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" width="70%" height="70%">
+      <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
+      {own && <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />}
+    </svg>
+  );
+}
+
 // The corner mark's two drawings, built once: an own agent adds a second, smaller sparkle.
-const AGENT_CORNER_GLYPHS = [false, true].map((own) => (
-  <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" width="70%" height="70%">
-    <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
-    {own && <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />}
-  </svg>
-));
+const AGENT_CORNER_GLYPHS = [agentCornerGlyph(false), agentCornerGlyph(true)] as const;
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
