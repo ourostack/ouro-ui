@@ -19,6 +19,8 @@ export async function expectHiddenSpinner(icon: SVGElement, host: HTMLElement): 
       await frame();
       const animated = getComputedStyle(icon).animationName !== "none";
       await expect.poll(running, { message: "shown" }).toBe(animated);
+      // When reduced motion already stops the animation (animation-name: none), hide/show transitions cannot start or pause it.
+      if (!animated) continue;
       for (const property of ["display", "visibility", "opacity"] as const) {
         host.style[property] = { display: "none", visibility: "hidden", opacity: "0" }[property];
         await frame();
