@@ -483,16 +483,42 @@ describe("ModelPicker search", () => {
   it("puts focus in the search of the Model list after a press on its row, and not after the pointer only passed over it", async () => {
     const many: ModelPickerModels = Array.from({ length: 8 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
     const { trigger } = await render(<ModelPicker label="Model" models={many} defaultValue="m0" />);
+    const hoverOnly = async () => {
+      await open(trigger());
+      await userEvent.hover(rowFor("model")!);
+      await expect.poll(() => search()).not.toBeNull();
+      await settled(popup);
+      expect(document.activeElement).not.toBe(search());
+      await userEvent.keyboard("{Escape}{Escape}");
+      await closed();
+    };
+    await hoverOnly();
     await open(trigger());
     await openRow("model");
     await expect.poll(() => document.activeElement).toBe(search());
     await userEvent.keyboard("{Escape}{Escape}");
     await closed();
-    await open(trigger());
-    await userEvent.hover(rowFor("model")!);
-    await expect.poll(() => popups().length).toBeGreaterThan(1);
-    await settled(popup);
-    expect(document.activeElement).not.toBe(search());
+    await hoverOnly();
+  });
+  it("opens a row's list toward the side of the window with room, whichever side its button is on", async () => {
+    const many: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
+    const sideOf = async (justify: string) => {
+      const { host, trigger } = await render(
+        <div style={{ display: "flex", justifyContent: justify }}>
+          <ModelPicker label="Model" models={many} defaultValue="m0" />
+        </div>,
+      );
+      host.style.marginLeft = justify === "flex-end" ? "auto" : "";
+      await open(trigger());
+      await openRow("model");
+      await expect.poll(() => popups().length).toBeGreaterThan(1);
+      const side = popups()[1]!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!.dataset.side;
+      await userEvent.keyboard("{Escape}{Escape}");
+      await closed();
+      return side;
+    };
+    expect(await sideOf("flex-start")).toBe("right");
+    expect(await sideOf("flex-end")).toBe("left");
   });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);

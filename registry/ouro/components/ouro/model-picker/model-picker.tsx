@@ -436,6 +436,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         const row = rowRef.current;
         if (next && row) {
           const { left, right } = row.getBoundingClientRect();
+          // Stryker disable next-line EqualityOperator: a row exactly midway has room on both sides, so either is right.
           setSide(left > row.ownerDocument.documentElement.clientWidth - right ? "left" : "right");
         }
         setOpen(next);
