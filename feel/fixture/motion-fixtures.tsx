@@ -404,6 +404,34 @@ function ChatRowsTakenOver() {
 }
 
 /**
+ * 10 rows in a scroller that holds its reader's place, as a MessageList holds it against a scroll it did not make: after a
+ * pointer's press on a row, the next scroll is undone two frames later, back to where the list was at the press. So the
+ * scroll that brings the next row into view is taken back while the sweep waits for that row to rest, and leaves it below
+ * the scroller, clipped, over the story's padding.
+ */
+function HoldsItsPlace() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const held = useRef<number | undefined>(undefined);
+  const onScroll = () => {
+    const top = held.current;
+    if (top === undefined) return;
+    held.current = undefined;
+    requestAnimationFrame(() => requestAnimationFrame(() => scroller.current!.scrollTo({ top, behavior: "instant" })));
+  };
+  return (
+    <div style={{ paddingBlock: 200 }}>
+      <div ref={scroller} data-ouro="fixture-scroller" onScroll={onScroll} style={{ height: 120, width: 160, overflowY: "auto" }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={n} style={{ height: 50 }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 50, width: "100%" }} onClick={(event) => { if (event.detail > 0) held.current = scroller.current!.scrollTop; }}>Row {n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 14 alike buttons, each of whose Tab draws one more, as a long list draws the next row a key scrolls to: more of a kind
  * the sweep already sampled, which it leaves to that sample.
  */
@@ -1866,6 +1894,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyMore": KeyMore,
   "feel-reach-fixture/SlotsTakenOver": SlotsTakenOver,
   "feel-reach-fixture/ChatRowsTakenOver": ChatRowsTakenOver,
+  "feel-reach-fixture/HoldsItsPlace": HoldsItsPlace,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
