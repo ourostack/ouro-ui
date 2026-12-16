@@ -8,6 +8,7 @@ test("picks a model in a compose box and puts the caret back in the text", async
   const model = page.getByRole("button", { name: /^Model/ });
   await expect(model).toContainText("Claude Sonnet 5");
   await model.click();
+  await page.getByRole("menuitem", { name: /^Model/ }).click();
   // A few models are a short list, with no search.
   await expect(page.getByRole("textbox", { name: "Search" })).toHaveCount(0);
   await page.getByRole("menuitemradio", { name: /^GPT-6 mini/ }).click();
