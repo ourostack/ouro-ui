@@ -165,6 +165,7 @@ describe("FamilyBar", () => {
     // Nothing is cut off until the row has been measured in the browser.
     expect(html).not.toContain("data-before");
     expect(html).not.toContain("data-more");
+    expect(html).not.toContain("data-ouro-measured");
     expect(html).toMatch(/aria-current="true"[^>]*>(?:<span[^>]*><\/span>)?Blog</);
     for (const site of sites) expect(html).toContain(`href="${site.href}"`);
     expect(html).toContain("<span>Lantern</span>");
@@ -195,6 +196,11 @@ describe("FamilyBar", () => {
     expect(getComputedStyle(row).scrollbarWidth).toBe("none");
     expect(row.offsetHeight - row.clientHeight).toBe(0);
     expect(getComputedStyle(row).scrollSnapType).toBe("none");
+  });
+
+  it("marks a row as measured once script runs, so the stylesheet's scroll-driven fade stands down", async () => {
+    const { row } = await render(<FamilyBar links={sites} />);
+    expect(row.hasAttribute("data-ouro-measured")).toBe(true);
   });
 
   it.each(["ltr", "rtl"] as const)("fades the start as well as the end when links are cut off in %s", async (dir) => {

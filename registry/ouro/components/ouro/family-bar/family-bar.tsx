@@ -136,6 +136,8 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   // Measure both ends with the existing resize and scroll listeners; scrollLeft is negative in a right-to-left row.
   useLayoutEffect(() => {
     const row = scroller.current!;
+    // Script has taken over from the stylesheet's scroll-driven fade.
+    row.dataset.ouroMeasured = "";
     const measure = () => {
       const offset = Math.abs(row.scrollLeft);
       setBefore(offset > 1);
