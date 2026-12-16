@@ -3803,7 +3803,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line BooleanLiteral: passing true only wraps Frame-2 band eviction in startTransition; false commits the identical band synchronously.
         windowSync.current!(false, false, undefined, true);
       };
-      // Stryker disable next-line CallExpression: 300ms fallback only fires when a background tab pauses requestAnimationFrame.
+      // Stryker disable next-line CallExpression,ArrayDeclaration: 300ms fallback only fires when a background tab pauses requestAnimationFrame, and pending[0]/pending[1] are written immediately below.
       const pending: TailSync = [0, 0, setTimeout(runTail, 300)];
       pending[0] = requestAnimationFrame(() => (pending[1] = requestAnimationFrame(runTail)));
       tailSyncRef.current = pending;
@@ -3814,6 +3814,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       pendingTailKeys.clear();
       if (!tailAppend || (now.windowed && !pinned.current)) {
         windowSync.current(false);
+        // Stryker disable next-line ConditionalExpression: on a non-windowed list windowSync is a no-op, so skipping the microtask only avoids scheduling one.
       } else if (now.windowed) {
         queueMicrotask(() => {
           if (scrollerRef.current === scroller) windowSync.current!(false);

@@ -1484,9 +1484,9 @@ describe("MessageList arrival", () => {
   });
 
   it("defers pinned single tail-append windowSync and unfocused aria-setsize rewrites past Frame 2 while keeping rapid sends mounted", async () => {
-    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined; dateTime?: string | undefined }) {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant", variant, continued }: { id: string; role?: "user" | "assistant" | undefined; dateTime?: string | undefined; variant?: "chat" | "post" | undefined; continued?: boolean | undefined }) {
       return (
-        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+        <Message id={id} role={role} variant={variant} continued={continued} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
           {`Row ${id}`}
         </Message>
       );
@@ -1496,11 +1496,11 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}` }));
+    let items: { id: string; role?: "user" | "assistant"; variant?: "chat" | "post"; continued?: boolean }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}`, variant: i === 99 ? "post" : undefined }));
     const view = (list: typeof items) => (
       <MessageList label="Pinned tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
         {list.map((item) => (
-          <MemoRow key={item.id} id={item.id} role={item.role} dateTime={item.id === "pt-99" ? "2026-06-15T10:00:00Z" : undefined} />
+          <MemoRow key={item.id} id={item.id} role={item.role} variant={item.variant} continued={item.continued} dateTime={item.id === "pt-99" ? "2026-06-15T10:00:00Z" : undefined} />
         ))}
       </MessageList>
     );
@@ -1515,19 +1515,22 @@ describe("MessageList arrival", () => {
     try {
       const isoSpy = vi.spyOn(Date.prototype, "toISOString");
       // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows.
-      items = [...items, { id: "pt-100", role: "user" }];
+      items = [...items, { id: "pt-100", role: "user", variant: "chat" }];
       await act(async () => root.render(view(items)));
-      expect(host.querySelector("#pt-100")).not.toBeNull();
-      expect(host.querySelector("#pt-100")!.getAttribute("aria-posinset")).toBe("101");
-      expect(host.querySelector("#pt-100")!.getAttribute("aria-setsize")).toBe("101");
+      const pt100 = host.querySelector<HTMLElement>("#pt-100")!;
+      expect(pt100).not.toBeNull();
+      expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-after-post")).toBe(true);
+      expect(pt100.getAttribute("aria-posinset")).toBe("101");
+      expect(pt100.getAttribute("aria-setsize")).toBe("101");
       expect(isoSpy).toHaveBeenCalledTimes(1);
       expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
-      // Second rapid send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef).
-      items = [...items, { id: "pt-101", role: "user" }];
+      // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef) and marks the previous slot's run edge.
+      items = [...items, { id: "pt-101", role: "user", variant: "chat", continued: true }];
       await act(async () => root.render(view(items)));
       expect(host.querySelector("#pt-100")).not.toBeNull();
       expect(host.querySelector("#pt-101")).not.toBeNull();
+      expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-run-next")).toBe(true);
       expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
       // After Frame 2 presents, runTail flushes aria-setsize synchronously, clears tailSyncRef, and updates the band cleanly.
@@ -1657,6 +1660,8 @@ describe("MessageList arrival", () => {
       const clientRectsSpy = vi.spyOn(content, "getClientRects");
       host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
       await expect.poll(() => clientRectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      // Confirm ResizeObserver ran windowSync directly (not the 300ms runTail fallback, which would also flush aria-setsize to 63).
+      expect(earlier.getAttribute("aria-setsize")).toBe("62");
       clientRectsSpy.mockRestore();
       await act(async () => {
         heldFrames.step(16);
