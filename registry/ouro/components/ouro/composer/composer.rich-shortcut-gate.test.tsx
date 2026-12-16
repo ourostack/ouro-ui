@@ -51,13 +51,15 @@ describe("Composer rich Markdown shortcut gate", () => {
   it.each([
     ["a space after a word", "a", " "],
     ["a letter after a code fence", "```", "j"],
-  ])("runs no second update for %s, which finishes no shortcut", async (_, before, key) => {
+  ])("runs no second update of the box's editor for %s, which finishes no shortcut", async (_, before, key) => {
     const editor = await render(rich());
+    // The box's own editor: the copy that works out Markdown offsets for marks updates too.
+    const own = (editor as unknown as { __lexicalEditor: unknown }).__lexicalEditor;
     await userEvent.keyboard(before);
     await act(async () => {});
     const update = vi.spyOn(proto, "update");
     await userEvent.keyboard(key);
-    expect(update).not.toHaveBeenCalled();
+    expect(update.mock.contexts.filter((context) => context === own)).toEqual([]);
     expect(editor.textContent).toBe(before + key);
   });
 
