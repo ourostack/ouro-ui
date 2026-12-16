@@ -130,7 +130,7 @@ describe("Collapsible", () => {
         </Collapsible>
       </>,
     );
-    const [compact, plain] = [...host.querySelectorAll("button")] as [HTMLElement, HTMLElement];
+    const [compact, plain] = [...host.querySelectorAll<HTMLElement>("button")] as [HTMLElement, HTMLElement];
     expect(getComputedStyle(compact).paddingTop).toBe("0px");
     expect(getComputedStyle(plain).paddingTop).not.toBe("0px");
     expect(parseFloat(getComputedStyle(compact).fontSize)).toBeLessThan(parseFloat(getComputedStyle(plain).fontSize));
