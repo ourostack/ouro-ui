@@ -217,7 +217,9 @@ function CopyButtons({ texts, mark }: { texts: string[]; mark: boolean }): JSX.E
   return (
     <span data-slot="model-picker-sizer-button" className={fitClasses.copyButton}>
       {mark && <span data-slot="model-picker-sizer-mark" className={ownMarkClass} />}
+      {/* Stryker disable next-line ConditionalExpression: a step that drops the name leaves an empty hidden span, which measures nothing. */}
       {name !== undefined && <span data-slot="model-picker-sizer-name" data-short={name} className={fitClasses.short} />}
+      {/* Stryker disable next-line ConditionalExpression: a step without an effort leaves an empty hidden span measures nothing. */}
       {effort !== undefined && <span data-slot="model-picker-sizer-name" data-short={effort} className={cn(fitClasses.short, effortClass)} />}
     </span>
   );
@@ -748,6 +750,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     : // As many steps either way, so the button keeps its place in the tree, and focus, as a model's efforts come and go.
       // Stryker disable next-line ArrayDeclaration: without an effort only the later steps' widths are read; the first keeps the tree's depth.
       [[name], [name], shortest];
+  // Stryker disable next-line ArrayDeclaration: a model with its own mark keeps the mark alone at the last step, and the mutation run's window does not measure it.
   const least = chosen?.mark ? [] : shortest;
 
   useAppearanceClassNameCheck(

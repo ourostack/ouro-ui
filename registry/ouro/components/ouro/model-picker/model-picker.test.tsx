@@ -7,6 +7,7 @@ import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/re
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
+import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
 
 const roots: Root[] = [];
@@ -537,6 +538,10 @@ describe("ModelPicker search", () => {
     for (const guard of guards()) guard.setAttribute("role", "button");
     await expect.poll(() => guards().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden")])).toEqual(guards().map(() => [null, "true"]));
   });
+  it("names an effort the kit has no words for with its first letter capitalized", () => {
+    expect(effortsOf({ value: "m", name: "M", efforts: ["turbo", { value: "x", name: "Extra" }] })).toEqual([{ value: "turbo", name: "Turbo" }, { value: "x", name: "Extra" }]);
+  });
+
   it("draws a badge only on a model that has one", async () => {
     const models: ModelPickerModels = [{ value: "a", name: "Alpha", badge: "New" }, { value: "b", name: "Beta" }];
     const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="b" />);
