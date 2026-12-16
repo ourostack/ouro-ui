@@ -263,6 +263,19 @@ describe("Tabs", () => {
       expect(host.querySelector<HTMLElement>('[role="tablist"]')!.scrollLeft).toBe(0);
     });
 
+    it("places the row once, and leaves it where the user put it when the row is later resized", async () => {
+      const { host } = await render(<Tabs label="Many" items={many} defaultValue="tab-6" />);
+      host.style.maxWidth = "";
+      host.style.width = "320px";
+      const list = host.querySelector<HTMLElement>('[role="tablist"]')!;
+      await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
+      list.scrollLeft = 0;
+      host.style.width = "321px";
+      await frames();
+      await frames();
+      expect(list.scrollLeft).toBe(0);
+    });
+
     it("leaves alone a selected tab that is gone by then", async () => {
       const errors: unknown[] = [];
       const onError = (event: ErrorEvent) => errors.push(event.error);
@@ -1051,6 +1064,37 @@ describe("Tabs as links", () => {
     const none = await render(narrow(<Tabs label="Sections" items={many} currentPath="/elsewhere" />));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(none.host.querySelector("ul")!.scrollLeft).toBe(0);
+  });
+
+  it("places a row of links once, and stops watching the row when the links go", async () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, href: `/s/${index}` }));
+    const { host } = await render(<div style={{ width: 320 }}><Tabs label="Sections" items={many} currentPath="/s/9" /></div>);
+    const list = host.querySelector<HTMLElement>("ul")!;
+    await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
+    list.scrollLeft = 0;
+    (host.firstElementChild as HTMLElement).style.width = "321px";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(list.scrollLeft).toBe(0);
+  });
+
+  it("disconnects its row watcher when the links unmount before the row is laid out", async () => {
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+    try {
+      const { rerender } = await render(<Tabs label="Sections" items={pages} currentPath="/recipes" />);
+      expect(disconnect).not.toHaveBeenCalled();
+      await rerender(null);
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps each link's edge under forced colours, and fills the current one with Highlight", async () => {
