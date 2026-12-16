@@ -503,7 +503,9 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     }
     // OuroProvider loads the squircle polyfill after mount, in a chunk of its own that is no part of the first load.
     const isPolyfill = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/squircle"));
-    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file));
+    // The page's scroll hold loads its code after first paint, in a chunk of its own that is no part of the first load.
+    const isScrollHold = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/page-scroll-hold-impl"));
+    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file) && !isScrollHold(file));
     expect(loaded.sort(), `${name} loads its closure and nothing else`).toEqual(expected);
     // Chunk hashes are measured as one placeholder, so a module renamed by another's change costs nothing (bytes.ts).
     const gzip = expected.reduce((sum, file) => sum + distGzip(file, hashes), 0);

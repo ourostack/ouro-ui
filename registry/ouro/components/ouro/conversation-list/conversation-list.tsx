@@ -262,7 +262,7 @@ export interface ConversationListReorderMessages {
 }
 
 export { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
-import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, planConversationWindow, stepConversationOverscan, type ConversationListLines } from "./conversation-list-styles";
 
 /** How much room a list gives its rows: `roomy` spaces them by the theme's minimum gap, `tight` packs them closer. */
 export type ConversationListSpacing = "roomy" | "tight";
@@ -489,6 +489,7 @@ function RowActions({ label, top, children }: { label: string; top: string; chil
 const windowAbove = 20;
 // How far past the view's top and bottom edges rows still render, in pixels, so a scroll shows rows already drawn.
 const overscan = 320;
+
 // How much of the list renders before the view is known, as in server HTML, in pixels.
 const firstView = 1000;
 // Stryker disable next-line ArrowFunction: the window's height is read once and never subscribed to, so an empty unsubscribe changes nothing a test can see.
@@ -1002,7 +1003,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
-  const sync = useRef<(() => void) | null>(null);
+  const sync = useRef<((fromScroll?: boolean) => void) | null>(null);
   // Stryker disable next-line ArrowFunction,ArrayDeclaration,CallExpression: the cleanup only stops a late frame reading a gone list; no test can observe it.
   useLayoutEffect(() => () => cancelAnimationFrame(selectionFrame.current), []);
   // What the last sync ran for, and the observer that reports a row's change of size once the page is laid out.
@@ -1130,7 +1131,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     }
     return { top: top - box.top, bottom: bottom - box.top };
   };
-  // Renders the slots the view and its overscan reach.
+  const overscanFrame = useRef(0);
+  // Renders the slots the view reaches at once, and those its overscan reaches on the next frame.
   const update = () => {
     const { offsets: at, total: height, range: was } = latest.current!;
     const { top, bottom } = view();
@@ -1139,28 +1141,24 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
     seenView.current = top;
-    let first = at.length;
-    let last = 0;
-    at.forEach((offset, index) => {
-      if ((at[index + 1] ?? height) > top - overscan && offset < bottom + overscan) {
-        first = Math.min(first, index);
-        last = index + 1;
-      }
-    });
-    // Until the first scroll, rows rendered on the first frame stay: measuring narrows the window, and a row or section
-    // that unmounts after the first paint would make the first frame differ from the finished screen.
-    // Stryker disable next-line EqualityOperator: an empty window (nothing reaches the view) keeps the last one either way.
-    // Stryker disable next-line ConditionalExpression: with an empty range the unions below leave the window as it was.
-    if (!scrolled.current && last > 0) {
-      // Stryker disable next-line MethodExpression: the first frame's window starts at the top, so min and max agree until a scroll.
-      first = Math.min(first, was[0]);
-      last = Math.max(last, was[1]);
-      // A first window that already covers the view does not grow once measured rows are shorter than the estimates.
-      // Stryker disable next-line ConditionalExpression: a window ending exactly at the view's bottom covers it either way.
-      // Stryker disable next-line EqualityOperator: a window ending exactly at the view's bottom covers it either way.
-      if ((at[was[1]] as number) >= bottom) last = was[1];
+    const { immediate, deferred } = planConversationWindow({ offsets: at, total: height, top, bottom, overscan, was, scrolled: scrolled.current });
+    // Stryker disable next-line CallExpression: a newer plan's step runs later in the same frame and draws over one left running, and the rows each step mounts re-plan the window, so an uncancelled step shows in no test.
+    cancelAnimationFrame(overscanFrame.current);
+    overscanFrame.current = 0;
+    if (immediate !== null) setRange(immediate);
+    if (deferred !== null) {
+      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once. Each step reads the
+      // range already committed, so two animation frames firing before React commits the first step never coalesce
+      // into one double-sized commit, and renders as an ordinary update so syncs a scroll or resize runs cannot interrupt it.
+      const step = () => {
+        overscanFrame.current = 0;
+        const drawn = stepConversationOverscan(latest.current!.range, deferred);
+        setRange(drawn);
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
+        if (drawn[0] !== deferred[0] || drawn[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);
+      };
+      overscanFrame.current = requestAnimationFrame(step);
     }
-    if (was[0] !== first || was[1] !== last) setRange([first, last]);
   };
   // Measures the rendered slots; says whether a height changed.
   const measure = () => {
@@ -1215,7 +1213,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
         scrolled.current = true;
-        flushSync(() => sync.current!());
+        flushSync(() => sync.current!(true));
       }
     };
     const onResize = () => {
@@ -1263,6 +1261,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       found = [];
       // Stryker disable next-line CallExpression: a frame cancelled late observes boxes of a disconnected observer, which does nothing
       cancelAnimationFrame(frame);
+      // Stryker disable next-line CallExpression: an overscan step that runs after the list is gone sets the range of an unmounted list, which shows nothing
+      cancelAnimationFrame(overscanFrame.current);
+      overscanFrame.current = 0;
       document.removeEventListener("scroll", onScroll, { capture: true });
       removeEventListener("resize", onResize);
       resizes.disconnect();
@@ -1312,9 +1313,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         }
       }
     };
-    sync.current = () => {
+    sync.current = (fromScroll = false) => {
       settleOpening();
-      const changed = measure();
+      // A scroll changes no row's height, and the observer measures the rows it draws once the page is laid out, so a
+      // scroll's own sync reads none, unless a row is held in view while the heights around it settle.
+      const changed = (!fromScroll || keepInView.current !== null) && measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
         keepInView.current = { key: focusNext.current!, block: "nearest" };

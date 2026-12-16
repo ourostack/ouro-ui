@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { createRef, StrictMode, useState, type AnchorHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { createRef, StrictMode, useEffect, useState, type AnchorHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -652,6 +652,16 @@ describe("Menu items", () => {
     expect(onValueChange).toHaveBeenCalledWith("date");
     expect(date.element().getAttribute("aria-checked")).toBe("true");
     expect(name.element().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("omits the radio group label when none is given", async () => {
+    await openDropdown(
+      {},
+      <MenuRadioGroup defaultValue="name">
+        <MenuRadioItem value="name">Name</MenuRadioItem>
+      </MenuRadioGroup>,
+    );
+    expect(document.querySelector('[data-slot="menu-label"]')).toBeNull();
   });
 
   it("indents every item when the menu has checkbox or radio items, so labels line up", async () => {
@@ -1772,7 +1782,9 @@ describe("Menu anchor", () => {
     function Moving() {
       const [open, setOpen] = useState(true);
       const [to, setTo] = useState<HTMLElement | undefined>(undefined);
-      retarget = setTo;
+      useEffect(() => {
+        retarget = setTo;
+      }, [setTo]);
       return (
         <>
           <div data-testid="first" tabIndex={-1}>
@@ -2368,7 +2380,9 @@ describe("Menu and the page's scroll", () => {
     let show: (open: boolean) => void = () => {};
     function Opens() {
       const [open, setOpen] = useState(false);
-      show = setOpen;
+      useEffect(() => {
+        show = setOpen;
+      }, [setOpen]);
       return (
         <div style={{ height: 5000, position: "relative" }}>
           <div data-testid="spot" style={{ position: "absolute", top: 0, left: 20, width: 10, height: 10 }} />

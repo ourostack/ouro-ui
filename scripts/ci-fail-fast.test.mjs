@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { blobId, cancelNote, checksOf, decide, FAILED, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, isRunnerShutdown, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -37,6 +37,39 @@ test("a failed latency job cancels nothing: a slow runner can fail it, and a re-
   assert.deepEqual(decide([job("latency", "completed", "failure"), job("browser (2/6)", "completed", "failure")], 1), { kind: "cancel", failed: ["browser (2/6)"] });
   // The job is still a real job of the workflow, so the name cannot drift away from it.
   assert.ok(Object.keys(jobs).includes("latency"));
+});
+
+test("a job aborted only by GitHub's runner shutdown signal cancels nothing, while any real failure still cancels", () => {
+  const shutdownAnnotations = [
+    { annotationLevel: "FAILURE", message: "The operation was canceled." },
+    { annotationLevel: "NOTICE", message: "a layout of 60 mosaics (756 KB), built in 180 ms" },
+  ];
+  const evicted = { ...job("browser fallback (4/28)", "completed", "failure"), annotations: shutdownAnnotations };
+  assert.equal(RUNNER_SHUTDOWN.test("The operation was canceled."), true);
+  assert.equal(RUNNER_SHUTDOWN.test("The runner has received a shutdown signal. This can happen when the runner service is stopped."), true);
+  assert.equal(RUNNER_SHUTDOWN.test("The runner has lost communication with the server."), true);
+  assert.equal(isRunnerShutdown(evicted), true);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "FAILURE", message: "The runner has received a shutdown signal." }] }), true);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "FAILURE", message: "The runner has lost communication with the server." }] }), true);
+  // Fail-closed: missing annotations, any non-shutdown failure annotation, or a timeout/cancel conclusion still cancels.
+  assert.equal(isRunnerShutdown(job("browser fallback (4/28)", "completed", "failure")), false);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "NOTICE", message: "ok" }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [...shutdownAnnotations, { annotationLevel: "FAILURE", message: "Process completed with exit code 1." }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, conclusion: "cancelled", annotations: [{ annotationLevel: "FAILURE", message: "The job has exceeded the maximum execution time of 30m0s" }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, conclusion: "timed_out" }), false);
+  assert.deepEqual(decide([evicted, job("browser fallback (5/28)")], 1), { kind: "wait" });
+  // A real failure beside the evicted shard still cancels the run, naming only the real failure.
+  assert.deepEqual(decide([evicted, job("checks", "completed", "failure")], 1), { kind: "cancel", failed: ["checks"] });
+  // checksOf carries GraphQL annotations through and QUERY asks for them.
+  const node = {
+    checkSuite: {
+      failed: { nodes: [{ name: "browser fallback (4/28)", conclusion: "FAILURE", completedAt: AFTER, annotations: { nodes: shutdownAnnotations } }] },
+      last: { nodes: [] },
+    },
+  };
+  assert.deepEqual(checksOf(node, STARTED), [{ name: "browser fallback (4/28)", status: "completed", conclusion: "failure", annotations: shutdownAnnotations }]);
+  assert.deepEqual(decide(checksOf(node, STARTED), 1), { kind: "wait" });
+  assert.match(QUERY, /annotations\(first: 10\) \{ nodes \{ annotationLevel message \} \}/);
 });
 
 test("it never counts a failed plan (everything then runs), or what an earlier attempt failed or had cancelled", () => {

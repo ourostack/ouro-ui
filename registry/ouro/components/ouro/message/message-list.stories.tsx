@@ -808,6 +808,13 @@ const findLines = [
   "Nothing planned before that.",
   "Café for lunch, or LUNCH at the market. Menu: https://example.com/lunch",
   "Straße 12 is close to both.",
+  "I can grab a table.",
+  "Outside if it stays dry.",
+  "Near the corner bakery.",
+  "Ten minutes ahead works.",
+  "Bring the notes too.",
+  "Sure, packed already.",
+  "See you right at noon.",
 ];
 
 function FindChat() {
@@ -815,7 +822,11 @@ function FindChat() {
   const [current, setCurrent] = useState(1);
   const [count, setCount] = useState(0);
   return (
-    <div style={{ display: "grid", gap: 8, maxWidth: 480 }}>
+    <div
+      data-ouro-allow="overlap near-miss"
+      data-ouro-allow-why="Jump to latest floats over the messages behind it when scrolled up to a match, as a floating control does by design."
+      style={{ display: "grid", gap: 8, maxWidth: 480 }}
+    >
       <label style={{ display: "grid", gap: 4 }}>
         <span>Find</span>
         <input data-test-harness value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -823,7 +834,7 @@ function FindChat() {
       <button data-test-harness type="button" onClick={() => setCurrent((index) => index + 1)}>
         Next match ({count})
       </button>
-      <MessageList label="Lunch plans" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
+      <MessageList label="Lunch plans" initialAnchor="f2" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
         {findLines.map((text, index) => (
           <Message key={index} id={`f${index}`} variant="chat" role="assistant" name="Ana">
             {text}
