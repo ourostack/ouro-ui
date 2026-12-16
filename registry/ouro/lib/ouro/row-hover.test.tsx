@@ -446,6 +446,8 @@ describe("useRowHover", () => {
     getSelection()!.selectAllChildren(text);
     press({ button: 0 });
     expect(right()).toBe(false);
+    press({ button: 1 });
+    expect(right()).toBe(false);
     // A plain press that held nothing does not stand for a later menu from elsewhere, and a child stopping the press does not hide it.
     getSelection()!.removeAllRanges();
     press({ button: 0 });
