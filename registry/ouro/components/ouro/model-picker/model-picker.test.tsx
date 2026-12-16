@@ -488,7 +488,7 @@ describe("ModelPicker search", () => {
     const opened = getComputedStyle(popup()!).height;
     await userEvent.type(search()!, "zzzz");
     expect(popup()!.style.minHeight).toBe(opened);
-    expect(popup()!.querySelector("[data-highlighted]")).not.toBeNull();
+    await expect.poll(() => popup()!.querySelector("[data-highlighted]")).not.toBeNull();
   });
 
   it("shows the search from the searchFrom it is given, and never with Infinity", async () => {
