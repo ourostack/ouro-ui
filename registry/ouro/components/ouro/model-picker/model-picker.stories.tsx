@@ -22,11 +22,9 @@ const models: ModelPickerModels = [
         name: "Claude Sonnet 5",
         description: "Best for coding agents",
         badge: "1x",
-        efforts: ["low", "medium", "high"],
-        defaultEffort: "medium",
-        contextWindows: ["200K", "1M"],
+        efforts: ["low", "high"],
+        defaultEffort: "high",
       },
-      { value: "claude-opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
     ],
   },
 ];
@@ -45,7 +43,7 @@ const manyModels: ModelPickerModels = [
   {
     label: "Premium",
     models: [
-      { value: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { value: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["low", "high"], defaultEffort: "high" },
       { value: "grok-4-7", name: "Grok 4.7", provider: "xAI", badge: "1x" },
       { value: "mai-code-2", name: "MAI Code 2", provider: "Microsoft", badge: "1x" },
       { value: "claude-opus-6", name: "Claude Opus 6", provider: "Anthropic", badge: "Preview", disabledReason: "Needs a Pro plan" },
@@ -90,7 +88,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Try every prop. A model with context windows adds a Context window row beside Model and Effort, and an app's own footer sits under the list, such as how full the context window is. */
+/** Try every prop. An app's own footer sits under the list, such as how full the context window is. */
 export const Playground: Story = { args: { defaultValue: "claude-sonnet-5", footer: "~12k of ~200k tokens, estimated" } };
 
 /** A Copilot compose box: the model picker in the actions row, before attach and Send. Its models are a short list, with no search. Picking a model puts the caret back in the text. */
@@ -197,13 +195,13 @@ const fittingModels: ModelPickerModels = [
 ];
 
 /**
- * In narrower and narrower room: the button drops the effort, then steps down to the model's `shortName`, with no word cut short. Screen readers hear the whole name and effort at every width.
+ * In a narrow room: the button drops the effort, then steps down to the model's `shortName`, with no word cut short. Screen readers hear the whole name and effort at every width.
  */
 export const Fitting: Story = {
   args: { label: "Model", models: fittingModels, defaultValue: "claude-sonnet-4-5" },
   render: (args) => (
     <div style={{ display: "grid", gap: 16, color: "var(--foreground)" }}>
-      {[240, 180].map((width) => (
+      {[180].map((width) => (
         <div key={width} style={{ width, display: "grid", gap: 4 }}>
           <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>{width} px</span>
           <ModelPicker {...args} label={`Model at ${width} px`} />
