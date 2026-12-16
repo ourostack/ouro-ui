@@ -1530,14 +1530,20 @@ describe("MessageList arrival", () => {
       expect(host.querySelector("#pt-101")).not.toBeNull();
       expect(earlier.getAttribute("aria-setsize")).toBe("100");
 
-      // After Frame 2 presents, runTail flushes aria-setsize and updates the band cleanly.
+      // After Frame 2 presents, runTail flushes aria-setsize synchronously, clears tailSyncRef, and updates the band cleanly.
       await act(async () => {
         heldFrames.step(16);
         heldFrames.step(16);
       });
-      await expect.poll(() => earlier.getAttribute("aria-setsize")).toBe("102");
+      expect(earlier.getAttribute("aria-setsize")).toBe("102");
       expect(host.querySelector("#pt-100")).not.toBeNull();
       expect(host.querySelector("#pt-101")).not.toBeNull();
+      // Confirm runTail cleared tailSyncRef so a subsequent row resize runs windowSync immediately instead of staying suppressed.
+      const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      const rectsSpy = vi.spyOn(content, "getClientRects");
+      host.querySelector<HTMLElement>("#pt-101")!.style.height = "150px";
+      await expect.poll(() => rectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      rectsSpy.mockRestore();
     } finally {
       heldFrames.release();
     }
