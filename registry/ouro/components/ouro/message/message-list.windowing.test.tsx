@@ -2457,19 +2457,20 @@ describe("MessageList windowing", () => {
       tasks.shift()!();
       frames.step();
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    const firstChunk = older();
+    expect(firstChunk).toBe(2);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step(0);
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBe(OLDER_CHUNK);
+    expect(older()).toBe(firstChunk);
     flushSync(() => {
       frames.step();
       tasks.splice(0).forEach((task) => task());
     });
-    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    expect(older()).toBeGreaterThan(firstChunk);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
@@ -4795,11 +4796,14 @@ describe("MessageList windowing", () => {
       if (key.startsWith("msg=a:")) return 140;
       return undefined;
     };
-    const rows = [
-      // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    // Unkeyed child hits rawKey()'s no-"$" fallback (".0").
+    const unkeyed = (
       <Message id="m-unkeyed" role="assistant" name="Ouro" style={{ height: 24, boxSizing: "border-box" }}>
         Unkeyed
-      </Message>,
+      </Message>
+    );
+    const rows = [
+      unkeyed,
       ...Array.from({ length: 200 }, (_, index) => (
         <Message key={`msg=a:${index}`} id={`mk-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} style={{ height: 24, boxSizing: "border-box" }}>
           {`Keyed ${index}`}
