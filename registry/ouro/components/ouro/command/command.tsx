@@ -446,6 +446,7 @@ function toGroups(entries: readonly CommandEntry[]): Group[] {
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
 
 // Muted, but mixed toward the text so it keeps its contrast on the highlighted row.
+const HIDDEN_STYLE = { display: "none" } as const;
 const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /** Sets the palette's width to its width now, so it neither grows nor shrinks while it is open; it still narrows with the screen. */
@@ -864,14 +865,17 @@ export function Command(props: CommandProps): JSX.Element {
   const [chip, setChip] = useState(0);
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
-  const showRecents = recents !== undefined && recents.length > 0 && query === "";
-  // Stryker disable next-line StringLiteral: with no chips shown the key is only compared with itself, so any text that is not a label list reads the same.
-  const recentsKey = showRecents ? recents.map((recent) => recent.label).join("\0") : "";
+  const hasRecents = recents !== undefined && recents.length > 0;
+  const showRecents = hasRecents && query === "";
+  // Stryker disable next-line StringLiteral: with no chips the key is only compared with itself, so any text that is not a label list reads the same.
+  const recentsKey = hasRecents ? recents.map((recent) => recent.label).join("\0") : "";
   const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
   const [setRecentsRef] = useState(() => (row: HTMLDivElement) => {
     chipsContainer.current = row;
     const share = () => {
+      // A row hidden while something is typed has no width to share; it is shared again when it shows.
+      if (row.hidden) return;
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
@@ -955,7 +959,7 @@ export function Command(props: CommandProps): JSX.Element {
         data-ouro="command"
         ref={inSheet ? sizePhone : undefined}
         // Stryker disable next-line ConditionalExpression,StringLiteral: the stylesheet reads only that the attribute is present, and the chips' own mark carries the visible state.
-        data-chips-active={chipActive ? "" : undefined}
+        data-chips-active={showRecents && chipActive ? "" : undefined}
         className="group/command flex min-h-0 flex-1 flex-col"
       >
         <div
@@ -983,9 +987,11 @@ export function Command(props: CommandProps): JSX.Element {
             {announcement === "on" ? loadingLabel : ""}
           </span>
         </div>
-        {showRecents && (
+        {hasRecents && (
           <div
             ref={setRecentsRef}
+            hidden={!showRecents}
+            style={showRecents ? undefined : HIDDEN_STYLE}
             data-slot="command-recents"
             data-ouro-command-recents=""
             data-has-options={hasOptions ? "" : undefined}
@@ -998,13 +1004,13 @@ export function Command(props: CommandProps): JSX.Element {
               <button
                 key={`${recent.label}-${index}`}
                 type="button"
-                tabIndex={index === chip ? 0 : -1}
+                tabIndex={showRecents && index === chip ? 0 : -1}
                 data-slot="command-recent"
                 data-ouro-control="command"
                 data-ouro-part="recent"
                 className={commandRecentClass}
                 // Stryker disable next-line StringLiteral: the stylesheet reads only that the attribute is present.
-                data-highlighted={chipActive && index === chip ? "" : undefined}
+                data-highlighted={showRecents && chipActive && index === chip ? "" : undefined}
                 onFocus={() => {
                   setChip(index);
                   setChipActive(true);
@@ -1047,14 +1053,12 @@ export function Command(props: CommandProps): JSX.Element {
         >
           {/* Nothing here yet is said at once; while more is on its way, the loading line says so under it. */}
           {/* With nothing typed and the recents showing, the list is empty and silent: no label, no announcement. */}
-          {!showRecents && (
-            <CommandEmpty>
-              <div data-ouro-command-empty="" className={commandEmptyClass}>
-                {empty ?? emptyLabel}
-                {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
-              </div>
-            </CommandEmpty>
-          )}
+          <CommandEmpty hidden={showRecents}>
+            <div data-ouro-command-empty="" className={commandEmptyClass}>
+              {empty ?? emptyLabel}
+              {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
+            </div>
+          </CommandEmpty>
           <NoMatchNote query={query}>{empty ?? emptyLabel}</NoMatchNote>
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
@@ -1375,9 +1379,9 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
 }
 
 /** The empty state: it takes the room the results had while nothing matches, and shares it with them otherwise. */
-function CommandEmpty({ children }: { children: ReactNode }): JSX.Element {
-  const none = Autocomplete.useFilteredItems().length === 0;
-  return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{children}</Autocomplete.Empty>;
+function CommandEmpty({ hidden, children }: { hidden: boolean; children: ReactNode }): JSX.Element {
+  const none = Autocomplete.useFilteredItems().length === 0 && !hidden;
+  return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
 }
 
 /**

@@ -643,15 +643,21 @@ const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
  * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
- * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer.
+ * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer. One
+ * that moves itself (`slides`) rests only two frames after its own motion ends, not once its easing's tail holds still:
+ * in the last frame of a transform transition WebKit hit-tests the box where it was early in the transition, so a press
+ * there misses a fanned toast whose box still holds the point and goes to the page under it (#6267). One still sliding
+ * when `REST_MS` runs out rests if it holds still then.
  */
 async function rests(element: Element): Promise<boolean> {
   const start = performance.now();
   let last = element.getBoundingClientRect();
   let still = 0;
+  let ended = 0;
   while (performance.now() - start < REST_MS) {
     await frame();
     if (!element.isConnected) return true;
+    ended = slides(element) ? 0 : ended + 1;
     if (element.closest("[data-ouro-moving]")) {
       still = 0;
       last = element.getBoundingClientRect();
@@ -660,10 +666,10 @@ async function rests(element: Element): Promise<boolean> {
     const now = element.getBoundingClientRect();
     const moved = Math.hypot(now.x + now.width / 2 - (last.x + last.width / 2), now.y + now.height / 2 - (last.y + last.height / 2));
     still = moved < 1 ? still + 1 : 0;
-    if (still >= 2) return true;
+    if (still >= 2 && ended >= 2) return true;
     last = now;
   }
-  return false;
+  return still >= 2;
 }
 
 /** Animated properties that change no box's size or place: colours, opacity, paint, and a scale or turn in place. */
