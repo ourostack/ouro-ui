@@ -418,6 +418,8 @@ interface ControlProps {
 
 /** Field's messages and root name Combobox. */
 const owner = { name: "Combobox", data: "combobox" };
+// What Base UI gives a combobox trigger that a button opening the phone sheet must not have.
+const sheetButton = { role: undefined, "aria-required": undefined, "aria-readonly": undefined, "aria-controls": undefined };
 /** Marks the hidden input Base UI submits a picked value with. */
 const markInput = controlRef("combobox", "hidden-input");
 
@@ -518,6 +520,7 @@ const ChevronIcon = () => (
  * @claim "With `multiple` and `allowCustomValue`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple allowCustomValue > makes a chip at each comma, and a pasted list becomes a chip per entry)
  * @claim "With `multiple` and `allowCustomValue`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple allowCustomValue > picks the item that typed text matches ignoring case, so no duplicate chip appears)
  * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > is a button in the field that opens a sheet titled with the label)
+ * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > reads as a button that opens a dialog, required too, when multiple is %s)
  * @claim "In a right-to-left page" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple > moves between its chips with the arrow keys of a right-to-left page, where the last chip sits right of the input)
  * @claim "Escape over a closed list keeps what is picked" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > keeps its pick on Escape over a closed list, and the dialog around it closes)
  * @claim "with nothing picked it clears the typed text" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > clears what was typed on Escape over a closed list when nothing is picked)
@@ -1426,6 +1429,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             className={multiple ? sheetChipsTriggerClass : triggerClass}
             // With an inline list there is no Base UI popup for the trigger to open: it opens the sheet.
             onClick={() => setOpen(true)}
+            // A button that opens the sheet's dialog. Base UI, finding no input outside a popup, makes it a combobox that
+            // controls its own popup, which the sheet replaces: the role, the attributes only a combobox takes and the
+            // popup it names go. The sheet's search box carries aria-required.
+            render={(trigger) => <button {...trigger} {...sheetButton} />}
           >
             <BaseCombobox.Value placeholder={placeholder}>
               {(picked: Option | Option[] | null) => {

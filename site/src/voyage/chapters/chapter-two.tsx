@@ -510,7 +510,7 @@ function Catalogue(): JSX.Element {
               key: "kind",
               header: CATALOGUE.kind,
               cell: (row) => (
-                <span className="inline-flex flex-wrap gap-1.5">
+                <span className="inline-flex flex-wrap gap-2">
                   <Badge tone="secondary" variant="soft">
                     {kindLabel(row.kind)}
                   </Badge>
