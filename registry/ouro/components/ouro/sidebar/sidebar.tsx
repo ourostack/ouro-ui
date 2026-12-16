@@ -483,7 +483,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
         </svg>
       </Button>
       {wide && (
-        <nav data-slot="sidebar-rail" aria-label={label} id={`${id}nav`} data-collapsed={collapsed ? "" : undefined} className={column}>
+        <nav aria-label={label} data-slot="sidebar-rail" id={`${id}nav`} data-collapsed={collapsed ? "" : undefined} className={column}>
           {header !== undefined && <div data-slot="sidebar-header" className="flex min-h-14 shrink-0 items-center overflow-hidden bg-background px-3 py-2">{header}</div>}
           <div data-slot="sidebar-content" data-ouro-sidebar-scroll="" className="grid grid-cols-1 min-h-0 flex-1 content-start gap-6 overflow-y-auto overscroll-contain bg-accent p-2">
             {renderSections("c", collapsed)}
@@ -509,7 +509,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
       <SheetFrame title={menuLabel} hideTitle={header !== undefined} closeLabel={closeLabel} side="left" open={open} onOpenChange={setOpen} finalFocus={menuButton}>
         <div data-slot="sidebar-drawer" className="grid gap-4">
           {header !== undefined && <div data-slot="sidebar-header" className="flex min-h-11 items-center px-3">{header}</div>}
-          <nav data-slot="sidebar-content" aria-label={label} className="grid gap-6">
+          <nav aria-label={label} data-slot="sidebar-content" className="grid gap-6">
             {renderSections("d", false, () => setOpen(false))}
           </nav>
           {footer !== undefined && <div data-slot="sidebar-footer" className="flex min-h-11 items-center border-0 border-t border-solid border-border px-3 pt-4">{footer}</div>}
