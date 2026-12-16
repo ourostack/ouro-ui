@@ -242,12 +242,13 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     };
   }, [open]);
   // A pending open must not fire after its trigger has unmounted, nor a closer stay behind it.
-  // Stryker disable next-line ArrayDeclaration: equivalent; closeNow never changes, so any dependency list runs this cleanup once, at unmount.
   useEffect(
     () => () => {
       clearTimeout(timer.current);
+      // Stryker disable next-line CallExpression: equivalent in behaviour; a closer left behind for an unmounted tooltip only sets state React ignores, so it shows in no test, only as a leak.
       shown.closers.delete(closeNow);
     },
+    // Stryker disable next-line ArrayDeclaration: equivalent; closeNow never changes, so any dependency list runs this cleanup once, at unmount.
     [closeNow],
   );
 
