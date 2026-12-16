@@ -17,7 +17,7 @@ export const scoped = [
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-api|release-commit|release-note|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$|^scripts\/release-gh\/gh$/,
+    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|agents-md-budget|release-api|release-commit|release-note|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$|^scripts\/release-gh\/gh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
@@ -51,6 +51,7 @@ export const scoped = [
   { pattern: /^scripts\/lcd-text\//, tiers: [], components: false, reason: "the Vitest config for the scrollers' LCD-text surface tests, which only the report-only lcd-text-windows.yml workflow runs" },
   { pattern: /^scripts\/ouro-census\//, tiers: [], components: false, reason: "the Ouro AX census, which only its Node script test (scripts/ouro-census.test.mjs) runs" },
   { pattern: /^scripts\/ax-claim-sets\.(json|mjs)$/, tiers: [], components: false, reason: "the Ouro AX claim-set history, which only its Node script test and the adoption ledger read" },
+  { pattern: /^\.github\/agents-md-budget\.json$/, tiers: [], components: false, reason: "AGENTS.md's byte budget, which only its Node script test reads (scripts/agents-md-budget.test.mjs)" },
   { pattern: /^scripts\/claims-urls\.json$/, tiers: [], components: false, reason: "the claim URL list, which only the Node script tests read" },
   { pattern: /^scripts\/fixtures\/interactive-components\.json$/, tiers: [], components: false, reason: "the list of interactive components, which only its Node script test (scripts/control-matrix.test.mjs) reads" },
   { pattern: /^scripts\/model-reviews\//, tiers: ["screens"], components: false, reason: "the model reviews and their pages, which the Node script tests read and the site renders at install (#2600)" },
