@@ -404,26 +404,40 @@ function ChatRowsTakenOver() {
 }
 
 /**
- * 10 rows in a scroller that holds its reader's place, as a MessageList holds it against a scroll it did not make: after a
- * pointer's press on a row, the next scroll is undone two frames later, back to where the list was at the press. So the
- * scroll that brings the next row into view is taken back while the sweep waits for that row to rest, and leaves it below
- * the scroller, clipped, over the story's padding.
+ * 10 rows in a scroller that holds its reader's place, as a MessageList holds it against a scroll it did not make: a scroll
+ * of more than 50 px to a place it has not taken back before is taken back two frames later, and the same scroll again is
+ * let through, as a person who scrolls there again means it. So the scroll that brings a row into view is taken back while
+ * the sweep waits for the row to rest, and leaves the row below the scroller, clipped, over the story's padding.
  */
 function HoldsItsPlace() {
   const scroller = useRef<HTMLDivElement>(null);
-  const held = useRef<number | undefined>(undefined);
+  const settled = useRef(0);
+  const own = useRef(false);
+  const taken = useRef(new Set<number>());
   const onScroll = () => {
-    const top = held.current;
-    if (top === undefined) return;
-    held.current = undefined;
-    requestAnimationFrame(() => requestAnimationFrame(() => scroller.current!.scrollTo({ top, behavior: "instant" })));
+    const element = scroller.current!;
+    const top = Math.round(element.scrollTop);
+    if (own.current) {
+      own.current = false;
+      return;
+    }
+    if (Math.abs(top - settled.current) > 50 && !taken.current.has(top)) {
+      taken.current.add(top);
+      const back = settled.current;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        own.current = true;
+        element.scrollTo({ top: back, behavior: "instant" });
+      }));
+      return;
+    }
+    settled.current = top;
   };
   return (
     <div style={{ paddingBlock: 200 }}>
       <div ref={scroller} data-ouro="fixture-scroller" onScroll={onScroll} style={{ height: 120, width: 160, overflowY: "auto" }}>
         {Array.from({ length: 10 }, (_, n) => (
-          <div key={n} style={{ height: 50 }}>
-            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 50, width: "100%" }} onClick={(event) => { if (event.detail > 0) held.current = scroller.current!.scrollTop; }}>Row {n + 1}</button>
+          <div key={n} style={{ height: 80 }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 80, width: "100%" }}>Row {n + 1}</button>
           </div>
         ))}
       </div>

@@ -940,13 +940,10 @@ const calls = {
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    // A point a box around the control clips (a row its list scrolled past the scroller's edge) is not on it: a press there
-    // goes to what lies under the clip.
-    const on = (control: Control) => (holds(control, x, y) && !clippedBy(control, x, y)) || lands(control, x, y);
-    if (!element || (!carried(element) && !slides(element) && on(element))) return { x, y };
+    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
     await rests(element);
     element = find(target);
-    if (!element || on(element)) return { x, y };
+    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
     bringIntoView(element);

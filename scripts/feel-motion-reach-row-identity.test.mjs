@@ -27,11 +27,11 @@ async function swept(stories) {
   }
 }
 
-test("the motion sweep brings a row back into view when its list takes back the scroll that showed it, and presses no row it clips", { timeout: 300_000 }, async () => {
+test("the motion sweep brings a row back into view when its list takes back the scroll that showed it, and presses it there", { timeout: 300_000 }, async () => {
   const { output, attempt } = await swept(["HoldsItsPlace"]);
-  // Each row's scroll into view is undone while the sweep waits for the row to rest: the sweep brings it into view again
-  // and presses it there, so every row gets its three presses with no fresh render, and no press goes to the padding the
-  // scroller clips the row over.
+  // The scroll that brings each row into view is taken back while the sweep waits for the row to rest, which leaves the row
+  // clipped below the scroller: the sweep brings it into view again and presses it there, so every row gets its hovers and
+  // three presses with no fresh render, and no press goes to the padding the scroller clips the row over.
   const exercise = attempt("HoldsItsPlace");
   const rows = Object.entries(exercise?.controls ?? {}).filter(([name]) => name.includes("[fixture:item]"));
   const found = {
