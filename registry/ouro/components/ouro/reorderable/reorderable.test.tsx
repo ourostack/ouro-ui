@@ -877,7 +877,7 @@ describe("Reorderable", () => {
       const far = Math.round(height * 2.2);
       const near = Math.round(height * 1.1);
       await pointer(window, "pointermove", x, y + far);
-      expect(element.hasAttribute("data-dragging")).toBe(true);
+      expect(element.getAttribute("data-dragging")).toBe("");
       expect(first.hasAttribute("data-dragging")).toBe(true);
       expect(first.style.transform).toBe(`translateY(${far}px)`);
       expect(second.style.transform).toBe(`translateY(${-height}px)`);
