@@ -783,3 +783,27 @@ test("main's baseline reads the merge queue's passed runs, so a queue that cance
   assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16.5 * 60 }), { fail: false, warning: "over" });
   assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, true);
 });
+
+test("main's baseline skips scoped merge_group runs (full: false) and keeps reading until five full-suite runs are found", async () => {
+  const fullRecord = (work) => ({ full: true, criticalPathSeconds: (work + 2) * 60, workPathSeconds: work * 60, jobs: [{ job: "plan", conclusion: "success" }] });
+  const scopedRecord = { full: false, criticalPathSeconds: 120, workPathSeconds: 60, jobs: [{ job: "plan", conclusion: "success" }] };
+  const runs = async () => [
+    ...Array.from({ length: 8 }, (_, index) => ({ id: index + 1, run_attempt: 1 })),
+    { id: 101, run_attempt: 1 },
+    { id: 102, run_attempt: 1 },
+    { id: 103, run_attempt: 1 },
+    { id: 104, run_attempt: 1 },
+    { id: 105, run_attempt: 1 },
+    { id: 106, run_attempt: 1 },
+  ];
+  const seen = [];
+  const recordOf = async (id) => {
+    seen.push(id);
+    return id < 100 ? scopedRecord : fullRecord(id - 90);
+  };
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf }, budget.baselineRuns));
+  assert.deepEqual(main.workValues.map((value) => value / 60), [11, 12, 13, 14, 15]);
+  assert.equal(main.workSeconds, 13 * 60);
+  assert.ok(!seen.includes(106), "stopped once five full-suite runs were found");
+  assert.match(mergeQueueRunsUrl("o/r"), /per_page=100/);
+});

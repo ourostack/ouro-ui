@@ -1149,7 +1149,7 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(snapped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /with 15\.0px \(50%\) in one|jumped 15\.0px on the release/, engine.name());
       const eased = await dragAndRelease(page, "linear");
       assert.equal(eased.measures.motionSettleJumps, 1, `${engine.name()} linear: ${JSON.stringify(eased.motionDetails)}`);
-      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
+      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes \(steps, as px\/ms\/px scrolled: (\d+\.\d\/\d+\/0\.0(, )?)+\)$/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
       await page.close();
@@ -1591,6 +1591,69 @@ test("settle jumps: an even-length scroll run whose row trails a frame later is 
       const jumped = await run("even-jump");
       assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} even-jump: ${JSON.stringify(jumped.motionDetails)}`);
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/, `${engine.name()} even-jump`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a mid-spring row cut short by keyboard focus or scrolling out of sight is not judged as a hurried settle, while a real hurried settle is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await settlePageIn(browser);
+      const run = async (mode) => {
+        await page.evaluate(async (mode) => {
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+            change();
+            done();
+          }));
+          document.getElementById("scroller")?.remove();
+          const scroller = document.body.appendChild(document.createElement("div"));
+          scroller.id = "scroller";
+          scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+          const row = scroller.appendChild(document.createElement("div"));
+          row.id = "row";
+          row.tabIndex = 0;
+          row.style.cssText = "height: 40px; margin-top: 20px; margin-bottom: 1600px; transform: translateY(12px);";
+          if (mode === "keyed-cut") {
+            document.addEventListener("keydown", (event) => {
+              event.preventDefault();
+              row.focus();
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            }, { once: true });
+          }
+          await frame();
+          ouroFeel.watchMotion({ case: mode });
+          await frame();
+          row.setAttribute("data-ouro-settling", "");
+          // Six smooth 1.0 px spring frames (~80 ms, >= 4 px moved) before the spring finishes.
+          for (const at of [11.0, 10.0, 9.0, 8.0, 7.0, 6.0]) await inFrame(() => { row.style.transform = `translateY(${at}px)`; });
+          if (mode === "hidden-cut") {
+            await inFrame(() => { scroller.scrollTop = 600; });
+            await inFrame(() => {
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            });
+          } else if (mode === "hurried-control") {
+            await inFrame(() => { row.removeAttribute("data-ouro-settling"); });
+          }
+        }, mode);
+        if (mode === "keyed-cut") await page.keyboard.press("ArrowDown");
+        await frames(page, 8);
+        return page.evaluate(() => ouroFeel.stopMotion(true));
+      };
+      for (const mode of ["keyed-cut", "hidden-cut"]) {
+        const clean = await run(mode);
+        assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(clean.motionDetails)}`);
+        assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      }
+      const hurried = await run("hurried-control");
+      assert.equal(hurried.measures.motionSettleJumps, 1, `${engine.name()} hurried-control: ${JSON.stringify(hurried.motionDetails)}`);
+      assert.match(hurried.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /under the 11\dms a settle as quick as Ouro's stiffest spring takes/, `${engine.name()} hurried-control`);
       await page.close();
     } finally {
       await browser.close();

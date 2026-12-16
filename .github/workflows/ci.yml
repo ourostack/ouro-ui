@@ -15,13 +15,15 @@ on:
 permissions:
   contents: read
   packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
-# A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
-# only its newest commit can merge. No other run is ever cancelled or replaced: each merge-queue
-# entry, push to main and dispatched run (Release's CI on its release branch) is in a group of its
-# own (its run id), since a queue entry, Pages and Release wait on that exact run.
+# A push to a pull request (run_attempt 1) cancels that pull request's run in progress, and a run
+# waiting for it: only its newest commit can merge. A rerun (run_attempt > 1) never cancels an
+# in-progress run, so rerunning a stale run cannot cancel the current head's run (#3937). No other
+# run is ever cancelled or replaced: each merge-queue entry, push to main and dispatched run
+# (Release's CI on its release branch) is in a group of its own (its run id), since a queue entry,
+# Pages and Release wait on that exact run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 # A git transfer that stalls ends after a minute below 1 KB/s, rather than holding its job until the job's time limit,
 # and actions/checkout fetches again: three tries, each a minute long, since a healthy checkout takes seconds
 # (ourostack/ouro-ui#1765: three checkouts stalled 20 to 26 minutes on 2026-11-16).
@@ -264,21 +266,45 @@ jobs:
       - &pnpm-install-retry
         if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
+      # The commit to diff HEAD against when planning which tests, tiers, pages and Feel stories a
+      # change can affect: HEAD^1 on a pull request into main (excluding release/* branches), or
+      # merge_group.base_sha on a merge group into main once that commit is present in the checkout
+      # (fetching it shallowly when a multi-PR merge group spans more than one commit). Anything
+      # else — push, workflow_dispatch, another base branch, a missing SHA or a failed fetch —
+      # leaves ref empty so every planning step fails closed to the full suite.
+      - id: base
+        name: Base commit for planning
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            echo "ref=HEAD^1" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = merge_group ] && [ "$QUEUE_BASE_REF" = refs/heads/main ] && [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            if git cat-file -e "$QUEUE_BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$QUEUE_BASE" 2>/dev/null; then
+              echo "ref=$QUEUE_BASE" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning title=Merge queue planning::Could not resolve merge_group base $QUEUE_BASE; running the full suite."
+            fi
+          fi
       - id: plan
         name: Plan the tests
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/test-impact.mjs plan HEAD^1 HEAD || {
+          if [ -n "$BASE" ]; then
+            node scripts/test-impact.mjs plan "$BASE" HEAD || {
               echo "::warning::Could not plan the tests, so everything runs."
               echo "full=true" >> "$GITHUB_OUTPUT"
             }
           else
-            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request into main runs what it can affect."
+            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request or merge group into main runs what it can affect."
             echo "full=true" >> "$GITHUB_OUTPUT"
           fi
       # The files a pull request changes, scoped to its own real base (not always main: a stacked pull
@@ -306,122 +332,117 @@ jobs:
             fi
           fi
       # Whether the install test and the heavy tier run (scripts/ci-relevance.mjs installs|heavy): a
-      # pull request into main skips a tier only when every changed file is one the tier never reads
-      # (a change fragment, AGENTS.md, a Node script test, another workflow). Any other file, an
-      # empty diff or a diff that cannot be read runs the tier in full, as every other event does.
-      # The tiers' checks still report: a skipped tier passes its required checks with a notice.
+      # pull request or merge group into main skips a tier only when every changed file is one the
+      # tier never reads (a change fragment, AGENTS.md, a Node script test, another workflow). Any
+      # other file, an empty diff or a diff that cannot be read runs the tier in full, as every
+      # other event does. The tiers' checks still report: a skipped tier passes its required checks
+      # with a notice.
       - id: tiers
         name: Can the change reach the install test or the heavy tier?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
           for tier in installs heavy; do
             echo "$tier=here" >> "$GITHUB_OUTPUT"
           done
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             for tier in installs heavy; do
               out=$(mktemp)
-              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" "$BASE" HEAD && grep -qx "run=false" "$out"; then
                 echo "$tier=skip" >> "$GITHUB_OUTPUT"
               fi
             done
           fi
-      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request into main that
-      # changes nothing they load or run under (a component, a site page, a spec, a change fragment)
-      # starts none of check-node's runners. The ci check passes their skip only when this said so.
+      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request or merge
+      # group into main that changes nothing they load or run under (a component, a site page, a
+      # spec, a change fragment) starts none of check-node's runners. The ci check passes their skip
+      # only when this said so.
       - id: check-node
         name: Can the change reach Ouro check's Node tests?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
           echo "run=true" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             out=$(mktemp)
-            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check "$BASE" HEAD && grep -qx "run=false" "$out"; then
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
           fi
-      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request into
-      # main whose every changed file is one the browser tests never read (a change fragment, a
-      # Node script test, an end-to-end spec, another workflow) skips them, and so the coverage they
-      # measure and the fallback shards; the coverage and ci checks still report.
+      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request or
+      # merge group into main whose every changed file is one the browser tests never read (a change
+      # fragment, a Node script test, an end-to-end spec, another workflow) skips them, and so the
+      # coverage they measure and the fallback shards; the coverage and ci checks still report.
       # Anything else, and a diff that cannot be read, runs them, as every other event does.
       - id: browser
         name: Can the change reach the browser shards?
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/ci-relevance.mjs browser HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ]; then
+            node scripts/ci-relevance.mjs browser "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The browser shards run: $EVENT on $REF${BASE_REF:+ into $BASE_REF}."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull request into
-      # main that changes nothing the site build or Ouro check reads (a test, a story, a spec, a change fragment,
-      # another workflow) starts none of their nine runners; a change to ci.yml itself runs them. The ci check
-      # passes their skip only when this said so. Anything else, a diff that cannot be read, and every other
-      # event run them.
+      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull
+      # request or merge group into main that changes nothing the site build or Ouro check reads (a
+      # test, a story, a spec, a change fragment, another workflow) starts none of their runners; a
+      # change to ci.yml itself runs them. The ci check passes their skip only when this said so.
+      # Anything else, a diff that cannot be read, and every other event run them.
       - id: design
         name: Can the change reach the site?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             # The design job's own file is one Screens' list leaves out; a change to it runs the check.
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
               echo "This workflow changed: the design check runs."
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              node scripts/ci-relevance.mjs screens HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+              node scripts/ci-relevance.mjs screens "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "Design check run: $EVENT."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request into main, only the docs pages
-      # that a change to one component's own source, a docs demo or a docs page's Markdown can show, in fewer shards;
-      # every page, in a full run's shards, for every other change, a change to ci.yml, a graph it cannot read, the
-      # merge queue and a push to main.
+      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request or merge
+      # group into main, only the docs pages that a change to one component's own source, a docs demo
+      # or a docs page's Markdown can show, in fewer shards; every page, in a full run's shards, for
+      # every other change, a change to ci.yml, a graph it cannot read and a push to main.
       - id: design-pages
         name: Which pages can the change reach?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+          if [ -n "$BASE" ]; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
               node scripts/design-pages.mjs --full 28
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 28
+              node scripts/design-pages.mjs "$BASE" HEAD || node scripts/design-pages.mjs --full 28
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
             node scripts/design-pages.mjs --full 28
           else
             node scripts/design-pages.mjs --full 6
           fi
-      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request into main, those of the components
-      # whose stories can render differently, or none; every story for a change to anything shared or to the gate's own
-      # files, a diff that cannot be read, the merge queue and a push to main.
+      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request or merge group
+      # into main, those of the components whose stories can render differently, or none; every story
+      # for a change to anything shared or to the gate's own files, a diff that cannot be read and a
+      # push to main.
       - id: feel-gate
         name: Which stories can the change reach for the Feel gate?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/feel-gate.mjs plan HEAD^1 HEAD || node scripts/feel-gate.mjs plan --full
+          if [ -n "$BASE" ]; then
+            node scripts/feel-gate.mjs plan "$BASE" HEAD || node scripts/feel-gate.mjs plan --full
           else
             node scripts/feel-gate.mjs plan --full
           fi
@@ -847,7 +868,7 @@ jobs:
       # The motion evidence that run wrote, one partition per Vitest project and shard
       # (scripts/motion-reporter.mts), uploaded before the subset runs below rewrite it. The
       # motion-coverage step of the ci job merges it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-browser-${{ matrix.shard }}
           path: .tmp/motion/
@@ -855,14 +876,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       # A reduced run that selected no component measures no coverage, so none may be there.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-browser-${{ matrix.shard }}
           path: coverage/coverage-final.json
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -871,7 +892,7 @@ jobs:
           retention-days: 30
       # The tests over half their timeout on a run that only reports them (headroom-report.yml files them in one issue).
       - if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: headroom-browser-${{ matrix.shard }}
           path: .tmp/headroom/
@@ -881,7 +902,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-browser-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -1054,14 +1075,14 @@ jobs:
           if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: watchdog-subsets-${{ matrix.shard }}
           path: ${{ runner.temp }}/watchdog/
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-subsets-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1165,14 +1186,14 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/patterns.json') != '' }}
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-patterns-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/patterns.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1198,7 +1219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[1,2]') }}
+        shard: [1, 2, 3, 4]
     name: scripts (browser ${{ matrix.shard }}/${{ strategy.job-total }})
     env:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -1260,7 +1281,7 @@ jobs:
           # shellcheck disable=SC2046
           node scripts/run-script-tests.mjs --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/timings-node-reporter.mjs --test-reporter-destination="$TIMINGS" $(node scripts/shard.mjs scripts-browser "$SHARD")
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1343,7 +1364,7 @@ jobs:
       - name: Ouro check's Node tests, one piece
         run: node scripts/check-node-coverage.mjs run "$GROUP"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: check-coverage-${{ matrix.group }}
           path: .tmp/check-coverage/${{ matrix.group }}
@@ -1670,14 +1691,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-fallback-${{ matrix.shard }}
           path: .tmp/motion/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-fallback-${{ matrix.shard }}
           path: coverage/coverage-final.json
@@ -1686,7 +1707,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-fallback-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -1887,7 +1908,7 @@ jobs:
       - run: pnpm site:build
       - id: tree
         run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: ${{ steps.tree.outputs.name }}
           path: site/dist
@@ -2077,7 +2098,7 @@ jobs:
           STORIES: ${{ needs.plan.outputs.feel_gate_stories }}
         run: node scripts/feel-gate.mjs run --engine "$ENGINE" --shard "$SHARD" --stories "$STORIES"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: feel-gate-${{ matrix.engine }}-${{ matrix.shard }}
           path: .tmp/feel/gate
@@ -2527,7 +2548,7 @@ jobs:
         name: The checks prove they can fail
         run: pnpm conformance -t "can fail"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: conformance-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -2805,7 +2826,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
       - if: always() && steps.changed.outputs.run == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: stryker-survivors-${{ matrix.shard }}
           path: .tmp/stryker-survivors.jsonl
@@ -2818,7 +2839,7 @@ jobs:
           key: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.sha }}
       # This shard's results, survivors included, for the mutation job to merge and keep.
       - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: stryker-incremental-${{ matrix.shard }}
           path: .tmp/stryker-incremental.json
@@ -2979,7 +3000,7 @@ jobs:
           browsers: chromium webkit
       - run: pnpm test:visual
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: visual-diff
           path: |
@@ -3208,28 +3229,28 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/closure.json', '.tmp/size/page-css.json', '.tmp/size/shell-css.json') != '' }}
         run: echo "tree=$(git -c safe.directory="$PWD" rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-closure-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/closure.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/page-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-page-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/page-css.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/shell-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-shell-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/shell-css.json
           include-hidden-files: true
           retention-days: 30
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: e2e-report-${{ matrix.shard }}
           # With what the server answered and the machine's load when a page load timed out (#1845).
@@ -3240,7 +3261,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-e2e-${{ matrix.shard }}
           path: .tmp/timings/
@@ -3341,7 +3362,7 @@ jobs:
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-looks-${{ matrix.shard }}
           path: .tmp/looks/
@@ -3349,13 +3370,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-report-${{ matrix.shard }}
           path: playwright-report/
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-${{ matrix.shard }}
           path: .tmp/timings/
@@ -3437,7 +3458,7 @@ jobs:
         continue-on-error: true
         run: node scripts/sweeps-compare.mjs .tmp/looks .tmp/timings
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-compare
           path: .tmp/timings/
@@ -3537,7 +3558,7 @@ jobs:
       - run: pnpm site:build
       - run: site/scripts/theme-install-test.sh "$RUNNER_TEMP/theme-app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: theme-install-report
           path: |
@@ -3622,7 +3643,7 @@ jobs:
       - *pnpm-install-retry
       - run: node scripts/latency-retry.mjs pnpm test:latency $(node scripts/latency-shards.mjs ${{ matrix.shard }})
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: latency-report-${{ matrix.shard }}
           path: playwright-report/latency/
@@ -3709,7 +3730,7 @@ jobs:
       - *npm-day-old
       - run: npx --yes @lhci/cli@0.15.1 autorun --config=site/lighthouserc.json
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: lighthouse-reports
           path: .tmp/lhci/
@@ -3933,7 +3954,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/app.tar.zst
           key: ${{ steps.prepared.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/app.tar.zst
@@ -4085,21 +4106,21 @@ jobs:
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
           scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: ${{ env.PASSED }}
           path: ${{ runner.temp }}/passed/
           if-no-files-found: error
           retention-days: 1
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/timings/
           if-no-files-found: ignore
           retention-days: 7
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: |
@@ -4439,7 +4460,7 @@ jobs:
       - if: needs.plan.outputs.installs != 'skip'
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" ${{ github.event.pull_request.head.sha || github.sha }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}
           path: |
@@ -4587,7 +4608,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-upgrade
           path: |
@@ -4659,7 +4680,7 @@ jobs:
       - *pnpm-install-retry
       - run: scripts/install-test.sh current "$RUNNER_TEMP/app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-current
           path: |
@@ -4852,6 +4873,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4872,6 +4894,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4892,6 +4915,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
@@ -4917,12 +4941,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           EVENT: ${{ github.event_name }}
-          FULL: ${{ needs.plan.outputs.full != 'false' }}
+          FULL: ${{ needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.design_pages == '' && needs.plan.outputs.feel_gate != 'false' && needs.plan.outputs.feel_gate_stories == '' && needs.plan.outputs.installs != 'skip' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.check_node != 'false' }}
           FALLBACK: ${{ needs.ci.outputs.fallback == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
         run: node scripts/ci-budget.mjs --out "$RUNNER_TEMP/ci-timings.json"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: ci-timings
           path: ${{ runner.temp }}/ci-timings.json
