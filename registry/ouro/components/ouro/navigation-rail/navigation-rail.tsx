@@ -573,20 +573,27 @@ function itemInside(text: string, icon: ReactNode, count: number, countLabel: st
     <>
       <span data-slot="navigation-rail-hover" aria-hidden="true" data-ouro-navigation-rail-hover="" className={hoverClass} />
       {/* The bar says it is selected itself: it is the part that moves when its item becomes current. */}
-      <span aria-hidden="true" data-ouro-part="indicator" data-selected={selected ? "true" : undefined} className={indicatorClass} />
-      <span aria-hidden="true" className={iconClass}>
+      <span
+        data-slot="navigation-rail-indicator"
+        aria-hidden="true"
+        data-ouro-part="indicator"
+        data-selected={selected ? "true" : undefined}
+        className={indicatorClass}
+      />
+      <span data-slot="navigation-rail-icon" aria-hidden="true" className={iconClass}>
         {icon}
         {count > 0 && (
-          <span data-ouro-navigation-rail-count="" data-count={shownCount(count)} className={drawnCountClass} />
+          <span data-slot="navigation-rail-count" data-ouro-navigation-rail-count="" data-count={shownCount(count)} className={drawnCountClass} />
         )}
       </span>
       <span
+        data-slot="navigation-rail-label"
         data-ouro-navigation-rail-label={index}
         data-ouro-navigation-rail-squeezed={squeezed || undefined}
         className={hideLabels ? "sr-only" : labelClass[squeezed ? "squeezed" : "fits"]}
       >
         {text}
-        {count > 0 && <span className={spokenCountClass}>, {countLabel.replace("{count}", String(count))}</span>}
+        {count > 0 && <span data-slot="navigation-rail-spoken-count" className={spokenCountClass}>, {countLabel.replace("{count}", String(count))}</span>}
       </span>
     </>
   );
@@ -622,8 +629,13 @@ function RailEntry({
 }) {
   if (entry.type === "separator") {
     return (
-      <li aria-hidden="true" data-ouro-navigation-rail-entry="separator" className={cn("block shrink-0 py-1", !separatorShown && "hidden")}>
-        <span className={separatorClass} />
+      <li
+        data-slot="navigation-rail-separator-item"
+        aria-hidden="true"
+        data-ouro-navigation-rail-entry="separator"
+        className={cn("block shrink-0 py-1", !separatorShown && "hidden")}
+      >
+        <span data-slot="navigation-rail-separator" className={separatorClass} />
       </li>
     );
   }
@@ -641,7 +653,11 @@ function RailEntry({
   };
   const content = itemInside(entry.label, isCurrent && entry.currentIcon !== undefined ? entry.currentIcon : entry.icon, count, countLabel, index, hideLabels, squeezed.has(entry.label), isCurrent);
   return (
-    <li data-ouro-navigation-rail-entry={key} className={cn("flex shrink-0", hidden && "hidden")}>
+    <li
+      data-slot="navigation-rail-entry"
+      data-ouro-navigation-rail-entry={key}
+      className={cn("flex shrink-0", hidden && "hidden")}
+    >
       {withTip(
         hideLabels || truncated,
         entry.label,
@@ -687,7 +703,7 @@ function MoreEntry({
 }) {
   const movedCount = moved.reduce((sum, { entry }) => sum + countOf(entry), 0);
   return (
-    <li data-ouro-navigation-rail-entry="more" className="flex shrink-0">
+    <li data-slot="navigation-rail-more-entry" data-ouro-navigation-rail-entry="more" className="flex shrink-0">
       <Menu
         side="right"
         open={open}
@@ -696,6 +712,7 @@ function MoreEntry({
           hideLabels,
           moreLabel,
           <button
+            data-slot="navigation-rail-more"
             type="button"
             data-ouro-control="navigation-rail"
             data-ouro-part="more"
@@ -734,10 +751,10 @@ function MoreEntry({
               {entry.label}
               {count > 0 && (
                 <>
-                  <span aria-hidden="true" className={menuCountClass}>
+                  <span data-slot="navigation-rail-menu-count" aria-hidden="true" className={menuCountClass}>
                     {shownCount(count)}
                   </span>
-                  <span className="sr-only">, {countLabel.replace("{count}", String(count))}</span>
+                  <span data-slot="navigation-rail-menu-spoken-count" className="sr-only">, {countLabel.replace("{count}", String(count))}</span>
                 </>
               )}
             </MenuItem>,
@@ -837,9 +854,9 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const shownSeparatorSet = shownSeparators(items, (index) => !hidden.has(index));
 
   return (
-    <nav ref={navRef} data-ouro="navigation-rail" aria-label={label} className={cn(railClass[look], className)}>
-      {header !== undefined && <div className={headerClass}>{header}</div>}
-      <ul ref={list} className={listClass} onKeyDown={moveAlongRail}>
+    <nav data-slot="navigation-rail" ref={navRef} data-ouro="navigation-rail" aria-label={label} className={cn(railClass[look], className)}>
+      {header !== undefined && <div data-slot="navigation-rail-header" className={headerClass}>{header}</div>}
+      <ul data-slot="navigation-rail-list" ref={list} className={listClass} onKeyDown={moveAlongRail}>
         {items.map((entry, index) => (
           <RailEntry
             key={index}
@@ -861,7 +878,7 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
           <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
         )}
       </ul>
-      {footer !== undefined && <div className={footerClass}>{footer}</div>}
+      {footer !== undefined && <div data-slot="navigation-rail-footer" className={footerClass}>{footer}</div>}
     </nav>
   );
 }
