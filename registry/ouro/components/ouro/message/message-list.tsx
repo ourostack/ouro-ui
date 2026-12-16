@@ -3730,23 +3730,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator: singleTailAppend only selects the O(1) last-slot mark path and pinned user tail deferral; any mismatch falls back to the full slot scan.
     const singleTailAppend = tailAppend && now.keys.length === last!.keys.length + 1;
     const newKey = now.keys.at(-1);
+    const lastSlot = singleTailAppend ? lastSlotOf(content) : null;
     let tailItem: HTMLElement | undefined;
-    let markedTail = false;
-    if (singleTailAppend) {
-      const lastSlot = lastSlotOf(content);
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: React mounts the newest child in the last slot; mismatch falls back to the full slot scan.
-      if (lastSlot !== null && lastSlot.getAttribute(SLOT) === newKey) {
-        markedTail = true;
-        markPostAfter(lastSlot);
-        markRunNext(lastSlot.previousElementSibling);
-        const tailItems = topItems(lastSlot);
-        counts.current.set(newKey!, tailItems.length);
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: non-windowed, pre-widen, burst-cap (>=4), and multi-item slots stay on the synchronous/microtask path; pinned and user-role are tested directly.
-        const canDefer = now.windowed && wide.current && pendingTailKeys.size < 4 && tailItems.length === 1;
-        if (canDefer && pinned.current && tailItems[0]!.getAttribute("data-role") === "user") tailItem = tailItems[0];
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: React mounts the newest child in the last slot; mismatch falls back to the full slot scan.
+    if (singleTailAppend && lastSlot !== null && lastSlot.getAttribute(SLOT) === newKey) {
+      markPostAfter(lastSlot);
+      markRunNext(lastSlot.previousElementSibling);
+      const tailItems = topItems(lastSlot);
+      counts.current.set(newKey!, tailItems.length);
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: non-windowed, pre-widen, burst-cap (>=4), and multi-item slots stay on the synchronous/microtask path; pinned and user-role are tested directly.
+      if (now.windowed && wide.current && pendingTailKeys.size < 4 && tailItems.length === 1) {
+        if (pinned.current && tailItems[0]!.getAttribute("data-role") === "user") tailItem = tailItems[0];
       }
-    }
-    if (!markedTail) {
+    } else {
       for (const slot of content.children) {
         const key = slot.getAttribute(SLOT);
         // Stryker disable next-line ConditionalExpression: non-slot children (older-room, JumpRoom, spacers) hold no messages, so skipping them only avoids no-op attribute checks and a never-read null key in counts.
@@ -3795,11 +3791,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       pendingTailKeys.add(newKey!);
       cancelTailSync(tailSyncRef);
       const runTail = () => {
-        // Stryker disable next-line ConditionalExpression: guards against a stale fallback timer after cancelTailSync or Frame 2 already cleared tailSyncRef.
+        // Stryker disable next-line ConditionalExpression: guards against a stale callback after cancelTailSync, Frame 2, or unmount cleared tailSyncRef.
         if (tailSyncRef.current !== pending) return;
         cancelTailSync(tailSyncRef);
-        // Stryker disable next-line ConditionalExpression: guards against a stale timer after unmount, which cleanup already cancels.
-        if (scrollerRef.current !== scroller) return;
         syncSizeRef.current!();
         windowSync.current!(false, false, undefined, true);
       };
@@ -4097,7 +4091,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator: fast path falls through to check() on any mismatch.
         if (tail !== null && only.addedNodes[0] === tail && tail.getAttribute(SLOT) === newest && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys.at(-2) === prevEnd && lastHeard === prevEnd) {
           const added = topItems(tail);
-          const [msg] = added;
+          const msg = added[0];
           // Stryker disable next-line EqualityOperator: multi-item slots fall back to check() to inspect every item; role and busy are tested directly.
           if (added.length === 1 && msg!.getAttribute("data-role") === "user" && !busy(msg!)) {
             // Stryker disable next-line CallExpression: keeping known/texts in sync only matters if a user message is later edited in place.
@@ -4106,8 +4100,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             texts.set(msg!, textOf(msg!));
             lastKeys = currentKeys;
             keysHeard.add(newest!);
-            lastHeard = newest!;
-            heardRef.current = newest!;
+            lastHeard = heardRef.current = newest!;
             return;
           }
         }
@@ -4534,9 +4527,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // Stryker disable next-line all: mirrors markItems() control, part and tabindex marks for the newly appended row; aria-posinset and aria-setsize are asserted directly by the pinned-tail test.
           void (tailItem !== current && mark(tailItem, "tabindex", "-1"), mark(tailItem, "data-ouro-control", "message-list"), mark(tailItem, "data-ouro-part", "item"));
           const own = tailItem.getAttribute("aria-posinset");
-          const prevPos = written.get(tailItem);
           // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: mirrors markItems() article and app-override guard; newly appended Message rows always match article without an override.
-          if (tailItem.matches('article:not([role]), [role="article"]') && !(own !== null && own !== prevPos && own !== text)) {
+          if (tailItem.matches('article:not([role]), [role="article"]') && (own === null || own === text)) {
             // Stryker disable next-line CallExpression: written tracks the list's own aria-posinset for later app-override checks only.
             written.set(tailItem, text);
             mark(tailItem, "aria-posinset", text);
