@@ -838,3 +838,13 @@ test("the motion sweep says which alike rows it found between two of its looks a
   const named = attempt.incomplete.filter((entry) => entry.includes("[fixture:item]") && entry.endsWith(": drawn between two of the sweep's looks and gone by its last, so never visited"));
   assert.equal(named.length, 14, JSON.stringify(attempt.incomplete));
 });
+
+test("the motion sweep visits every control of a story's first look after its presses have revealed 100 controls", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/RevealsPastCap", "revealspastcap");
+  // The rows' presses drew rows up to 120, each pressed in turn, before the sweep came to Latest, which its first look
+  // found after them: the discovery cap stops only what presses revealed, so Latest is still hovered and pressed.
+  const rows = Object.entries(attempt.controls).filter(([name, counts]) => name.includes("[fixture:item]") && counts.click >= 1);
+  assert.ok(rows.length >= 100, JSON.stringify(attempt.controls));
+  const latest = Object.entries(attempt.controls).find(([name]) => name.includes("[fixture:latest]"));
+  assert.ok(latest && latest[1].hover >= 1 && latest[1].click >= 1, `${JSON.stringify(attempt.incomplete)}\n${output}`);
+});
