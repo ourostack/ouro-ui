@@ -264,21 +264,45 @@ jobs:
       - &pnpm-install-retry
         if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
+      # The commit to diff HEAD against when planning which tests, tiers, pages and Feel stories a
+      # change can affect: HEAD^1 on a pull request into main (excluding release/* branches), or
+      # merge_group.base_sha on a merge group into main once that commit is present in the checkout
+      # (fetching it shallowly when a multi-PR merge group spans more than one commit). Anything
+      # else — push, workflow_dispatch, another base branch, a missing SHA or a failed fetch —
+      # leaves ref empty so every planning step fails closed to the full suite.
+      - id: base
+        name: Base commit for planning
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            echo "ref=HEAD^1" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = merge_group ] && [ "$QUEUE_BASE_REF" = refs/heads/main ] && [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            if git cat-file -e "$QUEUE_BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$QUEUE_BASE" 2>/dev/null; then
+              echo "ref=$QUEUE_BASE" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning title=Merge queue planning::Could not resolve merge_group base $QUEUE_BASE; running the full suite."
+            fi
+          fi
       - id: plan
         name: Plan the tests
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/test-impact.mjs plan HEAD^1 HEAD || {
+          if [ -n "$BASE" ]; then
+            node scripts/test-impact.mjs plan "$BASE" HEAD || {
               echo "::warning::Could not plan the tests, so everything runs."
               echo "full=true" >> "$GITHUB_OUTPUT"
             }
           else
-            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request into main runs what it can affect."
+            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request or merge group into main runs what it can affect."
             echo "full=true" >> "$GITHUB_OUTPUT"
           fi
       # The files a pull request changes, scoped to its own real base (not always main: a stacked pull
@@ -306,122 +330,117 @@ jobs:
             fi
           fi
       # Whether the install test and the heavy tier run (scripts/ci-relevance.mjs installs|heavy): a
-      # pull request into main skips a tier only when every changed file is one the tier never reads
-      # (a change fragment, AGENTS.md, a Node script test, another workflow). Any other file, an
-      # empty diff or a diff that cannot be read runs the tier in full, as every other event does.
-      # The tiers' checks still report: a skipped tier passes its required checks with a notice.
+      # pull request or merge group into main skips a tier only when every changed file is one the
+      # tier never reads (a change fragment, AGENTS.md, a Node script test, another workflow). Any
+      # other file, an empty diff or a diff that cannot be read runs the tier in full, as every
+      # other event does. The tiers' checks still report: a skipped tier passes its required checks
+      # with a notice.
       - id: tiers
         name: Can the change reach the install test or the heavy tier?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
           for tier in installs heavy; do
             echo "$tier=here" >> "$GITHUB_OUTPUT"
           done
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             for tier in installs heavy; do
               out=$(mktemp)
-              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" "$BASE" HEAD && grep -qx "run=false" "$out"; then
                 echo "$tier=skip" >> "$GITHUB_OUTPUT"
               fi
             done
           fi
-      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request into main that
-      # changes nothing they load or run under (a component, a site page, a spec, a change fragment)
-      # starts none of check-node's runners. The ci check passes their skip only when this said so.
+      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request or merge
+      # group into main that changes nothing they load or run under (a component, a site page, a
+      # spec, a change fragment) starts none of check-node's runners. The ci check passes their skip
+      # only when this said so.
       - id: check-node
         name: Can the change reach Ouro check's Node tests?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
           echo "run=true" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             out=$(mktemp)
-            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check "$BASE" HEAD && grep -qx "run=false" "$out"; then
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
           fi
-      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request into
-      # main whose every changed file is one the browser tests never read (a change fragment, a
-      # Node script test, an end-to-end spec, another workflow) skips them, and so the coverage they
-      # measure and the fallback shards; the coverage and ci checks still report.
+      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request or
+      # merge group into main whose every changed file is one the browser tests never read (a change
+      # fragment, a Node script test, an end-to-end spec, another workflow) skips them, and so the
+      # coverage they measure and the fallback shards; the coverage and ci checks still report.
       # Anything else, and a diff that cannot be read, runs them, as every other event does.
       - id: browser
         name: Can the change reach the browser shards?
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/ci-relevance.mjs browser HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ]; then
+            node scripts/ci-relevance.mjs browser "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The browser shards run: $EVENT on $REF${BASE_REF:+ into $BASE_REF}."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull request into
-      # main that changes nothing the site build or Ouro check reads (a test, a story, a spec, a change fragment,
-      # another workflow) starts none of their nine runners; a change to ci.yml itself runs them. The ci check
-      # passes their skip only when this said so. Anything else, a diff that cannot be read, and every other
-      # event run them.
+      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull
+      # request or merge group into main that changes nothing the site build or Ouro check reads (a
+      # test, a story, a spec, a change fragment, another workflow) starts none of their runners; a
+      # change to ci.yml itself runs them. The ci check passes their skip only when this said so.
+      # Anything else, a diff that cannot be read, and every other event run them.
       - id: design
         name: Can the change reach the site?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             # The design job's own file is one Screens' list leaves out; a change to it runs the check.
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
               echo "This workflow changed: the design check runs."
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              node scripts/ci-relevance.mjs screens HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+              node scripts/ci-relevance.mjs screens "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "Design check run: $EVENT."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request into main, only the docs pages
-      # that a change to one component's own source, a docs demo or a docs page's Markdown can show, in fewer shards;
-      # every page, in a full run's shards, for every other change, a change to ci.yml, a graph it cannot read, the
-      # merge queue and a push to main.
+      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request or merge
+      # group into main, only the docs pages that a change to one component's own source, a docs demo
+      # or a docs page's Markdown can show, in fewer shards; every page, in a full run's shards, for
+      # every other change, a change to ci.yml, a graph it cannot read and a push to main.
       - id: design-pages
         name: Which pages can the change reach?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+          if [ -n "$BASE" ]; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
               node scripts/design-pages.mjs --full 28
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 28
+              node scripts/design-pages.mjs "$BASE" HEAD || node scripts/design-pages.mjs --full 28
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
             node scripts/design-pages.mjs --full 28
           else
             node scripts/design-pages.mjs --full 6
           fi
-      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request into main, those of the components
-      # whose stories can render differently, or none; every story for a change to anything shared or to the gate's own
-      # files, a diff that cannot be read, the merge queue and a push to main.
+      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request or merge group
+      # into main, those of the components whose stories can render differently, or none; every story
+      # for a change to anything shared or to the gate's own files, a diff that cannot be read and a
+      # push to main.
       - id: feel-gate
         name: Which stories can the change reach for the Feel gate?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/feel-gate.mjs plan HEAD^1 HEAD || node scripts/feel-gate.mjs plan --full
+          if [ -n "$BASE" ]; then
+            node scripts/feel-gate.mjs plan "$BASE" HEAD || node scripts/feel-gate.mjs plan --full
           else
             node scripts/feel-gate.mjs plan --full
           fi
@@ -4920,7 +4939,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           EVENT: ${{ github.event_name }}
-          FULL: ${{ needs.plan.outputs.full != 'false' }}
+          FULL: ${{ needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.design_pages == '' && needs.plan.outputs.feel_gate != 'false' && needs.plan.outputs.feel_gate_stories == '' && needs.plan.outputs.installs != 'skip' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.check_node != 'false' }}
           FALLBACK: ${{ needs.ci.outputs.fallback == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
         run: node scripts/ci-budget.mjs --out "$RUNNER_TEMP/ci-timings.json"
