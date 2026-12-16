@@ -77,11 +77,6 @@
     "page-shell": 2,
     "pagination": 10,
     "porthole": 18,
-<<<<<<< HEAD
-    "radio-group": 3,
-=======
-    "progress": 6,
->>>>>>> origin/main
     "reaction-bar": 5,
     "read-receipt": 4,
     "relative-time": 1,
