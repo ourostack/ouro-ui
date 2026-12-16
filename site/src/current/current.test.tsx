@@ -32,6 +32,11 @@ describe("Ouro Current's page", () => {
     expect(host.querySelectorAll(".current-never li")).toHaveLength(3);
   });
 
+  it("shows a vendor lock's commit as words, never as its hash", async () => {
+    const host = await renderPage("/current/");
+    expect(host.textContent).not.toMatch(/commit [0-9a-f]{7}/);
+  });
+
   it.each(["light", "dark"] as const)("passes the accessibility scan in %s", async (scheme) => {
     setScheme(scheme);
     await renderPage("/current/");
