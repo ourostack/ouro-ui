@@ -5,7 +5,7 @@
 //
 // The page holds its script, its stylesheet and the catalog inline, so it loads under MCP Apps' default content
 // security policy, which allows inline script and style and no other origin.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,7 +73,7 @@ export async function buildTemplate(): Promise<string> {
   const sources = (await registrySources()).map((id) => `@source "./${relative(entryDir, id)}";\n`).join("");
   const outDir = mkdtempSync(join(tmpdir(), "ouro-mcp-app-"));
   try {
-    await build({
+    const built = (await build({
       ...options([withStylesheet(`\n${sources}`), ...tailwindcss()]),
       build: {
         outDir,
@@ -86,15 +86,15 @@ export async function buildTemplate(): Promise<string> {
         // so the self-contained HTML file never fetches a chunk that no MCP host serves.
         rolldownOptions: { output: { codeSplitting: false } },
       },
-    });
+    })) as Rolldown.RolldownOutput;
     const inlined = new Set<string>();
     const html = inline(readFileSync(join(outDir, "index.html"), "utf8"), (path) => {
       inlined.add(resolve(outDir, path));
       return readFileSync(join(outDir, path), "utf8");
     });
-    const leftover = readdirSync(outDir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.(?:js|mjs|css)$/.test(entry.name) && !inlined.has(resolve(entry.parentPath, entry.name)))
-      .map((entry) => relative(outDir, resolve(entry.parentPath, entry.name)));
+    const leftover = built.output
+      .map((item) => item.fileName)
+      .filter((name) => /\.(?:js|mjs|css)$/.test(name) && !inlined.has(resolve(outDir, name)));
     if (/<script[^>]+src=|<link[^>]+stylesheet/.test(html) || leftover.length > 0) {
       throw new Error(`The built view still loads a file of its own (${leftover.join(", ") || "html tag"}); it must be one file.`);
     }
