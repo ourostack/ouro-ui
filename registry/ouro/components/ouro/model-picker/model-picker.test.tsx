@@ -537,6 +537,13 @@ describe("ModelPicker search", () => {
     for (const guard of guards()) guard.setAttribute("role", "button");
     await expect.poll(() => guards().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden")])).toEqual(guards().map(() => [null, "true"]));
   });
+  it("draws a badge only on a model that has one", async () => {
+    const models: ModelPickerModels = [{ value: "a", name: "Alpha", badge: "New" }, { value: "b", name: "Beta" }];
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="b" />);
+    await open(trigger());
+    const badges = [...document.querySelectorAll('[data-slot="model-picker-badge"]')];
+    expect(badges.map((badge) => badge.textContent)).toEqual(["New"]);
+  });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
     await open(trigger());
