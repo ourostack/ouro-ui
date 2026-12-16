@@ -1607,6 +1607,31 @@ test("required-ci.sh waits for the runs, then passes them when each check main's
   const neither = run(push, queue.map(([name, conclusion]) => [name, name === "e2e" ? "failure" : conclusion]), ["5", "6"]);
   assert.equal(neither.status, 1);
   assert.match(neither.stdout, /e2e: skipped\/failure/);
+  // A scoped merge-group run (#6556) skips the optional-tier required checks (heavy/installs == 'skip')
+  // while ci and every other non-budget job pass: those planned skips pass required-ci.sh.
+  const scoped = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["ci-budget", "failure"]];
+  assert.equal(run(scoped).status, 0, "a clean scoped CI run passes planned skips on optional-tier checks");
+  // When another non-budget job in the same run failed (e.g. a shard upstream of a skipped check),
+  // a skip on an optional-tier check is NOT a planned skip and must fail.
+  const brokenSkip = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["latency (1/6)", "failure"]];
+  const brokenResult = run(brokenSkip);
+  assert.equal(brokenResult.status, 1, "a skip in a run with a failing non-budget job fails");
+  assert.match(brokenResult.stdout, /lighthouse: skipped/);
+  // The list of scoped-optional checks in required-ci.sh stays in sync with ci.yml's plan-skipped required jobs.
+  const requiredCi = readFileSync(join(root, "scripts/required-ci.sh"), "utf8");
+  const skippedInScript = requiredCi.match(/install-current \| install-upgrade \| latency \| lighthouse \| theme-install \| visual/);
+  assert.ok(skippedInScript, "required-ci.sh lists the six plan-skipped required checks");
+  const ciJobs = Object.fromEntries(
+    workflow("ci.yml")
+      .split("\njobs:\n")[1]
+      .split(/\n(?= {2}[\w-]+:\n)/)
+      .map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]),
+  );
+  const planSkippedRequired = requiredChecks.filter((name) => {
+    const block = ciJobs[name];
+    return block && /needs\.plan\.outputs\.(?:heavy|installs) != 'skip'/.test(block.split("\n    steps:\n")[0]);
+  });
+  assert.deepEqual(planSkippedRequired.sort(), ["install-current", "install-upgrade", "latency", "lighthouse", "theme-install", "visual"]);
   // --also adds a gate the rules do not require (the release commit's install-latest job): it must pass too, and a skip does not.
   const gate = "install (shadcn@latest, nova)";
   const also = (conclusion) => spawnSync("bash", [join(root, "scripts/required-ci.sh"), "--also", gate, "5", "6"], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", JOBS: lines(conclusion ? [...passing, [gate, conclusion]] : passing), EXEMPT: lines([["conformance exemptions", "success"]]), POLL_SECONDS: "0", BUSY: "0", UNREADABLE: "" }, [bin]) });
@@ -1978,7 +2003,7 @@ test("a push to main whose tree already passed runs only install-github", () => 
   // requests only) and tree-proof skips on it, gates included; browser-fallback waits on
   // the coverage job. Nothing else reads it.
   const condition = (block) => block.match(/^ {4}if: (.+)$/m)?.[1];
-  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns, themesRuns].includes(condition(jobs[id])));
+  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, quarantinedFilesRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns, themesRuns].includes(condition(jobs[id])));
   assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
   assert.match(jobs["browser-fallback"], /^ {4}needs: \[plan, coverage\]$/m);
   assert.doesNotMatch(jobs["install-github"], /tested/);
@@ -2006,12 +2031,15 @@ test("a pull request's run reports tree-proof, named for its tree, only when its
       expression
         .replace("!cancelled()", "true")
         .replace("github.event_name", "event")
-        .replace(/needs\.([\w-]+)\.result == 'success'/g, "(results['$1'] ?? 'success') === 'success'")
+        .replace(/needs\.([\w-]+)\.result == '(\w+)'/g, "(results['$1'] ?? 'success') === '$2'")
         .replace(/needs\.plan\.outputs\.(\w+)/g, "plan.$1")
         .replace("needs.ci.outputs.fallback", "fallback"),
-      { event, results, plan: { tree: "t", full: "true", browser: "true", design: "true", installs: "here", heavy: "here", ...plan }, fallback },
+      { event, results, plan: { tree: "t", full: "true", browser: "true", design: "true", installs: "here", heavy: "here", quarantined_files: "true", ...plan }, fallback },
     );
   assert.equal(reports(), true);
+  // When no live whole-file quarantine entry exists, plan skips quarantined-files and tree-proof still reports.
+  assert.equal(reports({ results: { "quarantined-files": "skipped" }, plan: { quarantined_files: "false" } }), true);
+  assert.equal(reports({ results: { "quarantined-files": "skipped" }, plan: { quarantined_files: "true" } }), false);
   // A plan that failed leaves its outputs empty: no tree, no proof.
   assert.equal(reports({ plan: { tree: "" } }), false);
   for (const plan of [{ full: "false" }, { browser: "false" }, { design: "false" }, { installs: "skip" }, { heavy: "skip" }, { installs: "" }, { heavy: "" }]) assert.equal(reports({ plan }), false, JSON.stringify(plan));
@@ -2067,6 +2095,7 @@ const queuedInstalls = "${{ !cancelled() && needs.plan.outputs.tested != 'true' 
 
 /** The browser shards': they also skip on a pull request that changes nothing they read (the plan's `browser`). */
 const browserRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}";
+const quarantinedFilesRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}";
 
 /** The heavy tier's jobs: on a pull request that changes nothing they read (the plan's heavy=skip) they skip, and a job without a matrix reports skipped, which a required check accepts; they run everywhere else. */
 const heavyJobs = ["themes", "visual", "theme-install", "latency", "lighthouse"];
@@ -2113,7 +2142,7 @@ test("every required check is still a job that reports, under the name the rules
     const condition = block.match(/^ {4}if: (.+)$/m)?.[1];
     // browser-fallback is no required check: it runs only when the coverage job asks, and the ci check fails when it then did not pass.
     // browser is no required check either: the ci check holds it, and passes its skip only when the plan asked for it.
-    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
+    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" ? browserRuns : id === "quarantined-files" ? quarantinedFilesRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
   }
   // The heavy tier: every check its jobs report is required. On a pull request that leaves them to
   // the merge queue, a job without a matrix reports skipped under its own name, which a required
@@ -4175,6 +4204,24 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const extra = judge("OPEN", ["install", "checks"]);
   assert.equal(extra.status, 1);
   assert.match(extra.stdout, /checks has no job instance in run 5/);
+  // Empty or expired-only quarantine short-circuits immediately with zero gh calls instead of burning log-read retries.
+  for (const [label, entries] of [
+    ["empty", []],
+    ["expired", [{ project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2020-01-01T00:00:00Z" }]],
+  ]) {
+    const emptyList = join(bin, `${label}.json`);
+    writeFileSync(emptyList, JSON.stringify(entries));
+    writeFileSync(calls, "");
+    const skipped = spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "judge", "5", "browser"], {
+      cwd: root,
+      encoding: "utf8",
+      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_STEP_SUMMARY: summary, OURO_QUARANTINE_FILE: emptyList }, [bin]),
+    });
+    assert.equal(skipped.status, 1, label);
+    assert.match(skipped.stdout, /Not forgiven: \.github\/quarantine\.json has no live unexpired entry\./, label);
+    assert.equal(readFileSync(calls, "utf8"), "", `${label}: must not invoke gh when nothing can be forgiven`);
+    if (label === "expired") assert.match(skipped.stdout, /::warning title=Expired quarantine entry::/);
+  }
 });
 
 test("Release tags a commit of main whose push CI passed, names the screen-reader lane that runs after, and runs no rehearsal", () => {
@@ -5098,8 +5145,9 @@ test("the judge reads a failed job's log again when the first read is unreadable
   assert.equal(await readJobLog({ id: 8, name: "coverage" }, () => "no test lines", opts), "no test lines");
 
   messages.length = 0;
-  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => undefined, opts), "");
-  assert.match(messages.at(-1), /stayed unreadable, so its failures cannot be judged/);
+  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => ({ text: undefined, error: "gh: HTTP 404 Not Found" }), opts), "");
+  assert.match(messages[0], /unreadable on try 1 of 3 \(gh: HTTP 404 Not Found\)/);
+  assert.match(messages.at(-1), /stayed unreadable \(gh: HTTP 404 Not Found\), so its failures cannot be judged/);
 });
 
 test("each pin workflow leaves a branch that already pins its release or a newer one alone, never pushing over it", () => {
