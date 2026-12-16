@@ -1394,8 +1394,9 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
     // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
     if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
     debounce.current.timer = null;
-    // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
+  []);
   return (
     <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
       {said}
