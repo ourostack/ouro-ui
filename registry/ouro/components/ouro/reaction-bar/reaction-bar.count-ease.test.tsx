@@ -112,6 +112,7 @@ describe("ReactionBar count", () => {
     await frame();
     const [, like, party] = [...host.querySelectorAll("button")];
     expect(like!.querySelector("[data-slot=reaction-bar-count]")?.textContent).toBe("9");
+    expect(party!.querySelector("[data-slot=reaction-bar-count]")).toBeNull();
     const open = party!.getBoundingClientRect().left;
     await act(async () => like!.click());
     expect([...host.querySelectorAll("button")]).toEqual([expect.anything(), like, party]);
@@ -127,5 +128,33 @@ describe("ReactionBar count", () => {
     expect(middle).toBeLessThan(start);
     expect(middle).toBeGreaterThan(closed);
     expect(like!.querySelector("[data-slot=reaction-bar-count]")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("cancels its mount frame when unmounted before the first animation frame runs", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    const root = createRoot(host);
+    const queued: number[] = [];
+    const origRaf = window.requestAnimationFrame;
+    const origCancel = window.cancelAnimationFrame;
+    const cancelled: number[] = [];
+    window.requestAnimationFrame = () => {
+      const id = 4200 + queued.length;
+      queued.push(id);
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      cancelled.push(id);
+    };
+    try {
+      await act(async () => root.render(<ReactionBar reactions={[{ key: "like", emoji: "👍", label: "Like", count: 1 }]} onReact={() => {}} />));
+      await act(async () => root.unmount());
+      expect(queued.length).toBeGreaterThan(0);
+      expect(cancelled).toEqual(expect.arrayContaining(queued));
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancel;
+    }
   });
 });

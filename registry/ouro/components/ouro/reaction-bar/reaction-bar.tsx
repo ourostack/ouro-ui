@@ -250,7 +250,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const [lastCounts, setLastCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
   const remembered = useMemo(() => {
     const next = new Map(lastCounts);
-    for (const reaction of shown) if (reaction.count !== undefined) next.set(reaction.key, reaction.count);
+    for (const reaction of shown) next.set(reaction.key, reaction.count);
     return next;
   }, [lastCounts, shown]);
   if ([...remembered].some(([key, count]) => lastCounts.get(key) !== count)) setLastCounts(remembered);
@@ -259,6 +259,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   useEffect(() => {
     const frame = requestAnimationFrame(() => setGrowsIn(true));
     return () => cancelAnimationFrame(frame);
+    // Stryker disable next-line ArrayDeclaration: a constant dependency list still runs this effect once on mount.
   }, []);
 
   const reasonId = `${id}-reason`;
