@@ -179,4 +179,35 @@ describe("the Ouro base check", () => {
     const app = tree({ ".github/ouro-hx-installed.json": JSON.stringify({ tag: "v1", files: {} }), "components.json": "{}" });
     await assert.rejects(checkBase(app), /names no stylesheet/);
   });
+
+  test("keys @font-face rules by font-family so an app's own face is never compared against ouro-base's Ouro Text (#5386)", () => {
+    const baseWithFace = `${BASE}@font-face {\n  font-family: "Ouro Text";\n  src: local("system-ui");\n  ascent-override: 85.25%;\n  descent-override: 14.75%;\n}\n`;
+    const parsed = readRules(
+      `${baseWithFace}@layer base { @font-face { font-family: 'Ouro Text'; font-weight: 400; } }\n@supports (font-tech(variations)) { @font-face { font-family: OutfitFallback; src: local("Arial"); } }\n@font-face { src: local("Unnamed"); }\n`,
+    );
+    assert.equal(parsed.decls.get('@font-face "Ouro Text" src'), 'local("system-ui")');
+    assert.equal(parsed.decls.get('@font-face "Ouro Text" font-weight'), "400");
+    assert.equal(parsed.decls.has('@font-face "Ouro Text" font-family'), false, "font-family identifies the block rather than being compared as a copy");
+    assert.equal(parsed.decls.get('@supports (font-tech(variations)) @font-face "OutfitFallback" src'), 'local("Arial")');
+    assert.equal(parsed.decls.get("@font-face src"), 'local("Unnamed")');
+
+    const ownFaceSheet = '@import "./ouro/ouro-base.css";\n@font-face {\n  font-family: "Outfit Fallback";\n  src: local("Arial");\n  ascent-override: 90%;\n}\n';
+    assert.deepEqual(compareBase(ownFaceSheet, baseWithFace, true, {}), []);
+
+    const overrideSheet = '@import "./ouro/ouro-base.css";\n@font-face {\n  font-family: \'Ouro Text\';\n  src: local("Inter");\n  ascent-override: 85.25%;\n}\n';
+    assert.deepEqual(
+      compareBase(overrideSheet, baseWithFace, true, {}).map((finding) => `${finding.kind} ${finding.key}`),
+      ['override @font-face "Ouro Text" src', 'copy @font-face "Ouro Text" ascent-override'],
+    );
+    assert.deepEqual(
+      compareBase('@import "./ouro/ouro-base.css";\n@font-face {\n  font-family: "Ouro Text";\n  src: local("Inter");\n}\n', baseWithFace, true, { '@font-face "Ouro Text" src': "custom UI face" }),
+      [],
+    );
+
+    const inlineMissingFace = `${BASE}@font-face {\n  font-family: "Outfit Fallback";\n  src: local("Arial");\n}\n`;
+    assert.deepEqual(
+      compareBase(inlineMissingFace, baseWithFace, false, {}).map((finding) => `${finding.kind} ${finding.key}`),
+      ['missing @font-face "Ouro Text" src', 'missing @font-face "Ouro Text" ascent-override', 'missing @font-face "Ouro Text" descent-override'],
+    );
+  });
 });

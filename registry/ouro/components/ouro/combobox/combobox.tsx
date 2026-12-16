@@ -1035,17 +1035,36 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
     const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
+    const footer = scroller.closest('[data-ouro="sheet"]')!.querySelector<HTMLElement>('[data-slot="sheet-footer"]');
+    const forced = matchMedia("(forced-colors: active)");
     const update = () => {
       scroller.style.scrollPaddingTop = `calc(${element.getBoundingClientRect().height}px + var(--ouro-gap-min))`;
+      if (footer) {
+        footer.style.borderTopColor = scroller.scrollHeight > scroller.clientHeight ? "var(--border)" : forced.matches ? "Canvas" : "transparent";
+      }
     };
     const observer = new ResizeObserver(update);
+    const mutations = new MutationObserver(update);
+    scroller.style.paddingTop = "0px";
+    observer.observe(element);
+    if (footer) {
+      scroller.style.scrollPaddingBottom = "var(--ouro-gap-min)";
+      scroller.style.paddingBottom = "max(calc(var(--spacing) * 5), var(--ouro-gap-min))";
+      footer.style.borderTopWidth = "1px";
+      footer.style.borderTopStyle = "solid";
+      mutations.observe(scroller, { childList: true, attributes: true, attributeFilter: ["hidden"], subtree: true });
+      forced.addEventListener("change", update);
+    }
     // Stryker disable next-line CallExpression: the observer reports the element's size as soon as it is observed
     update();
-    observer.observe(element);
-    // Stryker disable next-line BlockStatement: the observer and the scroll padding go with the unmounted list, so undoing them is unobservable
+    // Stryker disable next-line BlockStatement: the observers, listener and scroll padding go with the unmounted sheet, so undoing them is unobservable
     return () => {
       // Stryker disable next-line CallExpression: the observer goes with the unmounted list
       observer.disconnect();
+      // Stryker disable next-line CallExpression: the observer goes with the unmounted list
+      mutations.disconnect();
+      // Stryker disable next-line CallExpression,StringLiteral: the listener goes with the unmounted sheet
+      forced.removeEventListener("change", update);
       // Stryker disable next-line CallExpression,StringLiteral: the scroll padding goes with the unmounted list
       scroller.style.removeProperty("scroll-padding-top");
     };
