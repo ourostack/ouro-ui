@@ -218,6 +218,7 @@ function staleFinishedTransition(animation: Animation): boolean {
 const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
+const TRANSIENT_END_FRAME_MS = 2;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
@@ -1481,7 +1482,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1802,7 +1803,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const [element, state] of after.visibility) {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
-      if (entry?.status === "gone") {
+      if (entry?.status === "gone" && !entry.goneAtEnd) {
         reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
@@ -1824,6 +1825,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
+        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
+        for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
+          entry.goneAtEnd = node.getAnimations().some((a) => {
+            const duration = Number(a.effect?.getComputedTiming().duration);
+            return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
+          });
+        }
       }
     }
     if (reappeared.length > 0) {
