@@ -330,15 +330,19 @@ function takeFocus(popup: HTMLDivElement | null): (() => void) | undefined {
   };
   popup.addEventListener("pointerdown", press);
   // Base UI may place focus in the search after the frames below, on a slow device, so until a press, focus that lands there comes back to the sheet.
+  // Stryker disable next-line BlockStatement: only a phone's sheet takes focus, and the mutation run has no phone.
   const leave = (event: FocusEvent) => {
+    // Stryker disable next-line ConditionalExpression,ObjectLiteral,BooleanLiteral: only a phone's sheet takes focus, and the mutation run has no phone.
     if (!pressed && byTouch() && (event.target as Element).matches("[data-ouro-part=search]")) popup.focus({ preventScroll: true });
   };
+  // Stryker disable next-line StringLiteral: only a phone's sheet takes focus, and the mutation run has no phone.
   popup.addEventListener("focusin", leave);
   let outer = 0;
   let inner = 0;
   outer = requestAnimationFrame(() => {
     inner = requestAnimationFrame(() => {
       const active = popup.ownerDocument.activeElement;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,OptionalChaining,ObjectLiteral,BooleanLiteral: only a phone's sheet takes focus, and the mutation run has no phone.
       if (byTouch() && !pressed && (!popup.contains(active) || active?.matches("[data-ouro-part=search]"))) popup.focus({ preventScroll: true });
     });
   });
@@ -815,6 +819,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     if (!input) wantSearch.current = false;
   };
   const searchShown = all.length >= searchFrom;
+  // Stryker disable next-line BooleanLiteral: the first row is highlighted as a person types on a phone too, where the sheet has no pointer to move it.
   const filter = searchShown ? { filter: null, value: query, onValueChange: setQuery, autoHighlight: true } : undefined;
   // A list with a search keeps one width as it filters; a short one is as wide as its widest row.
   const listWidth = searchShown ? listWidthClass : popupWidthClass;

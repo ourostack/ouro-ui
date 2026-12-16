@@ -256,6 +256,20 @@ describe("ModelPicker", () => {
     expect(rowFor("context-window")!.textContent).toBe("Context window1M");
   });
 
+  it("moves its own effort and context window to the new model's when the app keeps neither", async () => {
+    const own: ModelPickerModels = [
+      { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
+      { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
+    ];
+    const { trigger } = await render(<Kept models={own} start="c" />);
+    await open(trigger());
+    await openRow("model");
+    await userEvent.click(option(/^A/).element());
+    await closed();
+    await open(trigger());
+    expect([rowFor("effort")!.textContent, rowFor("context-window")!.textContent]).toEqual(["EffortHigh", "Context window8K"]);
+  });
+
   it("chooses a context window with no handler to tell", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
     await open(trigger());
@@ -663,6 +677,7 @@ describe("ModelPicker more models", () => {
     await open(trigger());
     expect(shown()).toEqual(["Alpha", "Beta"]);
     expect(rowFor("more-models")!.textContent).toContain("More models");
+    expect(rowFor("more-models")!.getAttribute("data-ouro-control")).toBe("model-picker");
     await openRow("more-models");
     expect(shown()).toEqual(["Zed (rarely)", "Yak (rarely)"]);
     await userEvent.click(option(/^Yak/).element());
