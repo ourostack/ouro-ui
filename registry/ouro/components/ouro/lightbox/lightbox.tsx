@@ -544,6 +544,7 @@ function releaseWhenHidden(thumbnail: HTMLImageElement | null): () => void {
   const image = thumbnail!;
   const kept = hiddenAddresses.get(image);
   if (kept !== undefined) {
+    // Stryker disable next-line CallExpression: the next hide sets this picture's entry again before any later show reads it, so a kept entry is never seen; the delete only frees it.
     hiddenAddresses.delete(image);
     image.setAttribute("src", kept.src);
     for (const [source, srcset] of kept.sources) source.setAttribute("srcset", srcset);
