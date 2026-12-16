@@ -346,6 +346,19 @@ describe("Select", () => {
     await expect.poll(() => trigger.textContent).toBe("Main");
   });
 
+  it("closes on Escape and returns focus to the trigger", async () => {
+    const { trigger } = await render(<Select label="Course" options={courses} />);
+    trigger.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement === trigger).toBe(true);
+    await expect.poll(() => {
+      const open = popup();
+      return !open || open.hasAttribute("data-closed");
+    }).toBe(true);
+  });
+
   it("moves focus from the list's frame to the chosen option after a keyboard open, where Base UI's own move can lose", async () => {
     const { trigger } = await render(<Select label="Course" options={courses} defaultValue="starter" />);
     trigger.focus();
@@ -550,6 +563,16 @@ describe("Select popup motion", () => {
     element.setAttribute("data-ending-style", "");
     expect(getComputedStyle(element).transitionDuration).toBe("0.15s");
     element.removeAttribute("data-ending-style");
+  });
+});
+
+describe("Select list frame", () => {
+  it("pads the list rather than the popup, so the scroll area meets the popup's edge", async () => {
+    const { trigger } = await render(<Select label="Course" options={courses} />);
+    await open(trigger);
+    const list = document.querySelector<HTMLElement>('[data-slot="select-list"]')!;
+    expect(getComputedStyle(popup()!).paddingTop).toBe("0px");
+    expect(parseFloat(getComputedStyle(list).paddingTop)).toBeGreaterThan(0);
   });
 });
 
@@ -802,4 +825,12 @@ describe("Select popup motion", () => {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
   });
+});
+
+it("draws the trigger's border opaque under a hover, so its squircle corner has no translucent seam", async () => {
+  const { trigger } = await render(<Select label="Course" options={courses} />);
+  const rest = getComputedStyle(trigger).borderTopColor;
+  await userEvent.hover(trigger);
+  await expect.poll(() => getComputedStyle(trigger).borderTopColor).not.toBe(rest);
+  await expect.poll(() => getComputedStyle(trigger).borderTopColor).not.toMatch(/\//);
 });

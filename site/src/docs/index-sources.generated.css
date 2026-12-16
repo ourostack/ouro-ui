@@ -22,6 +22,7 @@
 @source not "../../../registry/ouro/ax/effects.ts";
 @source not "../../../registry/ouro/ax/example-cli.ts";
 @source not "../../../registry/ouro/ax/exit-codes.ts";
+@source not "../../../registry/ouro/ax/feedback-command.ts";
 @source not "../../../registry/ouro/ax/fixtures";
 @source not "../../../registry/ouro/ax/flows.ts";
 @source not "../../../registry/ouro/ax/help.ts";
@@ -59,6 +60,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-provider.tsx";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
+@source not "../../../registry/ouro/lib/ouro/press-origin.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/toast.ts";

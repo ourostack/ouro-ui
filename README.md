@@ -76,7 +76,7 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 | Agents (Ouro AX) | [the kit and X-ray](#ouro-ax) for command lines, HTTP APIs and MCP servers | typed outcomes, an X-ray for an app's App Intents, and Ouro Reins to drive its screens[^apple-box] |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action[^actions] |
 
-[Web and Apple parity](https://ui.ouroboros.bot/apple/#parity) is a table built from ouro-ui-core's claim files, and it marks the gaps. The Apple kit is at [1.12](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1).[^apple-1] The one action model is in [ouro-ui-core](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/actions.md): declare an action once, and its generator writes the surfaces above, with a check that fails your CI when a generated file drifts from the declaration.[^actions] Windows and Android each have a [first kit](docs/platforms/README.md).[^windows-first][^android-first]
+[Web and Apple parity](https://ui.ouroboros.bot/apple/#parity) is a table built from ouro-ui-core's claim files, and it marks the gaps. The Apple kit is at [1.13](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0).[^apple-1] The one action model is in [ouro-ui-core](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/actions.md): declare an action once, and its generator writes the surfaces above, with a check that fails your CI when a generated file drifts from the declaration.[^actions] Windows and Android each have a [first kit](docs/platforms/README.md).[^windows-first][^android-first]
 
 ```sh
 # In an app set up with shadcn init (see Quick start):
@@ -660,6 +660,7 @@ Ouro AX, for the interfaces agents use ([Ouro AX](#ouro-ax)): the example tool `
 `ax-doctor`,
 `ax-effects`,
 `ax-exit-codes`,
+`ax-feedback-command`,
 `ax-flows`,
 `ax-lint`,
 `ax-mcp`,
@@ -689,6 +690,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-announce`,
 `lib-appearance-hints`,
 `lib-avatar-pictures`,
+`lib-bounded-cache`,
 `lib-celebration-cap`,
 `lib-claims`,
 `lib-class-name-check`,
@@ -696,6 +698,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-color-scheme`,
 `lib-color-scheme-script`,
 `lib-control-ref`,
+`lib-copy-text`,
 `lib-css-panel`,
 `lib-current-path`,
 `lib-dev`,
@@ -713,13 +716,16 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-halve`,
 `lib-hero-preload-script`,
 `lib-insert-text`,
+`lib-intl-cache`,
 `lib-keep-clear`,
 `lib-keep-focus-clear`,
 `lib-key-shortcuts`,
 `lib-last-input`,
 `lib-mcp-app`,
 `lib-measure-interaction`,
+`lib-merge-trigger-props`,
 `lib-message-list-item`,
+`lib-native-button`,
 `lib-navigation-key`,
 `lib-one-text`,
 `lib-open-mode`,
@@ -729,28 +735,39 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-page-scroll-hold-impl`,
 `lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,
 `lib-portal-container`,
 `lib-porthole-view`,
+`lib-press-origin`,
 `lib-refs`,
 `lib-return-focus`,
 `lib-router-link`,
 `lib-roving-row`,
 `lib-row-hover`,
+`lib-scroll-header`,
+`lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
+`lib-show-more-fit`,
 `lib-size-observer`,
 `lib-spring`,
+`lib-spring-easing`,
+`lib-squircle-boot`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
+`lib-squircle-size`,
 `lib-stretched-link`,
+`lib-theme-color`,
 `lib-theme-preset`,
 `lib-theme-preset-script`,
 `lib-toast`,
 `lib-tones`,
+`lib-tooltip-context`,
 `lib-touch-target`,
+`lib-update-placement`,
 `lib-use-backdrop-anchor`,
 `lib-use-command-shortcut`,
 `lib-use-counts`,
@@ -951,6 +968,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Item** — One row of a list: leading media, a title with a description, and trailing actions. [Docs](docs/Item.md)
 - **ItemGroup** — A list of `Item` rows, with an optional label that names it, lines between the rows, and what to show when it is empty. [Docs](docs/ItemGroup.md)
 - **Reorderable** — A list the user puts in order: recipe steps, a queue, favorites. [Docs](docs/Reorderable.md)
+- **seedShowMoreHeightFit** — Records an answer a caller already measured for a height-folded ShowMore with this `measureKey`, `maxHeight` and `minHidden`, so a ShowMore that mounts with that key, or receives it, renders the answer in its first commit and leaves out its own first read. [Docs](docs/seedShowMoreHeightFit.md)
 - **ShowMore** — "Show more" for a long list or a long text. [Docs](docs/ShowMore.md)
 - **SwipeActions** — A list row with actions beside it that a horizontal swipe reveals: swipe toward the start for the `trailing` actions (Delete, Archive), toward the end for the `leading` ones (Pin). [Docs](docs/SwipeActions.md)
 
@@ -1011,6 +1029,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ContextMeter** — How much of the model's context window an agent's conversation takes, in the actions row of a `Composer`: a small ring that fills as the conversation grows. [Docs](docs/ContextMeter.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
+- **ConversationListSectionHeader** — A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight, indent and press of the headers inside the list, so the list's headers match. [Docs](docs/ConversationListSectionHeader.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
@@ -1019,7 +1038,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **MessageListRow** — The headless building block behind `MessageList`'s "your own message components": one item marked `data-ouro-message-list-item` and carrying the list's own `tabindex`, `aria-posinset`, `aria-setsize` and the rest from its first render (via `useMessageListItem()`), so the list tracks its place and its growth the way it does its own `Message`, follows it live without a frame of visual lag, keeps the reader's place among them on a re-key, and announces it once, when `streaming` clears - the same contract `Message` has, without `Message`'s own bubble, avatar or action bar. [Docs](docs/MessageListRow.md)
-- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for and an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`), under optional headings. [Docs](docs/ModelPicker.md)
+- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for, an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`) and an optional `provider`, drawn as a small round mark with its first letter, under optional headings. [Docs](docs/ModelPicker.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
 - **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
@@ -1040,7 +1059,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### App setup
 
-- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
+- **ColorSchemeProvider** — Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, syncs `<meta name="theme-color" data-ouro-theme-color>` to `--background`, keeps it in `localStorage`, and follows the system's setting live while the choice is `system`. [Docs](docs/ColorSchemeProvider.md)
 - **createUseCounts** — Counts, from real use, the moments a person got stuck, so an agent has evidence from people's use. [Docs](docs/createUseCounts.md)
 - **fragmentFocusScript** — The inline script that keeps a person's focus where it is on a page whose address names a place on it (`#reviews`). [Docs](docs/fragmentFocusScript.md)
 - **Inspector** — X-ray for a page built with Ouro HX: outlines every Ouro component on the page with its name, linked to its docs, and lists them all for keyboard and screen reader users. [Docs](docs/Inspector.md)
@@ -1146,7 +1165,7 @@ MIT
 [^xray]: test:registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing; https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box)
 [^android-first]: https://github.com/ourostack/ouro-ui-android/releases/latest; scripts/parity-data/versions.json verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/latest) verify:fileLine(scripts/parity-data/versions.json, /"android": \{/)
 [^windows-first]: https://github.com/ourostack/ouro-ui-windows/releases/latest; scripts/parity-data/versions.json verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/latest) verify:fileLine(scripts/parity-data/versions.json, /"windows": \{/)
-[^apple-1]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1) verify:equals(site/src/apple/kit.json#release)=1.12.1
+[^apple-1]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0) verify:equals(site/src/apple/kit.json#release)=1.13.0
 [^ouro-current]: test:scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place verify:testExists(scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place)
 [^composed]: docs/guides/composed-ui.md; test:registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components; https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L34-L66 verify:testExists(registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components) verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L34-L66) verify:fileLine(docs/guides/composed-ui.md, /Every kit draws the tree natively/)
 [^composed-update]: test:registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > applies an update in structuredContent.ouro to the tree it shows, keeping what the person typed where the update left it; https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/README.md; https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/README.md; https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md verify:testExists(registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > applies an update in structuredContent.ouro to the tree it shows, keeping what the person typed where the update left it) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md)

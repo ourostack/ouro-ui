@@ -1,10 +1,11 @@
-import { Profiler, type ReactNode } from "react";
+import { Activity, Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { planConversationWindow, stepConversationOverscan } from "@/registry/ouro/components/ouro/conversation-list/conversation-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -63,7 +64,21 @@ async function render(node: ReactNode, height = 400, settle = true) {
 const many = (count: number, extra: (index: number) => Partial<ConversationListItem> = () => ({})): ConversationListItem[] =>
   Array.from({ length: count }, (_, index) => ({ id: `c${index}`, title: `c${index}`, preview: "The latest message.", time: "9:41", ...extra(index) }) as ConversationListItem);
 
-const scrollPane = (pane: HTMLElement, top: number) =>
+/** Scrolls the pane, and waits for the frames that draw the overscan, a few rows each, until the rows drawn stop changing. */
+const scrollPane = async (pane: HTMLElement, top: number) => {
+  await scrollPaneAtOnce(pane, top);
+  const drawn = () => [...pane.querySelectorAll("[data-ouro-conversation-title]")].map((title) => title.textContent).join();
+  let was = "";
+  for (let frame = 0; frame < 40 && drawn() !== was; frame++) {
+    was = drawn();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
+};
+
+/** Scrolls the pane, and looks before the frame that draws the overscan. */
+const scrollPaneAtOnce = (pane: HTMLElement, top: number) =>
   act(async () => {
     pane.scrollTop = top;
     pane.dispatchEvent(new Event("scroll"));
@@ -89,6 +104,16 @@ const visibleRows = (pane: HTMLElement) => {
         : [];
     });
 };
+
+/** Whether the rows drawn fill the band `expectBand` checks, without failing the test while they don't. */
+function bandHolds(pane: HTMLElement) {
+  try {
+    expectBand(pane, ["c0"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
@@ -334,6 +359,16 @@ describe("ConversationList windowing", () => {
       .toBe(true);
   });
 
+  it("draws nothing for a closed section out of the window, even when it holds the open conversation", async () => {
+    // The open conversation's row is kept drawn wherever it is, but a closed section shows none of its rows, so with its
+    // header outside the window the section draws nothing at all, not an empty item.
+    const sections: ConversationListSection[] = [{ id: "late", title: "Late", defaultOpen: false }];
+    const items = many(300, (index) => (index === 299 ? { section: "late" } : {}));
+    const view = await render(<ConversationList label="Chats" items={items} sections={sections} selectedId="c299" onSelect={() => {}} />);
+    expect(view.rows().length).toBeGreaterThan(0);
+    expect(view.pane.querySelector('[data-ouro-conversation-section="late"]')).toBeNull();
+  });
+
   it("never shows a list with no items for an open section whose rows are all outside the window", async () => {
     const sections: ConversationListSection[] = [{ id: "a", title: "First" }];
     const view = await render(<ConversationList label="Chats" items={many(300, () => ({ section: "a" }))} sections={sections} onSelect={() => {}} />);
@@ -362,6 +397,22 @@ describe("ConversationList windowing", () => {
     await view.rerender(<ConversationList label="Conversations" items={many(200, (index) => (index === 0 ? { context: "Replied in a thread" } : {}))} onSelect={() => {}} />);
     await frames();
     expect(second()).toBeGreaterThan(before);
+  });
+
+  it("reads no style to find the boxes around it again when an Activity hides it and shows it again, and still follows a scroll", async () => {
+    const list = (mode: "visible" | "hidden") => <Activity mode={mode}><ConversationList label="Conversations" items={many(200)} onSelect={() => {}} /></Activity>;
+    const view = await render(list("visible"));
+    await frames();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await view.rerender(list("hidden"));
+    await view.rerender(list("visible"));
+    await frames();
+    const around = styles.mock.calls.filter(([element]) => element.contains(view.list()));
+    styles.mockRestore();
+    expect(around).toEqual([]);
+    await scrollPane(view.pane, 3000);
+    // The window moved with the scroll: rows far down the list render, in view (the first row stays, as the Tab stop).
+    await expect.poll(() => view.rows().some((row) => Number(titleOf(row)!.slice(1)) > 30 && inView(row, view.pane))).toBe(true);
   });
 
   it("reads the visual viewport's height once, and again only after the viewport resizes, however often the list renders", async () => {
@@ -434,6 +485,34 @@ describe("ConversationList windowing", () => {
     // Grown long, the list follows its pane's scroll.
     await rerender(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     await scrollPane(pane, 5000);
+    expectBand(pane, ["c0"]);
+  });
+
+  it("draws the rows in view at once after a jump, and the overscan a few rows a frame after it", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
+    // Each batch of DOM changes is one commit: what it adds in the view, and outside it.
+    const commits: { inView: number; outside: number }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node): node is HTMLElement => node instanceof HTMLElement)
+        .flatMap((node) => (node.matches('[data-ouro-part="row"]') ? [node] : [...node.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]));
+      if (added.length === 0) return;
+      const view = pane.getBoundingClientRect();
+      const reaches = (row: HTMLElement) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > Math.max(view.top, 0) && box.top < Math.min(view.bottom, innerHeight);
+      };
+      commits.push({ inView: added.filter(reaches).length, outside: added.filter((row) => !reaches(row)).length });
+    });
+    observer.observe(list, { childList: true, subtree: true });
+    await scrollPaneAtOnce(pane, 5000);
+    await expect.poll(() => (bandHolds(pane) ? "filled" : "filling")).toBe("filled");
+    observer.disconnect();
+    expect(commits[0]!.inView).toBeGreaterThan(0);
+    expect(Math.max(...commits.map((commit) => commit.outside))).toBeLessThanOrEqual(4);
+    expect(commits.filter((commit) => commit.outside > 0).length).toBeGreaterThan(1);
     expectBand(pane, ["c0"]);
   });
 
@@ -661,6 +740,57 @@ describe("ConversationList windowing", () => {
     expect(pane.scrollTop).toBe(scrolled);
     await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c10" onSelect={() => {}} />);
     expect(middle()).toBeLessThan(1);
+  });
+
+  it("reads no row heights in a scroll's own event, which only moves the window", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(500)} onSelect={() => {}} />);
+    pane.scrollTop = 120;
+    await frames();
+    const reads = watchLayoutReads();
+    pane.dispatchEvent(new Event("scroll"));
+    reads.stop();
+    expect(reads.reads.filter((read) => read.name === "offsetHeight")).toEqual([]);
+  });
+
+  it("measures no rows when the open conversation switches to one in view, or to one not rendered", async () => {
+    const { pane, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        reads++;
+        return descriptor.get!.call(this);
+      },
+    });
+    try {
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBe(0);
+      expect(pane.scrollTop).toBe(0);
+      await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c400" onSelect={() => {}} />);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
+    }
+  });
+
+  it("brings a rendered conversation that opens below the view to the middle of it", async () => {
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={many(500)} selectedId="c1" onSelect={() => {}} />);
+    const box = (id: string) => rows().find((row) => titleOf(row) === id)!.getBoundingClientRect();
+    pane.style.height = `${box("c3").bottom - pane.getBoundingClientRect().top}px`;
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c3" onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(rows().some((row) => titleOf(row) === "c8")).toBe(true);
+    await rerender(<ConversationList label="Conversations" items={many(500)} selectedId="c8" onSelect={() => {}} />);
+    await expect
+      .poll(() => {
+        const row = pane.querySelector('[aria-current="true"]')!.getBoundingClientRect();
+        const view = pane.getBoundingClientRect();
+        return Math.abs((row.top + row.bottom) / 2 - (view.top + view.bottom) / 2);
+      })
+      .toBeLessThan(1);
   });
 
   it("leaves the view where it is when a list grows long, or long again after another conversation opened", async () => {
@@ -1235,6 +1365,23 @@ describe("ConversationList windowing with sections", () => {
     expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
+  it("mounts the rows of the lines' height on the first frame, a small gap taller when tight, and the compact density's rows over the lines'", () => {
+    const count = (props: Partial<ConversationListProps>) => {
+      const pane = document.createElement("div");
+      pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+      document.body.append(pane);
+      const root = createRoot(pane);
+      flushSync(() => root.render(<ConversationList label="Chats" items={many(200)} firstViewHeight={780} onSelect={() => {}} {...props} />));
+      const rows = pane.querySelectorAll('[data-ouro-part="row"]').length;
+      flushSync(() => root.unmount());
+      pane.remove();
+      return rows;
+    };
+    expect(count({ lines: "three-line" })).toBe(Math.ceil(780 / CONVERSATION_ROW_HEIGHT["three-line"]));
+    expect(count({ lines: "three-line", spacing: "tight" })).toBe(Math.ceil(780 / (CONVERSATION_ROW_HEIGHT_TIGHT["three-line"] + 2)));
+    expect(count({ lines: "three-line", density: "compact" })).toBe(Math.ceil(780 / 40));
+  });
+
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;
@@ -1286,5 +1433,91 @@ describe("ConversationList windowing with sections", () => {
     await act(async () => view.rows()[5]!.click());
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith("c5");
+  });
+});
+
+describe("ConversationList overscan steps", () => {
+  it("fills the band on both sides after a jump to the end, where the rows below run out first, and then stops", async () => {
+    let commits = 0;
+    const { pane } = await render(
+      <Profiler id="list" onRender={() => commits++}>
+        <ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />
+      </Profiler>,
+    );
+    await scrollPane(pane, 1e6);
+    expectBand(pane, ["c0"]);
+    commits = 0;
+    await frames();
+    await frames();
+    expect(commits).toBe(0);
+  });
+});
+
+describe("stepConversationOverscan", () => {
+  it("grows the window by at most four rows a frame, half above and half below, until it holds the target", () => {
+    expect(stepConversationOverscan([30, 40], [24, 46])).toEqual([28, 42]);
+    expect(stepConversationOverscan([28, 42], [24, 46])).toEqual([26, 44]);
+    expect(stepConversationOverscan([26, 44], [24, 46])).toEqual([24, 46]);
+  });
+
+  it("gives one side's rows to the other when it needs fewer, and goes straight to a target it doesn't overlap", () => {
+    expect(stepConversationOverscan([0, 12], [0, 20])).toEqual([0, 16]);
+    expect(stepConversationOverscan([9, 20], [0, 20])).toEqual([5, 20]);
+    expect(stepConversationOverscan([20, 30], [19, 40])).toEqual([19, 33]);
+    // Rows drawn past the target go at once, and the other side grows.
+    expect(stepConversationOverscan([2, 18], [4, 30])).toEqual([4, 22]);
+    expect(stepConversationOverscan([10, 40], [4, 30])).toEqual([6, 30]);
+    expect(stepConversationOverscan([0, 16], [46, 50])).toEqual([46, 50]);
+    expect(stepConversationOverscan([46, 50], [0, 16])).toEqual([0, 16]);
+    expect(stepConversationOverscan([0, 16], [16, 40])).toEqual([16, 40]);
+    expect(stepConversationOverscan([16, 40], [0, 16])).toEqual([0, 16]);
+  });
+});
+
+describe("planConversationWindow", () => {
+  // Fifty rows of 50px, a 500px view and 300px of overscan.
+  const offsets = Array.from({ length: 50 }, (_, index) => index * 50);
+  const plan = (top: number, was: [number, number], scrolled = true) =>
+    planConversationWindow({ offsets, total: 2500, top, bottom: top + 500, overscan: 300, was, scrolled });
+
+  it("commits nothing at once for a view below the list, and fills the overscan later", () => {
+    expect(plan(2600, [0, 16])).toEqual({ immediate: null, deferred: [46, 50] });
+  });
+
+  it("commits only the rows in view at once after a jump, and the overscan later", () => {
+    expect(plan(1500, [0, 16])).toEqual({ immediate: [30, 40], deferred: [24, 46] });
+  });
+
+  it("commits nothing at once when the rows in view are drawn already", () => {
+    expect(plan(250, [0, 16])).toEqual({ immediate: null, deferred: [0, 21] });
+  });
+
+  it("keeps the rows drawn that overlap the new window when it steps past them", () => {
+    expect(plan(400, [0, 16])).toEqual({ immediate: [2, 18], deferred: [2, 24] });
+  });
+
+  it("keeps the first frame's rows before the first scroll, all at once", () => {
+    expect(plan(0, [0, 8], false)).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(0, [0, 12], false)).toEqual({ immediate: null, deferred: null });
+  });
+
+  it("commits nothing at once when the rows in view are drawn, though some drawn rows reach past the new window", () => {
+    expect(plan(400, [0, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [8, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [0, 18])).toEqual({ immediate: null, deferred: [2, 24] });
+  });
+
+  it("keeps none of the drawn rows that only touch the new window", () => {
+    expect(plan(400, [0, 2])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+    expect(plan(400, [24, 30])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+  });
+
+  it("leaves nothing for later when the rows kept and those in view fill the window", () => {
+    expect(plan(0, [5, 20])).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(400, [10, 30])).toEqual({ immediate: [8, 24], deferred: [2, 24] });
+  });
+
+  it("commits nothing when the window did not change", () => {
+    expect(plan(0, [0, 16])).toEqual({ immediate: null, deferred: null });
   });
 });

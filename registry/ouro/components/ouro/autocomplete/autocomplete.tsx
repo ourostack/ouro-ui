@@ -4,6 +4,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import {
   cloneElement,
   isValidElement,
+  memo,
   useEffect,
   useId,
   useLayoutEffect,
@@ -31,7 +32,7 @@ import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { caretRect, filterItems, findMatch, matchAt, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 
 /** One suggestion in the list a trigger opens. */
@@ -146,8 +147,6 @@ type ControlProps = {
 
 const defaultResultsLabel = (count: number) => (count === 1 ? "1 suggestion" : `${count} suggestions`);
 const preventDefault = (event: MouseEvent) => event.preventDefault();
-const sameMatch = (a: AutocompleteMatch | null, b: AutocompleteMatch | null) =>
-  a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query;
 
 const popupClass = cn(
   floatingSurfaceClass,
@@ -250,6 +249,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const showing = open || empty;
+  const [warmed, setWarmed] = useState(false);
+  if ((state.focused || showing) && !warmed) setWarmed(true);
   const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
   // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
   useLayoutEffect(() => {
@@ -282,8 +283,9 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onKeyDown,
         ...watchedHandlers(control.props, state),
       } as ControlProps & Record<string, unknown>)}
+      {warmed && (
       <SuggestionList
-        open={open || empty}
+        open={showing}
         emptyLabel={empty ? emptyLabel! : undefined}
         boundary={boundary}
         listId={listId}
@@ -295,6 +297,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onHover={state.setActive}
         onPick={(item) => pick(item, controlRef.current!)}
       />
+      )}
     </>
   );
 }
@@ -358,6 +361,7 @@ interface SuggestionState {
   items: readonly AutocompleteItem[];
   open: boolean;
   empty: boolean;
+  focused: boolean;
   current: number;
   anchorAt: number;
   setActive: (index: number) => void;
@@ -394,17 +398,20 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
   const empty = visible && items.length === 0 && !/\s/.test(match.query);
   const current = Math.min(active, items.length - 1);
 
+  const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
     // Null for an input type with no caret (email, number), which finds no match.
     const caret = element.selectionStart!;
     const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    setMatch((previous) => (sameMatch(previous, next) ? previous : next));
+    if (sameAutocompleteMatch(lastMatch.current, next)) return;
+    lastMatch.current = next;
+    setMatch(next);
     if (next) setAnchorAt(next.start);
-    if (!sameMatch(match, next)) setActive(0);
+    setActive(0);
     if (next?.start !== dismissed) setDismissed(null);
   };
 
-  return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+  return { match, trigger, items, open, empty, focused, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
 }
 
 /** A catalogue's emoji as a suggestion in a skin tone: its name, its token as the description and what it inserts, and its image. */
@@ -482,6 +489,9 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
       own.onSelect?.(event);
     },
     onFocus: (event) => {
+      // A held match that no longer reads from the text (a box reused for another conversation) is read again; one that does keeps its place, as a browser may move the caret on focus.
+      const { match } = state;
+      if (match !== null && !event.currentTarget.value.startsWith(match.query, match.start + 1)) state.evaluate(event.currentTarget);
       state.setFocused(true);
       own.onFocus?.(event);
     },
@@ -517,7 +527,7 @@ function composerSpan(control: Element | null): { x: number; y: number; width: n
 }
 
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
   return (
     <BasePopover.Root open={open}>
@@ -554,6 +564,8 @@ function SuggestionList({ open, emptyLabel, boundary, listId, label, query, item
     </BasePopover.Root>
   );
 }
+// While closed a render changes nothing the popover shows, so it is skipped.
+const SuggestionList = memo(SuggestionListInner, (a, b) => !a.open && !b.open);
 
 /** A suggestion's row: its avatar, emoji or glyph, its label with the typed part in bold, and its description. */
 function OptionContent({ item, query, active }: { item: AutocompleteItem; query: string; active: boolean }): JSX.Element {

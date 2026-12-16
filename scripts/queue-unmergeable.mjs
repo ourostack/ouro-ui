@@ -15,9 +15,27 @@ import { fileURLToPath } from "node:url";
 /** The issue each action is logged on. */
 export const LOG_ISSUE = 2469;
 
+/**
+ * How many entries at the front of the queue build a merge group at once (main's ruleset max_entries_to_build = 3).
+ * Inside this window, GitHub also reports state UNMERGEABLE when a merge-group check fails while earlier entries are
+ * still running (#6333, #6316); dequeuing a clean-merging entry there cancels groups behind it and silently re-arms a
+ * failing pull request.
+ */
+export const BUILD_WINDOW = 3;
+
 /** The first queue entry whose state is UNMERGEABLE, or undefined. `entries` come in queue order. */
 export function pickUnmergeable(entries) {
   return entries.find((entry) => entry.state === "UNMERGEABLE");
+}
+
+/**
+ * Whether an UNMERGEABLE queue entry should be dequeued given its position and `git merge-tree` verdict against main.
+ * A real conflict with main always needs dequeuing so it does not stall the queue; inside the building window, a clean
+ * (or unchecked) entry is left in the queue so GitHub evicts or rebuilds it on its own checks.
+ */
+export function shouldDequeue({ position, verdict, window = BUILD_WINDOW }) {
+  if (verdict === "conflict") return true;
+  return position > window;
 }
 
 /** What a `git merge-tree --write-tree` exit code means: 0 merges cleanly, 1 has conflicts, anything else is unknown. */
@@ -46,12 +64,18 @@ export function settledUnmergeable(first, second) {
   return same ? first : undefined;
 }
 
-/** What to do with a dequeued entry: re-arm only when the branch update succeeded and GitHub says MERGEABLE. */
-export function outcome({ verdict, updated, mergeable }) {
+/** What to do with a dequeued entry: re-arm only when the branch update succeeded, PR checks started, and GitHub says MERGEABLE. */
+export function outcome({ verdict, updated, mergeable, checks = "started" }) {
   if (verdict === "conflict") return "conflict";
   if (verdict !== "clean") return "unchecked";
   if (!updated) return "update-failed";
+  if (checks === "none") return "no-checks";
   return mergeable === "MERGEABLE" ? "rearmed" : "not-mergeable";
+}
+
+/** The API path that counts pull_request workflow runs on `head`, excluding non-PR events. */
+export function prRunsUrl(repo, head) {
+  return `repos/${repo}/actions/runs?head_sha=${head}&event=pull_request`;
 }
 
 /** The log line for #2469, naming the pull request, what was done and why. */
@@ -60,6 +84,7 @@ export function logLine({ number, position, result, paths = [] }) {
   if (result === "rearmed") return `${where} was UNMERGEABLE: dequeued, its branch updated from main, and re-armed on auto-merge once GitHub reported it MERGEABLE.`;
   if (result === "conflict") return `${where} was UNMERGEABLE: dequeued and left disarmed, main conflicts with ${paths.length} file(s): ${paths.map((path) => `\`${path}\``).join(", ") || "unknown"}.`;
   if (result === "update-failed") return `${where} was UNMERGEABLE: dequeued and left disarmed, updating its branch from main failed.`;
+  if (result === "no-checks") return `${where} was UNMERGEABLE: dequeued and its branch updated, but no pull_request workflow run started on the new head, so it is left disarmed.`;
   if (result === "not-mergeable") return `${where} was UNMERGEABLE: dequeued and its branch updated, but GitHub did not report it MERGEABLE, so it is left disarmed.`;
   return `${where} was UNMERGEABLE: dequeued and left disarmed, the merge check could not run.`;
 }
@@ -132,44 +157,93 @@ function waitMergeable(id, attempts = 12) {
   return "UNKNOWN";
 }
 
-export function run(repo) {
-  const seen = pickUnmergeable(readQueue(repo));
-  if (!seen) return console.log("No UNMERGEABLE entry in the queue.");
-  execFileSync("sleep", [process.env.QUEUE_UNMERGEABLE_SETTLE_SECONDS ?? "180"]);
-  const entry = settledUnmergeable(seen, readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id));
-  if (!entry) return console.log(`#${seen.pullRequest.number} was UNMERGEABLE only briefly: left in the queue.`);
-  const { number, id, author } = entry.pullRequest;
-  gh(["api", "graphql", "-f", `query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}`, "-F", `id=${id}`]);
-  console.log(`Dequeued #${number}.`);
-  git(["fetch", "--quiet", "origin", "main", `pull/${number}/head:refs/pr/${number}`]);
-  const merge = git(["merge-tree", "--write-tree", "--name-only", "origin/main", `refs/pr/${number}`]);
-  const verdict = mergeVerdict(merge.code);
-  const paths = verdict === "conflict" ? conflictedPaths(merge.out) : [];
-  let updated = false;
-  let mergeable;
-  if (verdict === "clean") {
-    try {
-      const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`]));
-      if (pull.head.repo?.full_name !== repo) throw new Error("the head is in a fork, which the app token cannot push to");
-      mergeMainAsAuthor({ ref: pull.head.ref, sha: pull.head.sha, local: `refs/pr/${number}`, identity: authorIdentity(pull.user) });
-      updated = true;
-      mergeable = waitMergeable(id);
-    } catch (error) {
-      console.log(`Updating #${number} failed: ${String(error.stderr ?? error.message).trim()}`);
+/**
+ * Makes sure the updated head's checks started. A push made while GitHub is still settling a dequeued pull request
+ * can start no workflow at all, which leaves the pull request unqueueable (#5533, #5632). Looks `attempts` times with a
+ * `wait` between, and when none ran, `restart`s the pull request (close and reopen fire the pull_request event) and
+ * looks again. Returns "started", "restarted" or "none".
+ */
+export function ensureChecks({ started, restart, wait, attempts = 6 }) {
+  const look = () => {
+    for (let i = 0; i < attempts; i++) {
+      if (started()) return true;
+      wait();
     }
-  }
-  const result = outcome({ verdict, updated, mergeable });
-  if (result === "rearmed") {
-    gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}`, "-F", `id=${id}`]);
-  } else if (result === "conflict") {
-    comment(repo, number, conflictComment({ author: author?.login ?? "author", paths }));
-  }
-  const line = logLine({ number, position: entry.position, result, paths });
-  console.log(line);
-  try {
-    comment(repo, LOG_ISSUE, line);
-  } catch (error) {
-    console.log(`The log comment on #${LOG_ISSUE} failed: ${String(error.stderr ?? error.message).trim()}`);
+    return false;
+  };
+  if (look()) return "started";
+  restart();
+  return look() ? "restarted" : "none";
+}
+
+export function run(repo) {
+  const candidates = readQueue(repo).filter((node) => node.state === "UNMERGEABLE");
+  if (candidates.length === 0) return console.log("No UNMERGEABLE entry in the queue.");
+  for (const seen of candidates) {
+    const { number } = seen.pullRequest;
+    git(["fetch", "--quiet", "origin", "main", `pull/${number}/head:refs/pr/${number}`]);
+    const initial = git(["merge-tree", "--write-tree", "--name-only", "origin/main", `refs/pr/${number}`]);
+    const initialVerdict = mergeVerdict(initial.code);
+    if (!shouldDequeue({ position: seen.position, verdict: initialVerdict })) {
+      console.log(`#${number} (queue position ${seen.position}) has no conflict with main (${initialVerdict}) inside the building window: left in the queue.`);
+      continue;
+    }
+    execFileSync("sleep", [process.env.QUEUE_UNMERGEABLE_SETTLE_SECONDS ?? "180"]);
+    const second = readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id);
+    const entry = settledUnmergeable(seen, second);
+    if (!entry) {
+      console.log(`#${number} was UNMERGEABLE only briefly: left in the queue.`);
+      return;
+    }
+    git(["fetch", "--quiet", "origin", "main", `pull/${number}/head:refs/pr/${number}`]);
+    const merge = git(["merge-tree", "--write-tree", "--name-only", "origin/main", `refs/pr/${number}`]);
+    const verdict = mergeVerdict(merge.code);
+    if (!shouldDequeue({ position: second.position, verdict })) {
+      console.log(`#${number} (queue position ${second.position}) has no conflict with main (${verdict}) inside the building window: left in the queue.`);
+      return;
+    }
+    const { id, author } = entry.pullRequest;
+    gh(["api", "graphql", "-f", `query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}`, "-F", `id=${id}`]);
+    console.log(`Dequeued #${number}.`);
+    const paths = verdict === "conflict" ? conflictedPaths(merge.out) : [];
+    let updated = false;
+    let mergeable;
+    let checks;
+    if (verdict === "clean") {
+      try {
+        const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`]));
+        if (pull.head.repo?.full_name !== repo) throw new Error("the head is in a fork, which the app token cannot push to");
+        mergeMainAsAuthor({ ref: pull.head.ref, sha: pull.head.sha, local: `refs/pr/${number}`, identity: authorIdentity(pull.user) });
+        updated = true;
+        const head = git(["rev-parse", "HEAD"]).out.trim();
+        checks = ensureChecks({
+          started: () => Number(gh(["api", prRunsUrl(repo, head), "--jq", ".total_count"]).trim()) > 0,
+          restart: () => {
+            gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=closed"]);
+            gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=open"]);
+          },
+          wait: () => execFileSync("sleep", ["10"]),
+        });
+        console.log(`Checks on #${number}'s updated head: ${checks}.`);
+        mergeable = waitMergeable(id);
+      } catch (error) {
+        console.log(`Updating #${number} failed: ${String(error.stderr ?? error.message).trim()}`);
+      }
+    }
+    const result = outcome({ verdict, updated, mergeable, checks });
+    if (result === "rearmed") {
+      gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}`, "-F", `id=${id}`]);
+    } else if (result === "conflict") {
+      comment(repo, number, conflictComment({ author: author?.login ?? "author", paths }));
+    }
+    const line = logLine({ number, position: second.position, result, paths });
+    console.log(line);
+    try {
+      comment(repo, LOG_ISSUE, line);
+    } catch (error) {
+      console.log(`The log comment on #${LOG_ISSUE} failed: ${String(error.stderr ?? error.message).trim()}`);
+    }
+    return;
   }
 }
 
