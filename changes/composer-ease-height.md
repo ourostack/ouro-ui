@@ -1,0 +1,1 @@
+- Fixed: Composer eases the height it takes when it expands or collapses, so what sits around it moves with the visible edge instead of jumping at once.

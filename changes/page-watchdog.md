@@ -1,0 +1,1 @@
+- Testing: a browser test whose page stops answering is closed from Node after its timeout and a margin, keeps its trace and fails by name, so the run ends there instead of waiting for the step limit.
