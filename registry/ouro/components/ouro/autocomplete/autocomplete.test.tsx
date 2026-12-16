@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { caretRect, filterItems, findMatch, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -255,7 +255,7 @@ describe("Autocomplete", () => {
     await expect.poll(labels).toEqual(["Avery Kim"]);
   });
 
-  it("reads its portal container only after the field is focused, and not again while the list stays closed", async () => {
+  it("reads its portal container only once a trigger is typed, and not again while the list stays closed", async () => {
     let reads = 0;
     const container = {
       get current() {
@@ -272,10 +272,15 @@ describe("Autocomplete", () => {
     );
     const view = await render(field("Message"));
     await view.rerender(field("Message again"));
-    expect(reads).toBe(0);
     await act(async () => view.control.focus());
-    await expect.poll(() => reads).toBeGreaterThan(0);
+    await userEvent.keyboard("Plain words");
+    expect(reads).toBe(0);
+    await userEvent.keyboard(" @");
+    await expect.poll(labels).toHaveLength(4);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
     const warm = reads;
+    expect(warm).toBeGreaterThan(0);
     await view.rerender(field("Message once more"));
     await view.rerender(field("Message at last"));
     expect(reads).toBe(warm);
@@ -1113,6 +1118,15 @@ describe("Autocomplete text helpers", () => {
     expect(findMatch("#a\nb", 4, triggers)).toBeNull();
   });
 
+  it("tells text that holds any trigger's character, wherever it is, from plain text", () => {
+    const triggers = [{ char: "@" }, { char: "#" }];
+    expect(hasAutocompleteTrigger("plain words", triggers)).toBe(false);
+    expect(hasAutocompleteTrigger("", triggers)).toBe(false);
+    expect(hasAutocompleteTrigger("issue#4", triggers)).toBe(true);
+    expect(hasAutocompleteTrigger("me@there", triggers)).toBe(true);
+    expect(hasAutocompleteTrigger("me@there", [])).toBe(false);
+  });
+
   it("finds where a query starts a label or a word of it, ignoring case, for the bold part", () => {
     expect(matchAt("Avery Kim", "av")).toBe(0);
     expect(matchAt("Avery Kim", "AVERY K")).toBe(0);
@@ -1238,6 +1252,178 @@ describe("Autocomplete development messages", () => {
     await type(control, "@a");
     await expect.poll(listbox).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("Autocomplete plain typing", () => {
+  const channels: AutocompleteItem[] = [
+    { value: "general", label: "general" },
+    { value: "design", label: "design" },
+  ];
+  const channelTrigger: AutocompleteTrigger = { char: "#", label: "Channels", items: filter(channels) };
+
+  /** A portal container that counts its reads: the list reads it each time it renders, so a count of 0 means no list was mounted. */
+  function countedContainer() {
+    const count = { reads: 0 };
+    const container = {
+      get current() {
+        count.reads += 1;
+        return null;
+      },
+    };
+    return { container, count };
+  }
+
+  /** Renders a plain textarea, which reads no caret of its own, in Autocomplete, and focuses it. */
+  async function renderPlain(triggers: readonly AutocompleteTrigger[]) {
+    const { container, count } = countedContainer();
+    const view = await render(
+      <OuroProvider portalContainer={container}>
+        <Autocomplete triggers={triggers}>
+          <textarea aria-label="Message" />
+        </Autocomplete>
+      </OuroProvider>,
+    );
+    const control = view.control as HTMLTextAreaElement;
+    await act(async () => control.focus());
+    return { control, count };
+  }
+
+  /** Counts the reads of the control's caret that Autocomplete's own code makes, by the stack; React reads it too, on keys and commits. */
+  function countCaretReads(control: HTMLTextAreaElement) {
+    const count = { reads: 0 };
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "selectionStart")!;
+    Object.defineProperty(control, "selectionStart", {
+      configurable: true,
+      get: () => {
+        if (/\/autocomplete\.tsx\b/.test(new Error().stack ?? "")) count.reads += 1;
+        return own.get!.call(control);
+      },
+      set: (value: number) => own.set!.call(control, value),
+    });
+    return count;
+  }
+
+  it("reads no caret and mounts no list while the text holds no trigger character", async () => {
+    const { control, count } = await renderPlain([peopleTrigger, emojiTrigger]);
+    const caret = countCaretReads(control);
+    await userEvent.keyboard("Thanks for the notes, see you soon");
+    expect(control.value).toBe("Thanks for the notes, see you soon");
+    expect(caret.reads).toBe(0);
+    expect(count.reads).toBe(0);
+    expect(listbox()).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+    await userEvent.keyboard(" @");
+    await expect.poll(labels).toEqual(["Avery Kim", "Jordan Lee", "Priya Natarajan", "Sasha Ortiz"]);
+    expect(caret.reads).toBeGreaterThan(0);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("Avery Kim");
+  });
+
+  it("treats the characters of triggers it does not have as plain text, and mounts the list closed once its own trigger's character is typed", async () => {
+    const { control, count } = await renderPlain([channelTrigger]);
+    const caret = countCaretReads(control);
+    await userEvent.keyboard("mail me@ or :) later");
+    expect(caret.reads).toBe(0);
+    expect(count.reads).toBe(0);
+    // Inside a word the trigger opens nothing, but the list is mounted, closed, ready to open.
+    await userEvent.keyboard(" issue#4");
+    await expect.poll(() => count.reads).toBeGreaterThan(0);
+    expect(listbox()).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+    await userEvent.keyboard(" #de");
+    await expect.poll(labels).toEqual(["design"]);
+    await expect.element(page.getByRole("listbox", { name: "Channels" })).toBeVisible();
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("design");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => control.value).toBe("mail me@ or :) later issue#4 #design ");
+    await expect.poll(listbox).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("starts even its first open from its starting style, so it animates in as every later open does", async () => {
+    const starts: Element[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if ((record.target as Element).getAttribute("data-ouro") === "autocomplete") starts.push(record.target as Element);
+    });
+    // The popup is drawn with its starting style and loses it a frame later, which records a change of the attribute.
+    observer.observe(document.body, { subtree: true, attributeFilter: ["data-starting-style"] });
+    onTestFinished(() => observer.disconnect());
+    const { control } = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(control, "@");
+    await expect.poll(() => listbox() !== null && !listbox()!.hasAttribute("data-starting-style")).toBe(true);
+    await expect.poll(() => starts.length).toBeGreaterThan(0);
+  });
+
+  it("opens when the caret moves into a trigger already in the text, as in a restored draft", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <textarea aria-label="Message" defaultValue="Draft for @jo" />
+      </Autocomplete>,
+    );
+    const control = view.control as HTMLTextAreaElement;
+    await act(async () => control.focus());
+    await moveCaret(control, 13);
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("Jordan Lee");
+  });
+
+  it("treats text an input method composes like typed text: plain words mount nothing, and a trigger opens the list", async () => {
+    const { control, count } = await renderPlain([peopleTrigger]);
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const compose = (text: string) => {
+      set.call(control, text);
+      control.setSelectionRange(text.length, text.length);
+      control.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, inputType: "insertCompositionText", data: text }));
+    };
+    await act(async () => {
+      control.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      compose("にほんご");
+    });
+    expect(count.reads).toBe(0);
+    expect(listbox()).toBeNull();
+    await act(async () => {
+      compose("にほんご @");
+      control.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "にほんご @" }));
+    });
+    await expect.poll(labels).toEqual(["Avery Kim", "Jordan Lee", "Priya Natarajan", "Sasha Ortiz"]);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+  });
+
+  it("asks an async source nothing while the text is plain, and shows its results once they arrive", async () => {
+    const asked: string[] = [];
+    const source = (results: AutocompleteItem[]): AutocompleteTrigger => ({
+      char: "@",
+      label: "People",
+      items: (query) => {
+        asked.push(query);
+        return results;
+      },
+    });
+    const field = (results: AutocompleteItem[]) => (
+      <Autocomplete triggers={[source(results)]}>
+        <TextArea label="Message" />
+      </Autocomplete>
+    );
+    const view = await render(field([]));
+    await type(view.control, "Plain words first");
+    expect(asked).toEqual([]);
+    await userEvent.keyboard(" @jo");
+    await expect.poll(() => asked.at(-1)).toBe("jo");
+    await expect.poll(() => options().map((option) => option.textContent)).toEqual(["No matches"]);
+    await view.rerender(field([people[1]!]));
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    expect(view.control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(view.control)).toBe("Jordan Lee");
   });
 });
 

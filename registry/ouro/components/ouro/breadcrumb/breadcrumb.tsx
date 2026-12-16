@@ -182,7 +182,11 @@ export function Breadcrumb(props: BreadcrumbProps): JSX.Element {
                     closeLabel={closeLabel}
                     trigger={
                       <button type="button" aria-label={moreLabel} data-ouro-control="breadcrumb" data-ouro-part="more" className={more}>
-                        <span aria-hidden="true">⋯</span>
+                        <svg aria-hidden="true" data-slot="breadcrumb-more-icon" viewBox="0 0 12 12" fill="currentColor" className="size-ouro-3">
+                          <circle cx="2" cy="6" r="1.15" />
+                          <circle cx="6" cy="6" r="1.15" />
+                          <circle cx="10" cy="6" r="1.15" />
+                        </svg>
                       </button>
                     }
                     items={hidden.map((step) => ({ label: step.label, href: step.href, disabled: step.href === undefined }))}
