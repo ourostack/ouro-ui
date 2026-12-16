@@ -14,6 +14,7 @@ const pictures: HeroPreloadPictures = {
 
 afterEach(async () => {
   for (const link of preloads()) link.remove();
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
   root.classList.remove("dark");
   localStorage.removeItem("ouro-color-scheme");
   await commands.emulateMedia({ colorScheme: "light" });
