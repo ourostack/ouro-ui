@@ -668,6 +668,58 @@ describe("TimeGrid", () => {
     }
   });
 
+  it("reads the text size and the shortest hour once while the grid is resized, and again when the text size changes", async () => {
+    const { host, grid } = await render({ events: [standup], className: "h-full" });
+    host.style.height = "400px";
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const stacks: string[] = [];
+    const original = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if ((element === grid || element === document.documentElement) && !new Error().stack!.includes("scroll-thumb")) stacks.push("read");
+      return original(element, pseudo);
+    });
+    const roots = () => stacks.length;
+    const settle = async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    };
+    host.style.height = "500px";
+    await settle();
+    const first = roots();
+    host.style.height = "600px";
+    await settle();
+    host.style.height = "700px";
+    await settle();
+    expect(roots()).toBe(first);
+    const hour = () => grid.style.getPropertyValue("--ouro-time-grid-fill");
+    const before = hour();
+    document.documentElement.style.fontSize = "24px";
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("font-size");
+      document.documentElement.removeAttribute("data-density");
+      document.documentElement.classList.remove("ouro-test-density");
+      grid.style.removeProperty("--ouro-time-grid-min-hour");
+    });
+    host.style.height = "800px";
+    await settle();
+    const afterFont = roots();
+    expect(afterFont).toBeGreaterThan(first);
+    expect(hour()).not.toBe(before);
+    document.documentElement.setAttribute("data-density", "compact");
+    host.style.height = "820px";
+    await settle();
+    const afterDensity = roots();
+    expect(afterDensity).toBeGreaterThan(afterFont);
+    document.documentElement.classList.add("ouro-test-density");
+    host.style.height = "840px";
+    await settle();
+    const afterClass = roots();
+    expect(afterClass).toBeGreaterThan(afterDensity);
+    grid.style.setProperty("--ouro-time-grid-min-hour", "5rem");
+    host.style.height = "860px";
+    await settle();
+    expect(roots()).toBeGreaterThan(afterClass);
+  });
+
   async function placedBoxes(events: TimeGridEvent[], width: string) {
     await render({ view: "day", events }, (grid) => <div style={{ width }}>{grid}</div>);
     const items = () => events.map((event) => titled(event.title).closest("li")!);
