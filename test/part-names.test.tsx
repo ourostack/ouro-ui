@@ -125,7 +125,7 @@ describe("part names", () => {
         <Chart
           title="Meals"
           type="bar"
-          category="day"
+          categoryKey="day"
           data={[{ day: "Mon", meals: 3 }]}
           config={{ meals: { label: "Meals" } }}
         />
