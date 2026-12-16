@@ -689,7 +689,8 @@ function isPlainAsciiInsert(payload: string): boolean {
 
 /**
  * Whether the character before the caret can finish a Markdown shortcut: a trigger of an inline one, or a space after the
- * start of a block one. Lexical's own update listener makes every other check before it changes anything.
+ * start of a block one. The checks Lexical's own update listener makes (a collapsed selection in a text node the update
+ * changed) are left to it.
  * @internal
  */
 function mayTriggerMarkdownShortcut(editorState: EditorState, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
