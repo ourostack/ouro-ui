@@ -253,8 +253,8 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   };
   // The row holding the selected text, if any.
   const selectedRow = (): HTMLElement | null => {
-    const selection = doc.getSelection();
-    if (selection?.isCollapsed !== false) return null;
+    const selection = doc.getSelection()!;
+    if (selection.isCollapsed) return null;
     const node = selection.getRangeAt(0).commonAncestorContainer;
     return rowOf(node instanceof Element ? node : node.parentElement);
   };
