@@ -791,6 +791,9 @@ describe("Composer states", () => {
     expect(send.getAttribute("aria-busy")).toBe("true");
     await userEvent.keyboard("{Enter}");
     expect(onSend).toHaveBeenCalledTimes(1);
+    // Spaces alone are an empty message, mid-send as at any other time.
+    await userEvent.keyboard("   {Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
     await rerender(<Composer label="Message" defaultValue="Hello" sending sendWhileSending sendDisabledReason="Sending is off" onSend={onSend} />);
     await userEvent.type(textarea, "x{Enter}");
     expect(onSend).toHaveBeenCalledTimes(1);
