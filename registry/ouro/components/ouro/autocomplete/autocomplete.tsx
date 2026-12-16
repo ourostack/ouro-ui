@@ -4,6 +4,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import {
   cloneElement,
   isValidElement,
+  memo,
   useEffect,
   useId,
   useLayoutEffect,
@@ -31,7 +32,7 @@ import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { caretRect, filterItems, findMatch, matchAt, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 
 /** One suggestion in the list a trigger opens. */
@@ -146,8 +147,6 @@ type ControlProps = {
 
 const defaultResultsLabel = (count: number) => (count === 1 ? "1 suggestion" : `${count} suggestions`);
 const preventDefault = (event: MouseEvent) => event.preventDefault();
-const sameMatch = (a: AutocompleteMatch | null, b: AutocompleteMatch | null) =>
-  a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query;
 
 const popupClass = cn(
   floatingSurfaceClass,
@@ -250,6 +249,9 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const showing = open || empty;
+  // The list mounts once typing puts a trigger character in the text, or once it shows, never for plain typing.
+  const [warmed, setWarmed] = useState(false);
+  if (showing && !warmed) setWarmed(true);
   const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
   // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
   useLayoutEffect(() => {
@@ -280,10 +282,11 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         "aria-controls": open ? listId : undefined,
         "aria-activedescendant": open ? `${listId}-${current}` : undefined,
         onKeyDown,
-        ...watchedHandlers(control.props, state),
+        ...watchedHandlers(control.props, state, () => setWarmed(true)),
       } as ControlProps & Record<string, unknown>)}
+      {warmed && (
       <SuggestionList
-        open={open || empty}
+        open={showing}
         emptyLabel={empty ? emptyLabel! : undefined}
         boundary={boundary}
         listId={listId}
@@ -295,6 +298,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onHover={state.setActive}
         onPick={(item) => pick(item, controlRef.current!)}
       />
+      )}
     </>
   );
 }
@@ -364,7 +368,8 @@ interface SuggestionState {
   setFocused: (focused: boolean) => void;
   setDismissed: (start: number) => void;
   setPicked: (picked: PickedText) => void;
-  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => void;
+  /** Looks for a trigger at the caret, and says whether the text holds any trigger character. */
+  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => boolean;
 }
 
 function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionState {
@@ -394,17 +399,29 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
   const empty = visible && items.length === 0 && !/\s/.test(match.query);
   const current = Math.min(active, items.length - 1);
 
+  const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
-    // Null for an input type with no caret (email, number), which finds no match.
-    const caret = element.selectionStart!;
-    const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    setMatch((previous) => (sameMatch(previous, next) ? previous : next));
+    const text = element.value;
+    // Text with no trigger character has no match, so the caret, which a rich editor walks its text to find, is not read.
+    const triggered = hasAutocompleteTrigger(text, triggers);
+    const next = triggered ? caretMatch(element, text, triggers) : null;
+    if (sameAutocompleteMatch(lastMatch.current, next)) return triggered;
+    lastMatch.current = next;
+    setMatch(next);
     if (next) setAnchorAt(next.start);
-    if (!sameMatch(match, next)) setActive(0);
+    setActive(0);
     if (next?.start !== dismissed) setDismissed(null);
+    return triggered;
   };
 
   return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+}
+
+/** The trigger at the caret of `element`, whose text is `text`, or null while text is selected. */
+function caretMatch(element: HTMLTextAreaElement | HTMLInputElement, text: string, triggers: readonly AutocompleteTrigger[]): AutocompleteMatch | null {
+  // Null for an input type with no caret (email, number), which finds no match.
+  const caret = element.selectionStart!;
+  return element.selectionEnd === caret ? findMatch(text, caret, triggers) : null;
 }
 
 /** A catalogue's emoji as a suggestion in a skin tone: its name, its token as the description and what it inserts, and its image. */
@@ -470,11 +487,14 @@ function useActiveInView(activeId: string | undefined): void {
   }, [activeId]);
 }
 
-/** The field's handlers that look for a trigger at the caret, or open and close the list, then run its own. */
-function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProps {
+/**
+ * The field's handlers that look for a trigger at the caret, or open and close the list, then run its own.
+ * Typing that puts a trigger character in the text calls `warm`, so the list is mounted before it opens.
+ */
+function watchedHandlers(own: ControlProps, state: SuggestionState, warm: () => void): ControlProps {
   return {
     onInput: (event) => {
-      state.evaluate(event.currentTarget);
+      if (state.evaluate(event.currentTarget)) warm();
       own.onInput?.(event);
     },
     onSelect: (event) => {
@@ -520,10 +540,15 @@ function composerSpan(control: Element | null): { x: number; y: number; width: n
 }
 
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
+  // Base UI draws a popover that mounts open at rest, with no starting style, and typing "@" can mount and open the list in one render. So the list draws closed in its first commit and opens in the next, before paint.
+  const [drawn, setDrawn] = useState(false);
+  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this once, at mount.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the open must come a commit after the mount, which only a state set after it gives.
+  useLayoutEffect(() => setDrawn(true), []);
   return (
-    <BasePopover.Root open={open}>
+    <BasePopover.Root open={open && drawn}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
           <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
@@ -557,6 +582,8 @@ function SuggestionList({ open, emptyLabel, boundary, listId, label, query, item
     </BasePopover.Root>
   );
 }
+// While closed a render changes nothing the popover shows, so it is skipped.
+const SuggestionList = memo(SuggestionListInner, (a, b) => !a.open && !b.open);
 
 /** A suggestion's row: its avatar, emoji or glyph, its label with the typed part in bold, and its description. */
 function OptionContent({ item, query, active }: { item: AutocompleteItem; query: string; active: boolean }): JSX.Element {

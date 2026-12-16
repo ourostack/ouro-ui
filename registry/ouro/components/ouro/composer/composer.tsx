@@ -1399,18 +1399,16 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration: `kept` is the module's one store, so the dependency never changes.
     [kept],
   );
-  if (conversation !== ownConversation) {
+  // A controlled box holds its own text, so a switch leaves the drafts alone and sets nothing: no second render.
+  if (value === undefined && conversation !== ownConversation) {
     // The draft left behind waits for its conversation; the oldest of more than `draftLimit` are dropped.
     // A box with no conversation has no draft to keep, and the store is shared with every other box.
-    // A controlled box holds its own text, so a switch leaves the drafts alone.
-    if (value === undefined) {
-      if (ownConversation !== undefined) {
-        kept.delete(ownConversation);
-        if (own !== "") kept.set(ownConversation, own);
-        if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
-      }
-      setOwn(kept.get(conversation) ?? defaultValue ?? "");
+    if (ownConversation !== undefined) {
+      kept.delete(ownConversation);
+      if (own !== "") kept.set(ownConversation, own);
+      if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
     }
+    setOwn(kept.get(conversation) ?? defaultValue ?? "");
     setOwnConversation(conversation);
   }
   const text = value ?? own;
