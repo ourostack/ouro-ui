@@ -134,9 +134,12 @@ describe("QueueDock", () => {
     expect(actions.left).toBeGreaterThanOrEqual(text.right);
     expect(actions.top).toBeLessThan(text.bottom);
     const narrow = await render(<QueueDock items={queued} onEdit={() => {}} onSendNow={() => {}} onRemove={() => {}} />, 320);
+    // The dock rises as it arrives, and WebKit rounds a layer in flight to its own grid: measure it at rest.
+    await expect.poll(() => narrow.host.getAnimations({ subtree: true }).length).toBe(0);
     const narrowText = narrow.parts("text")[0]!.getBoundingClientRect();
     const narrowActions = narrow.parts("actions")[0]!.getBoundingClientRect();
-    expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom);
+    // Layout rounds to 1/64 px, so the row beneath can start a fraction above the text's bottom edge.
+    expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom - 1 / 32);
     // Under the message, the first button's label lines up with the message's text.
     const label = narrow.buttons("edit")[0]!.querySelector('[data-slot="button-label"]')!.getBoundingClientRect();
     expect(Math.abs(label.left - narrowText.left)).toBeLessThanOrEqual(1);

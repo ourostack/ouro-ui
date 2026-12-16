@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { checkTheme, devWarn } from "@/registry/ouro/lib/ouro/dev";
 // Every component that checks its props also starts keyboard-only focus tracking, even in production.
 import "@/registry/ouro/lib/ouro/last-input";
+import "@/registry/ouro/lib/ouro/squircle-boot";
 
 /** A dev message as `[problem, fix]`, or a falsy value when that check passes. */
 export type DevWarning = readonly [problem: string, fix: string] | false | undefined;

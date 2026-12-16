@@ -512,6 +512,15 @@ export const Sending: Story = {
   ),
 };
 
+/** An answer is streaming: the send button becomes Stop, and pressing it calls `onStop`. */
+export const Stopping: Story = {
+  render: () => (
+    <Surface>
+      <Composer label="Reply to Mia" placeholder="Write a message" onSend={() => {}} onStop={() => {}} />
+    </Surface>
+  ),
+};
+
 /** For long messages: Enter starts a new line and Ctrl+Enter (Command+Enter on a Mac) sends. */
 export const ModEnter: Story = {
   render: () => (

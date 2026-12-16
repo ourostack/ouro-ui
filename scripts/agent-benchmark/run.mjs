@@ -18,6 +18,7 @@ import { TASKS, taskById } from "./tasks.mjs";
 import { ARMS, armById, InfrastructureError } from "./arms/interfaces.mjs";
 import { runOracle } from "./oracle.mjs";
 import { REVIEW_MODELS, discoverKeys, resolveTransports, runtimeEnvironment, redactSecrets, mask } from "../model-reviews/model-reviews.mjs";
+import { launchBrowser as launchPlaywrightBrowser } from "../chromium-launch.mjs";
 
 /** The models: a cheap one to prove the harness, then model-reviews' frontier panel. */
 export const BENCH_MODELS = [{ provider: "gpt-6-luna", model: "gpt-6-luna", vendor: "OpenAI", displayName: "GPT-6 Luna" }, ...REVIEW_MODELS];
@@ -147,7 +148,7 @@ const needsBrowser = (armId) => armId === "browser" || armId === "bridge";
 async function launchBrowser(arms) {
   if (!arms.some(needsBrowser)) return null;
   const { chromium } = await import("playwright");
-  return chromium.launch({ headless: true });
+  return launchPlaywrightBrowser(chromium, { headless: true });
 }
 
 function emptyUsage() {
