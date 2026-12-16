@@ -1340,12 +1340,14 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
     for (let j = 0; j < items.length; j++) if (items[j]!.alwaysShown !== true) count++;
   }
   const [said, setSaid] = useState("");
+  // Stryker disable next-line ObjectLiteral: the layout effect below replaces this before any timer reads it.
   const latest = useRef({ count, label });
   useLayoutEffect(() => {
     latest.current = { count, label };
   });
   // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
   // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
+  // Stryker disable next-line ObjectLiteral: the search starts empty, so the effect's first run resets `timer` to null before anything reads it.
   const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
     timer: null,
     dueAt: 0,
@@ -1380,13 +1382,16 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
         }
       }
       state.timer = null;
+      // Stryker disable next-line BooleanLiteral: the next change sets `bumped` before it arms the timer, so what is left here is never read.
       state.bumped = false;
       const { count: latestCount, label: latestLabel } = latest.current;
       setSaid(latestCount > 0 ? latestLabel(latestCount) : "");
     };
     arm(400);
   }, [loading, query, count, label]);
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
   useEffect(() => () => {
+    // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
     if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
     debounce.current.timer = null;
   }, []);
