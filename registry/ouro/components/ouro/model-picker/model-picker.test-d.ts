@@ -1,6 +1,6 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
 import { expectTypeOf } from "vitest";
-import { ModelPicker, type ModelPickerModel, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
+import { ModelPicker, type ModelPickerEffort, type ModelPickerModel, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 
 // Type tests: `pnpm typecheck` compiles this file.
 
@@ -22,6 +22,13 @@ expectTypeOf<{ label: "Model"; models: [{ value: "gpt-6"; name: "GPT-6"; provide
 expectTypeOf<ModelPickerProps["searchFrom"]>().toEqualTypeOf<number | undefined>();
 expectTypeOf<{ label: "Model"; models: typeof models; searchable: true }>().not.toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: typeof models; showSearch: true }>().not.toExtend<ModelPickerProps>();
+
+// A model and an effort may carry the short form a narrow button shows; the fields agents guess name it.
+expectTypeOf<ModelPickerModel["shortName"]>().toEqualTypeOf<string | undefined>();
+expectTypeOf<ModelPickerEffort["shortName"]>().toEqualTypeOf<string | undefined>();
+expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; shortName: "Sonnet"; efforts: [{ value: "x"; name: "Extra high"; shortName: "X-high" }] }] }>().toExtend<ModelPickerProps>();
+expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; short: "Sonnet" }] }>().not.toExtend<ModelPickerProps>();
+expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; abbreviation: "Sonnet" }] }>().not.toExtend<ModelPickerProps>();
 
 // Every control needs a name, and a list.
 expectTypeOf<{ models: typeof models }>().not.toExtend<ModelPickerProps>();

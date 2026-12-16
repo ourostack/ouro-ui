@@ -572,8 +572,8 @@ const TOUCH_WATCH = `(action, expected) => {
   }
   if (action === "wait") {
     const result = () => ({ seen: state.seen, active: state.active, moved: state.moved, saw: state.saw });
-    // A touchmove before the gesture's first one in this frame is not on its way: see sendTouch.
-    if (state.seen || !state.expected || (state.expected.type === "touchmove" && !state.moved)) return result();
+    // A touchmove within touch slop before the gesture's first one in this frame is not on its way: see sendTouch.
+    if (state.seen || !state.expected || (state.expected.type === "touchmove" && state.expected.slop && !state.moved)) return result();
     return new Promise((resolve) => {
       const timer = setTimeout(() => state.resolve(), ${TOUCH_HANDLED_TIMEOUT_MS});
       state.resolve = () => {
@@ -596,6 +596,8 @@ interface TouchPoint {
   type: "touchStart" | "touchMove" | "touchEnd";
   x: number;
   y: number;
+  /** True when a touchMove stays within Chromium's touch-slop distance of its touchStart. */
+  slop?: boolean;
 }
 interface TouchSeen {
   /** The frame handled the expected event. */
@@ -1299,9 +1301,10 @@ async function sendTraced(
   const results = answers.map((answer) => answer.value ?? none);
   const targetFrame = "frame" in target ? target.frame : undefined;
   const targetObservation = answers.find((answer) => answer.frame === targetFrame && answer.error === undefined)?.value;
-  // Slop needs an active gesture in this document and no contradictory event, not a missing-data fallback.
+  // Slop needs a move within TOUCH_SLOP_PX of touchStart, an active gesture in this document and no contradictory event, not a missing-data fallback.
   if (
     expected.type === "touchMove" &&
+    expected.slop === true &&
     !results.some((result) => result.moved) &&
     targetObservation?.active === true &&
     targetObservation.moved === false &&
@@ -1391,7 +1394,7 @@ export const touchDrag: BrowserCommand<[TouchDragOptions]> = async (ctx, { from,
     const send = async (type: "touchStart" | "touchMove" | "touchEnd", point: [number, number], t: number) => {
       if (refused) return;
       if (type === "touchEnd") fingersDown.delete(page);
-      else fingersDown.set(page, { x: point[0], y: point[1], frame: undefined });
+      else fingersDown.set(page, { x: point[0], y: point[1], startX: from[0], startY: from[1], frame: undefined });
       const delivery = touch(type, point, t);
       if (durationMs === undefined) await delivery;
       else deliveries.push(delivery);
@@ -1459,7 +1462,7 @@ export const doubleTap: BrowserCommand<[DoubleTapOptions]> = async (ctx, { at, g
       for (const [type, ms] of [["touchStart", offset], ["touchEnd", offset + down]] as const) {
         if (refused) return;
         if (type === "touchEnd") fingersDown.delete(page);
-        else fingersDown.set(page, { x, y, frame: undefined });
+        else fingersDown.set(page, { x, y, startX: x, startY: y, frame: undefined });
         deliveries.push(session.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }], timestamp: start + ms / 1000 }));
       }
       await Promise.all(deliveries);
@@ -1685,7 +1688,9 @@ export type TouchStepOptions =
  * @claim "Where the finger `touchStep` left down" registry/ouro/lib/ouro/testing/commands.touch.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.touch.test.ts::touchStep resolves once the page has handled its event, also a move during a scroll)
  * @claim "Where the finger `touchStep` left down" registry/ouro/lib/ouro/testing/commands.touch.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.touch.test.ts::lifts a finger a test left down before the next gesture starts)
  */
-const fingersDown = new WeakMap<object, { x: number; y: number; frame: Frame | undefined }>();
+const TOUCH_SLOP_PX = 16;
+
+const fingersDown = new WeakMap<object, { x: number; y: number; startX: number; startY: number; frame: Frame | undefined }>();
 
 /**
  * Sends a touch event (`send`, Input.dispatchTouchEvent) and waits for Chromium to acknowledge it,
@@ -1773,7 +1778,15 @@ export const touchStep: BrowserCommand<[TouchStepOptions]> = async (ctx, step) =
   if (step.type === "touchStart") await releaseFinger("touchStep", page, session);
   const { type, x, y } = step;
   const last = fingersDown.get(page);
-  const finger: { x: number; y: number; frame: Frame | undefined } = { x, y, frame: type === "touchMove" ? last?.frame : undefined };
+  const startX = type === "touchMove" && last ? last.startX : x;
+  const startY = type === "touchMove" && last ? last.startY : y;
+  const finger: { x: number; y: number; startX: number; startY: number; frame: Frame | undefined } = {
+    x,
+    y,
+    startX,
+    startY,
+    frame: type === "touchMove" ? last?.frame : undefined,
+  };
   // The finger is down once the event is sent, and not before: a touch the kit refuses to send leaves none to lift.
   // One Chromium refuses leaves the finger where it was, or none when Chromium holds no finger.
   const send = async () => {
@@ -1792,7 +1805,8 @@ export const touchStep: BrowserCommand<[TouchStepOptions]> = async (ctx, step) =
   if (type === "touchMove" && last?.x === x && last.y === y) await acknowledged("touchStep", { type, x, y }, send, TOUCH_HANDLED_TIMEOUT_MS);
   else {
     // A move goes to the frame that handled the touchstart; a touchstart, or a move with no finger down, to the frame at the point.
-    const handler = await sendTouch("touchStep", page, session, { type, x, y }, finger.frame ? { frame: finger.frame } : { point: { x, y } }, send);
+    const slop = type === "touchMove" && last !== undefined && Math.hypot(x - startX, y - startY) <= TOUCH_SLOP_PX;
+    const handler = await sendTouch("touchStep", page, session, { type, x, y, ...(slop ? { slop: true } : {}) }, finger.frame ? { frame: finger.frame } : { point: { x, y } }, send);
     if (type === "touchStart") finger.frame = handler;
   }
 };

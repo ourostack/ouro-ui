@@ -40,6 +40,9 @@ import type { PageIssue } from "./size-check.ts";
 //                      below their shared ancestor, such as a "Jump to latest" button) paired with one that scrolls under it, on the axis their shared scrolling ancestor
 //                      scrolls, since that gap is the scroll position's, not the design's. Two that both scroll, or
 //                      both float, are still judged: only a floating-over-scrolling pair is skipped.
+//                      A surface part way through a finite animation or transition, or inside one that is, is left to the
+//                      settled frame: it is drawn on its way, not where it ends.
+//                      A surface whose centre another element covers is out of reach and isn't judged.
 //                      Modal contents and the page behind their backdrop are separate visual planes, not neighbors;
 //                      gaps within each plane are still judged.
 //
@@ -225,13 +228,26 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return boxes;
   };
+  // A surface whose centre another element covers (a sheet over the page behind it) is out of reach: a person judges what
+  // they can see and press. A modal's backdrop doesn't count: the page behind it is still judged as its own plane.
+  const covered = (el: Element, r: DOMRect) => {
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
+    if (clippingBoxes(el).some(({ rect: c, x: cx, y: cy }) => (cx && (x < c.left || x >= c.right)) || (cy && (y < c.top || y >= c.bottom)))) return false;
+    const top = document.elementFromPoint(x, y);
+    if (!top || el.contains(top) || top.contains(el)) return false;
+    const modal = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal';
+    return !el.closest(modal) && !top.closest(modal) && !top.matches("[data-ouro-backdrop], [data-ouro='backdrop']") && getComputedStyle(top).backgroundColor !== "rgba(0, 0, 0, 0)";
+  };
   const surfaces = [...document.body.querySelectorAll("*")].filter((el) => {
     if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || optedOut(el, "near-miss") || !drawn(el)) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= 16 && r.height >= 16 && isSurface(el);
+    return r.width >= 16 && r.height >= 16 && isSurface(el) && !covered(el, r);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
-  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal')]));
+  // A floating dialog or sheet is its own plane even when it is not modal: the page behind it is judged apart from it.
+  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"], [role="alertdialog"][aria-modal="true"], [data-ouro="sheet"], dialog:modal')]));
   const clips = new Map(surfaces.map((el) => [el, clippingBoxes(el)]));
   const hidden = new Map(surfaces.map((el) => {
     const r = rects.get(el)!;
@@ -253,6 +269,18 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const hiddenFrom = (a: Element, b: Element) => {
     const box = hidden.get(a);
     return box != null && !box.contains(b);
+  };
+  // A surface part way through a finite animation or transition, or inside one that is, is drawn where it is on its way,
+  // not where it ends: a menu's open transition passes within the minimum gap of its trigger. Its gaps are the settled
+  // frame's to judge.
+  const movingMemo = new Map<Element, boolean>();
+  const moving = (el: Element): boolean => {
+    const known = movingMemo.get(el);
+    if (known != null) return known;
+    const own = el.getAnimations().some((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime as number));
+    const result = own || (el.parentElement ? moving(el.parentElement) : false);
+    movingMemo.set(el, result);
+    return result;
   };
   const axes = [
     { axis: "x", start: "left", end: "right", sideStart: "top", sideEnd: "bottom" },
@@ -286,13 +314,27 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return false;
   };
   // A pair where one sits over a scroll area the other scrolls in (a "Jump to latest" button, a header pill over a
-  // picture that scrolls under it): their gap depends on scroll position, not a design gap, like a surface's own
-  // scrolling container's edge.
+  // picture that scrolls under it, or a fixed/scrolled-sticky bar over a scrolling page): their gap depends on scroll
+  // position, not a design gap, like a surface's own scrolling container's edge.
+  const pageScrolls = (axis: "x" | "y") => {
+    const root = document.scrollingElement!;
+    return axis === "x" ? root.scrollWidth > root.clientWidth : root.scrollHeight > root.clientHeight;
+  };
+  const pinsToPage = (el: Element, container: Element, axis: "x" | "y") => {
+    const scrolled = axis === "x" ? window.scrollX > 0 : window.scrollY > 0;
+    for (let n: Element | null = el; n && n !== container; n = n.parentElement) {
+      const pos = getComputedStyle(n).position;
+      if (pos === "fixed" || (pos === "sticky" && scrolled)) return true;
+    }
+    return false;
+  };
   const floatsOverScroll = (a: Element, b: Element, axis: "x" | "y") => {
     const container = nearestCommonAncestor(a, b);
     const aScrolls = container !== a && scrollsBetween(a, container, axis);
     const bScrolls = container !== b && scrollsBetween(b, container, axis);
-    return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container));
+    if ((aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container))) return true;
+    if (!pageScrolls(axis)) return false;
+    return pinsToPage(a, container, axis) !== pinsToPage(b, container, axis);
   };
   const apart = (a: Element, b: Element) => {
     const ra = outsideRect(a, b);
@@ -313,11 +355,11 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const near: { a: Element; b: Element; gap: number }[] = [];
   surfaces.forEach((a, i) => {
     for (const b of surfaces.slice(i + 1)) {
-      const gap = planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a) ? 0 : apart(a, b);
+      const gap = planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a) || moving(a) || moving(b) ? 0 : apart(a, b);
       if (gap) near.push({ a, b, gap });
     }
     const container = surfaces.filter((c) => c !== a && c.contains(a)).pop();
-    if (!container || planes.get(a) !== planes.get(container) || isControlPiece(container) || sameGroup(a, container) || hiddenFrom(a, container)) return;
+    if (!container || planes.get(a) !== planes.get(container) || isControlPiece(container) || sameGroup(a, container) || hiddenFrom(a, container) || moving(a) || moving(container)) return;
     const r = rects.get(a)!;
     const c = rects.get(container)!;
     const scrollX = scrollsBetween(a, container, "x");

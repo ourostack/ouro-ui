@@ -1,6 +1,6 @@
 "use client";
 
-import { Button as BaseButton } from "@base-ui/react/button";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { Fragment, isValidElement, useEffect, useRef, useState } from "react";
 import type {
   AnchorHTMLAttributes,
@@ -605,7 +605,7 @@ export function Button(props: ButtonProps): JSX.Element {
   const fade = cn("isolate transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out)", loading && "opacity-0");
   const content = (
     <>
-      <TouchTarget />
+      {TouchTarget({})}
       <span
         data-slot="button-label"
         data-ouro-label=""
@@ -678,7 +678,7 @@ export function Button(props: ButtonProps): JSX.Element {
   // A type that is not a button type would submit forms (the browser's default), so it renders "button".
   const type = buttonTypes.includes(typeProp as (typeof buttonTypes)[number]) ? (typeProp as (typeof buttonTypes)[number]) : "button";
   const button = (
-    <BaseButton
+    <NativeButton
       data-ouro-control="button"
       data-ouro-part="root"
       data-slot="button"
@@ -700,15 +700,10 @@ export function Button(props: ButtonProps): JSX.Element {
       aria-busy={loading || buttonProps["aria-busy"]}
       aria-describedby={reason.describedBy}
     >
-      {reason.note ? (
-        <>
-          {content}
-          {reason.note}
-        </>
-      ) : (
-        content
-      )}
-    </BaseButton>
+      {/* One shape whether or not the reason is shown, so the label stays mounted as the reason comes and goes. */}
+      {content}
+      {reason.note}
+    </NativeButton>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{button}</Tooltip> : button;
 }

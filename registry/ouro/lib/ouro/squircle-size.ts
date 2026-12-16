@@ -19,28 +19,45 @@ function watchSquircleHosts(): () => void {
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
+  const visit = (nodes: NodeList, fn: (element: Element) => void): void => {
+    const match = selector || "style,link[rel=stylesheet]";
+    nodes.forEach((node) => {
+      if (!(node instanceof Element)) return;
+      if (node.matches(match)) fn(node);
+      node.querySelectorAll(match).forEach(fn);
+    });
+  };
   const take = (element: Element) => sizes.observe(element);
+  const drop = (element: Element) => sizes.unobserve(element);
   const read = (): void => {
-    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
-    if (listed === selector) return;
-    document.querySelectorAll(listed).forEach(take);
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
+    if (!listed || listed === selector) return;
     selector = listed;
+    document.querySelectorAll(selector).forEach(take);
+    added.observe(document, { childList: true, subtree: true });
+    document.removeEventListener("load", onLoad, true);
+  };
+  // Images and frames fire load too; only a stylesheet link's can bring the list, so only it reads styles.
+  const onLoad = (event: Event): void => {
+    if ((event.target as Element).localName === "link") read();
   };
   const added = new MutationObserver((records) => {
-    if (!selector) read();
-    if (!selector) return;
-    for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) {
-        if (!(node instanceof Element)) continue;
-        if (node.matches(selector)) take(node);
-        node.querySelectorAll(selector).forEach(take);
+    for (const { addedNodes, removedNodes } of records) {
+      if (!selector) visit(addedNodes, read);
+      else {
+        visit(removedNodes, drop);
+        visit(addedNodes, take);
       }
     }
   });
   read();
-  added.observe(document, { childList: true, subtree: true });
+  if (!selector) {
+    added.observe(document.head ?? document.documentElement, { childList: true });
+    document.addEventListener("load", onLoad, true);
+  }
   return () => {
     added.disconnect();
     sizes.disconnect();
+    document.removeEventListener("load", onLoad, true);
   };
 }

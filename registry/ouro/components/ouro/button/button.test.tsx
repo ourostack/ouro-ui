@@ -80,6 +80,11 @@ const Star = (props: SVGProps<SVGSVGElement>) => (
 );
 
 describe("button branch", () => {
+  it("draws its touch target once, as its first child, in place", async () => {
+    const { button } = await render(<Button>Save</Button>);
+    expect(button.querySelectorAll("[data-ouro-touch-target]")).toHaveLength(1);
+    expect(button.firstElementChild?.hasAttribute("data-ouro-touch-target")).toBe(true);
+  });
   it("pauses its loading animation while hidden and resumes when shown", async () => {
     const { button } = await render(<div style={{ opacity: 0 }}><Button loading>Save</Button></div>);
     await expectHiddenSpinner(button.querySelector("svg")!, button.parentElement!);

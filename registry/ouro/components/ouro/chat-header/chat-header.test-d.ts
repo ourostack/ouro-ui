@@ -9,6 +9,7 @@ expectTypeOf<{
   title: "Crew";
   members: [{ name: "Ana Lind"; src: "/ana.jpg"; presence: "busy"; presenceLabel: "In a meeting"; note: "the captain"; idForColor: "u-1"; initials: "AL" }];
   avatar: "/crew.jpg";
+  size: "sm";
   subtitle: "Planning";
   actions: null;
   onBack: () => void;
@@ -35,3 +36,4 @@ expectTypeOf<{ title: "Crew"; members: []; level: 5 }>().not.toExtend<ChatHeader
 expectTypeOf<{ title: "Crew"; members: [{ name: "Ana"; presence: "dnd"; presenceLabel: "Busy" }] }>().not.toExtend<ChatHeaderProps>();
 // A presence needs the words it says.
 expectTypeOf<{ title: "Crew"; members: [{ name: "Ana"; presence: "busy" }] }>().not.toExtend<ChatHeaderProps>();
+expectTypeOf<{ title: "Crew"; members: []; size: "lg" }>().not.toExtend<ChatHeaderProps>();
