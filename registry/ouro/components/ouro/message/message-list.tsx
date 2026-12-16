@@ -2752,6 +2752,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       });
     };
     const rest = () => {
+      // Stryker disable next-line CallExpression: a stale restFrame left running still checks turning() and re-arms rest() without paying.
       cancelAnimationFrame(restFrame);
       restDue = performance.now() + WHEEL_REST;
       // Still turning, coalesce onto one active timer until both wheelScrolling and the 2 * wheelGap burst window finish.

@@ -1422,6 +1422,35 @@ describe("MessageList arrival", () => {
       fakeNow += 120;
       vi.advanceTimersByTime(120);
       await expect.poll(() => content.style.translate).toBe("");
+
+      // When a trusted native scroll marks wheelScrolling and no scrollend arrives, onRestTimer keeps the carry
+      // held until WHEEL_GAP (320ms) elapses after the last scroll, then clears wheelScrolling and pays it.
+      if ("onscrollend" in scroller) {
+        const blockScrollEnd = (e: Event) => e.stopImmediatePropagation();
+        scroller.addEventListener("scrollend", blockScrollEnd, true);
+        try {
+          fakeNow += 1_000;
+          scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+          const secondRow = host.querySelector<HTMLElement>("#w1")!;
+          secondRow.style.height = "160px";
+          await expect.poll(() => content.style.translate).not.toBe("");
+          const nativeScroll = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+          scroller.scrollTop -= 10;
+          await nativeScroll;
+          // At 100ms (past WHEEL_REST=80ms, still within WHEEL_GAP=320ms), wheelScrolling stays true and holds translate.
+          fakeNow += 100;
+          vi.advanceTimersByTime(80);
+          await frames(2);
+          expect(content.style.translate).not.toBe("");
+          // At 400ms (past WHEEL_GAP=320ms), onRestTimer clears wheelScrolling and pays the carry.
+          fakeNow += 300;
+          vi.advanceTimersByTime(80);
+          await frames(2);
+          expect(content.style.translate).toBe("");
+        } finally {
+          scroller.removeEventListener("scrollend", blockScrollEnd, true);
+        }
+      }
     } finally {
       globalThis.setTimeout = fakeSetTimeout;
       vi.useRealTimers();
