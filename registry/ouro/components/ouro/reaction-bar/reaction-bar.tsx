@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -206,9 +207,13 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
     onReactionClick,
     items,
     onAddReaction,
+    ref,
     ...rest
   } = props;
   const id = useId();
+  const bar = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion();
+  useGlide(bar, reduced);
   const given: readonly (Reaction | CatalogueReaction)[] = reactions ?? [];
   const base = (catalogue ? given.map((reaction) => fromCatalogue(reaction, catalogue)) : given) as readonly Reaction[];
   const settled = useOptimisticAction<readonly Reaction[]>(base, { describe: describeError });
@@ -274,6 +279,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             <Badge
               data-ouro-control="reaction-bar"
               data-ouro-part={counted ? "reaction" : "quick"}
+              data-glide={`:${reaction.key}`}
               {...look}
               aria-pressed={reaction.mine === true}
               aria-describedby={[described, reasoned && reasonId].filter(Boolean).join(" ") || undefined}
@@ -292,7 +298,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             </Badge>
           </Tooltip>
         ) : (
-          <Badge key={reaction.key} {...look}>
+          <Badge key={reaction.key} data-glide={`:${reaction.key}`} {...look}>
             {emoji}
             {name}
             {count}
@@ -306,6 +312,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
           <Badge
             data-ouro-control="reaction-bar"
             data-ouro-part="more"
+            data-glide="more"
             tone="secondary"
             variant="soft"
             icon={AddReactionIcon}
@@ -330,6 +337,11 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   return (
     <div
       {...rest}
+      ref={(node) => {
+        bar.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as { current: HTMLDivElement | null }).current = node;
+      }}
       role="group"
       aria-label={label}
       aria-busy={settled.pending || undefined}
@@ -349,6 +361,49 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
       )}
     </div>
   );
+}
+
+/**
+ * Glides the bar's reactions from where they were to where a change puts them: each button's box eases from its
+ * old size and place, so a reaction that gains a count or arrives in front moves the ones after it continuously
+ * instead of in one frame. With reduced motion they take their new place at once.
+ */
+function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void {
+  type Box = { left: number; top: number; width: number; part: string | undefined };
+  const last = useRef(new Map<string, Box>());
+  const ours = useRef(new WeakSet<Animation>());
+  useLayoutEffect(() => {
+    const own = bar.current;
+    if (!own) return;
+    const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
+    // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
+    for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
+    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: item.offsetWidth, part: item.dataset.ouroPart });
+    const style = getComputedStyle(own);
+    const duration = parseDuration(style.getPropertyValue("--ouro-duration-base"));
+    const easing = style.getPropertyValue("--ouro-ease-out").trim() || "ease-out";
+    const before = last.current;
+    const next = new Map(items.map((item) => [item.dataset.glide!, read(item)]));
+    last.current = next;
+    if (reduced || duration <= 0) return;
+    const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
+    const staying = items.flatMap((item) => {
+      const old = before.get(item.dataset.glide!);
+      return old ? [{ item, old, now: next.get(item.dataset.glide!)! }] : [];
+    });
+    // Widths first, so the position read next is the one the glide starts from.
+    for (const { item, old, now } of staying) if (Math.abs(old.width - now.width) >= 0.5) run(item, [{ width: `${old.width}px` }, { width: `${now.width}px` }]);
+    for (const { item, old } of staying) {
+      const dx = old.left - item.offsetLeft;
+      const dy = old.top - item.offsetTop;
+      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) run(item, [{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }]);
+    }
+  });
+}
+
+function parseDuration(value: string): number {
+  const text = value.trim();
+  return text.endsWith("ms") ? Number.parseFloat(text) : text.endsWith("s") ? Number.parseFloat(text) * 1000 : 0;
 }
 
 /** The reactions with the person's reaction to `reaction` made `mine` or not; a list that already says so comes back as it is, so a change stays right when the app updates its list first. */
