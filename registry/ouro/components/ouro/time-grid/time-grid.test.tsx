@@ -2619,6 +2619,23 @@ describe("TimeGrid", () => {
     expect(hours).toContain("10 AM");
   });
 
+  it("hides an hour only where the now label would cover it at the hour drawn", async () => {
+    const read = (grid: HTMLElement) => [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    // At 5 rem/hour, 1 rem is 12 minutes: 8:41 (19 min before 9 AM) keeps 9 AM, while 8:48 (12 min) hides it.
+    const { grid, rerender } = await render({ view: "day", now: at(12, "08:41"), hourHeight: 5 });
+    expect(read(grid)).toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:48"), hourHeight: 5 });
+    expect(read(grid)).not.toContain("9 AM");
+    // A non-positive hourHeight falls back to the default 3 rem/hour (20 min window), hiding 9 AM at 8:41 while keeping 8 AM.
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: 0 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: -1 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+  });
+
   it("lays its header, row of whole days and body out in one column per day after the hours", async () => {
     const { grid } = await render({ events: everyDay });
     const tracks = (element: Element) => getComputedStyle(element).gridTemplateColumns.split(" ").length;
