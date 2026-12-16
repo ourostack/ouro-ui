@@ -84,8 +84,9 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         const element = target instanceof Element ? target : target.parentElement;
         if (attributeName === paused) return false;
         if (attributeName === "inert") return true;
-        if (element!.closest("[inert]")) return false;
-        return element!.tagName === "STYLE" || (type !== "characterData" && affectsLiveIcon(element));
+        // A text node that has left the page has no element to read.
+        if (!element || element.closest("[inert]")) return false;
+        return element.tagName === "STYLE" || (type !== "characterData" && affectsLiveIcon(element));
       };
       if (records.some(hit)) schedule();
     });
