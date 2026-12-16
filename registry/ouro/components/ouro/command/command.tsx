@@ -1471,6 +1471,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         if (typeof ResizeObserver === "undefined") return fit();
         if (afterLayout) return;
         const once: ResizeObserver = new ResizeObserver(() => {
+          // Stryker disable next-line CallExpression: the box's next resize also reaches the watch observer, whose fit is the same one, so an observer left connected repeats it without a visible change.
           once.disconnect();
           afterLayout = undefined;
           fit();

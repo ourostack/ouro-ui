@@ -89,6 +89,28 @@ describe("Command rows", () => {
     await expect.poll(() => reads).toBeGreaterThan(0);
   });
 
+  it("waits on one observer for any number of resizes before the page lays out", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+    const Real = ResizeObserver;
+    let made = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          made++;
+        }
+      },
+    );
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(made).toBe(1);
+  });
+
   it("fits a window resize inside the listener where there is no ResizeObserver", async () => {
     await page.viewport(1280, 520);
     await show(40, true);
