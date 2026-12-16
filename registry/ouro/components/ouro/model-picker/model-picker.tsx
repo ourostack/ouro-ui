@@ -444,8 +444,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         // Stryker disable next-line ConditionalExpression,BlockStatement,LogicalOperator: only measures the row, for the side checked in the browser tests.
         if (next && row) {
           const { left, right } = row.getBoundingClientRect();
-          // Stryker disable next-line EqualityOperator: a row exactly midway has room on both sides, so either is right.
-          // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: which side has room is decided by layout, and the browsers the mutation run uses move a list that has no room to the other side by themselves; the sides are checked in the browser tests.
+          // Stryker disable next-line EqualityOperator,ConditionalExpression,StringLiteral,ArithmeticOperator: a row exactly midway has room on both sides, and which side has room is decided by layout, and the browsers the mutation run uses move a list that has no room to the other side by themselves; the sides are checked in the browser tests.
           setSide(left > row.ownerDocument.documentElement.clientWidth - right ? "left" : "right");
         }
         setOpen(next);
