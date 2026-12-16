@@ -527,6 +527,16 @@ describe("ModelPicker search", () => {
     expect(await sideOf("start")).toBe("right");
     expect(await sideOf("end")).toBe("left");
   });
+  it("hides the focus guards beside a row's list from screen readers when they are given a role, now or later", async () => {
+    const two: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
+    const { trigger } = await render(<ModelPicker label="Model" models={two} defaultValue="m0" />);
+    await open(trigger());
+    await openRow("model");
+    const guards = () => [...document.querySelectorAll<HTMLElement>('[data-slot="model-picker-guards"] [data-base-ui-focus-guard]')];
+    expect(guards().length).toBeGreaterThan(0);
+    for (const guard of guards()) guard.setAttribute("role", "button");
+    await expect.poll(() => guards().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden")])).toEqual(guards().map(() => [null, "true"]));
+  });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
     await open(trigger());

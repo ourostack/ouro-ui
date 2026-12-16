@@ -396,6 +396,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
 
 /** Hides from screen readers the focus guards Base UI gives a role in this holder, now and as they come. */
 function hideGuardRoles(holder: HTMLSpanElement | null): (() => void) | undefined {
+  // Stryker disable next-line ConditionalExpression,BlockStatement: React calls the ref with null only when its cleanup is not used, so the holder is always there.
   if (!holder) return undefined;
   const hide = () => {
     for (const guard of holder.querySelectorAll("[data-base-ui-focus-guard][role]")) {
@@ -406,6 +407,7 @@ function hideGuardRoles(holder: HTMLSpanElement | null): (() => void) | undefine
   const observer = new MutationObserver(hide);
   // Base UI mounts a guard without a role and gives it one a render later, so a change of role is all to watch for.
   observer.observe(holder, { subtree: true, attributeFilter: ["role"] });
+  // Stryker disable next-line ArrowFunction: letting go of the observer on a holder that is leaving has no effect to see.
   return () => observer.disconnect();
 }
 
@@ -444,7 +446,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         // Stryker disable next-line ConditionalExpression,BlockStatement,LogicalOperator: only measures the row, for the side checked in the browser tests.
         if (next && row) {
           const { left, right } = row.getBoundingClientRect();
-          // Stryker disable next-line EqualityOperator,ConditionalExpression,StringLiteral,ArithmeticOperator: a row exactly midway has room on both sides, and which side has room is decided by layout, and the browsers the mutation run uses move a list that has no room to the other side by themselves; the sides are checked in the browser tests.
+          // Stryker disable next-line EqualityOperator,ConditionalExpression,StringLiteral,ArithmeticOperator,CallExpression: a row exactly midway has room on both sides, and which side has room is decided by layout, and the browsers the mutation run uses move a list that has no room to the other side by themselves; the sides are checked in the browser tests.
           setSide(left > row.ownerDocument.documentElement.clientWidth - right ? "left" : "right");
         }
         setOpen(next);
