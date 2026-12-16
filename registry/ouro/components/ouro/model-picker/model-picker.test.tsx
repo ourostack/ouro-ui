@@ -461,6 +461,14 @@ describe("ModelPicker search", () => {
     expect(search()).not.toBeNull();
   });
 
+  it("keeps the list the height it opened at while typing filters it", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
+    await open(trigger());
+    const opened = getComputedStyle(popup()!).height;
+    await userEvent.type(search()!, "zzzz");
+    expect(popup()!.style.minHeight).toBe(opened);
+  });
+
   it("shows the search from the searchFrom it is given, and never with Infinity", async () => {
     const early = await render(<ModelPicker label="Model" models={providers.slice(0, 1)} defaultValue="opus" searchFrom={2} />);
     await open(early.trigger());
@@ -618,6 +626,14 @@ describe("ModelPicker more models", () => {
     { value: "z", name: "Zed (rarely)", more: true },
     { value: "y", name: "Yak (rarely)", more: true },
   ];
+
+  it("sets the More models row in from the models' edge", async () => {
+    const { trigger } = await render(<Kept models={list} start="a" onPick={vi.fn()} />);
+    await open(trigger());
+    const row = parseFloat(getComputedStyle(rowFor("more-models")!).paddingInlineStart);
+    const first = parseFloat(getComputedStyle(popup()!.querySelector('[role="menuitemradio"]')!).paddingInlineStart);
+    expect(row).toBeGreaterThan(first);
+  });
 
   it("keeps the models marked more under a More models row, and lists them once the chosen one is among them", async () => {
     const picked = vi.fn();

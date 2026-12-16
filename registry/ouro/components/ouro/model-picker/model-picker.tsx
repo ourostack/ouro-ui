@@ -465,6 +465,7 @@ function Submenu({ marks, label, value, sheet, backLabel, className, filter, onP
         // A mouse's press that lands after its hover has opened the list would close it again in WebKit: a press opens it.
         onClick={() => {
           onPress?.();
+          // Stryker disable next-line BooleanLiteral: the hover has opened the list by the time a mouse presses in Chromium; the press matters in WebKit, which the mutation run does not use.
           setOpen(true);
         }}
       >
