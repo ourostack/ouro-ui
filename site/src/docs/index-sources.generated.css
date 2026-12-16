@@ -44,7 +44,6 @@
 @source not "../../../registry/ouro/census";
 @source not "../../../registry/ouro/check";
 @source not "../../../registry/ouro/e2e";
-@source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
@@ -60,7 +59,6 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-provider.tsx";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
-@source not "../../../registry/ouro/lib/ouro/press-origin.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/toast.ts";
