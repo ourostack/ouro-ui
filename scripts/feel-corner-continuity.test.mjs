@@ -377,6 +377,100 @@ for (const scale of SCALES) {
       assert.match(ultraLowIndicator.result.unmeasured.cornerShadowCutoff, /no visible shadow/);
     });
 
+    test(`multi-target completeness: unmeasured requested card blocks clean zero, real findings are preserved alongside gaps, and intentional skips stay clean at ${scale}x`, async () => {
+      // 1. [valid measured card, out-of-bounds card] MUST NOT pass as clean `0`.
+      const intact = await renderFixture(
+        "completeness-valid-plus-oob",
+        scale,
+        `<div id="target" style="width:176px;height:108px;border-radius:18px;background:#ffffff;box-shadow:0 6px 20px rgba(0,0,0,0.28)"></div>`,
+      );
+      const oobTarget = {
+        id: "fixture#oob",
+        box: { x: 260, y: 180, width: 120, height: 100 },
+        radii: 18,
+        scale,
+        checks: { shadow: true, border: false },
+      };
+      const validPlusOob = measureCornerContinuity(intact.pixels, [
+        { ...intact.target, checks: { shadow: true, border: false } },
+        oobTarget,
+      ]);
+      assert.equal(validPlusOob.measures.cornerShadowCutoff, undefined, "clean 0 must be withheld when a requested target was skipped");
+      assert.match(validPlusOob.unmeasured.cornerShadowCutoff, /1 of 2 requested targets unmeasured.*fixture#oob.*outside image bounds/);
+      assert.equal(validPlusOob.completeness.cornerShadowCutoff.complete, false);
+      assert.equal(validPlusOob.completeness.cornerShadowCutoff.requestedTargets, 2);
+      assert.equal(validPlusOob.completeness.cornerShadowCutoff.measuredTargets, 1);
+      assert.equal(validPlusOob.completeness.cornerShadowCutoff.unmeasuredTargets, 1);
+      assert.deepEqual(validPlusOob.completeness.cornerShadowCutoff.unmeasuredTargetIds, ["fixture#oob"]);
+
+      // 2. [broken clipped card, out-of-bounds card] MUST preserve real findings AND report the completeness gap.
+      const broken = await renderFixture(
+        "completeness-broken-plus-oob",
+        scale,
+        `<div style="overflow:hidden;padding:6px">
+           <div id="target" style="width:176px;height:108px;border-radius:18px;background:#ffffff;box-shadow:0 4px 18px rgba(0,0,0,0.38)"></div>
+         </div>`,
+      );
+      const brokenPlusOob = measureCornerContinuity(broken.pixels, [
+        { ...broken.target, checks: { shadow: true, border: false } },
+        oobTarget,
+      ]);
+      assert.ok((brokenPlusOob.measures.cornerShadowCutoff ?? 0) >= 2, "real findings must remain visible alongside gaps");
+      assert.ok(brokenPlusOob.findings.length >= 2);
+      assert.match(brokenPlusOob.unmeasured.cornerShadowCutoff, /1 of 2 requested targets unmeasured.*fixture#oob/);
+      assert.equal(brokenPlusOob.completeness.cornerShadowCutoff.complete, false);
+
+      // 3. Intentional skip via `checks: { border: false }` on borderless card allows mixed batch to pass cleanly.
+      const bordered = await renderFixture(
+        "completeness-bordered",
+        scale,
+        `<div id="target" style="width:176px;height:108px;border-radius:18px;background:#ffffff;border:1.5px solid #8a94a6;box-shadow:0 6px 20px rgba(0,0,0,0.28)"></div>`,
+      );
+      const mixedWithIntentionalSkip = measureCornerContinuity(bordered.pixels, [
+        { ...bordered.target, id: "fixture#bordered" },
+        { ...bordered.target, id: "fixture#intentional-no-border", checks: { shadow: true, border: false } },
+      ]);
+      assert.equal(mixedWithIntentionalSkip.measures.cornerShadowCutoff, 0);
+      assert.equal(mixedWithIntentionalSkip.measures.cornerBorderGap, 0);
+      assert.deepEqual(mixedWithIntentionalSkip.unmeasured, {});
+      assert.equal(mixedWithIntentionalSkip.completeness.cornerBorderGap.complete, true);
+      assert.equal(mixedWithIntentionalSkip.completeness.cornerBorderGap.requestedTargets, 1);
+      assert.equal(mixedWithIntentionalSkip.completeness.cornerBorderGap.intentionallySkippedTargets, 1);
+
+      // 4. Optional coverage allows absent ink to skip intentionally, while hard out-of-bounds errors STILL fail completeness.
+      const optionalOob = measureCornerContinuity(intact.pixels, [
+        { ...intact.target, checks: { shadow: true, border: false } },
+        { ...oobTarget, coverage: "optional" },
+      ]);
+      assert.equal(optionalOob.measures.cornerShadowCutoff, undefined);
+      assert.equal(optionalOob.completeness.cornerShadowCutoff.complete, false);
+      // When every target explicitly disables border via `checks.border = false`, both measures and unmeasured omit border.
+      assert.equal(optionalOob.measures.cornerBorderGap, undefined);
+      assert.equal(optionalOob.unmeasured.cornerBorderGap, undefined);
+      assert.equal(optionalOob.completeness.cornerBorderGap.requestedTargets, 0);
+      assert.equal(optionalOob.completeness.cornerBorderGap.intentionallySkippedTargets, 2);
+      assert.equal(optionalOob.completeness.cornerBorderGap.complete, false);
+
+      // When all enabled `"optional"` targets lack visible border ink dynamically, `unmeasured.cornerBorderGap` IS populated.
+      const allOptionalNoBorder = measureCornerContinuity(intact.pixels, [
+        { ...intact.target, coverage: "optional" },
+      ]);
+      assert.equal(allOptionalNoBorder.measures.cornerShadowCutoff, 0);
+      assert.equal(allOptionalNoBorder.measures.cornerBorderGap, undefined);
+      assert.match(allOptionalNoBorder.unmeasured.cornerBorderGap, /do not both draw a visible border/);
+      assert.equal(allOptionalNoBorder.completeness.cornerBorderGap.intentionallySkippedTargets, 1);
+
+      // 5. `requireAllCorners: true` rejects a target where any requested corner failed to measure (e.g. radius 0 on one corner).
+      const partialCorners = measureCornerContinuity(
+        intact.pixels,
+        [{ ...intact.target, radii: { tl: 18, tr: 0, br: 18, bl: 18 }, checks: { shadow: true, border: false } }],
+        { requireAllCorners: true },
+      );
+      assert.equal(partialCorners.measures.cornerShadowCutoff, undefined);
+      assert.match(partialCorners.unmeasured.cornerShadowCutoff, /only 3 of 4 requested corners measured/);
+      assert.equal(partialCorners.completeness.cornerShadowCutoff.complete, false);
+    });
+
     test(`PNG convenience helper measures from a saved screenshot file at ${scale}x`, async () => {
       const { png, target } = await renderFixture(
         "png-helper-check",
