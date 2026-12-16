@@ -3,6 +3,7 @@
 import { Children, useCallback, useLayoutEffect, useRef, type FocusEvent, type JSX, type ReactNode } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props for {@link ThreadLayout}. */
@@ -109,6 +110,24 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
     // No heading, or one that cannot take focus: the pane itself.
     if (document.activeElement !== heading) pane.current!.focus();
   }, [open]);
+  // A thread that opens beside the conversation widens from nothing, so the conversation narrows over the same frames
+  // instead of in one; in a box so narrow that the thread takes all of it, the conversation is hidden and nothing widens.
+  const reduced = useReducedMotion();
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    const box = pane.current?.nextElementSibling;
+    if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
+    const style = getComputedStyle(box);
+    const token = style.getPropertyValue("--ouro-duration-base").trim();
+    const duration = token.endsWith("ms") ? Number.parseFloat(token) : token.endsWith("s") ? Number.parseFloat(token) * 1000 : 0;
+    if (duration <= 0) return;
+    box.animate(
+      [{ maxWidth: "0px", overflow: "hidden" }, { maxWidth: `${box.offsetWidth}px`, overflow: "hidden" }],
+      { duration, easing: style.getPropertyValue("--ouro-ease-out").trim() || "ease-out" },
+    );
+  }, [open, reduced]);
   const remember = (event: FocusEvent<HTMLElement>) => void (lastFocused.current = event.target);
 
   // The conversation's display is set only by the container query, and its layout by the element
