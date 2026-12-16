@@ -728,3 +728,112 @@ test("the page probe never searches through the document itself, so a test that 
   assert.ok(probe.includes("querySelectorAll"));
   assert.doesNotMatch(probe, /\bdocument\.querySelectorAll|\bdoc\.querySelectorAll/);
 });
+
+test("the page probe reads geometry through the host window's Element.prototype so test-frame watchLayoutReads() cannot see it (#4999)", () => {
+  const source = readFileSync(new URL("./stall-reporter.mts", import.meta.url), "utf8");
+  const probe = source.slice(source.indexOf("async function probePage"), source.indexOf("const messageOf"));
+  assert.match(probe, /Element\.prototype\.getBoundingClientRect/);
+  assert.match(probe, /getOwnPropertyDescriptor\(Element\.prototype,\s*"clientWidth"\)/);
+  assert.doesNotMatch(probe, /\belement\.getBoundingClientRect\(/);
+  assert.doesNotMatch(probe, /\bdoc\.documentElement\.clientWidth\b/);
+});
+
+test("browserPageSources limits the lookup to one project when asked, and keeps every project otherwise (#4999)", () => {
+  const chromePage = fakePage("/a", healthy);
+  const webkitPage = fakePage("/b", healthy);
+  const vitest = {
+    projects: [
+      { name: "ouro-chromium (chromium)", browser: { provider: { pages: new Map([["s1", chromePage]]) } } },
+      { name: "ouro-webkit (webkit)", browser: { provider: { pages: new Map([["s2", webkitPage]]) } } },
+    ],
+  };
+  assert.deepEqual(
+    browserPageSources(vitest, "ouro-webkit (webkit)").map((source) => [source.label, source.page]),
+    [["ouro-webkit (webkit)", webkitPage]],
+  );
+  assert.equal(browserPageSources(vitest).length, 2);
+});
+
+test("StallReporter scopes a slow-test page probe to that test's own project so sibling projects are not touched (#4999)", async () => {
+  const probedProjects = [];
+  const writes = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk) => {
+    writes.push(String(chunk));
+    return true;
+  };
+  const reporter = new StallReporter({
+    warnAfter: 1e9,
+    failAfter: 1e9,
+    intervalMs: 5,
+    pages: (_vitest, project) => {
+      probedProjects.push(project);
+      return [{ label: project ?? "all", page: fakePage("/slow", healthy) }];
+    },
+    exit: () => {},
+  });
+  try {
+    reporter.onInit({ config: { root: "/repo" } });
+    reporter.onTestRunStart([specOf("a.test.tsx")]);
+    const webkitCase = {
+      id: "webkit-slow",
+      fullName: "A > slow",
+      module: { moduleId: "/repo/a.test.tsx", project: { name: "ouro-webkit (webkit)", config: { testTimeout: 100 } } },
+      options: { timeout: 100 },
+    };
+    reporter.onTestCaseReady(webkitCase);
+    await until(() => probedProjects.length > 0, 2_000);
+  } finally {
+    reporter.onTestRunEnd();
+    process.stderr.write = write;
+  }
+  assert.deepEqual(probedProjects, ["ouro-webkit (webkit)"]);
+});
+
+test("readPageStates probes Chromium through CDP Runtime.evaluate without calling page.evaluate, and falls back when CDP is unavailable (#4999)", async () => {
+  let evaluateCalls = 0;
+  let detached = 0;
+  const sent = [];
+  const cdpPage = {
+    url: () => "http://localhost:63315/cdp",
+    evaluate: async () => {
+      evaluateCalls++;
+      return healthy;
+    },
+    context: () => ({
+      newCDPSession: async () => ({
+        send: async (method, params) => {
+          sent.push({ method, params });
+          return { result: { value: { ...healthy, scene: "host: 0 dialog(s) [], focus on body, 0 running animation(s), 1280px wide" } } };
+        },
+        on: () => {},
+        detach: async () => {
+          detached++;
+        },
+      }),
+    }),
+  };
+  const webkitPage = {
+    url: () => "http://localhost:63315/webkit",
+    evaluate: async () => healthy,
+    context: () => ({
+      newCDPSession: async () => {
+        throw new Error("CDP only on Chromium");
+      },
+    }),
+  };
+  const states = await readPageStates([
+    { label: "ouro-chromium", page: cdpPage },
+    { label: "ouro-webkit", page: webkitPage },
+  ]);
+  assert.equal(evaluateCalls, 0);
+  assert.equal(detached, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, "Runtime.evaluate");
+  assert.equal(sent[0].params.awaitPromise, true);
+  assert.equal(sent[0].params.returnByValue, true);
+  assert.equal(states[0].kind, "read");
+  assert.equal(states[0].path, "/cdp");
+  assert.equal(states[1].kind, "read");
+  assert.equal(states[1].path, "/webkit");
+});

@@ -6,14 +6,53 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
+import { launchBrowser } from "../chromium-launch.mjs";
 
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("dealUnits gives each unit exactly one shard, heaviest first to the lightest, so no shard is more than one page over the mean", () => {
+    const weights: Record<string, number> = { "/a": 471, "/b": 382, "/c": 379, "/d": 120, "/e": 100, "/f": 60, "/g": 30, "/h": 10, "/i": 5 };
+    const units = Object.keys(weights).flatMap((page) => [1, 2, 3, 4].map(() => ({ page })));
+    const dealt = dealUnits(units, weights, 5);
+    assert.equal(dealt.length, units.length);
+    assert.ok(dealt.every((shard) => Number.isInteger(shard) && shard >= 0 && shard < 5));
+    const load = [0, 0, 0, 0, 0];
+    units.forEach((unit, i) => (load[dealt[i]!]! += weights[unit.page]!));
+    const mean = load.reduce((a, b) => a + b) / 5;
+    assert.ok(Math.max(...load) - mean <= Math.max(...Object.values(weights)), `shard loads ${load}`);
+    assert.deepEqual(dealUnits(units, weights, 5), dealt);
+  });
+
+  test("dealUnits weighs a page it has no time for at the median of those it has, and with no times at all deals by count", () => {
+    const known = dealUnits([{ page: "/x" }, { page: "/new" }, { page: "/y" }], { "/x": 10, "/y": 30 }, 2);
+    assert.deepEqual(known, [0, 0, 1]);
+    const unknown = dealUnits([1, 2, 3, 4].map(() => ({ page: "/p" })), {}, 2);
+    assert.deepEqual(unknown, [0, 1, 0, 1]);
+  });
+
+  test("dealUnits scales a unit by its own weight, so heavy inpAt visits spread across even shard counts instead of landing on one parity", async () => {
+    const units = ["/a", "/b", "/c", "/d"].flatMap((page) => [{ page, weight: 5 }, { page, weight: 1 }]);
+    const dealt = dealUnits(units, { "/a": 10, "/b": 10, "/c": 10, "/d": 10 }, 2);
+    const heavyPerShard = [0, 0];
+    units.forEach((unit, i) => {
+      if (unit.weight === 5) heavyPerShard[dealt[i]!]! += 1;
+    });
+    assert.deepEqual(heavyPerShard, [2, 2]);
+    // End-to-end in check(): two equal-weight pages at the inpAt size across 2 shards give each shard one light (inpAt) and one dark visit,
+    // and one page across two sizes isolates its heavy inpAt visit (1440x900 light) from the three lighter visits.
+    const folder = site("inp-balance", { "a.html": page("<h1>A</h1>"), "b.html": page("<h1>B</h1>") });
+    const options = { targets: [folder], sizes: [[1440, 900]] as [number, number][], themes: ["light", "dark"], config: { pageWeights: { "/a.html": 10, "/b.html": 10 } }, chromium, log: quiet };
+    const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir(`inp-balance-${k}`), shard: [k, 2] })));
+    assert.deepEqual(reports.map((report) => report.shots.map((shot) => shot.theme).sort()), [["dark", "light"], ["dark", "light"]]);
+    const single = { targets: [folder], pages: "/a.html", sizes: [[390, 844], [1440, 900]] as [number, number][], themes: ["light", "dark"], config: { pageWeights: { "/a.html": 10 } }, chromium, log: quiet };
+    const split = await Promise.all([1, 2].map((k) => check({ ...single, out: dir(`inp-solo-${k}`), shard: [k, 2] })));
+    assert.deepEqual(split.map((report) => report.shots.map((shot) => `${shot.width}x${shot.height} ${shot.theme}`).sort()), [["1440x900 light"], ["1440x900 dark", "390x844 dark", "390x844 light"]]);
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
@@ -48,6 +87,100 @@ describe("Ouro check", () => {
     } finally {
       await server.close();
     }
+  });
+
+  test("fails a page that never finishes by name within its deadline, closes its context and goes on to the next page", async () => {
+    const open: import("node:http").ServerResponse[] = [];
+    const server = createServer((request, response) => {
+      if (request.url === "/hang") {
+        // Never answered: the page's navigation cannot reach load.
+        open.push(response);
+        return;
+      }
+      response.setHeader("content-type", "text/html");
+      response.end(page("<h1>Fine</h1>"));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    const lines: string[] = [];
+    try {
+      const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, chromium, log: (line) => lines.push(line) });
+      const hung = result.findings.filter((f) => f.page === "/hang");
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 5 s, in opening the page"]]);
+      assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
+      assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
+      assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test("a page that hangs on a starved runner is unjudged, not a not-ready finding", async () => {
+    const open: import("node:http").ServerResponse[] = [];
+    const server = createServer((_request, response) => {
+      open.push(response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    const lines: string[] = [];
+    try {
+      const result = await check({ targets: [`${origin}/hang`], out: dir("hung-starved"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
+      assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
+      assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
+      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test("records a page whose screenshot times out as a named not-ready finding with diagnosis and goes on to the next page", async () => {
+    const folder = site("stalled-shot", { "stalled.html": page("<h1>Stalled</h1>"), "fine.html": page("<h1>Fine</h1>") });
+    const stalledChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().includes("/stalled.html") && shotOpts?.type === "jpeg") {
+                  throw Object.assign(
+                    new Error("page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded"),
+                    { name: "TimeoutError" },
+                  );
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("stalled-shot-out");
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out, sizes: [[390, 844]], themes: ["light"], chromium: stalledChromium, log: (line) => lines.push(line) });
+    assert.ok(existsSync(join(out, "report.json")), "report.json was written");
+    const stalled = result.findings.filter((f) => f.page === "/stalled.html");
+    assert.deepEqual(stalled.map((f) => [f.rule, f.gated]), [["not-ready", true]]);
+    assert.match(
+      stalled[0]!.detail,
+      /^stopped in taking a screenshot: page\.screenshot: Timeout 30000ms exceeded\. The page had \d+ running: .*\(eval=frame, cpu=\[[^\]]*renderer:.*, \d+ MB of memory free\)\.$/,
+    );
+    assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine.html")), lines.join("\n"));
+    assert.ok(result.shots.some((s) => s.page === "/fine.html"), "fine page completed and recorded its shot");
   });
 
   test("draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding", async () => {
@@ -132,7 +265,7 @@ describe("Ouro check", () => {
 
   // How many pure blue pixels a picture has, read in the browser.
   const bluePixels = async (file: string) => {
-    const reader = await chromium.launch({ executablePath: browser });
+    const reader = await launchBrowser(chromium, { executablePath: browser });
     try {
       const tab = await reader.newPage();
       return await tab.evaluate(async (src) => {
@@ -176,6 +309,59 @@ describe("Ouro check", () => {
     });
     const result = await check({ targets: [sliding], out: dir("sliding"), sizes: [[390, 844]], themes: ["light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(result.findings.map((f) => [f.rule, f.element]), [["overlap", 'p "Words under a label" × p "A label"']]);
+  });
+
+  test("settle skips paused and scroll-driven animations without burning the 2 s cap", async () => {
+    const launched = await chromium.launch({ headless: true, executablePath: browser, args: ["--use-mock-keychain", "--password-store=basic"] });
+    try {
+      const tab = await launched.newPage({ viewport: { width: 400, height: 300 } });
+      await tab.setContent(`
+        <style>
+          @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+          .scroller { overflow: auto; height: 40px; scroll-timeline: --s y; }
+          .paused { animation: fade 1s linear; animation-play-state: paused; }
+          .scroll { animation: fade 1s linear; animation-timeline: --s; }
+        </style>
+        <div class="scroller"><div style="height:200px"></div></div>
+        <p class="paused">Paused</p>
+        <p class="scroll">Scroll-driven</p>
+      `);
+      const count = await tab.evaluate(() => document.getAnimations().length);
+      assert.ok(count >= 2, `expected paused and scroll-driven animations, got ${count}`);
+      const started = performance.now();
+      await settle(tab);
+      assert.ok(performance.now() - started < 500, "settle waited for paused or scroll-driven animations");
+    } finally {
+      await launched.close();
+    }
+  });
+
+  test("schedules multiple sizes across the shared worker pool while keeping light before dark for dark-art", async () => {
+    const night = "@media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }";
+    const art = readFileSync(join(fixtures, "picture-960.png"));
+    const folder = site("pool-order", {
+      "a-slow.html": page('<h1>Slow</h1><p style="animation:hold 800ms linear">Hold</p><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}@keyframes hold { from { opacity: 0.9 } to { opacity: 1 } }</style>`),
+      "b-fast.html": page('<h1>Fast</h1><img src="/art.png" width="480" height="270" alt="A meadow">', `<style>${night}</style>`),
+    });
+    writeFileSync(join(folder, "art.png"), art);
+    const events: string[] = [];
+    const result = await check({
+      targets: [folder],
+      out: dir("pool-order"),
+      sizes: [[390, 844], [1440, 900]],
+      themes: ["light", "dark"],
+      config: { walk: false },
+      chromium,
+      log: (line) => events.push(line),
+    });
+    assert.deepEqual(
+      result.findings.filter((f) => f.rule === "dark-art").map((f) => `${f.page}@${f.width}`),
+      ["/a-slow.html@390", "/b-fast.html@390", "/a-slow.html@1440", "/b-fast.html@1440"],
+    );
+    // b-fast starts its next theme/size before a-slow finishes 390 light: no per-size barrier.
+    const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
+    const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
+    assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
@@ -413,4 +599,223 @@ describe("Ouro check", () => {
     assert.equal(merged.findings.filter((f) => f.closeUp).length, 40);
     assert.equal(merged.findings.filter((f) => f.box).length, 40);
   });
+
+  test("UNSETTLED and PAUSE_PAINT_ANIMATIONS ignore CSS scroll-driven animations while handling time-driven ones", async () => {
+    const html = page(
+      `<div class="frame"><div class="scroller"><div style="width:900px;height:20px">wide</div></div></div><div class="spin"></div>`,
+      `<style>
+        @keyframes shade { to { opacity: 1; } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .frame { position: relative; width: 200px; timeline-scope: --x; }
+        .scroller { overflow-x: auto; scroll-timeline: --x x; }
+        .frame::before { content: ""; position: absolute; inset: 0; opacity: 0; animation: shade linear both; animation-timeline: --x; }
+        .spin { width: 12px; height: 12px; animation: spin 60s linear infinite; }
+      </style>`,
+    );
+    const launched = await launchBrowser(chromium);
+    try {
+      const tab = await launched.newPage({ viewport: { width: 400, height: 300 } });
+      await tab.setContent(html);
+      const states = () => tab.evaluate(() => document.getAnimations().map((a) => [(a as CSSAnimation).animationName, a.playState, a.timeline === document.timeline]));
+      assert.deepEqual(await states(), [
+        ["shade", "running", false],
+        ["spin", "running", true],
+      ]);
+      const unsettled = (await tab.evaluate(UNSETTLED)) as string;
+      assert.match(unsettled, /^1 running: spin on div\.spin$/);
+      await tab.evaluate(PAUSE_PAINT_ANIMATIONS);
+      // Scroll-driven animation stays running untouched; infinite time-driven animation is cancelled until resume.
+      assert.deepEqual(await states(), [["shade", "running", false]]);
+      await tab.evaluate(RESUME_PAINT_ANIMATIONS);
+      assert.deepEqual(await states(), [
+        ["shade", "running", false],
+        ["spin", "running", true],
+      ]);
+    } finally {
+      await launched.close();
+    }
+  });
+
+  test("retries a page once in a fresh context when a screenshot freezes with eval=no-frame, rolling back partial findings cleanly", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("froze-shot-once", {
+      "other.html": page(`<p id="other">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+      "frozen.html": page(`<p id="p1">${prose} ${prose}</p><p id="p2">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+    });
+    let frozenShots = 0;
+    let frozenTabs = 0;
+    const freezingChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              let dead = false;
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().startsWith("http://") && tab.url().includes("/frozen.html") && shotOpts?.clip) {
+                  frozenShots++;
+                  // First close-up succeeds (leaving a finding with closeUp in `findings`), second freezes with eval=no-frame.
+                  if (frozenShots === 2) {
+                    dead = true;
+                    throw Object.assign(new Error("page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot"), { name: "TimeoutError" });
+                  }
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                if (dead && typeof fn === "string" && fn.includes("no-frame")) return Promise.resolve("no-frame");
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              const realGoto = tab.goto.bind(tab);
+              tab.goto = (async (url: string, gotoOpts?: Parameters<typeof tab.goto>[1]) => {
+                if (url.startsWith("http://") && url.includes("/frozen.html")) frozenTabs++;
+                return realGoto(url, gotoOpts);
+              }) as typeof tab.goto;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("froze-shot-once-out");
+    const lines: string[] = [];
+    const result = await check({
+      targets: [folder],
+      out,
+      sizes: [[1440, 900]],
+      themes: ["light"],
+      config: { measure: { "/**": "100 chars" }, skipPaint: { "/other.html": "test", "/frozen.html": "test" } },
+      measured: false,
+      chromium: freezingChromium,
+      log: (line) => lines.push(line),
+    });
+    assert.equal(frozenTabs, 2, "frozen page ran once more in a fresh context");
+    assert.ok(lines.some((line) => line.includes("/frozen.html") && line.includes("compositor froze") && line.includes("eval=no-frame")), lines.join("\n"));
+    assert.equal(result.findings.filter((f) => f.rule === "not-ready").length, 0);
+    const frozenFindings = result.findings.filter((f) => f.page === "/frozen.html");
+    assert.equal(frozenFindings.length, 2, "partial attempt-1 findings were rolled back before attempt 2");
+    assert.deepEqual(
+      frozenFindings.map((f) => f.closeUp),
+      ["findings/frozen-1.png", "findings/frozen-2.png"],
+    );
+    for (const f of frozenFindings) {
+      assert.ok(f.box && existsSync(join(out, f.closeUp!)), `close-up ${f.closeUp} exists`);
+    }
+    assert.equal(result.findings.filter((f) => f.page === "/other.html" && f.rule === "long-lines").length, 1, "sibling page's finding stays intact");
+  });
+
+  test("fails a page whose screenshot freezes with eval=no-frame a second time, leaving no dangling closeUp", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("froze-shot-twice", {
+      "stuck.html": page(`<p id="p1">${prose} ${prose}</p>`, "<style>main{max-width:none}</style>"),
+    });
+    let stuckTabs = 0;
+    const stuckChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().startsWith("http://") && tab.url().includes("/stuck.html") && shotOpts?.clip) {
+                  throw Object.assign(new Error("page.screenshot: Timeout 30000ms exceeded."), { name: "TimeoutError" });
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                if (typeof fn === "string" && fn.includes("no-frame")) return Promise.resolve("no-frame");
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              const realGoto = tab.goto.bind(tab);
+              tab.goto = (async (url: string, gotoOpts?: Parameters<typeof tab.goto>[1]) => {
+                if (url.startsWith("http://") && url.includes("/stuck.html")) stuckTabs++;
+                return realGoto(url, gotoOpts);
+              }) as typeof tab.goto;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("froze-shot-twice-out");
+    const result = await check({
+      targets: [folder],
+      out,
+      sizes: [[1440, 900]],
+      themes: ["light"],
+      config: { measure: { "/**": "100 chars" }, skipPaint: { "/stuck.html": "test" } },
+      measured: false,
+      chromium: stuckChromium,
+      log: quiet,
+    });
+    assert.equal(stuckTabs, 2, "retried once and stopped on second freeze");
+    const notReady = result.findings.filter((f) => f.rule === "not-ready");
+    assert.equal(notReady.length, 1);
+    assert.equal(notReady[0]!.gated, true);
+    assert.match(notReady[0]!.detail, /stopped in taking a screenshot: .*eval=no-frame/);
+    const longLines = result.findings.filter((f) => f.rule === "long-lines");
+    assert.equal(longLines.length, 1);
+    assert.equal(longLines[0]!.closeUp, undefined, "failed shoot() leaves no dangling closeUp pointing to a missing PNG");
+  });
+});
+
+test("a page's deadline does not count the time its scans wait for a slot behind other pages", async () => {
+  let release!: () => void;
+  const blocker = new Promise<void>((resolve) => (release = resolve));
+  let open = false;
+  const turns = async <T,>(work: () => Promise<T>): Promise<T> => {
+    if (!open) await blocker;
+    return work();
+  };
+  const clock = pageClock(turns);
+  const ran = clock.turn(async () => "scanned");
+  const timers: NodeJS.Timeout[] = [];
+  const hung = Symbol("hung");
+  const state = { done: false };
+  const deadline = pageDeadlineOf(clock, 200, hung, (timer) => timers.push(timer)).then((value) => ((state.done = true), value));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(state.done, false, "waiting for a slot spends none of the deadline");
+  assert.ok(clock.idled() >= 400);
+  open = true;
+  release();
+  assert.equal(await ran, "scanned");
+  assert.equal(await deadline, hung, "once the scan has its slot, the page's own time runs out");
+  const idle = clock.idled();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(clock.idled(), idle, "nothing counts as idle while no scan waits");
+  timers.forEach(clearTimeout);
+});
+
+test("scans past the slots wait their turn, one at a time, and a failed scan still frees its slot", async () => {
+  const turns = turnsOf(1);
+  const order: string[] = [];
+  const hold: Array<() => void> = [];
+  const first = turns(() => new Promise<void>((resolve) => { order.push("first"); hold.push(resolve); }));
+  const second = turns(async () => { order.push("second"); throw new Error("boom"); });
+  const third = turns(async () => { order.push("third"); });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(order, ["first"]);
+  hold[0]!();
+  await first;
+  await assert.rejects(second, /boom/);
+  await third;
+  assert.deepEqual(order, ["first", "second", "third"]);
+  await turns(async () => { order.push("fourth"); });
+  assert.equal(order.at(-1), "fourth");
 });

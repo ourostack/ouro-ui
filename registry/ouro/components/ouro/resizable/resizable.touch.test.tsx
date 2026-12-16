@@ -45,6 +45,15 @@ async function renderSplit(onLayout = vi.fn(), orientation: "horizontal" | "vert
 /** Whether a tap at (x, y) lands on `target`. */
 const hits = (target: Element, x: number, y: number) => target.contains(document.elementFromPoint(x, y));
 
+/** The handle's 1px line: its content box, inside the padding that holds its focus ring. */
+function lineOf(handle: HTMLElement) {
+  const rect = handle.getBoundingClientRect();
+  const style = getComputedStyle(handle);
+  const left = rect.left + parseFloat(style.paddingLeft);
+  const top = rect.top + parseFloat(style.paddingTop);
+  return { left, top, width: rect.right - parseFloat(style.paddingRight) - left, height: rect.bottom - parseFloat(style.paddingBottom) - top };
+}
+
 it.each([
   ["portrait", 390, 844],
   ["landscape", 844, 390],
@@ -52,7 +61,7 @@ it.each([
   await rotate(width, height);
   const { handle } = await renderSplit();
   const rect = handle.getBoundingClientRect();
-  expect(rect.width).toBe(1);
+  expect(lineOf(handle).width).toBe(1);
   const cx = rect.left + rect.width / 2;
   const cy = Math.min(rect.top + rect.height / 2, innerHeight / 2);
   expect(hits(handle, cx - 21, cy) && hits(handle, cx + 21, cy)).toBe(true);
@@ -62,7 +71,7 @@ it("resizes with a touch drag instead of scrolling the page", async () => {
   const { handle, onLayout } = await renderSplit();
   // Sideways is the handle's; up and down stays the page's.
   expect(getComputedStyle(handle).touchAction).toBe("pan-y");
-  const rect = handle.getBoundingClientRect();
+  const rect = lineOf(handle);
   // Start 15px beside the line, inside the touch target, and drag right and a little down.
   const x = rect.left + 15;
   const y = rect.top + 100;
@@ -76,7 +85,7 @@ it("resizes with a touch drag instead of scrolling the page", async () => {
 it("resizes a vertical split with a drag down, and leaves a sideways swipe to the page", async () => {
   const { handle, onLayout } = await renderSplit(vi.fn(), "vertical");
   expect(getComputedStyle(handle).touchAction).toBe("pan-x");
-  const rect = handle.getBoundingClientRect();
+  const rect = lineOf(handle);
   const x = rect.left + 100;
   const y = rect.top + 15;
   await commands.touchDrag({ from: [x, y], to: [x + 20, y + 60], steps: 10 });
@@ -130,7 +139,7 @@ it.each([
   ["stacked", "a page that scrolls", "vertical", true],
 ] as const)("gets the click of a tap made right after a fast drag of a handle between %s panels, on %s", async (_panels, _page, orientation, tall) => {
   const { handle, button, pressed, onLayout } = await renderSplitWithButton(orientation, tall);
-  const rect = handle.getBoundingClientRect();
+  const rect = lineOf(handle);
   const from: [number, number] = orientation === "horizontal" ? [rect.left + 10, rect.top + 150] : [rect.left + 250, rect.top + 10];
   const to: [number, number] = orientation === "horizontal" ? [from[0] - 100, from[1]] : [from[0], from[1] - 90];
   // What prevents the fling: the handle takes the drag's touch moves.
@@ -152,7 +161,7 @@ it.each([
 
 it("lets a vertical swipe that starts on the handle scroll the page, and leaves the sizes alone", async () => {
   const { handle, onLayout } = await renderSplit();
-  const rect = handle.getBoundingClientRect();
+  const rect = lineOf(handle);
   const x = rect.left + 15;
   const y = rect.top + 200;
   // Up, and a little sideways as a thumb goes: the browser takes it for a scroll and cancels the pointer.

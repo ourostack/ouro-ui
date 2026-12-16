@@ -8,6 +8,7 @@ import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 import { commands } from "../registry/ouro/lib/ouro/testing/commands.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+import { CHROMIUM_KEYCHAIN_ARGS } from "../scripts/chromium-launch.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const report = process.env.OURO_FEEL_LAYOUT_OUT;
@@ -34,10 +35,13 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(process.env.OURO_FEEL_CHROMIUM_PATH
-        ? { launchOptions: { executablePath: process.env.OURO_FEEL_CHROMIUM_PATH } }
-        : {}),
-      instances: [{ browser: "chromium" }],
+      provider: playwright({
+        launchOptions: {
+          ...(process.env.OURO_FEEL_BROWSER === "webkit" ? {} : { args: CHROMIUM_KEYCHAIN_ARGS }),
+          ...(process.env.OURO_FEEL_CHROMIUM_PATH ? { executablePath: process.env.OURO_FEEL_CHROMIUM_PATH } : {}),
+        },
+      }),
+      instances: [{ browser: process.env.OURO_FEEL_BROWSER === "webkit" ? "webkit" : "chromium" }],
       commands: { ...commands, beginFeelLayout: begin, recordFeelLayout: record },
     },
   },

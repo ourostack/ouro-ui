@@ -1,0 +1,1 @@
+- Fixed: `useMediaQuery` keeps its `MediaQueryList` for the whole task (dropped at the end of the task or on a window resize), not only until the next microtask, so a long task of renders asks `matchMedia` once a query.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { handOffFocus, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
@@ -184,13 +184,16 @@ describe("useFocusHandoff", () => {
 
   it("gives React nothing to undo for a detached element", () => {
     let ref!: ReturnType<typeof useFocusHandoff>;
-    function Probe({ report }: { report: (handoff: ReturnType<typeof useFocusHandoff>) => void }) {
-      report(useFocusHandoff());
+    function Probe() {
+      const handoff = useFocusHandoff();
+      useEffect(() => {
+        ref = handoff;
+      });
       return null;
     }
     const host = page("");
     const root = createRoot(host);
     roots.push(root);
-    return act(async () => root.render(<Probe report={(handoff) => (ref = handoff)} />)).then(() => expect(ref(null)).toBeUndefined());
+    return act(async () => root.render(<Probe />)).then(() => expect(ref(null)).toBeUndefined());
   });
 });

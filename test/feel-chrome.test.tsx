@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
+import { Badge } from "../registry/ouro/components/ouro/badge/badge";
+import { Button } from "../registry/ouro/components/ouro/button/button";
+import { PaneHeader } from "../registry/ouro/components/ouro/pane-header/pane-header";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
+import { Toolbar } from "../registry/ouro/components/ouro/toolbar/toolbar";
 import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
@@ -10,7 +14,7 @@ import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-g
 import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, pressOpener, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
 
 const waitOptions = { timeout: 10_000, interval: 20 };
 
@@ -29,6 +33,11 @@ function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = n
 // A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
 async function scrollSettled(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(resolve));
+  // A scroll can start finite transitions (a sticky header's colours); the check reads their final colours, so they end now
+  // instead of in real time, as an opened popup's do.
+  for (const animation of document.getAnimations()) {
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
   await vi.waitFor(() => {
     const running = document.getAnimations().some((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
@@ -40,6 +49,7 @@ async function scrollSettled(): Promise<void> {
 async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
   const panes = readingPanes(scope, pagePanes);
   const positions = panes.map((pane) => pane.scrollTop);
+  let restored = false;
   try {
     for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
       for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
@@ -47,8 +57,14 @@ async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number)
       capture(fraction);
     }
   } finally {
-    panes.forEach((pane, index) => { pane.scrollTop = positions[index]!; });
+    panes.forEach((pane, index) => {
+      if (pane.scrollTop !== positions[index]!) {
+        pane.scrollTop = positions[index]!;
+        restored = true;
+      }
+    });
   }
+  if (restored) await scrollSettled();
 }
 
 async function closeReadingOverlay(popup: HTMLElement): Promise<void> {
@@ -73,7 +89,8 @@ async function finishOverlayTransitions(popup: HTMLElement): Promise<void> {
       throw new Error("the overlay still has its starting style");
     }
   }, waitOptions);
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  // getAnimations() flushes style, so the transitions the cleared starting style began exist now: finishing them here takes
+  // no frames, which a large painted popup (Lightbox's images) stretched to 0.1-0.9 s each on a CI runner.
   // This check reads settled geometry, not animation frames. Finish only the popup's CSS transitions;
   // A popup with reading panes still waits for other animations before the snapshot.
   finishPortalTransitions(portal);
@@ -86,11 +103,7 @@ function finishPortalTransitions(portal: HTMLElement): void {
 }
 
 async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
-  const popup = openPopup()!;
+  const popup = await pressOpener(opener);
   await finishOverlayTransitions(popup);
   const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
   // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an
@@ -116,7 +129,17 @@ describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
       }, pagePanes);
     }
     await check("closed", document);
-    const openers = overlayOpeners(id, host, parameters);
+    // A trigger a component repeats, one per row or event (its own part, not a control the app passed), opens the same overlay,
+    // with the same chrome, as the first of its kind, as the gesture and origin sweeps take it.
+    const kinds = new Set<string>();
+    const openers = overlayOpeners(id, host, parameters).filter(({ trigger }) => {
+      const part = trigger?.hasAttribute("data-ouro") === false && trigger.getAttribute("data-ouro-part");
+      if (!part) return true;
+      const kind = `${trigger!.closest("[data-ouro]")?.getAttribute("data-ouro")}|${trigger!.getAttribute("aria-haspopup")}|${trigger!.getAttribute("data-ouro-control")}|${part}`;
+      if (kinds.has(kind)) return false;
+      kinds.add(kind);
+      return true;
+    });
     for (const [index, opener] of openers.entries()) {
       const popup = await openReadingOverlay(opener);
       await check(`open ${opener.name}`, popup);
@@ -166,6 +189,21 @@ describe("chrome check fixtures", () => {
       expect(popup.querySelector("[data-open]")).toBeNull();
     }
     expect(portal!.isConnected).toBe(true);
+  });
+
+  it("reads a scroll's own colour transitions at their final colours instead of waiting them out", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div id="pane" style="height:60px;overflow-y:auto"><div id="bar" style="position:sticky;top:0;height:10px;background:rgb(255,0,0);transition:background-color 60s linear"></div><div style="height:400px"></div></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pane = host.querySelector<HTMLElement>("#pane")!;
+    const bar = host.querySelector<HTMLElement>("#bar")!;
+    pane.addEventListener("scroll", () => { bar.style.backgroundColor = pane.scrollTop > 0 ? "rgb(0,0,255)" : "rgb(255,0,0)"; });
+    const seen: string[] = [];
+    const started = performance.now();
+    await sweepReadingChrome(host, () => seen.push(getComputedStyle(bar).backgroundColor));
+    expect(seen).toEqual(["rgb(255, 0, 0)", "rgb(0, 0, 255)", "rgb(0, 0, 255)"]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it("finishes the popup's transitions at their final geometry without changing the page's", async () => {
@@ -324,9 +362,68 @@ describe("chrome check fixtures", () => {
     ["labelGrouping", "label-outside-active-item"],
     ["agentPresence", "agent-with-presence"],
     ["agentPresence", "agent-heavy-backing"],
+    ["opaqueScrollShelf", "shelf-opaque-cliff"],
+    ["opaqueScrollShelf", "shelf-pushed-floating-pills"],
+    ["opaqueScrollShelf", "shelf-unexplained-allow"],
+    ["opaqueScrollShelf", "shelf-bottom-cliff"],
+    ["opaqueScrollShelf", "veil-composer-backing"],
+    ["opaqueScrollShelf", "veil-sticky-strip"],
+    ["opaqueScrollShelf", "veil-fade-bottom"],
+    ["opaqueScrollShelf", "veil-fade-top"],
+    ["ghostAvatarGutter", "ghost-gutter-avatarless"],
+    ["floatingPlaneTangent", "floating-composer-tangent"],
+    ["floatingPlaneTangent", "floating-composer-asymmetric"],
+    ["floatingPlaneTangent", "floating-composer-incoming-only-tangent"],
   ] as const)("%s identifies %s", async (measure, fixtureName) => {
     await fixture(fixtureName);
     expect(chromeChecks[measure]().length).toBeGreaterThan(0);
+  });
+
+  it("tells a ghost avatar gutter apart from an avatar-bearing list and catches floating composer edge tangents and asymmetry", async () => {
+    await fixture("ghost-gutter-avatarless");
+    const ghost = chromeChecks.ghostAvatarGutter();
+    expect(ghost).toHaveLength(1);
+    expect(ghost[0]!.measurements).toMatchObject({ gutterWidthPx: 32, visibleAvatars: 0, asymmetryPx: 40 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-tangent");
+    const tangent = chromeChecks.floatingPlaneTangent();
+    expect(tangent).toHaveLength(1);
+    expect(tangent[0]!.measurements).toMatchObject({ leftOverhangPx: 0, rightOverhangPx: 0, tangentOrWider: 1, asymmetric: 0 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-asymmetric");
+    const asymmetric = chromeChecks.floatingPlaneTangent();
+    expect(asymmetric).toHaveLength(1);
+    expect(asymmetric[0]!.measurements).toMatchObject({ leftOverhangPx: 32, rightOverhangPx: 12, asymmetryPx: 20, tangentOrWider: 0, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+
+    await fixture("floating-composer-incoming-only-tangent");
+    const columnTangent = chromeChecks.floatingPlaneTangent();
+    expect(columnTangent).toHaveLength(1);
+    expect(columnTangent[0]!.measurements).toMatchObject({ leftOverhangPx: 16, rightOverhangPx: 0, asymmetryPx: 16, columnEdge: 1, tangentOrWider: 1, asymmetric: 1 });
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+  });
+
+  it("tells a bottom shelf, a solid backing over content and a fade over content apart", async () => {
+    for (const [name, expected] of [
+      ["shelf-bottom-cliff", { opaqueShelf: 1, bottomEdge: 1 }],
+      ["veil-composer-backing", { opaqueVeil: 1, fadeVeil: 0, backsControl: 1, bottomEdge: 1 }],
+      ["veil-sticky-strip", { opaqueVeil: 1, fadeVeil: 0, backsControl: 0, bottomEdge: 0 }],
+      ["veil-fade-bottom", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 1 }],
+      ["veil-fade-top", { opaqueVeil: 0, fadeVeil: 1, bottomEdge: 0 }],
+    ] as const) {
+      await fixture(name);
+      const findings = chromeChecks.opaqueScrollShelf();
+      expect(findings, name).toHaveLength(1);
+      expect(findings[0]!.measurements, name).toMatchObject(expected);
+      await act(async () => roots.pop()!.unmount());
+      hosts.pop()!.remove();
+    }
   });
 
   it("reports zero for every clean chrome fixture", async () => {
@@ -341,6 +438,22 @@ describe("chrome check fixtures", () => {
       ["elevationMismatch", "elevation-clean"],
       ["textOffCenter", "text-clean"],
       ["agentPresence", "agent-clean"],
+      ["opaqueScrollShelf", "shelf-bordered-toolbar"],
+      ["opaqueScrollShelf", "shelf-shadowed-bar"],
+      ["opaqueScrollShelf", "shelf-glass-blur"],
+      ["opaqueScrollShelf", "shelf-mask-fade"],
+      ["opaqueScrollShelf", "shelf-floating-over-scrollport"],
+      ["opaqueScrollShelf", "shelf-allowed"],
+      ["opaqueScrollShelf", "shelf-bottom-bordered"],
+      ["opaqueScrollShelf", "veil-floating-card"],
+      ["opaqueScrollShelf", "veil-glass-bar"],
+      ["opaqueScrollShelf", "veil-allowed"],
+      ["ghostAvatarGutter", "ghost-gutter-clean-pair"],
+      ["ghostAvatarGutter", "ghost-gutter-with-avatars"],
+      ["ghostAvatarGutter", "ghost-gutter-allowed"],
+      ["floatingPlaneTangent", "floating-composer-clean"],
+      ["floatingPlaneTangent", "floating-composer-incoming-only-clean"],
+      ["floatingPlaneTangent", "floating-composer-allowed"],
     ] as const) {
       await fixture(fixtureName);
       expect(chromeChecks[measure]()).toEqual([]);
@@ -377,6 +490,22 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
+  it("finds no off-centre text in static, button or link badges", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(
+      <div style={{ font: "12px system-ui" }}>
+        <Badge tone="success" variant="soft">Accepted</Badge>
+        <Badge onClick={() => {}}>Filter</Badge>
+        <Badge href="/tags/vegan">Vegan</Badge>
+      </div>,
+    ));
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
   it.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("trusts a text trim only when a sample in that face shrinks to its cap height", () => {
     const host = document.createElement("div");
     host.style.font = "14px/20px system-ui";
@@ -404,7 +533,42 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.labelGrouping()).toEqual([]);
   });
 
-  it("reports all six counts and the element-level evidence", async () => {
+  it("ignores wrapped text clipped inside an overflow-hidden box of an active item", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" style="display:flex;align-items:flex-start;width:120px;height:19px;padding:1px 4px;border:0;font:12px/16px system-ui">` +
+      `<span style="display:flex;flex-wrap:wrap;align-content:flex-start;height:16px;overflow:hidden">` +
+      `<span>Standup platform crew</span><span style="white-space:nowrap;margin-left:4px">8:00 AM</span>` +
+      `</span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("ignores a label's wrapped words clipped by an overflow-hidden ancestor above the label", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" aria-labelledby="clipped-name" style="display:block;width:80px;height:20px;padding:0;border:0;font:12px/16px system-ui">` +
+      `<span style="display:block;height:16px;overflow:hidden"><span id="clipped-name">Standup platform crew weekly sync</span></span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("skips chrome findings inside an inert or zero-opacity ancestor", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<div inert style="opacity:0">` +
+      `<a role="link" aria-current="page" style="display:block;width:40px;white-space:nowrap;overflow:visible;font:14px system-ui">A label wider than its own item</a>` +
+      `<button type="button" style="height:36px;padding:12px 8px 0;line-height:20px;font:14px/20px system-ui">Send</button>` +
+      `</div>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
+  it("reports all seven counts and the element-level evidence", async () => {
     await fixture("text-high");
     const report = measureChrome();
     expect(Object.keys(report.measures)).toEqual([
@@ -414,6 +578,9 @@ describe("chrome check fixtures", () => {
       "elevationMismatch",
       "textOffCenter",
       "agentPresence",
+      "opaqueScrollShelf",
+      "ghostAvatarGutter",
+      "floatingPlaneTangent",
     ]);
     for (const [name, findings] of Object.entries(report.evidence)) {
       expect(report.measures[name]).toBe(findings.length);
@@ -423,6 +590,122 @@ describe("chrome check fixtures", () => {
         expect(entry.bounds.width).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it("passes Ouro PaneHeader floating/flush and bordered Toolbar while catching a shelf pushing PaneHeader floating", async () => {
+    const mount = async (node: Parameters<Root["render"]>[0]) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      await act(async () => root.render(node));
+      await settle();
+    };
+
+    // Clean: PaneHeader floating overlaid directly over a full-bleed scrollport
+    await mount(
+      <div style={{ position: "relative", width: 420, height: 320, background: "var(--background)" }}>
+        <PaneHeader floating title="Design review" actions={<Button size="sm">Share</Button>} className="absolute inset-x-0 top-0 z-10" />
+        <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: "72px 16px 16px" }}>Thread messages</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: PaneHeader flush scrolled above a scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 320, background: "var(--background)" }}>
+        <PaneHeader flush scrolled title="Calendar" actions={<Button size="sm">New event</Button>} />
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: 16 }}>Event schedule</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: bordered Toolbar above a scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 320, background: "var(--background)" }}>
+        <div style={{ borderBottom: "1px solid var(--border)", background: "var(--background)", padding: "6px 12px" }}>
+          <Toolbar label="Formatting" items={[{ label: "Bold", onClick: () => {} }]} />
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--background)" }}>
+          <div style={{ height: 640, padding: 16 }}>Document body</div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Fail: 48px opaque shelf above a pane that already has PaneHeader floating
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 420, height: 360, background: "var(--background)" }}>
+        <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", padding: "0 12px", background: "var(--background)" }}>
+          <Button size="sm" variant="plain">Sidebar</Button>
+        </div>
+        <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+          <PaneHeader floating title="Design review" actions={<Button size="sm">Share</Button>} className="absolute inset-x-0 top-0 z-10" />
+          <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+            <div style={{ height: 640, padding: "72px 16px 16px" }}>Thread messages</div>
+          </div>
+        </div>
+      </div>,
+    );
+    const findings = chromeChecks.opaqueScrollShelf();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.measurements.opaqueShelf).toBe(1);
+    expect(findings[0]!.measurements.pushedFloatingPills).toBe(1);
+    expect(findings[0]!.measurements.shelfHeight).toBe(48);
+
+    // Clean: unscrolled PaneHeader flush sticky inside its scrollport
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ width: 420, height: 320, overflowY: "auto", background: "var(--background)" }}>
+        <PaneHeader flush title="Calendar" className="sticky top-0 z-1" />
+        <div style={{ height: 640, padding: 16 }}>Event schedule</div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Clean: transparent header on a shared container (as in Dialog/Sheet) and contrasting surface tint (as in Sidebar)
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", width: 300, height: 300, background: "var(--popover)" }}>
+          <div style={{ height: 48, flexShrink: 0, padding: "12px 16px" }}>Dialog title</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}><div style={{ height: 600 }}>Body</div></div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", width: 300, height: 300, background: "var(--accent)" }}>
+          <div style={{ height: 56, flexShrink: 0, padding: "12px 16px", background: "var(--background)" }}>Workspace</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "var(--accent)" }}><div style={{ height: 600 }}>Links</div></div>
+        </div>
+      </div>,
+    );
+    expect(chromeChecks.opaqueScrollShelf()).toEqual([]);
+
+    // Fail: dark oklch opaque shelf matching the scrollport's dark oklch background
+    await act(async () => roots.pop()!.unmount());
+    hosts.pop()!.remove();
+    await mount(
+      <div style={{ display: "flex", flexDirection: "column", width: 360, height: 320, background: "oklch(0.145 0 0)" }}>
+        <div style={{ height: 48, flexShrink: 0, padding: "0 12px", background: "oklch(0.145 0 0)", color: "#fff" }}>Dark shelf</div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", background: "oklch(0.145 0 0)", color: "#fff" }}>
+          <div style={{ height: 600 }}>Dark thread</div>
+        </div>
+      </div>,
+    );
+    const darkFindings = chromeChecks.opaqueScrollShelf();
+    expect(darkFindings).toHaveLength(1);
+    expect(darkFindings[0]!.measurements.opaqueShelf).toBe(1);
   });
 
   it("keeps the count exact when evidence is capped", () => {
@@ -446,8 +729,25 @@ describe("chrome check fixtures", () => {
   });
 });
 
+describe("chrome tokens before the document has its root element", () => {
+  it("adds no probes then, and the first token read adds them once the element exists", async () => {
+    vi.resetModules();
+    const fresh = await import("../feel/probe/chrome/common");
+    document.querySelectorAll("[data-ouro-feel-internal]").forEach((node) => node.remove());
+    const root = vi.spyOn(document, "documentElement", "get").mockReturnValue(null as unknown as HTMLElement);
+    try {
+      expect(() => fresh.prepareChromeTokens()).not.toThrow();
+    } finally {
+      root.mockRestore();
+    }
+    expect(document.querySelector("[data-ouro-feel-internal]")).toBeNull();
+    expect(fresh.tokenPx("--ouro-size-2")).toBeGreaterThanOrEqual(0);
+    expect(document.querySelector("[data-ouro-feel-internal]")).not.toBeNull();
+  });
+});
+
 describe("chrome checks on Ouro stories", () => {
-  it.each(selectedStories)("$id has no chrome craft findings", async (entry) => {
+  it.each(sliced(selectedStories, "feel: chrome craft findings"))("$id has no chrome craft findings", async (entry) => {
     await renderStory(entry.Story);
     await settle();
     const report = measureChrome();

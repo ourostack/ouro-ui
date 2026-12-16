@@ -9,12 +9,15 @@ import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { updatePlacementMessages, updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
-function useNonModalUpdate(component: string, element: RefObject<HTMLElement | null>): void {
+const placementFix = "give the update its own compact window (a desktop shell), a compact popover from UpdateChit (web) or an About or settings row; after restart call announceUpdated({ appName, version })";
+
+function useNonModalUpdate(component: string, element: RefObject<HTMLElement | null>, ownWindow = false): void {
   const key = useRef({});
   useEffect(() => {
     /* istanbul ignore else @preserve -- production only */
@@ -22,15 +25,25 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
       const node = element.current;
       // UpdateChit renders nothing outside its two states.
       if (!node) return;
-      const check = () => {
-        if (node.closest('[aria-modal="true"], dialog:modal')) devWarn(component, "an update must not block the app inside a modal", "move the update to the page or a non-modal popover or Sheet; after restart call announceUpdated({ appName, version })", key.current);
+      // The first pass reads no layout; the ResizeObserver's first callback comes after paint and checks the height.
+      const check = (skipHeight = false) => {
+        const problem = updatePlacementProblem(node, ownWindow || skipHeight);
+        if (problem) devWarn(component, updatePlacementMessages[problem], placementFix, key.current);
       };
-      check();
-      const observer = new MutationObserver(check);
+      // Stryker disable next-line BooleanLiteral: reading the height on the first pass only warns sooner; the once-per-instance message is the same, and the mount-reads test holds the no-layout rule.
+      check(true);
+      const observer = new MutationObserver(() => check());
       for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
         observer.observe(ancestor, { attributes: true, attributeFilter: ["aria-modal", "open"] });
       }
-      return () => observer.disconnect();
+      const resize = new ResizeObserver(() => check());
+      // Stryker disable next-line ConditionalExpression: a rendered update always has a parent; the guard only satisfies the type.
+      /* istanbul ignore else @preserve -- a rendered update always has a parent */
+      if (node.parentElement) resize.observe(node.parentElement);
+      return () => {
+        observer.disconnect();
+        resize.disconnect();
+      };
     }
   });
 }
@@ -69,20 +82,21 @@ export interface UpdateSurfaceProps {
   /** An earlier version the person can go back to; with `onGoBack` it adds the button. */
   back?: { version: string } | undefined;
   /**
-   * `inline` is an About or settings row; `prominent` is a non-modal banner.
+   * `inline` is an About or settings row; `prominent` is a non-modal banner; `window` fills a compact
+   * utility window whose height fits the content, for a shell that opens updates in a window of its own.
    * `installed` renders inline even when prominent is requested; use `announceUpdated` after restart.
    * @default "inline"
    */
-  presentation?: "inline" | "prominent" | (string & { 'Use "inline" or "prominent"': never }) | undefined;
-  /** Runs Check for Updates; it is also the retry after `failed`. */
+  presentation?: "inline" | "prominent" | "window" | (string & { 'Use "inline", "prominent" or "window"': never }) | undefined;
+  /** Runs Check for updates; it is also the retry after `failed`. */
   onCheck?: (() => void) | undefined;
-  /** Runs Download Update, shown while `updateAvailable`. */
+  /** Runs Download update, shown while `updateAvailable`. */
   onDownload?: (() => void) | undefined;
-  /** Runs Relaunch to Update, shown while `readyToRelaunch`. Leave it out where the app cannot restart. */
+  /** Runs Relaunch to update, shown while `readyToRelaunch`. Leave it out where the app cannot restart. */
   onRelaunch?: (() => void) | undefined;
-  /** Runs Go Back, shown when `back` is given. */
+  /** Runs Go back, shown when `back` is given. */
   onGoBack?: (() => void) | undefined;
-  /** Opens the release notes; adds View Release Notes. */
+  /** Opens the release notes; adds View release notes. */
   onOpenRelease?: (() => void) | undefined;
   /**
    * @deprecated Installed updates need no acknowledgement. Use `announceUpdated({ appName, version })` after restart.
@@ -107,19 +121,19 @@ export interface UpdateSurfaceProps {
   error?: { 'Use <UpdateSurface state="failed" warning="No network">': never };
 }
 
-/** The sentence for a state, as Swift's `ReleaseUpdateViewState` writes it. */
+/** The sentence for a state, in sentence case with a typographic ellipsis while work is in progress. */
 function statusLine(state: UpdateState, appName: string, version: string | undefined): string {
   switch (state) {
     case "notChecked":
       return "Updates have not been checked yet.";
     case "checking":
-      return "Checking for updates...";
+      return "Checking for updates…";
     case "current":
       return `${appName} is up to date.`;
     case "updateAvailable":
       return version ? `Update ${version} is available.` : "An update is available.";
     case "installing":
-      return "Installing update...";
+      return "Installing update…";
     case "readyToRelaunch":
       return version ? `Update ${version} is downloaded and ready to install.` : "The update is downloaded and ready to install.";
     case "installed":
@@ -133,8 +147,8 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
 
 /**
  * Shows where an app's update is, and what the person can do about it. A badge names the state, one line
- * says it, and the buttons that fit it sit beneath: Check for Updates, Download Update, Relaunch to Update,
- * and Try Again after a failure. It is calm when the app is current and asks to be seen when an update is
+ * says it, and the buttons that fit it sit beneath: Check for updates, Download update, Relaunch to update,
+ * and Try again after a failure. It is calm when the app is current and asks to be seen when an update is
  * available or ready. Screen readers hear a change of state politely; `announceUpdated` owns the
  * installed confirmation so it is not announced twice.
  *
@@ -143,7 +157,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  *
  * | State | Label | Tone | Bar | Meaning |
  * |---|---|---|---|---|
- * | `notChecked` | Not Checked | neutral | no | Nothing has been checked yet. |
+ * | `notChecked` | Not checked | neutral | no | Nothing has been checked yet. |
  * | `checking` | Checking | neutral | indeterminate | Looking for a newer version. |
  * | `current` | Current | success | no | Running the latest version. |
  * | `updateAvailable` | Available | warning | no | A newer version exists; `version` names it. |
@@ -151,13 +165,14 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
  * | `installed` | Installed | success | no | Updated on this launch; an inline About or settings row. |
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
- * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try Again checks again. |
+ * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try again checks again. |
  *
- * Keep an update non-blocking: never blur or cover the window, use a modal, or ask the person to
- * acknowledge it. Use `UpdateChit` for an update that's ready. After restart, call
+ * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
+ * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask
+ * for acknowledgement. Use `UpdateChit` for an update that's ready. After restart, call
  * `announceUpdated({ appName, version, onOpenRelease })` from `lib/ouro/toast`, with `Toaster` at the
  * app root, for a small toast; keep `installed` inline in About or settings.
- * Development messages name the fix for modal placement or a prominent installed surface.
+ * Development messages name the fix for a modal, a Sheet, a container much taller than the update, or a prominent installed surface.
  *
  * Use `Porthole` instead for a quiet status spot that shows only when something needs attention, `Alert`
  * for a notice that isn't about updates, and `Progress` for a bar on its own.
@@ -201,11 +216,11 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     error,
   } = props;
   const state: UpdateState = (updateStates as readonly string[]).includes(stateProp) ? (stateProp as UpdateState) : "notChecked";
-  const presentation = presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
+  const presentation = presentationProp === "window" ? "window" : presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
   const info = stateInfo[state];
   const line = statusLine(state, appName, version);
   const text = warning ?? message ?? detail;
-  const word = { check: "Check for Updates...", retry: "Try Again", download: "Download Update", relaunch: "Relaunch to Update", goBack: "Go Back", releaseNotes: "View Release Notes", ...labels };
+  const word = { check: "Check for updates", retry: "Try again", download: "Download update", relaunch: "Relaunch to update", goBack: "Go back", releaseNotes: "View release notes", ...labels };
   useAppearanceClassNameCheck(
     // Stryker disable next-line StringLiteral: the name only prefixes a development message
     "UpdateSurface",
@@ -245,7 +260,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
 
   // A press that changes the state may remove the button that held focus: keep focus in the surface.
   const surface = useRef<HTMLElement | null>(null);
-  useNonModalUpdate("UpdateSurface", surface);
+  useNonModalUpdate("UpdateSurface", surface, presentation === "window");
   const held = useRef(false);
   useEffect(() => {
     const element = surface.current;
@@ -263,14 +278,14 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const checking = state === "checking";
   const installing = state === "installing";
   const buttons = [
-    onCheck && (state === "notChecked" || state === "current" || state === "checking" || state === "failed") && (
+    onCheck && (state === "notChecked" || state === "current" || state === "checking" || state === "installed" || state === "failed") && (
       <Button
         key="check"
         data-ouro-control="update-surface"
         data-ouro-part="check" data-ax-action="check"
         size="sm"
         variant={state === "failed" ? "solid" : "outline"}
-        disabledReason={checking ? "Checking for updates..." : undefined}
+        disabledReason={checking ? "Checking for updates…" : undefined}
         onClick={onCheck}
       >
         {state === "failed" ? word.retry : word.check}
@@ -363,7 +378,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       {checkedAt && <p data-slot="update-surface-checked" className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
       {whatsNew && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
         <div data-slot="update-surface-whats-new" data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
-          <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's New in ${whatsNew.version}` : "What's New"}</p>
+          <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's new in ${whatsNew.version}` : "What's new"}</p>
           <p data-slot="update-surface-whats-new-text" className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
         </div>
       )}
@@ -378,7 +393,7 @@ export interface UpdateChitProps {
   state: UpdateSurfaceProps["state"];
   /** The version on offer, written into the chit: "Update 1.4 ready". */
   version?: string | undefined;
-  /** Opens the `UpdateSurface` in a non-modal popover, non-modal Sheet or page. Restarting is the person's, in the surface. */
+  /** Opens the `UpdateSurface` in its own compact window, a compact popover anchored to the chit, or an About or settings row, not a Sheet or a bar. Restarting is the person's, in the surface. */
   onOpen: () => void;
   /** Whether the surface it opens is showing, for a chit that opens a popover. */
   expanded?: boolean | undefined;
@@ -393,7 +408,7 @@ export interface UpdateChitProps {
  * A compact pill for a header or toolbar that says an update is ready, and opens the `UpdateSurface` where
  * the person acts. It shows for `readyToRelaunch` and `updateAvailable`, and is empty in other states.
  * It is a button that opts out of a window's drag region, and pressing it opens the surface, where the person restarts.
- * Keep it in the app window, outside modals: never blur or cover the window or ask for acknowledgement.
+ * Keep it in the app window, outside modals and Sheets: never blur or cover the window or ask for acknowledgement.
  * After restart use `announceUpdated` from `lib/ouro/toast`, not a confirmation card.
  *
  * Use `UpdateSurface` instead for the update's whole state, and `Porthole` for a quiet footer spot.

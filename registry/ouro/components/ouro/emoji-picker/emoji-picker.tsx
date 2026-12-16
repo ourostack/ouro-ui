@@ -359,10 +359,13 @@ const controlFix = "<EmojiPicker open={open} onOpenChange={setOpen} anchor={butt
  * A closed picker makes nothing from its emoji, so one in each conversation's reply box costs
  * next to nothing to mount; the first to open makes what it shows from a catalogue, once for every
  * picker given that catalogue.
+ * For a reaction, pass the message as `anchor`, not the button that opens the picker: the picker then stays clear of
+ * the message, so the person sees what they react to, and focus still returns to the button on close.
  *
  * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an
  * EmojiPicker beside it for the rest. Use `Command` instead for a searchable list of actions.
  *
+ * @claim "the picker then stays clear of" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > stays clear of a message it is anchored to in a %s window (%s×%s) at the %s)
  * @claim "A closed picker makes nothing from its" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/emoji-picker
@@ -1116,8 +1119,22 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
 
 /** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
+  // The bar rests at the opacity --ouro-emoji-bar-rest names, and shows in full under a mouse or with focus inside. Drawn inline, so the
+  // states add no CSS to the page.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   return (
-    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+    <div
+      role="toolbar"
+      aria-label={label}
+      className={barClass}
+      style={{ opacity: hovered || focused ? 1 : "var(--ouro-emoji-bar-rest, 1)" }}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget as Node | null))}
+      onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}
+    >
       {sections.map((section, index) => (
         <button
           key={index}
