@@ -129,6 +129,28 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("see [the schedule](https://x.test/b) now");
   });
 
+  it("keeps a link's words and their formatting when only its address changes, or its words come back the same", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "see [the **plan**](https://x.test/a) now", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    expect(document.querySelector("[data-ouro-popover-title]")?.textContent).toBe("Edit link");
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/b");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("see [the **plan**](https://x.test/b) now");
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.clear(textField());
+    await userEvent.type(textField(), "the plan ");
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/c");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("see [the **plan**](https://x.test/c) now");
+  });
+
   it("asks for an address in its own popover, never the browser's prompt, and links the words it was asked over", async () => {
     const seen: string[] = [];
     const prompt = vi.spyOn(window, "prompt");
