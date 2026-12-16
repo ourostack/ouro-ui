@@ -1822,6 +1822,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       const reason = goneReasonOf(state);
+      if (reason === "vanished-opacity" && element.parentElement?.closest("[data-ouro][data-loading]")) {
+        // A loading control hands its label to the spinner by design; the control itself vanishing would not be excused.
+        transientTrack.delete(element);
+        continue;
+      }
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
