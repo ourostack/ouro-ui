@@ -1699,6 +1699,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
         }));
       }
+      // The paint scan scrolls the page in place; return every scroller to its start so text and layout rules judge the top.
+      await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));

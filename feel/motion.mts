@@ -501,7 +501,7 @@ for (const engine of engines) {
           try {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
-            const prepared = await call<{ playError?: string }>(service, "prepare", story);
+            const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
@@ -512,6 +512,11 @@ for (const engine of engines) {
               return found;
             };
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            // In a story whose page drew controls of its own accord after its first paint (a long conversation filling in its
+            // rows), what a press draws a frame at a time is all there before the sweep looks at or for a control.
+            const drawnOut = async () => {
+              if (prepared.drew) await call(service, "still");
+            };
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
@@ -592,6 +597,7 @@ for (const engine of engines) {
                   if (!opener?.reachable) continue;
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
+                  await drawnOut();
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
                 }
@@ -757,7 +763,9 @@ for (const engine of engines) {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
               rendered = true;
-              const playError = await call<string | undefined>(service, "reset", story);
+              // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
+              // look saw it, before any control is named.
+              const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
@@ -774,6 +782,8 @@ for (const engine of engines) {
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
+                // What the press draws a frame at a time (the rows of a list it scrolled) is all there before the next look.
+                await drawnOut();
                 // A trigger the three presses left shut (as WebKit's menu is when the third press comes while it is still
                 // closing), or an option whose fresh-render selection state has the opposite parity from the exercise's, is
                 // pressed once more to reach the state that revealed the target.
@@ -783,6 +793,7 @@ for (const engine of engines) {
                   if (again?.reachable) {
                     await page.mouse.click(again.x, again.y);
                     await paint(page);
+                    await drawnOut();
                   }
                   if (after.expanded === "false" && await call<string | null>(service, "expanded", step.target) === "false") shut = step.target;
                 }
@@ -923,7 +934,9 @@ for (const engine of engines) {
                           restingTrigger = await call<string | undefined>(service, "restingTip", target.target, at.x, at.y, restingTiming.open);
                         }
                         (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
-                        // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                        // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones, once
+                        // the page has drawn it, so it is named as a press that opens the way to it again finds it.
+                        await drawnOut();
                         const revealed = revealedBy(shown, await look(), []);
                         if (restingTrigger !== undefined) {
                           for (const item of revealed) if (item.plain && !seen.has(item.target) && !restedOn.has(item.target)) restedOn.set(item.target, restingTrigger);
@@ -937,7 +950,10 @@ for (const engine of engines) {
                   }
                   if (!unreached) continue;
                 }
-                if (seen.size >= 100 || ancestors.length >= 20) {
+                // The story's first look is a finite set, so each of its controls is visited however many controls the
+                // presses before it revealed (the rows a long conversation draws as its rows are pressed, before its Jump to
+                // latest): the cap ends only the visit of what one press revealed.
+                if (ancestors.length > 0 && (seen.size >= 100 || ancestors.length >= 20)) {
                   attempt.incomplete.push("control discovery limit reached");
                   return;
                 }
@@ -962,6 +978,9 @@ for (const engine of engines) {
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
+                    // What the presses draw a frame at a time (the rows a list draws where they scrolled it) is all there
+                    // before the looks that name what they revealed, as it is when a press opens the way to it again.
+                    await drawnOut();
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     // A popup's trigger whose only press went elsewhere and took it away (a select under a closing sheet)
                     // never opened its popup, so what the popup holds was not visited: said, so its loss is not silent.
@@ -1158,7 +1177,7 @@ for (const engine of engines) {
             const frequentStarted = performance.now();
             try {
               await page.mouse.move(0, 0);
-              const again = await call<{ playError?: string }>(service, "prepare", story);
+              const again = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
               if (again.playError) frequent.incomplete.push(`Storybook play function failed: ${again.playError}`);
               await call<Finished>(service, "finish");
               await call(service, "beginFrequent", story);
@@ -1188,7 +1207,7 @@ for (const engine of engines) {
                 if (!position?.reachable) {
                   // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
                   await page.mouse.move(0, 0);
-                  const playError = await call<string | undefined>(service, "reset", story);
+                  const playError = await call<string | undefined>(service, "reset", story, !!again.drew);
                   frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
                   const failed = `Storybook play function failed on a fresh render: ${playError}`;
                   if (playError && !frequent.incomplete.includes(failed)) frequent.incomplete.push(failed);

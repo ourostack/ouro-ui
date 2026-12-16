@@ -282,11 +282,12 @@ let armed: { element: Element; state: string; box: DOMRect } | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
-const pressedOn: { on: Element; reached: boolean }[] = [];
+const pressedOn: { on: Element; reached: boolean; x: number; y: number }[] = [];
 for (const type of ["pointerdown", "click"]) {
   window.addEventListener(type, (event) => {
     const on = event.composedPath()[0];
-    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on) });
+    const { clientX: x, clientY: y } = event as MouseEvent;
+    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
   }, true);
 }
 /**
@@ -310,12 +311,50 @@ function received(): { landed: boolean; wentTo?: string } {
   const presses = pressedOn.splice(0);
   if (!was) return { landed: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
-  return { landed: false, wentTo: whereWent(presses[0]?.on) };
+  const first = presses[0];
+  return { landed: false, wentTo: `${whereWent(first?.on)}${first ? missed(was.element, first.x, first.y, first.on) : ""}` };
 }
 
 /** Where a press or a hover that missed its control went. */
 function whereWent(first: Element | undefined): string {
   return !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page`;
+}
+
+/** An element as the reason for a miss names it: its tag, and its Ouro part or slot when it has one. */
+function label(element: Element): string {
+  const part = element.getAttribute("data-ouro-part") ?? element.getAttribute("data-slot");
+  return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
+}
+
+/** The first box around `control` whose overflow clips the point (x, y), or undefined when none does. */
+function clippedBy(control: Element, x: number, y: number): Element | undefined {
+  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if (overflowX === "visible" && overflowY === "visible") continue;
+    const box = node.getBoundingClientRect();
+    if ((overflowX !== "visible" && (x < box.left || x > box.right)) || (overflowY !== "visible" && (y < box.top || y > box.bottom))) return node;
+  }
+  return undefined;
+}
+
+/**
+ * Why a pointer at (x, y) that went to `hit` missed `control`, in brackets, so a miss says what to fix: the control had left
+ * the point, what holds it clips it there, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
+ * something else is drawn over it.
+ */
+function missed(control: Element, x: number, y: number, hit: Element | null | undefined): string {
+  if (!control.isConnected) return "";
+  if (!holds(control, x, y)) return " (the control was no longer under the pointer)";
+  const clip = clippedBy(control, x, y);
+  if (clip) return ` (${label(clip)} around the control clips it there)`;
+  for (let node: Element | null = control; node && node !== hit && node !== document.body; node = node.parentElement) {
+    const who = node === control ? "the control" : `${label(node)} around the control`;
+    if (node.hasAttribute("inert")) return ` (${who} is inert)`;
+    const style = getComputedStyle(node);
+    if (style.pointerEvents === "none") return ` (${who} takes no pointer events)`;
+    if (style.visibility === "hidden") return ` (${who} is hidden)`;
+  }
+  return hit && hit.contains(control) ? " (the control was under the pointer, and the browser hit what holds it)" : " (it was drawn over the control)";
 }
 
 /**
@@ -364,7 +403,8 @@ function hovered(x: number, y: number): { landed: boolean; wentTo?: string; move
     return root;
   };
   const onIts = !!hit && !!outermost(was)?.contains(hit);
-  return { landed: false, wentTo: whereWent(moves[0]?.on ?? hit ?? undefined), moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
+  const wentTo = moves[0]?.on ?? hit ?? undefined;
+  return { landed: false, wentTo: `${whereWent(wentTo)}${missed(was, x, y, wentTo)}`, moved: !closing && (!holds(was, x, y) || (onIts && (carried(was) || slides(was)))), gone: closing };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -429,7 +469,9 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
         onInner ??= { x, y };
         continue;
       }
-      if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
+      // A hit on an ancestor outside a clipping scroll box (such as the story wrapper above or below a list's scroller)
+      // means the control is clipped there, not reachable beside it (#6276).
+      if (box === element && !hidden && !beside && hit.contains(element) && !clippedBy(element, x, y)) beside = { x, y };
     }
   }
   return onInner ?? beside;
@@ -525,29 +567,35 @@ const PLAY_DEADLINE_MS = 15_000;
 
 /** How long the first look waits at most for the page to stop drawing controls of its own accord. */
 const DRAWN_MS = 2000;
+/** How long the sweep waits at most, after a press, for the page to stop drawing controls. */
+const STILL_MS = 1000;
 
 /**
- * Waits, up to `DRAWN_MS`, until the controls a person could operate have been the same elements for 3 frames and 100 ms:
- * what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
- * its first paint) is in the sweep's first look, not drawn later outside any step's look.
+ * Waits, up to `limit` ms, until the controls a person could operate have been the same elements for 3 frames and `quiet`
+ * ms: what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
+ * its first paint) is in the sweep's first look, not drawn later outside any step's look. Whether the controls changed
+ * while it waited, so the page drew some of its own accord.
  */
-async function drawn(): Promise<void> {
+async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   const start = performance.now();
-  let last: Element[] = [];
+  let last: Element[] | undefined;
   let since = start;
   let still = 0;
-  while (performance.now() - start < DRAWN_MS) {
+  let drew = false;
+  while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
-    if (now.length === last.length && now.every((element, index) => element === last[index])) {
+    if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
       still += 1;
-      if (still >= 3 && performance.now() - since >= 100) return;
+      if (still >= 3 && performance.now() - since >= quiet) return drew;
     } else {
+      if (last) drew = true;
       last = now;
       since = performance.now();
       still = 0;
     }
     await frame();
   }
+  return drew;
 }
 
 /**
@@ -606,15 +654,21 @@ const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
  * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
- * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer.
+ * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer. One
+ * that moves itself (`slides`) rests only two frames after its own motion ends, not once its easing's tail holds still:
+ * in the last frame of a transform transition WebKit hit-tests the box where it was early in the transition, so a press
+ * there misses a fanned toast whose box still holds the point and goes to the page under it (#6267). One still sliding
+ * when `REST_MS` runs out rests if it holds still then.
  */
 async function rests(element: Element): Promise<boolean> {
   const start = performance.now();
   let last = element.getBoundingClientRect();
   let still = 0;
+  let ended = 0;
   while (performance.now() - start < REST_MS) {
     await frame();
     if (!element.isConnected) return true;
+    ended = slides(element) ? 0 : ended + 1;
     if (element.closest("[data-ouro-moving]")) {
       still = 0;
       last = element.getBoundingClientRect();
@@ -623,10 +677,10 @@ async function rests(element: Element): Promise<boolean> {
     const now = element.getBoundingClientRect();
     const moved = Math.hypot(now.x + now.width / 2 - (last.x + last.width / 2), now.y + now.height / 2 - (last.y + last.height / 2));
     still = moved < 1 ? still + 1 : 0;
-    if (still >= 2) return true;
+    if (still >= 2 && ended >= 2) return true;
     last = now;
   }
-  return false;
+  return still >= 2;
 }
 
 /** Animated properties that change no box's size or place: colours, opacity, paint, and a scale or turn in place. */
@@ -787,8 +841,8 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name });
-    await drawn();
-    return { playError };
+    const drew = await drawn();
+    return { playError, drew };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
@@ -797,8 +851,24 @@ const calls = {
     await rests(element);
     return find(target) ? reachablePoint(find(target)!) : undefined;
   },
-  /** Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it. */
-  reset: (name: string) => mount(name),
+  /**
+   * Renders the story afresh under the same watch, when what the sweep interacted with took a control away or covered it.
+   * For a story whose page drew controls of its own accord after its first paint (`drew`, from `prepare`), it waits for the
+   * page to finish drawing them as the first look did, so each control is named where the first look named it, not where
+   * the page had drawn it so far.
+   */
+  async reset(name: string, drew = false) {
+    const playError = await mount(name);
+    if (drew) await drawn();
+    return playError;
+  },
+  /**
+   * Waits, up to `STILL_MS`, for the controls to be the same for 3 frames: after a press, what it draws a frame at a time
+   * (the rows a list draws where a press scrolled it) is all there before the sweep names or looks for a control.
+   */
+  async still() {
+    await drawn(0, STILL_MS);
+  },
   /** Waits for the story to rest, holding its intervals first when it declares them. */
   async rest(name: string) {
     if (stories.get(name)?.holdIntervals) holding = true;

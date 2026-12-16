@@ -109,8 +109,12 @@ export function describe(arg: { selector: string; only?: number }): Described {
       // A token radius larger than half the box (a checkbox's rounded-ouro-sm, a skeleton line's rounded-ouro-md) is a squircle by design,
       // not a pill: only an exact half or an unclamped rounded-full counts as a round part.
       if (radius > short / 2 + 0.5 && radius < 1000) continue;
-      // A token radius that happens to equal half the box (a 28px plate's rounded-ouro-md) is still a squircle by design.
-      if (/(^|\s)rounded-(?:ouro-)?(sm|md|lg|xl|2xl|3xl)(\s|$)/.test(String(el.getAttribute("class") ?? "")) && !/rounded-full/.test(String(el.getAttribute("class") ?? ""))) continue;
+      // A token radius that happens to equal half the box (a 28px plate's rounded-ouro-md, a nested control's
+      // rounded-ouro-control-md, or a radius derived from the control's token) is still a squircle by design,
+      // unless a rounded-full rule overrides it (radius >= 1000).
+      const classes = String(el.getAttribute("class") ?? "");
+      const tokenRadius = /(^|\s)(?:[\w-]+:)*rounded-(?:(?:ouro-)?(?:sm|md|lg|xl|2xl|3xl|4xl)|ouro-(?:control(?:-md)?|inner|picture|check)|\[[^\]]*--(?:ouro-|radius)[^\]]*\])(\s|$)/.test(classes);
+      if (tokenRadius && radius < 1000 && !/(^|\s)(?:[\w-]+:)*rounded-full(\s|$)/.test(classes)) continue;
       const long = Math.max(rect.width, rect.height);
       const circle = long - short <= 1;
       const thin = short <= 12;
