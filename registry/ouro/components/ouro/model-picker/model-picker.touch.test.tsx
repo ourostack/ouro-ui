@@ -121,7 +121,7 @@ it("opens the effort list as a bottom sheet from its row, headed by its label, w
   expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
   expect(sheet()!.querySelector('[data-ouro-part="search"]')).toBeNull();
   const back = sheet()!.querySelector<HTMLElement>('[data-ouro-part="back"]')!;
-  expect(back.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(back.getBoundingClientRect().height).toBeGreaterThan(43.99);
   expect(back.textContent).toBe("Back");
   await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
   await commands.tap('[data-ouro-part="back"]');

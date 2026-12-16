@@ -345,6 +345,7 @@ describe("ModelPicker", () => {
   it("says why it is off before the models load: focusable, described by the reason, opening nothing", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={[]} disabledReason="Models appear once you're signed in" />);
     expect(trigger().getAttribute("aria-disabled")).toBe("true");
+    expect(trigger().getAttribute("data-disabled")).toBe("");
     trigger().focus();
     expect(document.activeElement).toBe(trigger());
     await expect.element(trigger()).toHaveAccessibleDescription("Models appear once you're signed in");
@@ -531,6 +532,7 @@ describe("ModelPicker more models", () => {
     const { trigger } = await render(<Kept models={list} start="a" onPick={picked} />);
     await open(trigger());
     expect(shown()).toEqual(["Alpha", "Beta"]);
+    expect(rowFor("more-models")!.textContent).toContain("More models");
     await openRow("more-models");
     expect(shown()).toEqual(["Zed (rarely)", "Yak (rarely)"]);
     await userEvent.click(option(/^Yak/).element());
