@@ -1,4 +1,5 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canTransitionScrollBand, createScrollAnchorCache, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export type { CachedAnchorBox, ScrollAnchorCache };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -156,5 +157,121 @@ function canTransitionScrollBand(s: {
   return (
     (s.drawnFrom === 0 || s.starts[s.drawnFrom]! <= s.viewTop - s.safePx) &&
     (s.drawnTo === s.lastIndex || s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + s.safePx)
+  );
+}
+
+/**
+ * Content-relative box cached across steady scroll events within one geometry epoch.
+ *
+ * @internal
+ */
+type CachedAnchorBox = { at: number; bottom: number };
+
+/**
+ * Scroll-epoch geometry and `overflow-anchor` cache shared across steady scroll events.
+ *
+ * @internal
+ */
+interface ScrollAnchorCache {
+  items: Element[] | undefined;
+  boxes: Map<Element, CachedAnchorBox | null> | undefined;
+  anchoring: boolean | undefined;
+  inlineAnchor: string | undefined;
+  offsetTop: number | undefined;
+  viewSnap: { originAtZero: number; height: number; translate: string; pad: number } | undefined;
+  wheelFloorChecked: boolean;
+  clear(): void;
+  clearGeometry(): void;
+  measure(node: Element, getOrigin: () => number, readBox: (node: Element) => { top: number; bottom: number } | null): CachedAnchorBox | null;
+  readAnchoring(inlineValue: string, readComputed: () => boolean): boolean;
+}
+
+/**
+ * Reuses DOM geometry and `overflow-anchor` reads across steady scroll events within one layout epoch.
+ *
+ * @internal
+ */
+function createScrollAnchorCache(): ScrollAnchorCache {
+  const cache: ScrollAnchorCache = {
+    items: undefined,
+    boxes: undefined,
+    anchoring: undefined,
+    inlineAnchor: undefined,
+    offsetTop: undefined,
+    viewSnap: undefined,
+    wheelFloorChecked: false,
+    clear() {
+      cache.clearGeometry();
+      cache.anchoring = undefined;
+      cache.inlineAnchor = undefined;
+    },
+    clearGeometry() {
+      cache.items = undefined;
+      cache.boxes = undefined;
+      cache.offsetTop = undefined;
+      cache.viewSnap = undefined;
+      cache.wheelFloorChecked = false;
+    },
+    measure(node, getOrigin, readBox) {
+      const boxes = cache.boxes;
+      if (boxes?.has(node)) return boxes.get(node)!;
+      const box = readBox(node);
+      const entry = box === null ? null : { at: box.top - getOrigin(), bottom: box.bottom - getOrigin() };
+      boxes?.set(node, entry);
+      return entry;
+    },
+    readAnchoring(inlineValue, readComputed) {
+      if (cache.anchoring !== undefined && cache.inlineAnchor === inlineValue) return cache.anchoring;
+      cache.inlineAnchor = inlineValue;
+      return (cache.anchoring = readComputed());
+    },
+  };
+  return cache;
+}
+
+/**
+ * Whether a steady scroll event stays strictly inside the already-drawn contiguous overscan band so `windowSync` can return in constant time.
+ *
+ * @internal
+ */
+function isSteadyBandHit(s: {
+  scrolled: boolean;
+  wide: boolean;
+  hasBand: boolean;
+  arrivingCount: number;
+  chunked: boolean;
+  farJump: boolean;
+  settingNull: boolean;
+  widenSlice: boolean;
+  budget: number;
+  drawnFrom: number;
+  drawnTo: number;
+  heldSize: number;
+  lastIndex: number;
+  byCode: boolean;
+  overscan: number;
+  starts: readonly number[];
+  extents: readonly number[];
+  viewTop: number;
+  viewBottom: number;
+}): boolean {
+  if (
+    !s.scrolled ||
+    !s.wide ||
+    !s.hasBand ||
+    s.arrivingCount > 0 ||
+    s.chunked ||
+    s.farJump ||
+    !s.settingNull ||
+    s.widenSlice ||
+    s.budget > 0 ||
+    s.heldSize !== s.drawnTo - s.drawnFrom + 1
+  )
+    return false;
+  const margin = Math.max(0, s.overscan - 60);
+  const keep = (s.byCode ? 8 : 2) * s.overscan;
+  return (
+    (s.drawnFrom === 0 || (s.starts[s.drawnFrom]! <= s.viewTop - margin && s.starts[s.drawnFrom]! + s.extents[s.drawnFrom]! > s.viewTop - keep)) &&
+    (s.drawnTo === s.lastIndex || (s.starts[s.drawnTo]! + s.extents[s.drawnTo]! >= s.viewBottom + margin && s.starts[s.drawnTo]! < s.viewBottom + keep))
   );
 }

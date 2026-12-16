@@ -1227,4 +1227,207 @@ describe("MessageList arrival", () => {
       obs.disconnect();
     }
   });
+
+  it("toggles Jump to latest without re-rendering MessageList or re-running divider passes", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 16 }, (_, i) => (
+      <Message key={`j${i}`} id={`j${i}`} role="assistant" name="Ouro" dateTime={i === 15 ? "2026-06-15T10:00:00Z" : undefined} style={{ height: 80, boxSizing: "border-box" }}>
+        {`Jump row ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Jump leaf" style={{ height: 360, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+
+    const spy = vi.spyOn(Date.prototype, "toISOString");
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 400);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    await act(async () => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 400);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    const jumpBtn = host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")!;
+    await act(async () => jumpBtn.click());
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(document.activeElement?.id).toBe("j15");
+  });
+
+  it("reuses scroll-epoch geometry across keepAnchor and windowSync on steady scrolls inside the overscan band", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 120 }, (_, i) => (
+      <Message key={`s${i}`} id={`s${i}`} role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+        {`Steady ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Steady scroll" estimatedItemHeight={100} style={{ height: 400, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await settle(scroller);
+
+    // Move away from the bottom to seed the scroll-epoch cache and focus a visible row so keyboard place() bails out.
+    const startTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 1600);
+    await act(async () => {
+      scroller.scrollTop = startTop;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    const visible = [...content.querySelectorAll<HTMLElement>('[data-ouro="message"]')].find((el) => {
+      const box = el.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    })!;
+    visible.focus({ preventScroll: true });
+
+    // Two seed scrolls build viewSnap and anchor boxes inside this geometry epoch.
+    scroller.scrollTop = startTop - 20;
+    scroller.dispatchEvent(new Event("scroll"));
+    scroller.scrollTop = startTop - 30;
+    scroller.dispatchEvent(new Event("scroll"));
+
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    const clientRectsSpy = vi.spyOn(content, "getClientRects");
+    const computedSpy = vi.spyOn(window, "getComputedStyle");
+    for (let step = 1; step <= 4; step++) {
+      scroller.scrollTop = startTop - 30 - step * 10;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    expect(rectSpy).toHaveBeenCalledTimes(0);
+    expect(clientRectsSpy).toHaveBeenCalledTimes(0);
+    expect(computedSpy.mock.calls.filter(([el]) => el === scroller)).toHaveLength(0);
+    rectSpy.mockRestore();
+    clientRectsSpy.mockRestore();
+    computedSpy.mockRestore();
+
+    // Growing a row above the view after steady scroll still holds the visible anchor within 1px.
+    const anchorTopBefore = visible.getBoundingClientRect().top;
+    const above = [...content.querySelectorAll<HTMLElement>('[data-ouro="message"]')].find((el) => el.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top)!;
+    above.style.height = "180px";
+    await settle(scroller);
+    expect(Math.abs(visible.getBoundingClientRect().top - anchorTopBefore)).toBeLessThanOrEqual(1);
+  });
+
+  it("coalesces rapid wheel rest timers onto one deadline timer and still pays carried offset after rest", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 30 }, (_, i) => (
+      <Message key={`w${i}`} id={`w${i}`} role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+        {`Wheel ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Wheel rest" style={{ height: 320, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 600;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    let fakeNow = 1_000_000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fakeSetTimeout = globalThis.setTimeout;
+    const delays: number[] = [];
+    globalThis.setTimeout = ((fn: TimerHandler, delay?: number, ...args: unknown[]) => {
+      if (typeof delay === "number") delays.push(delay);
+      return fakeSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+    try {
+      // First wheel arms one rest timer; growing a row above while turning carries via translate.
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+      const firstRow = host.querySelector<HTMLElement>("#w0")!;
+      firstRow.style.height = "160px";
+      await expect.poll(() => content.style.translate).not.toBe("");
+      // Five more wheel turns within the 80ms rest window extend the deadline without cancelling and re-arming setTimeout.
+      for (let i = 0; i < 5; i++) {
+        fakeNow += 15;
+        vi.advanceTimersByTime(15);
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+      }
+      expect(delays.filter((delay) => delay === 80)).toHaveLength(1);
+      // At t=90ms (80ms after the first turn, only 15ms after the last), the coalesced timer reschedules rather than paying early.
+      fakeNow += 15;
+      vi.advanceTimersByTime(15);
+      await act(async () => {});
+      expect(content.style.translate).not.toBe("");
+      // Advancing past the extended deadline pays the carry back into scrollTop.
+      fakeNow += 120;
+      vi.advanceTimersByTime(120);
+      await expect.poll(() => content.style.translate).toBe("");
+    } finally {
+      globalThis.setTimeout = fakeSetTimeout;
+      vi.useRealTimers();
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("raises a focused message row to z-index 1 above unfocused siblings", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Focus stack" style={{ height: 300, width: 360 }}>
+          <Message key="a" id="fa" role="assistant" name="Ouro">
+            First message
+          </Message>
+          <Message key="b" id="fb" role="assistant" name="Ouro">
+            Second message
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const first = host.querySelector<HTMLElement>("#fa")!;
+    const second = host.querySelector<HTMLElement>("#fb")!;
+    first.focus({ preventScroll: true });
+    expect(getComputedStyle(first).zIndex).toBe("1");
+    expect(getComputedStyle(second).zIndex).toBe("auto");
+  });
 });
