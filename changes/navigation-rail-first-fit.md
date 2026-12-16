@@ -1,0 +1,1 @@
+- Fixed: NavigationRail fits its overflow right after its first commit before first paint on WebKit too, instead of waiting for ResizeObserver's first report.

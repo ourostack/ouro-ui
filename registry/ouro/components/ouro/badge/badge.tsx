@@ -1,7 +1,7 @@
 "use client";
 
-import { Button as BaseButton } from "@base-ui/react/button";
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, JSX, HTMLAttributes, MouseEventHandler, ReactNode, Ref, SVGProps } from "react";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
+import { isValidElement, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentType, type JSX, type HTMLAttributes, type MouseEventHandler, type ReactNode, type Ref, type SVGProps } from "react";
 import { fontFor, radiusFor, toneFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -293,11 +293,13 @@ export function Badge(props: BadgeProps): JSX.Element {
   // The icon and the label go in as siblings of the surface, not in a fragment, which would be a component of its own.
   // The icon tucks toward its edge to balance a label after it; with no label to see (a name only
   // screen readers hear) it stays in the badge's middle.
-  const icon = Icon && <Icon aria-hidden="true" className="relative -ms-0.5 size-ouro-3_5 shrink-0 [&:has(+.sr-only)]:ms-0" />;
+  const raw = oneText(children);
+  // Decided here from the label, not by a `:has()` selector on the icon, which makes WebKit recheck the badge's siblings on each change.
+  const nameOnly = isValidElement<{ className?: unknown }>(raw) && typeof raw.props.className === "string" && /(^|\s)sr-only(\s|$)/.test(raw.props.className);
+  const icon = Icon && <Icon aria-hidden="true" className={cn("relative size-ouro-3_5 shrink-0", !nameOnly && "-ms-0.5")} />;
   const statusDot = dot && <span data-slot="badge-dot" data-ouro-dot="" aria-hidden="true" className="relative size-ouro-1_5 shrink-0 rounded-full bg-current" />;
   // Trim the label's line box to its cap height so the words sit at the vertical middle of the pill on every platform
   // (as Button's button-label does); leave element children (such as an .sr-only label after an icon) unwrapped.
-  const raw = oneText(children);
   const label =
     typeof raw === "string" || typeof raw === "number" ? (
       <span data-slot="badge-label" className="[text-box:trim-both_cap_alphabetic]">
@@ -321,12 +323,12 @@ export function Badge(props: BadgeProps): JSX.Element {
   const { ref, type = "button", disabled, ...buttonProps } = rest as Omit<BadgeButtonProps, keyof BadgeBaseProps>;
   if (onClick !== undefined) {
     return (
-      <BaseButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLElement> | undefined} type={type} data-ouro="badge" className={cn(base, interactive, look, className)}>
+      <NativeButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLButtonElement> | undefined} type={type} data-ouro="badge" className={cn(base, interactive, look, className)}>
         <TouchTarget />
         {statusDot}
         {icon}
         {label}
-      </BaseButton>
+      </NativeButton>
     );
   }
   // A static Badge is a <span>, not a button: the button's own attributes are dropped.

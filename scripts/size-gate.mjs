@@ -199,11 +199,10 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
-      } else if (exact && raised > 0 && size.bytes < size.ceiling) {
-        const before = size.ceiling - raised;
-        const needed = size.bytes - before;
+      } else if (exact && raised > 0 && raised > Math.max(0, size.bytes - (size.ceiling - raised), grew - size.budget)) {
+        const needed = Math.max(0, size.bytes - (size.ceiling - raised), grew - size.budget);
         const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
-        failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${size.ceiling - before}: ${size.ceiling - size.bytes} bytes of slack. ${fix}`);
+        failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
         lines.push(failures.at(-1));
       } else {
         lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}`);
@@ -295,14 +294,14 @@ export async function baseReport({ check, sha, repo, api, token, fetch = globalT
 }
 
 /** Each check's breaches in a commit's tree, from its reports: `{ breaches, missing }`. */
-export async function treeBreaches({ checks, sha, repo, api, token, fetch = globalThis.fetch }) {
+export async function treeBreaches({ checks, sha, repo, api, token, fetch = globalThis.fetch, raises = readRaises() }) {
   const gh = { fetch, api, repo, token };
   const tree = await treeOf(gh, sha);
   const breaches = [];
   const missing = [];
   for (const check of checks) {
     const found = await newestReport(gh, reportName(check, tree));
-    if (found) breaches.push(...mainBreaches(found.report));
+    if (found) breaches.push(...mainBreaches(found.report, raises));
     else missing.push(reportName(check, tree));
   }
   return { breaches, missing };

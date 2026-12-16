@@ -327,9 +327,10 @@ export function recordPassed(record) {
 
 /**
  * Main's baseline from merge queue runs, newest first, each `{ attempt, record }` with the run's own
- * ci-timings record: the median of the critical paths the first `count` that passed recorded, each
- * on its first attempt, since the jobs API of a re-run keeps the times of the jobs it did not run
- * again. Each run's critical path is the one its own ci.yml measured, not this run's job graph's.
+ * ci-timings record: the median of the critical paths the first `count` full-suite runs that passed
+ * recorded, each on its first attempt, since the jobs API of a re-run keeps the times of the jobs it
+ * did not run again and a scoped merge_group run (`full: false`) does not measure the whole suite.
+ * Each run's critical path is the one its own ci.yml measured, not this run's job graph's.
  * `{ seconds, values }`; seconds is null when none passed.
  */
 export function baseline(runs, count = budget.baselineRuns) {
@@ -337,7 +338,7 @@ export function baseline(runs, count = budget.baselineRuns) {
   const workValues = [];
   for (const run of runs) {
     if (values.length >= count) break;
-    if (run.attempt !== 1 || !recordPassed(run.record) || typeof run.record.criticalPathSeconds !== "number") continue;
+    if (run.attempt !== 1 || !recordPassed(run.record) || run.record.full === false || typeof run.record.criticalPathSeconds !== "number") continue;
     if (run.record.criticalPathSeconds > 0) {
       values.push(run.record.criticalPathSeconds);
       if (typeof run.record.workPathSeconds === "number") workValues.push(run.record.workPathSeconds);
@@ -431,20 +432,20 @@ const getJson = (url, token) => get(url, token);
 /**
  * The address of main's latest merge queue runs of ci.yml that passed, newest first. Only the runs that
  * passed are asked for: a queue that is failing or cancelling its groups (each failure rebuilds the groups
- * behind it) leaves few passed runs among its latest 30 completed ones, and a baseline of fewer than
- * `baselineRuns` has no work time, which left the pull requests fixing that queue to the bare ceiling.
+ * behind it) leaves few passed runs among its latest completed ones, and scoped merge_group runs can
+ * sit between full-suite runs, so up to 100 are read to find `baselineRuns` full runs.
  */
-export const mergeQueueRunsUrl = (repository) => `https://api.github.com/repos/${repository}/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=30`;
+export const mergeQueueRunsUrl = (repository) => `https://api.github.com/repos/${repository}/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=100`;
 
 /**
  * Main's latest merge queue runs of ci.yml that passed and ran once, newest first, as
  * `{ attempt, record }` with each run's ci-timings record (null when it has none), until `count`
- * of them passed their own record's check (of the latest 30).
+ * full-suite runs (`full !== false`) passed their own record's check (of the latest 100).
  */
 export async function mergeQueueRunsFrom({ runs, recordOf }, count) {
   const found = [];
   for (const run of await runs()) {
-    if (found.filter((candidate) => recordPassed(candidate.record)).length >= count) break;
+    if (found.filter((candidate) => recordPassed(candidate.record) && candidate.record.full !== false).length >= count) break;
     if (run.run_attempt !== 1) continue;
     found.push({ attempt: 1, record: await recordOf(run.id) });
   }

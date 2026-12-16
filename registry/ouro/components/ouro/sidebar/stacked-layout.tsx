@@ -21,12 +21,13 @@ export interface StackedLayoutProps {
   toolbarLabel?: string | undefined;
   /**
    * What the navbar, and the toolbar under it, do while the page scrolls. `"sticky"` keeps them
-   * at the top. `"static"` lets them scroll away with the page, for a document. `"auto-hide"` is
+   * at the top, frosted glass over the page, so what scrolls under them shows through blurred. `"static"` lets them scroll away with the page, for a document. `"auto-hide"` is
    * for a reading surface with art that runs under the bars: they slide up out of view as the
    * reader scrolls down, and come back on a scroll up, at the top of the page, or when keyboard
    * focus moves into them. Keyboard focus or an open menu in them holds them in view. Over the
    * page they are translucent, with the page blurred behind them. With reduced motion they show
    * and hide at once, without sliding.
+   * @claim "frosted glass over the page" registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx::StackedLayout > keeps a sticky navbar and toolbar frosted over the page, so what scrolls under them shows through)
    * @claim "Keyboard focus or an open menu in them" registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx::StackedLayout with navbarBehavior auto-hide > stays in view while keyboard focus is in it, and comes back when focus moves into it)
    * @claim "Keyboard focus or an open menu in them" registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/stacked-layout.test.tsx::StackedLayout with navbarBehavior auto-hide > stays in view while a menu opened from it is open)
    * @default "sticky"
@@ -76,14 +77,17 @@ const skipClass =
   "focus-visible:rounded-ouro-lg focus-visible:bg-background focus-visible:text-foreground focus-visible:font-medium " +
   "focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
 
-// The navbar and the toolbar: sticky, or with auto-hide, translucent over the page and solid
-// where the reader asks for less transparency or more contrast. Static needs no class.
-const stickyClass = "sticky top-0 z-10";
-const autoHideClass =
-  "sticky top-0 z-10 bg-background/80 backdrop-blur-md [--ouro-scroller-surface:transparent] [&>[data-ouro=navbar]]:bg-transparent " +
-  "transition-[translate] duration-(--ouro-duration-base) ease-(--ouro-ease-out) data-closed:-translate-y-full motion-reduce:transition-none " +
+// The navbar and the toolbar, sticky or with auto-hide: frosted glass over the page, so what scrolls under them shows
+// through blurred rather than cut off by an opaque bar, and solid where the reader asks for less transparency or more
+// contrast. Static scrolls away with the page and needs no class.
+const glassClass =
+  "bg-background/80 backdrop-blur-md [--ouro-scroller-surface:transparent] [&>[data-ouro=navbar]]:bg-transparent " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-background contrast-more:backdrop-blur-none";
+const stickyClass = `sticky top-0 z-10 ${glassClass}`;
+const autoHideClass =
+  `sticky top-0 z-10 ${glassClass} ` +
+  "transition-[translate] duration-(--ouro-duration-base) ease-(--ouro-ease-out) data-closed:-translate-y-full motion-reduce:transition-none";
 
 // The toolbar's bar: full width, with the Navbar's padding and safe-area insets and its own line below.
 const toolbarClass =
@@ -216,7 +220,7 @@ export function StackedLayout(props: StackedLayoutProps): JSX.Element {
       >
         {navbar}
         {toolbar !== undefined && (
-          <section aria-label={toolbarLabel} data-ouro-stacked-layout-toolbar="" className={cn(toolbarClass, !autoHide && "bg-background")}>
+          <section aria-label={toolbarLabel} data-ouro-stacked-layout-toolbar="" className={cn(toolbarClass, behavior === "static" && "bg-background")}>
             {toolbar}
           </section>
         )}

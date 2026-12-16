@@ -1,0 +1,108 @@
+import { useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { clearComposerDrafts, composerDrafts, forgetRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  forgetRichEditor();
+  clearComposerDrafts();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
+  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
+  await expect.poll(find).not.toBeNull();
+  return { editor: find()!, rerender: (next: ReactNode) => act(async () => root.render(next)) };
+}
+
+const rich = (props: Partial<React.ComponentProps<typeof Composer>>) => <Composer label="Message" format="rich" onSend={() => {}} {...props} />;
+// A controlled box that keeps what it reports, as an app does.
+function Held({ conversation, start }: { conversation: string; start: string }) {
+  const [value, setValue] = useState(start);
+  const [shown, setShown] = useState(conversation);
+  if (shown !== conversation) {
+    setShown(conversation);
+    setValue(start);
+  }
+  return rich({ conversation, value, onValueChange: setValue });
+}
+const linkForm = () => document.querySelector<HTMLFormElement>("[data-ouro-composer-link]");
+
+describe("Composer rich editor across conversations", () => {
+  it("clears undo history when the conversation changes, so undo cannot bring back the last conversation's words", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { editor, rerender } = await render(<Held conversation="a" start="one" />);
+    editor.focus();
+    await userEvent.keyboard("{End}x");
+    await expect.poll(() => editor.textContent).toBe("onex");
+    await rerender(<Held conversation="b" start="two" />);
+    await expect.poll(() => editor.textContent).toBe("two");
+    editor.focus();
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await act(async () => {});
+    expect(editor.textContent).toBe("two");
+  });
+
+  it("keeps undo history while the conversation stays", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { editor, rerender } = await render(<Held conversation="a" start="one" />);
+    editor.focus();
+    await userEvent.keyboard("{End}x");
+    await expect.poll(() => editor.textContent).toBe("onex");
+    await rerender(<Held conversation="a" start="one" />);
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(() => editor.textContent).toBe("one");
+  });
+
+  it("closes an open link popover when the conversation changes", async () => {
+    const { editor, rerender } = await render(rich({ conversation: "a", defaultValue: "words" }));
+    editor.focus();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await act(async () => void editor.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "k", metaKey: true })));
+    await expect.poll(linkForm).not.toBeNull();
+    await rerender(rich({ conversation: "b", defaultValue: "words" }));
+    await expect.poll(linkForm).toBeNull();
+  });
+
+  it("leaves the stored drafts alone when a controlled box changes conversation", async () => {
+    function Controlled({ conversation }: { conversation: string }) {
+      const [value, setValue] = useState("typed");
+      return rich({ conversation, value, onValueChange: setValue });
+    }
+    const { rerender } = await render(<Controlled conversation="a" />);
+    await rerender(<Controlled conversation="b" />);
+    expect(composerDrafts.has("a")).toBe(false);
+  });
+
+  it("keeps a controlled box's own text out of the stored drafts, and an uncontrolled box after it takes the next conversation's draft", async () => {
+    composerDrafts.set("b", "stored");
+    const { editor, rerender } = await render(rich({ conversation: "a", value: "typed", onValueChange: () => {}, defaultValue: "own" }));
+    await rerender(rich({ conversation: "b", value: "typed", onValueChange: () => {}, defaultValue: "own" }));
+    expect(composerDrafts.has("a")).toBe(false);
+    await rerender(rich({ conversation: "b", defaultValue: "own" }));
+    await expect.poll(() => editor.textContent).toBe("stored");
+  });
+
+  it("keeps and restores the drafts of an uncontrolled box across conversations", async () => {
+    const { editor, rerender } = await render(rich({ conversation: "a", defaultValue: "one" }));
+    await rerender(rich({ conversation: "b", defaultValue: "two" }));
+    expect(composerDrafts.get("a")).toBe("one");
+    await rerender(rich({ conversation: "a", defaultValue: "two" }));
+    await expect.poll(() => editor.textContent).toBe("one");
+  });
+});

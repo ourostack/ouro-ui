@@ -431,11 +431,28 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
       pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
     }
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position, timeout: waitOptions.timeout });
-    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
-    press.catch(() => {});
-    gone.catch(() => {});
+    // A Base UI Select opens its list over the trigger on mousedown and enables mouseup item selection
+    // after 400 ms (`SELECTED_DELAY`). On a loaded WebKit runner Playwright's press-to-release round trip
+    // can exceed 400 ms (#6057), so the release lands on the option under the pointer and closes the list.
+    // Hold `setTimeout`/`clearTimeout` across the press while flushing 0 ms timers on a macrotask right
+    // after mousedown, so Base UI's 0 ms focus/mouseup-guard timers run before mouseup and the 400 ms
+    // release window stays closed until the click resolves.
+    const holdClock = !vi.isFakeTimers() && element.matches('[data-slot="select-trigger"], [role="combobox"][aria-haspopup="listbox"]:not(input)');
+    const channel = holdClock ? new MessageChannel() : undefined;
+    const flushZero = () => {
+      if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
+    };
+    const scheduleFlushZero = () => channel?.port1.postMessage(null);
+    if (channel) {
+      channel.port2.onmessage = flushZero;
+      element.addEventListener("mousedown", scheduleFlushZero, { capture: true });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    }
     try {
+      const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position, timeout: waitOptions.timeout });
+      // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+      press.catch(() => {});
+      gone.catch(() => {});
       await Promise.race([press, gone]);
       pressNote?.(`clickExactly #${clickId} press resolved`);
     } catch (error) {
@@ -446,6 +463,18 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const named = cover === null ? "nothing" : `<${cover.localName}${cover.className ? ` class="${String(cover.className)}"` : ""}${cover.getAttribute("data-ouro") ? ` data-ouro="${cover.getAttribute("data-ouro")}"` : ""}>`;
       throw new Error(`the opener ${accessibleName(element)} is covered at every point tried; at its center is ${named}`, { cause: error });
     } finally {
+      if (channel) {
+        element.removeEventListener("mousedown", scheduleFlushZero, { capture: true });
+        channel.port1.close();
+        channel.port2.close();
+        try {
+          await act(async () => {
+            if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
+          });
+        } finally {
+          vi.useRealTimers();
+        }
+      }
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
       element.removeEventListener("click", click, { capture: true });
@@ -539,7 +568,9 @@ export async function settle(): Promise<void> {
     await vi.waitFor(() => {
       if (document.querySelector("[data-starting-style]")) throw new Error("an overlay still has its starting style");
     }, waitOptions);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await (quiet === 0
+      ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      : new Promise((resolve) => requestAnimationFrame(resolve)));
     // A pending animation has not started yet: it is unfinished too.
     const unsettled = document
       .getAnimations()

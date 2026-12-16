@@ -13,8 +13,8 @@ Already have an app and no Ouro HX? [Add Ouro AX to it](ax-standalone.md): a pai
 ## Install
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.878         # the kit and the X-ray
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.878   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1156         # the kit and the X-ray
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1156   # with their node:test tests
 ```
 
 The shadcn CLI copies the shared files into `lib/ouro/ax/` under your lib alias. The X-ray, the flow runner, the surfaces check and their tests go to `scripts/ouro/ax/`, outside your TypeScript project, so `tsc -b` never reads their Node imports.[^ax-outside] Node runs them as they are: they are TypeScript that imports its siblings as `./<file>.ts`, and the shared files as `#ouro-ax/<file>`, which package.json names once: `npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"`, with `src/lib` as your lib folder. Node strips the types.[^node] Add single items by name (`ax-command`, `ax-xray`) when you need only some of them; each brings the items it imports.[^deps]
@@ -317,7 +317,7 @@ When an agent drives a surface better than a person does, make it agent-first. L
 - Shrink the person's screen to a prompt: one line to tell their agent, with a copy button. Keep the full form one press away, labelled with the task ("Report it myself"), for when no agent is at hand.
 - Write the prompt in the person's words, as they would say it to their agent, never as a command line.
 
-Take a problem report as the example. The kit's report command is `feedback` (ax-feedback-command): add `feedbackCommand({ tool, version, to })` to your commands, and an error your tool did not expect names it as the fix. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
+Take a problem report as the example. The kit's report command is `feedback` (ax-feedback-command): add `feedbackCommand({ tool, version, to })` to your commands, and an error your tool did not expect names it as the fix, as a wait that answers with less than was asked names it as the next step. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
 
 ## Agent flows in CI
 
