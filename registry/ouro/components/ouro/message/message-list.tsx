@@ -1250,8 +1250,7 @@ const JumpToLatest = memo(function JumpToLatest({
   return (
     <div
       className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes
-      // calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
       style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
     >
       <button ref={buttonRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={onJump} className={cn(jumpClass, painted && jumpFadeClass)}>
@@ -2284,14 +2283,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const curViewHeight = scroller.clientHeight;
       const curTranslate = content.style.translate;
       const curPad = paddedRef.current;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: canReuse only chooses between reading cached epoch geometry and re-reading identical live DOM geometry; Test 2 verifies the steady-scroll reuse path directly.
-      const canReuse =
-        scrolling &&
-        shifted === 0 &&
-        curHeight === takenHeight &&
-        curViewHeight === takenViewHeight &&
-        curViewWidth === takenViewWidth &&
-        (snapOrigin === undefined || (snapTranslate === curTranslate && snapPad === curPad));
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: canReuse only chooses between reading cached epoch geometry and re-reading identical live DOM geometry; the steady-scroll test verifies reuse directly.
+      const canReuse = scrolling && shifted === 0 && curHeight === takenHeight && curViewHeight === takenViewHeight && curViewWidth === takenViewWidth && (snapOrigin === undefined || (snapTranslate === curTranslate && snapPad === curPad));
       if (!canReuse) {
         clearGeometry();
       } else if (scrollBoxes === undefined) {
@@ -3540,20 +3533,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
       const overscan = Math.max(OVERSCAN, clientHeight);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,ArithmeticOperator,BooleanLiteral: constant-time fast path for steady scrolls strictly inside the contiguous overscan hysteresis band; falling through computes the identical unchanged band. Edge boundaries are unit-tested in isSteadyBandHit.
-      if (
-        scrolled &&
-        wide.current &&
-        band !== null &&
-        arriving.current.size === 0 &&
-        !chunked.current &&
-        !farJump.current &&
-        setting.current === null &&
-        !widenSlice.current &&
-        budget.current === 0 &&
-        band.held.size === drawnTo - drawnFrom + 1 &&
-        isSteadyBandHit(drawnFrom, drawnTo, keys.length - 1, reader.current.code, overscan, starts, extents, viewTop, viewBottom)
-      )
-        return;
+      if (scrolled && wide.current && band !== null && arriving.current.size === 0 && !chunked.current && !farJump.current && setting.current === null && !widenSlice.current && budget.current === 0 && band.held.size === drawnTo - drawnFrom + 1 && isSteadyBandHit(drawnFrom, drawnTo, keys.length - 1, reader.current.code, overscan, starts, extents, viewTop, viewBottom)) return;
       // Check the rows actually drawn, including separately kept rows and gaps inside a sparse band.
       let drewView = false;
       if (moved && band !== null) {
