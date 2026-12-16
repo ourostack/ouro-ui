@@ -555,7 +555,7 @@ const dotFill = "M16 8C16 15.35 15.35 16 8 16C0.65 16 0 15.35 0 8C0 0.65 0.65 0 
 const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 8 1C14.43 1 15 1.57 15 8Z";
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
-function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
+function PresenceGlyph({ presence, plain, className }: { presence: AvatarPresence; plain: boolean; className: string }): JSX.Element {
   // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
   // 40px up: at the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
   // 16-unit viewBox's units so it still anti-aliases to a crisp, bold edge rather than fading, as
@@ -564,7 +564,7 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
   // filled rect rather than a stroke for the same reason, at every size, as it always was.
   const line = { fill: "none", strokeWidth: plain ? 2.5 : 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
+    <svg data-ouro-avatar-presence="" viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
       {presence === "available" && (
         <>
           <path data-ouro-presence-shape="" d={dotFill} className={available} />
@@ -853,12 +853,12 @@ export function Avatar(props: AvatarProps): JSX.Element {
         </span>
       )}
       {presence && (
-        <span
-          data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
-        >
-          {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
-        </span>
+        // The dot's own svg is the positioned element, with no box around it: a list of people pays for every element an avatar draws.
+        <PresenceGlyph
+          presence={presence}
+          plain={plainSizes.includes(size)}
+          className={cn("pointer-events-none absolute box-border block", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
+        />
       )}
     </span>
   );

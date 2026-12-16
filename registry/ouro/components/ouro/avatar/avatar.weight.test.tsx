@@ -14,7 +14,7 @@ const picture = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAA
 const variants: { variant: string; avatar: ReactElement; loaded?: true; elements: number; components: number; classes: number }[] = [
   { variant: "initials", avatar: <Avatar name="Ana Lind" />, elements: 2, components: 1, classes: 23 },
   { variant: "a picture, once it has loaded", avatar: <Avatar name="Ana Lind" src={picture} />, loaded: true, elements: 3, components: 1, classes: 24 },
-  { variant: "a presence dot", avatar: <Avatar name="Ana Lind" presence="busy" presenceLabel="Busy" />, elements: 5, components: 2, classes: 38 },
+  { variant: "a presence dot", avatar: <Avatar name="Ana Lind" presence="busy" presenceLabel="Busy" />, elements: 4, components: 2, classes: 36 },
   { variant: "a name still loading", avatar: <Avatar name={null} />, elements: 3, components: 2, classes: 31 },
   { variant: "a group chat of three", avatar: <Avatar name="Crew" members={[{ name: "Ana Lind" }, { name: "Ben Ito" }, { name: "Cy Voss" }]} size="lg" />, elements: 5, components: 8, classes: 66 },
   { variant: "an agent's glyph", avatar: <Avatar name="Halden" shape="agent" />, elements: 5, components: 2, classes: 31 },

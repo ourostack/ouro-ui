@@ -1939,9 +1939,11 @@ describe("Combobox rich items", () => {
     expect(iris!.querySelector("[data-ouro-combobox-media]")).not.toBeNull();
     const check = iris!.firstElementChild!.querySelector("svg")!;
     expect(check.getBoundingClientRect().width).toBe(16);
-    const dot = iris!.querySelector<HTMLElement>("[data-ouro-avatar-presence]")!;
-    expect(dot.querySelector("svg")!.getBoundingClientRect().width).toBe(dot.getBoundingClientRect().width);
-    expect(dot.querySelector("svg path")).not.toBeNull();
+    const dot = iris!.querySelector<SVGSVGElement>("[data-ouro-avatar-presence]")!;
+    expect(dot.tagName.toLowerCase()).toBe("svg");
+    expect(dot.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(dot.getBoundingClientRect().width).toBeLessThan(16);
+    expect(dot.querySelector("path")).not.toBeNull();
     // A plain item keeps its plain row.
     expect(theo!.querySelector("[data-ouro-combobox-media], [data-ouro-combobox-description], [data-ouro-combobox-meta]")).toBeNull();
     expect(theo!.textContent).toBe("Theo Brandt");
