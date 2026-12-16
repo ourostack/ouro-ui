@@ -2257,7 +2257,7 @@ test("the design shards check the dist the site-build job builds from the same t
   assert.match(jobs["site-build"], treeName);
   assert.match(jobs.design, treeName);
   assert.match(jobs["site-build"], /- run: pnpm site:build\n {6}- id: tree\n/);
-  assert.match(jobs["site-build"], /upload-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
+  assert.match(jobs["site-build"], /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
   assert.match(jobs.design, /^ {4}needs: \[plan, yield, site-build\]$/m);
@@ -2540,8 +2540,8 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.doesNotMatch(block, /actions\/cache@/);
   assert.equal(block.match(/actions\/cache\/save@/g).length, 1);
   assert.match(block, /actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}path: \.tmp\/stryker-dry-run\.json\n {10}key: stryker-dry-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ github\.sha \}\}\n/);
-  assert.match(block, /uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
-  assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
+  assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
 });
 
@@ -3001,7 +3001,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.deepEqual(browserJobs, ["browser", "browser-fallback"]);
   assert.match(
     jobs.browser,
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the browser shards upload .tmp/motion/ as a motion-browser-* artifact right after their browser tests",
   );
   assert.equal(jobs["motion-coverage"], undefined, "the motion check is a step of the ci job");
@@ -3022,7 +3022,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.match(coverage, /^ {10}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {10}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}$/m);
   assert.match(
     jobs["browser-fallback"],
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the fallback shards upload .tmp/motion/ as a motion-fallback-* artifact right after their browser tests",
   );
   // The expected partitions: each project vitest.config.ts runs (CI_VISUAL unset, as in the
@@ -4917,7 +4917,7 @@ test("browser and fallback shards upload a failed test's screenshots, so a timeo
   for (const [id, kind] of [["browser", "browser"], ["browser-fallback", "fallback"]]) {
     assert.match(
       jobs[id],
-      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
+      new RegExp(`- if: failure\\(\\)\\n {8}uses: \\./\\.github/actions/upload-artifact\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
       id,
     );
   }
@@ -4937,7 +4937,7 @@ test("the browser shards hold each test to half its timeout: vitest.config.ts ad
   // in a file the pull request never touched failed the fallback run alone (ourostack/ouro-ui#2928).
   assert.match(ciJobs()["browser-fallback"], /HEADROOM_CHANGED: \$\{\{ needs\.plan\.outputs\.changed \}\}/);
   // Off a pull request a breach is reported, not failed: the shards upload the list and headroom-report.yml files it in one issue.
-  assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
+  assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: \.\/\.github\/actions\/upload-artifact\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
   const report = workflow("headroom-report.yml");
   assert.match(report, /workflows: \[CI\]\n\s+types: \[completed\]/);
   assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' \}\}/);
@@ -5181,4 +5181,26 @@ test("no workflow file repeats a YAML mapping key in the same block (#5760)", ()
     for (const hit of duplicates(readFileSync(join(dir, file), "utf8"))) problems.push(`${file}: duplicate key ${hit}`);
   }
   assert.deepEqual(problems, []);
+});
+
+test("CI artifact uploads retry transient transfer errors through ./.github/actions/upload-artifact and inline in .github/actions/check (#3338)", () => {
+  const ci = workflow("ci.yml");
+  assert.doesNotMatch(ci, /uses: actions\/upload-artifact@/, "ci.yml routes every artifact upload through ./.github/actions/upload-artifact");
+  assert.ok((ci.match(/uses: \.\/\.github\/actions\/upload-artifact/g)?.length ?? 0) >= 40);
+  // ci-budget uses sparse-checkout, so every checkout attempt must include the composite upload action.
+  const rawCi = readFileSync(join(dir, "ci.yml"), "utf8");
+  const rawBudget = rawCi.slice(rawCi.indexOf("\n  ci-budget:\n"), rawCi.indexOf("\n  tree-proof:\n"));
+  assert.equal((rawBudget.match(/\.github\/actions\/upload-artifact\/action\.yml/g)?.length ?? 0), 3);
+
+  const upload = readFileSync(join(actionsDir, "upload-artifact", "action.yml"), "utf8");
+  assert.equal((upload.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 3);
+  assert.match(upload, /if: \$\{\{ !cancelled\(\) && steps\.first\.outcome == 'failure' \}\}\n {6}shell: bash\n {6}run: sleep 5/);
+  assert.match(upload, /if: \$\{\{ !cancelled\(\) && steps\.second\.outcome == 'failure' \}\}\n {6}shell: bash\n {6}run: sleep 15/);
+  assert.equal((upload.match(/^ {8}overwrite: true$/gm)?.length ?? 0), 2);
+
+  // .github/actions/check may be called from external consumer repos, so its retries stay inline (never ./.github/actions/...).
+  const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
+  assert.doesNotMatch(check, /uses: \.\/\.github\/actions\//);
+  assert.equal((check.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 4);
+  assert.equal((check.match(/^ {8}overwrite: true$/gm)?.length ?? 0), 2);
 });
