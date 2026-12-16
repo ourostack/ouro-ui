@@ -48,10 +48,9 @@ function watchSquircleHosts(): () => void {
     added.observe(document, { childList: true, subtree: true });
     document.removeEventListener("load", onLoad, true);
   };
-  // Images, frames and preloaded scripts fire load too; only a stylesheet link's can bring the list, so only it reads styles.
+  // Images, frames and preloaded scripts fire load too; only a stylesheet link (the one target with that rel) can bring the list, so only it reads styles.
   const onLoad = (event: Event): void => {
-    const target = event.target as Element;
-    if (target.localName === "link" && (target as HTMLLinkElement).rel === "stylesheet") read();
+    if ((event.target as HTMLLinkElement).rel === "stylesheet") read();
   };
   const added = new MutationObserver((records) => {
     for (const { addedNodes, removedNodes } of records) {
