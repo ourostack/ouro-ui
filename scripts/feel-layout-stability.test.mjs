@@ -521,6 +521,32 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "vanish under an ancestor's transition on its final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,

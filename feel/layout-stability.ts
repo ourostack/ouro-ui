@@ -1801,10 +1801,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
         entry.status = "gone";
         entry.goneReason = reason;
         // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
-        entry.goneAtEnd = element.getAnimations().some((a) => {
-          const duration = Number(a.effect?.getComputedTiming().duration);
-          return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
-        });
+        for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
+          entry.goneAtEnd = node.getAnimations().some((a) => {
+            const duration = Number(a.effect?.getComputedTiming().duration);
+            return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
+          });
+        }
       }
     }
     if (reappeared.length > 0) {
