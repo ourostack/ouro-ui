@@ -366,6 +366,19 @@ describe("DatePicker", () => {
     expect(submitted(host.querySelector("form")!).date).toBe("2026-10-11");
   });
 
+  it("reuses the cached Intl.DateTimeFormat per locale across repeated formatDateInput calls", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      expect(formatDateInput("2026-10-11", "sv-SE")).toBe("2026-10-11");
+      expect(formatDateInput("2026-10-12", "sv-SE")).toBe("2026-10-12");
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(formatDateInput("2026-10-11", "fr-CA")).toBe("2026-10-11");
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   describe("the calendar popover", () => {
     it("opens on the selected day, and picking a day fills the box, closes and returns focus to the button", async () => {
       const onValueChange = vi.fn();
