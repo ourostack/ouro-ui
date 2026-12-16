@@ -772,6 +772,20 @@ test("the motion sweep leaves more of a sampled catalogue that a key drew to its
   }
 });
 
+test("the motion sweep names a list's rows once it has drawn them, after a fresh render and after each press, so it finds each row it queued", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FillsAfterReset", "FillsAfterPress"]);
+  // Clear takes the 18 rows away and Hide closes the 16 rows' panel, so the sweep reaches each row again through a fresh
+  // render or through Show, and the rows fill in upward a frame at a time each time: each is still found and pressed.
+  const found = Object.fromEntries([["FillsAfterReset", 18], ["FillsAfterPress", 16]].map(([story, rows]) => {
+    const exercise = attempt(story, "exercise", "normal");
+    const pressed = Object.entries(exercise.controls ?? {}).filter(([name, counts]) => name.includes("[fixture:item]") && counts.click >= 1).length;
+    const absent = (exercise.incomplete ?? []).filter((entry) => entry.includes("absent from the page")).length;
+    // A row the list redrew is pressed again under a name of its own (`~2`), so a list counts at least its rows.
+    return [story, { pressed: pressed >= rows ? `all ${rows}` : `${pressed} of ${rows}`, absent }];
+  }));
+  assert.deepEqual(found, { FillsAfterReset: { pressed: "all 18", absent: 0 }, FillsAfterPress: { pressed: "all 16", absent: 0 } }, run.output);
+});
+
 test("the motion sweep presses a scroller in the gap around the control it holds, so the viewer that control opens stays shut", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-scroller-");
   const work = scratchDir("feel-motion-scroller-work-");
@@ -837,4 +851,14 @@ test("the motion sweep says which alike rows it found between two of its looks a
   assert.deepEqual(Object.keys(attempt.controls).filter((name) => name.includes("[fixture:item]")), [], output);
   const named = attempt.incomplete.filter((entry) => entry.includes("[fixture:item]") && entry.endsWith(": drawn between two of the sweep's looks and gone by its last, so never visited"));
   assert.equal(named.length, 14, JSON.stringify(attempt.incomplete));
+});
+
+test("the motion sweep visits every control of a story's first look after its presses have revealed 100 controls", { timeout: 300_000 }, async () => {
+  const { attempt, output } = await sweptAlone("feel-reach-fixture/RevealsPastCap", "revealspastcap");
+  // The rows' presses drew rows up to 120, each pressed in turn, before the sweep came to Latest, which its first look
+  // found after them: the discovery cap stops only what presses revealed, so Latest is still hovered and pressed.
+  const rows = Object.entries(attempt.controls).filter(([name, counts]) => name.includes("[fixture:item]") && counts.click >= 1);
+  assert.ok(rows.length >= 100, JSON.stringify(attempt.controls));
+  const latest = Object.entries(attempt.controls).find(([name]) => name.includes("[fixture:latest]"));
+  assert.ok(latest && latest[1].hover >= 1 && latest[1].click >= 1, `${JSON.stringify(attempt.incomplete)}\n${output}`);
 });

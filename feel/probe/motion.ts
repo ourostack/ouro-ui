@@ -320,6 +320,12 @@ export function createMotionProbe(options: MotionOptions) {
           record(settle, settle.pending);
           settle.pending = undefined;
         }
+        // A row that rested while out of sight or because keyboard focus landed it at once was cut short rather than
+        // settling on its own: judging only the prefix before it left would treat a normal spring's start as hurried.
+        if (!element.hasAttribute("data-ouro-settling")) {
+          judgeSettle(element, settle, "pressed");
+          continue;
+        }
       } else {
         const edges = [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
         takeStep(settle, { edges, across, down, ms, wait, release, span: 1 });
