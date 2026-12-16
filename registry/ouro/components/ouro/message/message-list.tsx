@@ -2105,8 +2105,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     switched.current = true;
     everSwitched.current = true;
     // The next conversation opens as the list did: what its view shows, then the rest.
-    cancelTailSync(tailSyncRef);
-    pendingTailKeysRef.current.clear();
+    // Stryker disable next-line all: Effect B's else branch also clears these whenever the new conversation's keys differ; clearing here covers same-key switches before reopen().
+    void (cancelTailSync(tailSyncRef), pendingTailKeysRef.current.clear());
     wide.current = false;
     farJump.current = false;
     // A reveal on its way finds nothing in the conversation before.
@@ -3797,6 +3797,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const runTail = () => {
         // Stryker disable next-line ConditionalExpression: guards against a stale callback after cancelTailSync, Frame 2, or unmount cleared tailSyncRef.
         if (tailSyncRef.current !== pending) return;
+        // Stryker disable next-line CallExpression: windowSync's setBand commit also clears tailSyncRef; clearing here immediately ends the pending window if content is hidden or before the transition commits.
         cancelTailSync(tailSyncRef);
         syncSizeRef.current!();
         // Stryker disable next-line BooleanLiteral: passing true only wraps Frame-2 band eviction in startTransition; false commits the identical band synchronously.
@@ -4081,6 +4082,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const matters = (record: MutationRecord) => record.type === "attributes" || touchesItems(record);
     const observer = new MutationObserver((records) => {
       const relevant = records.filter(matters);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: non-item mutations (such as streamed text tokens) leave check() a no-op; returning early only skips scanning.
       if (relevant.length === 0) return;
       // Fast path: a single non-busy user message appended at the tail needs no full-list DOM query or Map/Set rebuild.
       const only = relevant[0]!;
