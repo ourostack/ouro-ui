@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { cleanupPage, describeViolations, loadPageCode, pageScanTimeout, renderPage, scan, setScheme, settle } from "../../test/render";
+import { cleanupPage, describeViolations, loadPageCode, pageScanTimeout, renderPage, scan, setScheme } from "../../test/render";
 import { headTags, redirectPage, showsMono } from "../head";
 import { redirects, routeFor } from "../routes";
 import themes from "../themes/themes.json";
@@ -487,7 +487,6 @@ describe.each([
       root.setAttribute("data-theme", name);
       setScheme(scheme);
       await renderPage(path);
-      await settle();
       const violations = await scan();
       expect(violations, describeViolations(violations)).toEqual([]);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
