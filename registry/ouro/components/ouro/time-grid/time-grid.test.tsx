@@ -2627,9 +2627,13 @@ describe("TimeGrid", () => {
     expect(read(grid)).toContain("8 AM");
     await rerender({ view: "day", now: at(12, "08:48"), hourHeight: 5 });
     expect(read(grid)).not.toContain("9 AM");
-    // A non-positive hourHeight falls back to the default 3 rem/hour (20 min window), hiding 9 AM at 8:41.
+    // A non-positive hourHeight falls back to the default 3 rem/hour (20 min window), hiding 9 AM at 8:41 while keeping 8 AM.
     await rerender({ view: "day", now: at(12, "08:41"), hourHeight: 0 });
     expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: -1 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
   });
 
   it("lays its header, row of whole days and body out in one column per day after the hours", async () => {
