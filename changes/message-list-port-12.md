@@ -1,0 +1,1 @@
+- Perf: `MessageList` defers pinned single user tail-append `windowSync` and unfocused `aria-setsize` rewrites until after paint while keeping rapid sends mounted, and fast-paths single tail-append slot marks, keyboard marks, and user-message announcement tracking.

@@ -1482,4 +1482,213 @@ describe("MessageList arrival", () => {
     expect(getComputedStyle(first).zIndex).toBe("1");
     expect(getComputedStyle(second).zIndex).toBe("auto");
   });
+
+  it("defers pinned single tail-append windowSync and unfocused aria-setsize rewrites past Frame 2 while keeping rapid sends mounted", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined; dateTime?: string | undefined }) {
+      return (
+        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Row ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}` }));
+    const view = (list: typeof items) => (
+      <MessageList label="Pinned tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} dateTime={item.id === "pt-99" ? "2026-06-15T10:00:00Z" : undefined} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await expect.poll(() => host.querySelector("#pt-90")).not.toBeNull();
+    await settle(scroller);
+    const earlier = host.querySelector<HTMLElement>("#pt-95")!;
+    expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+    const heldFrames = holdFrames();
+    try {
+      const isoSpy = vi.spyOn(Date.prototype, "toISOString");
+      // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows.
+      items = [...items, { id: "pt-100", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(host.querySelector("#pt-100")).not.toBeNull();
+      expect(host.querySelector("#pt-100")!.getAttribute("aria-posinset")).toBe("101");
+      expect(host.querySelector("#pt-100")!.getAttribute("aria-setsize")).toBe("101");
+      expect(isoSpy).toHaveBeenCalledTimes(1);
+      expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+      // Second rapid send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef).
+      items = [...items, { id: "pt-101", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(host.querySelector("#pt-100")).not.toBeNull();
+      expect(host.querySelector("#pt-101")).not.toBeNull();
+      expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+      // After Frame 2 presents, runTail flushes aria-setsize and updates the band cleanly.
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+      await expect.poll(() => earlier.getAttribute("aria-setsize")).toBe("102");
+      expect(host.querySelector("#pt-100")).not.toBeNull();
+      expect(host.querySelector("#pt-101")).not.toBeNull();
+    } finally {
+      heldFrames.release();
+    }
+  });
+
+  it("fast-paths single user tail-append announcements and keyboard marks without scanning all content slots", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined }) {
+      return (
+        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Fast ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 60 }, (_, i) => ({ id: `fp-${i}` }));
+    const view = (list: typeof items) => (
+      <MessageList label="Fast tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    await expect.poll(() => host.querySelector("#fp-50")).not.toBeNull();
+    await settle(scroller);
+
+    const heldFrames = holdFrames();
+    try {
+      const qsaSpy = vi.spyOn(content, "querySelectorAll");
+      items = [...items, { id: "fp-60", role: "user" }];
+      await act(async () => root.render(view(items)));
+      // Single pinned user tail-append skips full content slot, guard, announcement, and keyboard scans (only keepAnchor reads items).
+      const selectors = qsaSpy.mock.calls.map(([sel]) => String(sel));
+      expect(selectors.filter((sel) => sel.includes("data-ouro-message-list-slot"))).toHaveLength(0);
+      expect(selectors.filter((sel) => sel.includes("focus-guard"))).toHaveLength(0);
+      expect(selectors.length).toBeLessThanOrEqual(2);
+      qsaSpy.mockRestore();
+
+      // Flush Frame 2, then verify an assistant message still announces normally after the user fast path updated lastKeys/lastHeard.
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+    } finally {
+      heldFrames.release();
+    }
+    const spoken: string[] = [];
+    const obs = new MutationObserver(() => {
+      if (live.textContent) spoken.push(live.textContent);
+    });
+    obs.observe(live, { childList: true, subtree: true, characterData: true });
+    try {
+      items = [...items, { id: "fp-61", role: "assistant" }];
+      await act(async () => root.render(view(items)));
+      await expect.poll(() => spoken.join(" ")).toContain("Fast fp-61");
+    } finally {
+      obs.disconnect();
+    }
+  });
+
+  it("flushes deferred tail aria-setsize synchronously on focus and cancels deferred tail sync on reader scroll", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined }) {
+      return (
+        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Sync ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 60 }, (_, i) => ({ id: `sc-${i}` }));
+    const view = (list: typeof items) => (
+      <MessageList label="Cancel tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await expect.poll(() => host.querySelector("#sc-50")).not.toBeNull();
+    await settle(scroller);
+    const earlier = host.querySelector<HTMLElement>("#sc-55")!;
+
+    const heldFrames = holdFrames();
+    try {
+      items = [...items, { id: "sc-60", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(earlier.getAttribute("aria-setsize")).toBe("60");
+      // Focusing a row before Frame 2 flushes aria-setsize synchronously, and sending while focused updates aria-setsize without deferring.
+      earlier.focus({ preventScroll: true });
+      expect(earlier.getAttribute("aria-setsize")).toBe("61");
+      items = [...items, { id: "sc-61", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(earlier.getAttribute("aria-setsize")).toBe("62");
+      earlier.blur();
+      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2.
+      items = [...items, { id: "sc-62", role: "user" }];
+      await act(async () => root.render(view(items)));
+      const rectSpy = vi.spyOn(scroller, "getBoundingClientRect");
+      host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
+      await expect.poll(() => rectSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      rectSpy.mockRestore();
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+      // Reader scrolling away after Frame 1 cancels pending Frame 2 tailSync cleanly and keeps scroll position.
+      items = [...items, { id: "sc-63", role: "user" }];
+      await act(async () => root.render(view(items)));
+      await act(async () => heldFrames.step(16));
+      const targetTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 500);
+      await act(async () => {
+        scroller.scrollTop = targetTop;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+      expect(Math.abs(scroller.scrollTop - targetTop)).toBeLessThanOrEqual(2);
+    } finally {
+      heldFrames.release();
+    }
+    // An assistant arrival while scrolled far up (outside the overscan band) mounts JumpRoom (content.lastElementChild),
+    // and a follow-up single arrival skips that trailing non-slot node in lastSlotOf() instead of falling back to markSlots().
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await act(async () => {
+      scroller.scrollTop = 2500;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    items = [...items, { id: "sc-64", role: "assistant" }];
+    await act(async () => root.render(view(items)));
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    expect(content.lastElementChild?.hasAttribute("data-ouro-message-list-slot")).toBe(false);
+    const midSlot = host.querySelector<HTMLElement>("#sc-26")!.parentElement!;
+    const slotToggleSpy = vi.spyOn(midSlot, "toggleAttribute");
+    items = [...items, { id: "sc-65", role: "assistant" }];
+    await act(async () => root.render(view(items)));
+    expect(slotToggleSpy).toHaveBeenCalledTimes(0);
+    slotToggleSpy.mockRestore();
+  });
 });
