@@ -1,6 +1,6 @@
 export { bootSquircle };
 
-/** Runs `run` after the first frames have laid out, on a one-shot size report of the root, so what it reads forces no style pass at launch. */
+/** Runs `run` after the first frames have laid out, on a one-shot size report of the root, so its reads stay off the launch style pass. */
 function afterFirstLayout(run: () => void): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
