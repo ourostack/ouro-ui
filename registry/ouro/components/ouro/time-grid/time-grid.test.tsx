@@ -695,11 +695,29 @@ describe("TimeGrid", () => {
     document.documentElement.style.fontSize = "24px";
     onTestFinished(() => {
       document.documentElement.style.removeProperty("font-size");
+      document.documentElement.removeAttribute("data-density");
+      document.documentElement.classList.remove("ouro-test-density");
+      grid.style.removeProperty("--ouro-time-grid-min-hour");
     });
     host.style.height = "800px";
     await settle();
-    expect(roots()).toBeGreaterThan(first);
+    const afterFont = roots();
+    expect(afterFont).toBeGreaterThan(first);
     expect(hour()).not.toBe(before);
+    document.documentElement.setAttribute("data-density", "compact");
+    host.style.height = "820px";
+    await settle();
+    const afterDensity = roots();
+    expect(afterDensity).toBeGreaterThan(afterFont);
+    document.documentElement.classList.add("ouro-test-density");
+    host.style.height = "840px";
+    await settle();
+    const afterClass = roots();
+    expect(afterClass).toBeGreaterThan(afterDensity);
+    grid.style.setProperty("--ouro-time-grid-min-hour", "5rem");
+    host.style.height = "860px";
+    await settle();
+    expect(roots()).toBeGreaterThan(afterClass);
   });
 
   async function placedBoxes(events: TimeGridEvent[], width: string) {
