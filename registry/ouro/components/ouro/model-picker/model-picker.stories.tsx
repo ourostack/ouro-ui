@@ -214,6 +214,15 @@ export const Fitting: Story = {
 /** The models people seldom pick wait under a More models row at the end of the list; a search finds them too. */
 export const MoreModels: Story = { args: { label: "Model", models: moreModels, defaultValue: "gpt-6-mini" } };
 
+/** A model with context windows adds a Context window row to the list. */
+export const ContextWindows: Story = {
+  args: {
+    label: "Model",
+    models: [{ value: "claude-sonnet-5", name: "Claude Sonnet 5", badge: "1x", contextWindows: ["200K", "1M"] }],
+    defaultValue: "claude-sonnet-5",
+  },
+};
+
 /** Off while a reply streams: the model can be seen but not changed, and the button says why. */
 export const Disabled: Story = { args: { disabled: true, disabledReason: "The model can't change while a reply streams" } };
 
