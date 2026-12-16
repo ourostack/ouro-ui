@@ -973,7 +973,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (track.moved) marksChange.current?.(track.ranges);
   }, [track]);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<LinkAsk | null>(null);
+  const [linking, setLinking] = useState<(LinkAsk & { original: string }) | null>(null);
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
   if (linkConversation !== conversation) {
@@ -1565,7 +1565,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-    if (ask) setLinking(ask);
+    if (ask) setLinking({ ...(ask as LinkAsk), original: (ask as LinkAsk).label });
   };
   const pasteHtml = (html: string, text: string) => {
     editorRef.current!.update(
@@ -1675,7 +1675,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             className="flex w-72 max-w-full flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (linkHref) endLinking(linkHref, linking.label.trim() || undefined);
+              if (linkHref) endLinking(linkHref, linking.label !== linking.original ? linking.label.trim() || undefined : undefined);
             }}
           >
             <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
