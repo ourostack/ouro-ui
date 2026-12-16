@@ -517,8 +517,8 @@ describe("ModelPicker search", () => {
       await closed();
       return side;
     };
-    expect(await sideOf("flex-start")).toBe("right");
-    expect(await sideOf("flex-end")).toBe("left");
+    expect(await sideOf("flex-start")).toBe("inline-end");
+    expect(await sideOf("flex-end")).toBe("inline-start");
   });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
