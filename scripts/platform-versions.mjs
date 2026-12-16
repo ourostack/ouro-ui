@@ -170,6 +170,26 @@ export function render(facts, read) {
 /** The addresses a text's urlOk checks name. */
 export const urlOks = (text) => new Set([...text.matchAll(/verify:urlOk\(([^)\s]+)\)/g)].map((match) => match[1]));
 
+/** Same hash-based URL cache ordering as claims-check.mjs, kept self-contained for sparse checkouts (apple-release.yml). */
+function orderUrlCache(existing, next) {
+  const kept = Object.keys(existing).filter((url) => Object.hasOwn(next, url));
+  const keptSet = new Set(kept);
+  const added = Object.keys(next)
+    .filter((url) => !keptSet.has(url))
+    .map((url) => ({ url, digest: createHash("sha256").update(url).digest() }));
+  if (added.length === 0) return Object.fromEntries(kept.map((url) => [url, next[url]]));
+  const compareAdded = (a, b) => a.digest.compare(b.digest) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+  if (kept.length === 0) return Object.fromEntries(added.sort(compareAdded).map(({ url }) => [url, next[url]]));
+  const buckets = Array.from({ length: kept.length }, () => []);
+  for (const entry of added) buckets[entry.digest.readUInt32BE(0) % kept.length].push(entry);
+  const ordered = [];
+  for (let index = 0; index < kept.length; index++) {
+    for (const { url } of buckets[index].sort(compareAdded)) ordered.push([url, next[url]]);
+    ordered.push([kept[index], next[kept[index]]]);
+  }
+  return Object.fromEntries(ordered);
+}
+
 /**
  * The claim cache (scripts/claims-urls.json) after the pages are rendered again: an address the pages no longer cite and
  * no other file's claim cites (`citedElsewhere`: a `verify:urlOk(…)` in prose, or `urlOk: "…"` in a TypeScript claim) leaves it, and one they now cite that it lacks joins it with the status
@@ -179,7 +199,7 @@ export async function syncUrlCache(cache, { before, after, citedElsewhere, statu
   const next = { ...cache };
   for (const url of before) if (!after.has(url) && !citedElsewhere(url)) delete next[url];
   for (const url of after) if (!(url in next)) next[url] = { status: await statusOf(url), checked: today };
-  return Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return orderUrlCache(cache, next);
 }
 
 /** What differs between the committed data and the pages and versions.json as they are, each with what to do. */

@@ -13,9 +13,11 @@ import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
+  guardCompositeTouchEnd,
   guardSheetFocusListeners,
   iosBackdrop,
   registerSheetProperties,
+  releaseCompositeTouchEnd,
   sheetHint,
   sheetSides,
   sideWarning,
@@ -272,14 +274,23 @@ export function SheetTrigger({ onPointerDown, onKeyDown, ...props }: Drawer.Trig
  * @claim "The portal is its own stacking" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::Sheet stacking above the app's fixed bars > puts the portal on the --ouro-layer level, as its own stacking context)
  * @claim "The portal is its own stacking" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^\s+--ouro-layer:\s50;/)
  */
-export function SheetPortal(props: Omit<Drawer.Portal.Props, "className">): JSX.Element {
+export function SheetPortal({ onTouchEnd, ...props }: Omit<Drawer.Portal.Props, "className">): JSX.Element {
   useSheetPart("SheetPortal", "…");
   return (
     <Drawer.VirtualKeyboardProvider>
       {/* The keyboard's inset, 0px until Base UI sets it on the viewport inside: set there as each sheet opens, it
           changed what the whole sheet inherits and restyled all of it once more in the middle of the press. Under a
           0px of the same name it changes nothing until a keyboard shows. */}
-      <Drawer.Portal data-slot="sheet-portal" {...props} data-ouro="sheet-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]">
+      <Drawer.Portal
+        data-slot="sheet-portal"
+        {...props}
+        onTouchEnd={(event) => {
+          releaseCompositeTouchEnd();
+          onTouchEnd?.(event);
+        }}
+        data-ouro="sheet-portal"
+        className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]"
+      >
         <PortalScope>{props.children}</PortalScope>
       </Drawer.Portal>
     </Drawer.VirtualKeyboardProvider>
@@ -456,7 +467,7 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  *
  * @internal
  */
-export function SheetPopupUnchecked({ className, ref, ...props }: SheetPopupProps): JSX.Element {
+export function SheetPopupUnchecked({ className, ref, onTouchEnd, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
   const guardFocus = useCallback(
     (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
@@ -468,6 +479,10 @@ export function SheetPopupUnchecked({ className, ref, ...props }: SheetPopupProp
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      onTouchEnd={(event) => {
+        guardCompositeTouchEnd(event);
+        onTouchEnd?.(event);
+      }}
       ref={popupRef}
       className={cn(
         popupBase,

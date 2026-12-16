@@ -2157,26 +2157,27 @@ describe("Resizable slide", () => {
     });
 
     it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {
-      const screen = await render(settling(false));
+      const screen = await render(settling(false, "24px", undefined, "10s"));
       await hideFirst(screen);
       const middle = screen.panels[1]!;
-      await screen.rerender(settling(false));
-      await settle();
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
+      // Wait for the Web Animation to leave pending/t=0 rather than assuming two rAFs advance it on a loaded runner.
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeGreaterThan(0);
       const drawn = getComputedStyle(middle);
       const opacity = Number(drawn.opacity);
       expect(opacity).toBeGreaterThan(0);
       expect(opacity).toBeLessThan(1);
       const transform = drawn.transform;
-      await screen.rerender(settling(true));
+      await screen.rerender(settling(true, "24px", undefined, "10s"));
       const out = frames(middle);
       expect(Number(out[0]!.opacity)).toBeCloseTo(opacity, 1);
       const x = (value: unknown) => new DOMMatrixReadOnly(String(value)).m41;
       expect(x(out[0]!.transform)).toBeCloseTo(x(transform), 0);
       expect(out[1]!.transform).toBe(out[0]!.transform);
       expect(out[1]!.opacity).toBe("0");
-      await settle();
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeLessThan(opacity);
       const fading = Number(getComputedStyle(middle).opacity);
-      await screen.rerender(settling(false));
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
       const back = frames(middle);
       expect(Number(back[0]!.opacity)).toBeCloseTo(fading, 1);
       expect([back[1]!.transform, back[1]!.opacity]).toEqual(["none", "1"]);
@@ -2449,6 +2450,71 @@ describe("Resizable slide", () => {
     } finally {
       window.requestAnimationFrame = frame;
     }
+    await screen.unmount();
+  });
+
+  it("reads no sibling layout on settled re-renders, reading once when hidden changes (#5187)", async () => {
+    const view = (hidden: boolean, text: string) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden}>
+          {text}
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false, "one"));
+    await settle();
+
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    try {
+      await screen.rerender(view(false, "two"));
+      await screen.rerender(view(false, "three"));
+      await settle();
+      // Neither unrelated re-render nor the frames after it force layout from useSlide.
+      expect(rects).not.toHaveBeenCalled();
+    } finally {
+      rects.mockRestore();
+    }
+
+    // Even with no post-render frame between layout and hiding, the render read captures the pre-hide places.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      const right = screen.panels[2]!;
+      await screen.rerender(view(true, "three"));
+      const [dx, to] = slideOf(right);
+      expect(Math.abs(dx as number)).toBeGreaterThan(1);
+      expect(to).toBe("none");
+    } finally {
+      frames.mockRestore();
+    }
+    await screen.unmount();
+  });
+
+  it("keeps pre-slide sibling positions when a hiding panel with slideTravel reverses mid-slide (#5187)", async () => {
+    const settling = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideTravel="24px" slideDuration="2s">
+          Middle
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(settling(false));
+    await settle();
+    const right = screen.panels[2]!;
+    await screen.rerender(settling(true));
+    const rightAnim = right.getAnimations()[0]!;
+    expect(rightAnim).toBeDefined();
+    // Advance the sibling's slide halfway so its live getBoundingClientRect().left differs from its pre-slide place.
+    rightAnim.currentTime = 1000;
+    await screen.rerender(settling(false));
+    expect(right.getAnimations()).toHaveLength(0);
     await screen.unmount();
   });
 });
