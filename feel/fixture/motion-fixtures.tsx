@@ -312,6 +312,28 @@ function KeyMore() {
 }
 
 /**
+ * 14 alike rows, each of whose pointer presses draws 8 more at the list's end, up to 120, as pressing a long conversation's
+ * rows scrolls it and draws the rows it scrolls to, over a Latest button after the list: the rows the presses reveal pass
+ * the sweep's 100-control discovery cap before it reaches that button, which its first look found.
+ */
+function RevealsPastCap() {
+  const [count, setCount] = useState(14);
+  return (
+    <div>
+      <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+        {Array.from({ length: count }, (_, n) => (
+          <div key={n}>
+            {/* Only a pointer's press draws more (a key's click has no detail), so every row drawn is one a press revealed. */}
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" onClick={(event) => event.detail > 0 && setCount((drawn) => Math.min(drawn + 8, 120))}>Item {n + 1}</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="latest">Latest</button>
+    </div>
+  );
+}
+
+/**
  * A column of alike rows that slides down by one row the first time the pointer comes onto a row past the first three,
  * as a list settling under the pointer does, so a press aimed at that row lands on the row above it.
  */
@@ -1621,6 +1643,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyMore": KeyMore,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
+  "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
