@@ -173,6 +173,14 @@
         "scripts/capture-native-screenshots.sh",
         "Apps/Spoonjoy/Shared/Components/ScreenshotAccessibilityProofWriter.swift"
       ]
+    },
+    "\"import OuroAX\"": {
+      "commit": "5ce2dd64da837483c4151e5dad3e569ccd696306",
+      "at": "2026-12-16T19:18:23.771Z",
+      "total": 1,
+      "paths": [
+        "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
+      ]
     }
   },
   "ourostack/ouro-md": {
@@ -315,27 +323,6 @@
       "at": "2026-12-16T07:17:07.046Z",
       "total": 0,
       "paths": []
-    }
-  },
-  "ourostack/ouroboros": {
-    "defineCommand": {
-      "commit": "ddf2e8e6894448d95c62b7eb1e5e5a2ad5869599",
-      "at": "2026-12-16T18:25:54.953Z",
-      "total": 12,
-      "paths": [
-        "src/ouro-ax/ax-command.ts",
-        "src/eval/interviews/guest/ax/ax-command.ts",
-        "src/ouro-ax/xray.kit.mts",
-        "src/ouro-ax/flows.kit.mts",
-        "src/ouro-ax/example-cli.ts",
-        "src/ouro-ax/feedback-command.ts",
-        "src/ouro-ax/lint.ts",
-        "src/eval/interviews/guest/arms.ts",
-        "src/ouro-ax/flows.ts",
-        "src/ouro-ax/xray.ts",
-        "docs/audits/2026-12-07-owned-dependencies-audit.md",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
     }
   },
   "ourostack/ouroboros-website": {
