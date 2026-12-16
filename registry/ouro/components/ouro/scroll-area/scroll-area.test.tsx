@@ -504,26 +504,34 @@ describe("ScrollArea", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  it("keeps measuring while only one side of its box is collapsed", async () => {
-    const { viewport, area } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
-    const content = viewport.firstElementChild as HTMLElement;
+  it("keeps the markers only while every dimension of its box reads zero", async () => {
+    const { viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
     const end = () => viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
-    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
     const tallEnd = end();
-    area.style.height = "100px";
-    await expect.poll(end).not.toBe(tallEnd);
-    const shortEnd = end();
-    area.style.height = "0px";
-    await expect.poll(end).not.toBe(shortEnd);
+    const read = (box: Partial<Record<"clientHeight" | "clientWidth" | "scrollHeight" | "scrollWidth", number>>) => {
+      for (const key of ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"] as const) {
+        Object.defineProperty(viewport, key, { configurable: true, get: () => box[key] ?? 0 });
+      }
+      viewport.dispatchEvent(new Event("scroll"));
+    };
+    const restore = () => {
+      for (const key of ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"]) delete (viewport as unknown as Record<string, unknown>)[key];
+      viewport.dispatchEvent(new Event("scroll"));
+      expect(end()).toBe(tallEnd);
+    };
+    read({});
+    expect(end()).toBe(tallEnd);
     expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
-    content.style.display = "none";
-    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(false);
-    content.style.display = "";
-    area.style.height = "160px";
-    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
-    area.style.width = "0px";
-    content.style.display = "none";
-    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+    restore();
+    for (const box of [{ clientHeight: 50 }, { clientWidth: 300 }, { scrollWidth: 300 }]) {
+      read(box);
+      expect(end()).toBe("0px");
+      expect(viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+      restore();
+    }
+    read({ scrollHeight: 100 });
+    expect(end()).toBe("100px");
   });
 
   it("writes no overflow property again when an Activity hides its area and shows it again at the same size", async () => {
