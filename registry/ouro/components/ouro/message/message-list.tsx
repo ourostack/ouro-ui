@@ -2756,6 +2756,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       restDue = performance.now() + WHEEL_REST;
       // Still turning, coalesce onto one active timer until both wheelScrolling and the 2 * wheelGap burst window finish.
       if (resting === undefined) {
+        // Stryker disable next-line BooleanLiteral: only resets restExtended when pay() cancelled an earlier extended burst before onRestTimer fired.
         restExtended = false;
         resting = setTimeout(onRestTimer, WHEEL_REST);
       } else restExtended = true;

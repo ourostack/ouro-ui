@@ -1234,6 +1234,7 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
+    const actions = createRef<MessageListActions>();
     const rows = Array.from({ length: 16 }, (_, i) => (
       <Message key={`j${i}`} id={`j${i}`} role="assistant" name="Ouro" dateTime={i === 15 ? "2026-06-15T10:00:00Z" : undefined} style={{ height: 80, boxSizing: "border-box" }}>
         {`Jump row ${i}`}
@@ -1241,7 +1242,7 @@ describe("MessageList arrival", () => {
     ));
     await act(async () =>
       root.render(
-        <MessageList label="Jump leaf" style={{ height: 360, width: 360 }}>
+        <MessageList label="Jump leaf" actionsRef={actions} style={{ height: 360, width: 360 }}>
           {rows}
         </MessageList>,
       ),
@@ -1249,12 +1250,24 @@ describe("MessageList arrival", () => {
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
 
+    // Reserving jump room via reveal while scrolled < 120px up (pill never shown yet) must keep JumpRoom unmounted.
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 20);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await act(async () => {
+      await actions.current!.reveal("j14", { block: "nearest" });
+    });
+    expect(host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(host.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+
     const spy = vi.spyOn(Date.prototype, "toISOString");
     await act(async () => {
       scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 400);
       scroller.dispatchEvent(new Event("scroll"));
     });
     await expect.poll(() => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
     expect(spy).toHaveBeenCalledTimes(0);
 
     await act(async () => {
