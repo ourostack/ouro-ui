@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTailAppend, pastEnd, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { canTransitionScrollBand, isTailAppend, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 
 describe("plainTextWithoutLayout", () => {
   const box = (html: string) => {
@@ -89,5 +89,61 @@ describe("scroll position seam", () => {
     } finally {
       scroller.remove();
     }
+  });
+});
+
+describe("pickDripCount", () => {
+  it("bounds off-screen slices to maxRows and maxPx while always mounting at least one row when budget allows", () => {
+    const shortRows = [60, 60, 60, 60, 60];
+    expect(pickDripCount(shortRows, 20, 160, 2, (h) => h)).toBe(2);
+    expect(pickDripCount([60, 60, 60], 20, 160, 3, (h) => h)).toBe(2);
+    expect(pickDripCount([300, 300], 20, 160, 2, (h) => h)).toBe(1);
+    expect(pickDripCount([80, 80], 20, 160, 2, (h) => h)).toBe(2);
+    expect(pickDripCount([80, 81], 20, 160, 2, (h) => h)).toBe(1);
+    expect(pickDripCount([50], 20, 160, 2, (h) => h)).toBe(1);
+    expect(pickDripCount(shortRows, 20, 160, 0, (h) => h)).toBe(1);
+    expect(pickDripCount(shortRows, 0, 160, 2, (h) => h)).toBe(0);
+    expect(pickDripCount([], 20, 160, 2, (h) => h)).toBe(0);
+  });
+});
+
+describe("canTransitionScrollBand", () => {
+  it("returns true only for well-buffered reader scroll band slides and rejects every guard boundary", () => {
+    const starts = Array.from({ length: 30 }, (_, i) => i * 100);
+    const extents = Array.from({ length: 30 }, () => 100);
+    const base = {
+      scrolled: true,
+      wide: true,
+      farJump: false,
+      byCode: false,
+      arrivingCount: 0,
+      chunked: false,
+      drawnFrom: 8,
+      drawnTo: 17,
+      lastIndex: 29,
+      starts,
+      extents,
+      viewTop: 1000,
+      viewBottom: 1600,
+      safePx: 200,
+    };
+    // Exact boundary: starts[8]=800 === 1000-200 and starts[17]+100=1800 === 1600+200.
+    expect(canTransitionScrollBand(base)).toBe(true);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: 0, viewTop: 50, viewBottom: 650, drawnTo: 10 })).toBe(true);
+    expect(canTransitionScrollBand({ ...base, drawnTo: 29, viewTop: 2300, viewBottom: 2950, drawnFrom: 20 })).toBe(true);
+    // Reject one pixel past top or bottom safePx buffer.
+    expect(canTransitionScrollBand({ ...base, viewTop: 999 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, viewBottom: 1601 })).toBe(false);
+    // Reject each state flag and index boundary.
+    expect(canTransitionScrollBand({ ...base, scrolled: false })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, wide: false })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, farJump: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, byCode: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, arrivingCount: 1 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, chunked: true })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: Number.NaN })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnTo: Number.NaN })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnFrom: -1 })).toBe(false);
+    expect(canTransitionScrollBand({ ...base, drawnTo: 30 })).toBe(false);
   });
 });

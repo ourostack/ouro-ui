@@ -467,7 +467,7 @@ function readEdge(viewport: HTMLElement | null): (() => void) | undefined {
   /* istanbul ignore if @preserve -- React 19 calls a ref that returns a cleanup only with the element */
   // Stryker disable next-line ConditionalExpression,BooleanLiteral: React 19 calls a ref that returns a cleanup only with the element.
   if (!viewport) return undefined;
-  const read = () => markEdge(viewport);
+  const read = () => markEdgeInFrame(viewport);
   // Deferring the read out of the ResizeObserver delivery avoids calling getBoundingClientRect() mid-delivery,
   // which in WebKit can flush pending stylesheet invalidation and jump a newly mounted viewport from 0x0 to its
   // styled width during its own delivery, raising "ResizeObserver loop completed with undelivered notifications."
