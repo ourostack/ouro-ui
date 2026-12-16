@@ -44,22 +44,25 @@ function textRects(control: Element): { first: Text | null; rects: DOMRect[] } {
   return { first, rects };
 }
 
-const trimSamples = new Map<string, { trimmed: number; plain: number }>();
-let watchingFonts = false;
+type TrimHeights = { trimmed: number; plain: number };
+const trimSamples = new WeakMap<Document, Map<string, TrimHeights>>();
 
 function sampleStyle(textStyle: CSSStyleDeclaration, trim: string): string {
   return `position:fixed;visibility:hidden;display:inline-block;margin:0;padding:0;border:0;white-space:nowrap;font:${textStyle.fontStyle} ${textStyle.fontWeight} ${textStyle.fontSize}/${textStyle.lineHeight === "normal" ? "normal" : textStyle.lineHeight} ${textStyle.fontFamily};text-box:${trim}`;
 }
 
 // An engine or face that ignores text-box shows no trim in a computed style, so the trim is trusted only when a sample in the same face really shrinks, to about its cap height: a face's cap metric and its canvas ink differ by under a pixel.
-// Each face is measured once, with both samples in one layout, because a sample in the page forces a full layout every time and this runs for every control while frames are being timed. A face that loads later clears what was measured.
+// Each face is measured once, with both samples in one layout, because a sample in the page forces a full layout every time and this runs for every control while frames are being timed. A face that loads later clears what was measured, and nothing is kept while one is loading.
 export function trimTakesEffect(textStyle: CSSStyleDeclaration, cap: number): boolean {
-  if (!watchingFonts && document.fonts) {
-    watchingFonts = true;
-    document.fonts.addEventListener("loadingdone", () => trimSamples.clear());
+  let known = trimSamples.get(document);
+  if (!known) {
+    const faces = new Map<string, TrimHeights>();
+    known = faces;
+    trimSamples.set(document, faces);
+    document.fonts?.addEventListener("loadingdone", () => faces.clear());
   }
-  const key = sampleStyle(textStyle, "");
-  let heights = trimSamples.get(key);
+  const key = `${sampleStyle(textStyle, "")};${textStyle.fontVariationSettings};${textStyle.fontStretch};${window.devicePixelRatio}`;
+  let heights = known.get(key);
   if (!heights) {
     const samples = ["trim-both cap alphabetic", "none"].map((trim) => {
       const sample = document.createElement("span");
@@ -70,7 +73,7 @@ export function trimTakesEffect(textStyle: CSSStyleDeclaration, cap: number): bo
     document.body.append(...samples);
     heights = { trimmed: samples[0]!.getBoundingClientRect().height, plain: samples[1]!.getBoundingClientRect().height };
     for (const sample of samples) sample.remove();
-    trimSamples.set(key, heights);
+    if (document.fonts?.status !== "loading") known.set(key, heights);
   }
   return heights.plain - heights.trimmed > 1 && Math.abs(heights.trimmed - cap) <= 1.5;
 }

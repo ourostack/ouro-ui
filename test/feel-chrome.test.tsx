@@ -532,6 +532,9 @@ describe("chrome check fixtures", () => {
     for (let control = 0; control < 50; control += 1) expect(trimTakesEffect(style, cap)).toBe(answer);
     expect(append).not.toHaveBeenCalled();
     expect(rects).not.toHaveBeenCalled();
+    host.style.fontSize = "17px";
+    trimTakesEffect(getComputedStyle(host), cap);
+    expect(append).toHaveBeenCalledTimes(1);
     append.mockRestore();
     rects.mockRestore();
   });
