@@ -446,6 +446,16 @@ describe("useRowHover", () => {
     getSelection()!.selectAllChildren(text);
     press({ button: 0 });
     expect(right()).toBe(false);
+    // A plain press that held nothing does not stand for a later menu from elsewhere, and a child stopping the press does not hide it.
+    getSelection()!.removeAllRanges();
+    press({ button: 0 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(false);
+    getSelection()!.removeAllRanges();
+    text.addEventListener("mousedown", (event) => event.stopPropagation());
+    getSelection()!.selectAllChildren(text);
+    press({ button: 2 });
+    expect(right()).toBe(false);
     // The press is spent by the event it belongs to.
     press({ button: 2 });
     expect(right()).toBe(false);

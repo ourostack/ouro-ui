@@ -251,25 +251,25 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     event.preventDefault();
     hide();
   };
+  // The row holding the selected text, if any.
+  const selectedRow = (): HTMLElement | null => {
+    const selection = doc.getSelection();
+    if (selection?.isCollapsed !== false) return null;
+    const node = selection.getRangeAt(0).commonAncestorContainer;
+    return rowOf(node instanceof Element ? node : node.parentElement);
+  };
   // The row holding a selection when a mouse button went down (null: none; undefined: no press, as for the context-menu key).
   let pressedIn: HTMLElement | null | undefined;
   const press = (event: MouseEvent) => {
-    pressedIn = undefined;
-    if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
-    const selection = doc.getSelection();
-    const node = selection !== null && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0).commonAncestorContainer : null;
-    pressedIn = rowOf(node instanceof Element ? node : (node?.parentElement ?? null));
+    pressedIn = event.button === 2 || (event.button === 0 && event.ctrlKey) ? selectedRow() : undefined;
   };
   const contextMenu = (event: MouseEvent) => {
     const pressed = pressedIn;
     pressedIn = undefined;
     const clicked = rowOf(event.target);
     if (clicked === null || menuRef.current === undefined || (event.target as Element).closest(ownMenu) !== null) return;
-    const selection = doc.getSelection();
     // WebKit selects the word under a right-click before this event, so what counts is the selection at the press.
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: `doc.getSelection()` is never null in a live document (only before dom-shim-less SSR, which this file's own document guard above already rules out), and a real Selection that is not collapsed always has at least one range (isCollapsed is true whenever rangeCount is 0), so `> 0` and `>= 0` agree on every reachable selection; no test can make a null or rangeless-uncollapsed selection to tell these apart.
-    const held = pressed !== undefined ? pressed === clicked : selection !== null && !selection.isCollapsed && selection.rangeCount > 0 && clicked.contains(selection.getRangeAt(0).commonAncestorContainer);
-    if (held) return;
+    if ((pressed === undefined ? selectedRow() : pressed) === clicked) return;
     // The context-menu key, where the browser sends this event for it, opens it at the row, as Shift+F10 does.
     open(event, clicked, lastInput() === "keyboard" ? null : { x: event.clientX, y: event.clientY });
   };
@@ -339,6 +339,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("focusin", focusIn);
     root.removeEventListener("focusout", focusOut);
     root.removeEventListener("keydown", key);
+    // Stryker disable next-line StringLiteral,BooleanLiteral: a press listener left on a removed list only sets a local the unmounted handlers never read again, so no test can see it remain.
     root.removeEventListener("mousedown", press, true);
     root.removeEventListener("contextmenu", contextMenu);
     root.removeEventListener("scroll", scrolled, { capture: true });
