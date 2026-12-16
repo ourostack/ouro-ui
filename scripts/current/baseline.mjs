@@ -15,9 +15,63 @@ const BASELINE = "oxlint.baseline.json";
 const CONFIG = ".oxlintrc.json";
 const LINTED = /\.[cm]?[jt]sx?$/;
 const UNUSED_DIRECTIVE = /^Unused (?:eslint|oxlint)-disable directive/;
+const NO_FILES = /^No files found to lint\b[^\n]*$/;
+const ANSI = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*[a-zA-Z]`, "g");
+const MAX_REASON = 160;
 const ourRoot = join(import.meta.dirname, "..", "..");
 const code = (text) => `\`${text}\``;
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function parseJsonReport(text) {
+  try {
+    const report = JSON.parse(text);
+    return Array.isArray(report?.diagnostics) ? report : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extracts oxlint's JSON report from stdout (and stderr). When every changed file matches `.oxlintrc.json`'s
+ * `ignorePatterns`, oxlint exits 1 and prefixes stdout with "No files found to lint..." ahead of its JSON
+ * (or prints only that notice), which means zero hits rather than a failure.
+ */
+export function parseOxlintReport(stdout, stderr = "") {
+  const trimmed = String(stdout ?? "").trim();
+  if (!trimmed) return NO_FILES.test(String(stderr ?? "").trim()) ? { diagnostics: [] } : null;
+  if (trimmed.startsWith("{")) return parseJsonReport(trimmed);
+  const lines = trimmed.split(/\r?\n/);
+  if (!NO_FILES.test(lines[0].trim())) return null;
+  const rest = lines.slice(1).join("\n").trim();
+  if (!rest) return { diagnostics: [] };
+  return rest.startsWith("{") ? parseJsonReport(rest) : null;
+}
+
+function firstReasonLine(text) {
+  const lines = String(text ?? "")
+    .replace(ANSI, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^Command failed:/i.test(line));
+  if (!lines.length) return null;
+  const line = lines.find((candidate) => !/^npm (?:warn|notice)\b/i.test(candidate)) ?? lines[0];
+  const cleaned = line
+    .replace(/((?:@[\w.-]+\/)?[\w.-]+)@\d+\.\d+\.\d+(?:[-+][\w.-]+)?/g, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/`/g, "'");
+  return cleaned.length > MAX_REASON ? `${cleaned.slice(0, MAX_REASON - 1)}…` : cleaned;
+}
+
+/** Concise, single-line failure reason for a PR note, never dumping execFile's full argv or bare oxlint@version. */
+export function describeFailure(error) {
+  const fromOutput = firstReasonLine(error?.stderr) ?? firstReasonLine(error?.stdout);
+  if (fromOutput) return fromOutput;
+  if (error?.signal) return `terminated by ${error.signal}`;
+  if (error?.killed) return "timed out";
+  if (typeof error?.code === "number") return `exit code ${error.code}`;
+  if (typeof error?.code === "string") return error.code;
+  return firstReasonLine(error?.message) ?? "oxlint exited with an error";
+}
 
 /** A hit's rule as the baseline names it: oxlint's code, or the unused directive a lint run that reports them counts. */
 const ruleOf = (diagnostic) => diagnostic.code ?? (UNUSED_DIRECTIVE.test(diagnostic.message) ? "unused-disable-directive" : "oxlint");
@@ -56,7 +110,7 @@ async function pinnedOxlint(ctx) {
 }
 
 /** Runs that oxlint in `cwd`: the one installed beside Ouro Current when it is that version, else npm's. */
-async function oxlint(version, cwd, args) {
+async function oxlint(version, cwd, args, exec = run) {
   let local = null;
   try {
     if (JSON.parse(await readFile(join(ourRoot, "node_modules", "oxlint", "package.json"), "utf8")).version === version) local = join(ourRoot, "node_modules", ".bin", "oxlint");
@@ -65,16 +119,20 @@ async function oxlint(version, cwd, args) {
   }
   const [command, argv] = local ? [local, args] : ["npm", ["exec", "--yes", `--package=oxlint@${version}`, "--", "oxlint", ...args]];
   try {
-    return (await run(command, argv, { cwd, timeout: 180_000, maxBuffer: 256 * 1024 * 1024 })).stdout;
+    const { stdout, stderr } = await exec(command, argv, { cwd, timeout: 180_000, maxBuffer: 256 * 1024 * 1024 });
+    const report = parseOxlintReport(stdout, stderr);
+    if (report) return report;
+    throw Object.assign(new Error("oxlint produced no JSON report"), { stdout, stderr });
   } catch (error) {
-    // oxlint exits 1 when it finds a hit, with its report on stdout all the same.
-    if (error.stdout?.trim().startsWith("{")) return error.stdout;
+    // oxlint exits 1 when it finds a hit or when ignorePatterns excludes every file, with its report on stdout.
+    const report = parseOxlintReport(error?.stdout, error?.stderr);
+    if (report) return report;
     throw error;
   }
 }
 
 /** Each changed file's hits, file → rule → count, as the update leaves the files. */
-async function count(paths, files, config, version) {
+async function count(paths, files, config, version, exec = run) {
   const dir = await mkdtemp(join(tmpdir(), "ouro-current-lint-"));
   try {
     if (config) await writeFile(join(dir, CONFIG), config);
@@ -82,7 +140,7 @@ async function count(paths, files, config, version) {
       await mkdir(join(dir, posix.dirname(path)), { recursive: true });
       await writeFile(join(dir, path), Buffer.from(files[path]));
     }
-    const { diagnostics } = JSON.parse(await oxlint(version, dir, ["--format", "json", "--report-unused-disable-directives", ...paths]));
+    const { diagnostics } = await oxlint(version, dir, ["--format", "json", "--report-unused-disable-directives", "."], exec);
     const counts = {};
     for (const diagnostic of diagnostics) {
       const file = relative(dir, resolve(dir, diagnostic.filename)).split("\\").join("/");
@@ -124,13 +182,12 @@ export async function lowerBaseline(files, ctx) {
   let now;
   try {
     if (raw) ({ text: config, dropped } = withoutJsPlugins(raw.toString("utf8")));
-    now = linted.length ? await count(linted, files, config, version) : {};
+    now = linted.length ? await count(linted, files, config, version, ctx.exec) : {};
   } catch (error) {
-    const why = String(error.stderr || error.message).trim().split("\n")[0];
-    notes.push(`Leaves ${code(BASELINE)} as it was: counting the hits left in the files this update changes, with oxlint ${code(version)}, failed: ${why.replace(/`/g, "'")}.`);
+    notes.push(`Leaves ${code(BASELINE)} as it was: counting the hits left in the files this update changes, with the repository's pinned oxlint, failed (${code(describeFailure(error))}).`);
     return { files: out, notes };
   }
-  const counted = !linted.length ? "which it deletes" : `counted with oxlint ${code(version)} and ${raw ? code(CONFIG) : "oxlint's default rules"}, as the repository pins them${dropped.size ? ` (the rules of its JavaScript plugins, ${[...dropped].sort().map(code).join(", ")}, are its own code, which Ouro Current does not run, so their counts stay as they were)` : ""}`;
+  const counted = !linted.length ? "which it deletes" : `counted with the repository's pinned oxlint and ${raw ? code(CONFIG) : "oxlint's default rules"}${dropped.size ? ` (the rules of its JavaScript plugins, ${[...dropped].sort().map(code).join(", ")}, are its own code, which Ouro Current does not run, so their counts stay as they were)` : ""}`;
   const baseline = JSON.parse(before.toString("utf8"));
   const rose = [];
   const fell = [];
