@@ -474,6 +474,15 @@ describe("useRowHover", () => {
     getSelection()!.selectAllChildren(text);
     press({ button: 2 });
     expect(right()).toBe(false);
+    // A control-click holding nothing opens the row menu; a control-click of another button is not a menu press.
+    getSelection()!.removeAllRanges();
+    press({ button: 0, ctrlKey: true });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    getSelection()!.removeAllRanges();
+    press({ button: 1, ctrlKey: true });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(false);
     // The press is spent by the event it belongs to.
     press({ button: 2 });
     expect(right()).toBe(false);
