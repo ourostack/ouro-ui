@@ -370,6 +370,19 @@ describe("parseMarkdown", () => {
   it("keeps a code span's brackets and marks out of the links and emphasis around it", () => {
     expect(runs("[the slot `queue[0]](https://x.example)` here")).toEqual([text("[the slot "), { type: "code", text: "queue[0]](https://x.example)" }, text(" here")]);
     expect(runs("*a `b* c` d*")).toEqual([{ type: "em", children: [text("a "), { type: "code", text: "b* c" }, text(" d")] }]);
+    // A span that never closes holds nothing; the links after its backtick still pair.
+    expect(runs("`[a](https://x.example)")).toEqual([text("`"), { type: "link", href: "https://x.example/", children: [text("a")] }]);
+    // A run of another length inside a span is skipped, and the span ends at its own closer.
+    expect(runs("``a` [x](https://x.example) ``[b](https://y.example)")).toEqual([
+      { type: "code", text: "a` [x](https://x.example) " },
+      { type: "link", href: "https://y.example/", children: [text("b")] },
+    ]);
+    // The closer belongs to the span, so a later backtick does not pair with it.
+    expect(runs("`a`[b](https://x.example)`")).toEqual([
+      { type: "code", text: "a" },
+      { type: "link", href: "https://x.example/", children: [text("b")] },
+      text("`"),
+    ]);
   });
 
   it("reads code spans by their run's length, trimming one space each side", () => {
