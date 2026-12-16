@@ -116,6 +116,9 @@ describe("PageHeader", () => {
   it("renders only the title when it has nothing else", async () => {
     const { header } = await render(<PageHeader title="Plain" />);
     expect(header.querySelector('[data-slot="page-header-breadcrumb"], [data-slot="page-header-media"], [data-slot="page-header-eyebrow"], [data-slot="page-header-description"], [data-slot="page-header-actions"], [data-slot="page-header-extra"]')).toBeNull();
+    const titleStyle = getComputedStyle(header.querySelector<HTMLElement>('[data-slot="page-header-title"]')!);
+    expect(titleStyle.minWidth).toBe("0px");
+    expect(titleStyle.overflowWrap).toBe("break-word");
     expect(header.textContent).toBe("Plain");
   });
 
