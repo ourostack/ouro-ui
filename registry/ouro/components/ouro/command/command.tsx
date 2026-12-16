@@ -1464,12 +1464,13 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       const onResize = () => {
         if (typeof ResizeObserver === "undefined") return fit();
         if (afterLayout) return;
-        afterLayout = new ResizeObserver(() => {
-          afterLayout?.disconnect();
+        const once: ResizeObserver = new ResizeObserver(() => {
+          once.disconnect();
           afterLayout = undefined;
           fit();
         });
-        afterLayout.observe(box);
+        afterLayout = once;
+        once.observe(box);
       };
       // The palette's own size is held by this list's cut, so a taller window has to be heard on its own.
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
