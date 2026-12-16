@@ -1122,9 +1122,7 @@ export function Command(props: CommandProps): JSX.Element {
           // is in the sheet already: the search took it above, and Base UI's focus, a frame later, would pull back a Tab
           // pressed before that frame. A sheet that mounts already open mounts after that, so here its search takes focus.
           initialFocus={() => {
-            // Base UI runs this in a microtask it cannot cancel: the sheet may have unmounted by then.
-            const search = searchInputRef.current;
-            if (!search) return null;
+            const search = searchInputRef.current!;
             const popup = search.closest<HTMLElement>('[data-ouro="sheet"]')!;
             if (lastInput() === "touch" || lastInput() === "pen") return popup;
             // Base UI 1.9 mounts the sheet in the commit the focus effect's microtask follows, so the search holds focus by now; the fallback is for a mount that comes later.
