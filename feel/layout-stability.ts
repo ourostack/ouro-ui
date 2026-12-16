@@ -1829,6 +1829,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
+  let finishedLastSample = new WeakSet<Animation>();
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
@@ -1876,15 +1877,18 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
-        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
+        // WebKit reads a transition's first value for the frame it ends on (an animation already finished, or finishing on this very sample, counts); the element is not gone, its clock is at the end.
         for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
           entry.goneAtEnd = node.getAnimations().some((a) => {
             const duration = Number(a.effect?.getComputedTiming().duration);
+            if (a.playState === "finished") return !finishedLastSample.has(a);
             return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
           });
         }
       }
     }
+    // An animation that finished on an earlier sample is not on its final frame: only one that finishes now is exempt above.
+    finishedLastSample = new WeakSet(document.getAnimations().filter((a) => a.playState === "finished"));
     if (reappeared.length > 0) {
       const reappearedSet = new Set(reappeared.map((item) => item.element));
       for (const item of reappeared) {
