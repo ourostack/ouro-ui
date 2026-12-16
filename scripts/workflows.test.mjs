@@ -1607,6 +1607,31 @@ test("required-ci.sh waits for the runs, then passes them when each check main's
   const neither = run(push, queue.map(([name, conclusion]) => [name, name === "e2e" ? "failure" : conclusion]), ["5", "6"]);
   assert.equal(neither.status, 1);
   assert.match(neither.stdout, /e2e: skipped\/failure/);
+  // A scoped merge-group run (#6556) skips the optional-tier required checks (heavy/installs == 'skip')
+  // while ci and every other non-budget job pass: those planned skips pass required-ci.sh.
+  const scoped = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["ci-budget", "failure"]];
+  assert.equal(run(scoped).status, 0, "a clean scoped CI run passes planned skips on optional-tier checks");
+  // When another non-budget job in the same run failed (e.g. a shard upstream of a skipped check),
+  // a skip on an optional-tier check is NOT a planned skip and must fail.
+  const brokenSkip = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["latency (1/6)", "failure"]];
+  const brokenResult = run(brokenSkip);
+  assert.equal(brokenResult.status, 1, "a skip in a run with a failing non-budget job fails");
+  assert.match(brokenResult.stdout, /lighthouse: skipped/);
+  // The list of scoped-optional checks in required-ci.sh stays in sync with ci.yml's plan-skipped required jobs.
+  const requiredCi = readFileSync(join(root, "scripts/required-ci.sh"), "utf8");
+  const skippedInScript = requiredCi.match(/install-current \| install-upgrade \| latency \| lighthouse \| theme-install \| visual/);
+  assert.ok(skippedInScript, "required-ci.sh lists the six plan-skipped required checks");
+  const ciJobs = Object.fromEntries(
+    workflow("ci.yml")
+      .split("\njobs:\n")[1]
+      .split(/\n(?= {2}[\w-]+:\n)/)
+      .map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]),
+  );
+  const planSkippedRequired = requiredChecks.filter((name) => {
+    const block = ciJobs[name];
+    return block && /needs\.plan\.outputs\.(?:heavy|installs) != 'skip'/.test(block.split("\n    steps:\n")[0]);
+  });
+  assert.deepEqual(planSkippedRequired.sort(), ["install-current", "install-upgrade", "latency", "lighthouse", "theme-install", "visual"]);
   // --also adds a gate the rules do not require (the release commit's install-latest job): it must pass too, and a skip does not.
   const gate = "install (shadcn@latest, nova)";
   const also = (conclusion) => spawnSync("bash", [join(root, "scripts/required-ci.sh"), "--also", gate, "5", "6"], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", JOBS: lines(conclusion ? [...passing, [gate, conclusion]] : passing), EXEMPT: lines([["conformance exemptions", "success"]]), POLL_SECONDS: "0", BUSY: "0", UNREADABLE: "" }, [bin]) });
