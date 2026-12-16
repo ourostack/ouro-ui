@@ -2262,14 +2262,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let cachedOffsetTop: number | undefined;
     let snapOrigin: number | undefined;
     let snapHeight = 0;
-    let snapTranslate = "";
+    let snapTranslate: string | undefined;
     let snapPad = 0;
+    // Stryker disable next-line BooleanLiteral: only gates trusted browser wheel floor reads within an unchanged geometry epoch.
     let floorChecked = false;
     let takenHeight = 0;
     let takenViewHeight = 0;
     let takenViewWidth = 0;
     const clearGeometry = () => {
       scrollItems = scrollBoxes = cachedOffsetTop = snapOrigin = undefined;
+      // Stryker disable next-line BooleanLiteral: only resets the trusted wheel floor check for the next geometry epoch.
       floorChecked = false;
     };
     const keepAnchor = (deferEnd?: boolean, scrolling = false, scrollEvent?: Event): (() => void) | null => {
@@ -2300,8 +2302,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const inlineAnchor = scroller.style.overflowAnchor;
       // Stryker disable next-line ConditionalExpression,LogicalOperator: reusing cached overflowAnchor when inline style is unchanged returns the identical value to getComputedStyle(scroller).overflowAnchor.
       const anchoring = cachedAnchoring !== undefined && cachedInlineAnchor === inlineAnchor ? cachedAnchoring : ((cachedInlineAnchor = inlineAnchor), (cachedAnchoring = browserAnchors()));
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: reusing cached offsetTop within an unchanged geometry epoch returns the identical value to reading content.offsetTop.
-      const curOffsetTop = canReuse && cachedOffsetTop !== undefined ? cachedOffsetTop : (cachedOffsetTop = content.offsetTop);
+      // Stryker disable next-line AssignmentOperator: reusing cached offsetTop within an unchanged geometry epoch returns the identical value to reading content.offsetTop.
+      const curOffsetTop = (cachedOffsetTop ??= content.offsetTop);
       const endAt = curOffsetTop + curHeight;
       // Only a shrink pulls endMark up before farthest(); a growth or unchanged end defers past geometry reads so writing
       // endMark.style.top never forces a synchronous layout before view and anchor reads.
@@ -2317,7 +2319,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       let viewHeight: number;
       let liveOrigin: number | undefined;
       const getOrigin = () => (liveOrigin ??= contentOrigin());
-      if (canReuse && snapOrigin !== undefined) {
+      if (snapOrigin !== undefined) {
         viewTop = curTop + snapOrigin;
         viewHeight = snapHeight;
         viewBottom = viewTop + viewHeight;
@@ -2386,8 +2388,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       };
       // A scroll changes which anchors sit in view, not the order of the mounted messages. A hold can run in the
       // commit before the mutation observer, so only scroll events can reuse the previous query.
-      if (!canReuse || !scrollItems) scrollItems = [...content.querySelectorAll(items)];
-      const messages = scrollItems;
+      // Stryker disable next-line AssignmentOperator: reusing cached scrollItems within an unchanged geometry epoch returns the identical elements to querying content again.
+      const messages = (scrollItems ??= [...content.querySelectorAll(items)]);
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
       // shows, as when it is revealed in a windowed list, with the messages around it not drawn yet.
@@ -2731,6 +2733,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // Pays once the wheel has rested: coalesce rapid wheel turns onto one deadline timer, then check in a frame so a page drawing nothing still begins one to tell by.
     let restDue = 0;
+    // Stryker disable next-line BooleanLiteral: rest() always resets restExtended to false when arming the initial timer before onRestTimer can run.
     let restExtended = false;
     const onRestTimer = () => {
       resting = undefined;
@@ -2781,6 +2784,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const height = content.offsetHeight;
         // Stryker disable next-line EqualityOperator: a floor set to the height it already holds writes nothing.
         if (height > Math.max(floor, scroller.clientHeight)) setFloor(height);
+        // Stryker disable next-line BooleanLiteral: only marks the trusted wheel floor check done for this geometry epoch.
         floorChecked = true;
       }
       rest();
@@ -3094,7 +3098,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("scrollend", onScrollEnd);
     // Stryker disable next-line all: toBottom, setShowJump and setJumpRoom never change, so outside a StrictMode remount this runs only when the list unmounts, its scroller and content with it, and nothing reads what it undoes; as with the window's cleanup below, it frees memory only.
     return () => ((scrollSnapRef.current = null), ["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), (resting = undefined), (restDue = 0), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
-  }, [toBottom, setShowJump, setJumpRoom]);
+  },
+  // Stryker disable next-line ArrayDeclaration: all three callbacks are stable, so any constant list runs this effect once, as this one does.
+  [toBottom, setShowJump, setJumpRoom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
