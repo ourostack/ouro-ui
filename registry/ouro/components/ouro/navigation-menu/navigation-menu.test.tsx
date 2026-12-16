@@ -179,6 +179,8 @@ describe("NavigationMenu", () => {
     await expect.element(browse).toHaveAttribute("data-router");
     await expect.element(page.getByText("Everything you have saved.")).toBeVisible();
     expect(page.getByRole("link").elements().map((link) => link.textContent)).toContain("Import");
+    expect(page.getByRole("link", { name: "Import" }).element().querySelector('[data-slot="navigation-menu-panel-description"]')).toBeNull();
+    expect(popup()!.querySelector('[data-slot="navigation-menu-links"]')!.className).not.toContain("sm:grid-cols-2");
     await expect.poll(() => popup()!.getBoundingClientRect().width).toBeGreaterThan(200);
     await expect.poll(() => popup()!.getBoundingClientRect().height).toBeGreaterThan(100);
     await settled();
@@ -332,7 +334,8 @@ describe("NavigationMenu", () => {
     trigger.element().focus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => popup()).not.toBeNull();
-    expect(popup()!.hasAttribute("data-ouro-instant")).toBe(true);
+    expect(popup()!.getAttribute("data-ouro-instant")).toBe("");
+    expect(trigger.element().querySelector('[data-slot="navigation-menu-icon"]')!.getAttribute("data-ouro-instant")).toBe("");
     await settled();
     const element = popup()!;
     const content = element.querySelector<HTMLElement>("[data-ouro-instant]")!;
