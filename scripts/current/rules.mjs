@@ -101,8 +101,12 @@ export async function applyRules(rules, { read, latestRelease, published = async
       files[path] = `${JSON.stringify(changelog, null, 2)}\n`;
       notes.push(`It adds what it changes to \`${version}\` in \`${path}\`, as this repository asks.`);
     } else {
-      files[path] = text;
-      notes.push(`It adds the changelog fragment \`${path}\` this repository asks for.`);
+      // A fragment is added, never rewritten: another Ouro package's update at the same version may have left one
+      // at this path (ourostack/gatefold#1207), so the next free `-2`, `-3`… name is taken.
+      let free = path;
+      for (let n = 2; (await read(free)) !== null; n += 1) free = path.replace(/(\.[^./]+)?$/, `-${n}$1`);
+      files[free] = text;
+      notes.push(`It adds the changelog fragment \`${free}\` this repository asks for.`);
     }
   }
   return { files, notes };

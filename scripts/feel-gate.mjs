@@ -25,13 +25,18 @@ const componentsDir = "registry/ouro/components/ouro";
  * restingOffPixelElements joined once #5887 stopped counting an edge an opaque cover hides and #5886 lifted Avatar's agent
  * mark by layout, which left main's sweep at 0 (it counted 17 before them, run 48677284947).
  * capsuleOverflows joined once #5913, #5914 and #5916 cleared its last findings.
+ * textControlCollisions, controlOverlaps and containerEdgeEscapes joined once #6114, #6117, #6125 and #6132 cleared their
+ * last findings, which left main's sweep at 0 for each in both engines (run 49153976610).
+ * textNudges joined once #6215 cleared its last findings.
+ * textOverSkeleton joined as it landed, reading 0 in both engines on main's sweep (run 49177615173).
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
  * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
- * reads 0, and none leaves. motionSettleJumps leaves out MessageList and ConversationFind until #5667 brings them to 0.
+ * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
+ * ConversationFind once #6115 did.
  */
 export const gatedMotion = {
   motionSettleJumps: [
@@ -39,11 +44,11 @@ export const gatedMotion = {
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
-    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover", "date-picker",
+    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
     "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
-    "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
+    "message-list", "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
     "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
     "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "route-progress", "row", "scroll-area", "section-header",
@@ -114,12 +119,12 @@ export const gatedStability = {
 export const engines = ["chromium", "webkit"];
 
 /**
- * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 690
- * stories. Each job also runs its share of the motion sweep, so the jobs are short enough to stay off the run's critical
- * path, which the design shards set.
+ * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 740
+ * stories (with `stabilityWorkers = 3`, each shard takes ~105 s for stability and ~445–470 s for motion, staying off the
+ * run's critical path while freeing 12 Playwright runners per full run).
  */
-export const storiesPerShard = 45;
-export const fullShards = 18;
+export const storiesPerShard = 65;
+export const fullShards = 12;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever
@@ -217,9 +222,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
  * job summary lists so nobody reads the gate as covering them.
  */
 export const motionNotCovered = {
-  motionSettleJumps: {
-    "conversation-find": "#5667", "message-list": "#5667",
-  },
+  motionSettleJumps: {},
 };
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
@@ -261,7 +264,8 @@ export function motionShare(components, count, index, seconds) {
  * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share (`motionShare`) of the
  * components that measure gates, among the planned story files (every one when `stories` is empty). A component's stories
  * all run in one job, so the gate can tell a component none of whose stories it could prove. None when this job's share
- * is empty.
+ * is empty. A sweep runs both motion preferences: the reduced-motion attempt of a story is what excuses a normal-motion
+ * attempt a moving control left incomplete.
  */
 export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}) {
   sweepArgs({ engine, shard, stories, out });
@@ -270,7 +274,7 @@ export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.
     const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
     const selection = motionShare(planned, count, index, seconds);
     if (selection.length === 0) return [];
-    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--modes", "normal,reduced", "--out", `${out}/${measure}`]];
   });
 }
 
@@ -279,6 +283,12 @@ function changedBetween(base, head, root) {
   if (diff.status !== 0) throw new Error(`git diff ${base} ${head} failed: ${diff.stderr}`);
   return diff.stdout.split("\n").filter(Boolean);
 }
+
+/**
+ * Parallel isolated contexts `feel/stability.mts` uses per Feel gate shard: stability spends most of its time
+ * waiting on quiet animation frames, so three contexts scale nearly linearly on a 4-vCPU runner with a core to spare.
+ */
+export const stabilityWorkers = 3;
 
 /* istanbul ignore next @preserve -- the command line, which the workflow runs */
 async function main(args) {
@@ -296,7 +306,7 @@ async function main(args) {
     const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
     const stories = (option("--stories") ?? "").split(",").filter(Boolean);
     const job = { engine: option("--engine"), shard: option("--shard"), stories };
-    const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
+    const sweep = spawnSync(process.execPath, [...sweepArgs({ ...job, out: ".tmp/feel/gate" }), "--workers", String(stabilityWorkers)], { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
     const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
     // The stability sweep just built the probe and the pages, so each motion sweep takes that build, and two story workers share the runner's cores.

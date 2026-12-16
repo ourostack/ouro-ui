@@ -115,9 +115,11 @@ describe("ContextMeter", () => {
   });
 
   it("names its button by the label and describes it with the value, for a keyboard user", async () => {
-    await render(<ContextMeter used={48000} limit={200000} />);
-    const button = page.getByRole("button", { name: "Context window" });
+    const { rerender } = await render(<ContextMeter used={48000} limit={200000} />);
+    const button = page.getByRole("button", { name: "Context window", exact: true });
     await expect.element(button).toHaveAccessibleDescription("48K of 200K tokens (24%)");
+    await rerender(<ContextMeter used={170000} limit={200000} />);
+    await expect.element(page.getByRole("button", { name: "Context window, 85%", exact: true })).toBeVisible();
   });
 
   it("opens its details on a press: the tokens, the share and what fills the window", async () => {

@@ -246,7 +246,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return r.width >= 16 && r.height >= 16 && isSurface(el) && !covered(el, r);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
-  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal')]));
+  // A floating dialog or sheet is its own plane even when it is not modal: the page behind it is judged apart from it.
+  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"], [role="alertdialog"][aria-modal="true"], [data-ouro="sheet"], dialog:modal')]));
   const clips = new Map(surfaces.map((el) => [el, clippingBoxes(el)]));
   const hidden = new Map(surfaces.map((el) => {
     const r = rects.get(el)!;
@@ -313,13 +314,27 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return false;
   };
   // A pair where one sits over a scroll area the other scrolls in (a "Jump to latest" button, a header pill over a
-  // picture that scrolls under it): their gap depends on scroll position, not a design gap, like a surface's own
-  // scrolling container's edge.
+  // picture that scrolls under it, or a fixed/scrolled-sticky bar over a scrolling page): their gap depends on scroll
+  // position, not a design gap, like a surface's own scrolling container's edge.
+  const pageScrolls = (axis: "x" | "y") => {
+    const root = document.scrollingElement!;
+    return axis === "x" ? root.scrollWidth > root.clientWidth : root.scrollHeight > root.clientHeight;
+  };
+  const pinsToPage = (el: Element, container: Element, axis: "x" | "y") => {
+    const scrolled = axis === "x" ? window.scrollX > 0 : window.scrollY > 0;
+    for (let n: Element | null = el; n && n !== container; n = n.parentElement) {
+      const pos = getComputedStyle(n).position;
+      if (pos === "fixed" || (pos === "sticky" && scrolled)) return true;
+    }
+    return false;
+  };
   const floatsOverScroll = (a: Element, b: Element, axis: "x" | "y") => {
     const container = nearestCommonAncestor(a, b);
     const aScrolls = container !== a && scrollsBetween(a, container, axis);
     const bScrolls = container !== b && scrollsBetween(b, container, axis);
-    return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container));
+    if ((aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container))) return true;
+    if (!pageScrolls(axis)) return false;
+    return pinsToPage(a, container, axis) !== pinsToPage(b, container, axis);
   };
   const apart = (a: Element, b: Element) => {
     const ra = outsideRect(a, b);

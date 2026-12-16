@@ -17,7 +17,11 @@ import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
 import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
+import { behaviourCommands } from "./test/behaviour-command.ts";
 import { squircleCommands } from "./test/squircle-command.ts";
+import { CHROMIUM_KEYCHAIN_ARGS } from "./scripts/chromium-launch.mjs";
+
+const chromiumPlaywright = () => playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });
 
 const quarantinedList = quarantinedFilesNow();
 const quarantinedOnly = process.env["OURO_QUARANTINED_ONLY"] === "1";
@@ -178,7 +182,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
@@ -208,7 +212,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            provider: chromiumPlaywright(),
             instances: [{ browser: "chromium" }],
             commands,
           },
@@ -226,7 +230,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands,
                 },
@@ -247,7 +251,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands,
                 },
@@ -267,7 +271,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands: { ...commands, ...conformanceCommands },
                 },
@@ -289,9 +293,12 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
                   // WebKit shoots only the subjects that ask for it (`screenshot.webkit`), so its baselines stay few.
-                  instances: [{ browser: "chromium" as const }, { browser: "webkit" as const }],
+                  // Pass Chromium's mock-keychain flags on the Chromium instance alone: Linux WebKit rejects unknown flags.
+                  instances: [
+                    { browser: "chromium" as const, provider: chromiumPlaywright() },
+                    { browser: "webkit" as const, provider: playwright() },
+                  ],
                   commands,
                 },
               },
