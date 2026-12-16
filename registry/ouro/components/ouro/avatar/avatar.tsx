@@ -612,6 +612,7 @@ const PRESENCE_GLYPHS = Object.fromEntries(
   glyphStates.map((state) => [state, [presenceGlyph(state, false), presenceGlyph(state, true)] as const]),
 ) as Record<(typeof glyphStates)[number], readonly [JSX.Element, JSX.Element]>;
 
+// Stryker disable next-line ArrayDeclaration: the slices are read only for a group, so what a non-group holds here is never drawn.
 const NO_SLICES: readonly never[] = [];
 
 /**
@@ -772,7 +773,6 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const groupWords = group ? membersLabel(members!.map((member) => member.name)) : "";
   const label = [alt ?? (nameLoading ? nameLoadingLabel : [name, groupWords].filter(Boolean).join(", ")), spoken, agent && agentWords[agent]].filter(Boolean).join(", ");
   // Two slices below 40px, three from 40px up: a quarter of a smaller avatar is too small to tell who it is.
-  // Stryker disable next-line ArrayDeclaration: the slices are read only for a group, so what a non-group holds here is never drawn.
   const slices = group ? members!.slice(0, plainSizes.includes(size) ? 2 : 3) : NO_SLICES;
   const glyph = icon !== undefined && icon !== null ? icon : shape === "agent" ? AGENT_GLYPH : undefined;
   const iconShown = glyph !== undefined;
