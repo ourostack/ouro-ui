@@ -50,5 +50,11 @@ describe("Composer reading its box", () => {
     // A paragraph that carries its own Markdown reads as that Markdown, not as the text it draws.
     editor.innerHTML = '<p data-ouro-markdown="![x](y)">x</p>';
     expect(editor.value).toBe("![x](y)");
+    // Two plain paragraphs are two lines, not the first one alone.
+    editor.innerHTML = "<p>a</p><p>b</p>";
+    expect(editor.value).toBe("a\nb");
+    // A lone node that isn't an element, such as a comment, holds no text and has no attributes to read.
+    editor.innerHTML = "<!--x-->";
+    expect(editor.value).toBe("");
   });
 });
