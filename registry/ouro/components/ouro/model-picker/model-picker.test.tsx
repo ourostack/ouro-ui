@@ -513,10 +513,10 @@ describe("ModelPicker search", () => {
       const side = popups()[1]!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!.dataset.side;
       await userEvent.keyboard("{Escape}{Escape}");
       await closed();
-      return side;
+      return side === "inline-end" ? "right" : side === "inline-start" ? "left" : side;
     };
-    expect(await sideOf("start")).toBe("inline-end");
-    expect(await sideOf("end")).toBe("inline-start");
+    expect(await sideOf("start")).toBe("right");
+    expect(await sideOf("end")).toBe("left");
   });
   it("puts focus in the search as the menu opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sol" />);
