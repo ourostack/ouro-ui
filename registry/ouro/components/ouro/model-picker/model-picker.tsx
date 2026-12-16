@@ -296,7 +296,7 @@ const footerOf = (footer: ReactNode) =>
 type Groups = ReadonlyArray<{ key?: string | undefined; label?: string | undefined; rows: readonly Row[] }>;
 
 /** The models a search matches, of those `keep` keeps, under their headings; a heading left empty hides. */
-const groupRows = (models: ModelPickerModels, query: string, keep: (model: ModelPickerModel) => boolean = () => true): Groups =>
+const groupRows = (models: ModelPickerModels, query: string, keep: (model: ModelPickerModel) => boolean): Groups =>
   models
     .map((entry, index) => {
       const { label: heading, models: list } = isModelGroup(entry) ? entry : { label: undefined, models: [entry] };
