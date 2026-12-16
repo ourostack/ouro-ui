@@ -4,7 +4,8 @@
 //
 // Two kinds of run prove a main commit:
 //   - the merge queue's run on that very commit (merge_group, or a dispatch on a gh-readonly-queue/main/ branch),
-//     passed: the queue tests the commit main then fast-forwards to;
+//     passed with every required CI check in ci.yml concluding success (a scoped merge_group run that skipped
+//     installs or heavy checks proves nothing, so main's push CI runs them and Release never sees skipped/skipped);
 //   - a pull request's run whose job named PREFIX + <tree> passed, where <tree> is the main commit's tree and the
 //     run as a whole concluded success. ci.yml's tree-proof job reports that name only when the plan ran the full
 //     suite (no test left out by the change's impact, no tier skipped) and every job it waits on passed. The tree
@@ -17,23 +18,35 @@
 // still be finishing, so it waits up to `wait` seconds for that run to end. A tree-proof job that names another
 // tree ends the wait at once: the pull request tested a main that has moved since.
 //
-// It fails closed: anything it cannot read, an unfinished run, a red run or a skipped tree-proof job proves
-// nothing, and the full suite runs.
+// It fails closed: anything it cannot read, an unfinished run, a red run, a skipped tree-proof job or a scoped
+// merge queue run that skipped any required CI check proves nothing, and the full suite runs.
 //
 //   node scripts/ci-proof.mjs <main commit> [--wait <seconds>]
 //       in GitHub Actions: GITHUB_REPOSITORY, and GH_TOKEN with actions: read and contents: read. Writes
 //       tested=true, proof=<run url> and proof-run=<run id> to $GITHUB_OUTPUT when a run proves the commit, and
 //       nothing otherwise; exits 0 either way, unless its arguments are wrong.
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { jobGraph } from "./ci-budget.mjs";
 import { JOBS_PER_PAGE } from "./run-jobs.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The start of the name of ci.yml's tree-proof job; the tree it passed follows. */
 export const PREFIX = "Full suite passed on tree ";
 /** How often it reads an unfinished pull request run while it waits. */
 export const POLL_MS = 15_000;
+/** Checks main's rules require that ci.yml itself reports: each must conclude success in a proving queue run. */
+export const CI_REQUIRED_CHECKS = Object.freeze(
+  (() => {
+    const required = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8"));
+    const graph = jobGraph(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
+    return required.filter((name) => graph.some((node) => node.pattern.test(name)));
+  })(),
+);
 
 const queueBranch = (branch) => typeof branch === "string" && branch.startsWith("gh-readonly-queue/main/");
 
@@ -45,13 +58,20 @@ export const isQueueRun = (run) => run.event === "merge_group" || (run.event ===
  * tree(sha), mergedHeads(sha) (heads of pull requests merged as sha), runs(headSha) (ci.yml's runs on a
  * commit), jobs(runId) (a run's latest jobs). It throws when GitHub cannot be read; the caller fails closed.
  */
-export async function prove(api, sha, { wait = 0, pollMs = POLL_MS, now = () => Date.now(), pause = sleep } = {}) {
+export async function prove(api, sha, { wait = 0, pollMs = POLL_MS, now = () => Date.now(), pause = sleep, requiredChecks = CI_REQUIRED_CHECKS } = {}) {
   const lines = [];
   const own = await api.runs(sha);
-  const queue = own.find((run) => isQueueRun(run) && run.status === "completed" && run.conclusion === "success");
-  if (queue) {
-    lines.push(`The merge queue's run ${queue.id} passed on ${sha} itself.`);
-    return { run: queue, lines };
+  const queueRuns = own
+    .filter((run) => isQueueRun(run) && run.status === "completed" && run.conclusion === "success")
+    .sort((a, b) => b.id - a.id);
+  for (const queue of queueRuns) {
+    const jobs = await api.jobs(queue.id);
+    const missing = requiredChecks.filter((name) => !jobs.some((entry) => entry.name === name && entry.conclusion === "success"));
+    if (missing.length === 0) {
+      lines.push(`The merge queue's run ${queue.id} passed on ${sha} itself.`);
+      return { run: queue, lines };
+    }
+    lines.push(`The merge queue's run ${queue.id} passed on ${sha}, but did not pass required check(s) (${missing.join(", ")}): it does not prove the full suite.`);
   }
   const tree = await api.tree(sha);
   const want = PREFIX + tree;

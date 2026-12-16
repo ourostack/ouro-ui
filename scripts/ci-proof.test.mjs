@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ghApi, isQueueRun, PREFIX, prove } from "./ci-proof.mjs";
+import { CI_REQUIRED_CHECKS, ghApi, isQueueRun, PREFIX, prove } from "./ci-proof.mjs";
 
 // The tree proof (scripts/ci-proof.mjs): a push to main skips the suite only when the merge queue's run passed on
-// that very commit, or when the newest run of the pull request merged as it passed the full suite on the same tree.
+// that very commit with every required CI check succeeding, or when the newest run of the pull request merged as it
+// passed the full suite on the same tree.
 
 const main = "m".repeat(40);
 const head = "h".repeat(40);
@@ -20,6 +21,7 @@ const run = (id, { event = "pull_request", status = "completed", conclusion = "s
   html_url: `https://github.com/o/r/actions/runs/${id}`,
 });
 const job = (name, conclusion = "success", status = "completed") => ({ name, conclusion, status });
+const requiredJobs = (overrides = {}) => CI_REQUIRED_CHECKS.map((name) => job(name, overrides[name] ?? "success"));
 
 /** An API whose answers the test writes; `runs` and `jobs` may be functions of the read's index, to change as it waits. */
 function fake({ runs = [], jobs = {}, heads = [head], trees = { [main]: tree }, broken = false } = {}) {
@@ -52,10 +54,68 @@ test("a pull request's newest run that passed the full suite on the main commit'
 });
 
 test("the merge queue's passed run on the main commit itself proves it, with no tree-proof job", async () => {
-  assert.equal(await proved(fake({ runs: [run(2, { event: "merge_group", sha: main, branch: "gh-readonly-queue/main/pr-9-abc" })], heads: [] })), 2);
-  assert.equal(await proved(fake({ runs: [run(3, { event: "workflow_dispatch", sha: main, branch: "gh-readonly-queue/main/pr-9-abc" })], heads: [] })), 3);
+  assert.equal(await proved(fake({ runs: [run(2, { event: "merge_group", sha: main, branch: "gh-readonly-queue/main/pr-9-abc" })], jobs: { 2: requiredJobs() }, heads: [] })), 2);
+  assert.equal(await proved(fake({ runs: [run(3, { event: "workflow_dispatch", sha: main, branch: "gh-readonly-queue/main/pr-9-abc" })], jobs: { 3: requiredJobs() }, heads: [] })), 3);
   assert.equal(isQueueRun(run(4, { event: "workflow_dispatch", branch: "release/v1.0.0" })), false);
-  assert.equal(await proved(fake({ runs: [run(5, { event: "merge_group", sha: main, conclusion: "failure" })], heads: [] })), null);
+  assert.equal(await proved(fake({ runs: [run(5, { event: "merge_group", sha: main, conclusion: "failure" })], jobs: { 5: requiredJobs() }, heads: [] })), null);
+});
+
+test("a scoped merge queue run that skipped any required CI check proves nothing, so main runs them for Release", async () => {
+  // Matches the #6501 / Release 49889180442 shape: #6556 scoped a workflow/script merge_group run with installs=skip
+  // and heavy=skip, leaving those six required checks concluded "skipped".
+  const scoped = requiredJobs({
+    "install-current": "skipped",
+    "install-upgrade": "skipped",
+    latency: "skipped",
+    lighthouse: "skipped",
+    "theme-install": "skipped",
+    visual: "skipped",
+  });
+  const skippedResult = await prove(
+    fake({ runs: [run(10, { event: "merge_group", sha: main, branch: "gh-readonly-queue/main/pr-6501-abc" })], jobs: { 10: scoped }, heads: [] }),
+    main,
+    { pause: async () => {} },
+  );
+  assert.equal(skippedResult.run, null);
+  assert.ok(
+    skippedResult.lines.some((line) => line.includes("install-current") && line.includes("visual")),
+    skippedResult.lines.join("\n"),
+  );
+
+  // Even a single skipped or missing required check fails closed.
+  assert.equal(
+    await proved(fake({ runs: [run(11, { event: "merge_group", sha: main })], jobs: { 11: requiredJobs({ visual: "skipped" }) }, heads: [] })),
+    null,
+  );
+  assert.equal(
+    await proved(fake({ runs: [run(12, { event: "merge_group", sha: main })], jobs: { 12: [] }, heads: [] })),
+    null,
+  );
+
+  // If the merge queue run was scoped, a merged pull request run whose tree-proof passed on the same tree still proves it.
+  assert.equal(
+    await proved(
+      fake({
+        runs: [run(13, { event: "merge_group", sha: main }), run(14)],
+        jobs: { 13: scoped, 14: [job("ci"), job(PREFIX + tree)] },
+      }),
+    ),
+    14,
+  );
+
+  // Among multiple queue runs on the same commit, a newer full run proves it and an older full run still covers a newer scoped one.
+  assert.equal(
+    await proved(
+      fake({
+        runs: [run(15, { event: "merge_group", sha: main }), run(16, { event: "merge_group", sha: main })],
+        jobs: { 15: requiredJobs(), 16: scoped },
+        heads: [],
+      }),
+    ),
+    15,
+  );
+  assert.ok(CI_REQUIRED_CHECKS.includes("install-current") && CI_REQUIRED_CHECKS.includes("visual"));
+  assert.ok(!CI_REQUIRED_CHECKS.includes("release note") && !CI_REQUIRED_CHECKS.includes("conformance exemptions"));
 });
 
 test("a run on another tree, a red, cancelled or unfinished run, or a skipped tree-proof job proves nothing", async () => {
