@@ -819,7 +819,7 @@ describe("MessageList windowing", () => {
     let now = 1_000_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => void vi.useRealTimers());
     let writes = 0;
     const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
     Object.defineProperty(scroller, "scrollTop", {
