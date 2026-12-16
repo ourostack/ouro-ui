@@ -40,7 +40,7 @@ describe("loadFonts", () => {
   it("loads again when a face is still unloaded after a pass", async () => {
     const face = declareFace("DrainSettles", LOCAL);
     const realLoad = face.load.bind(face);
-    const load = vi.spyOn(face, "load").mockResolvedValueOnce([]).mockImplementation(realLoad);
+    const load = vi.spyOn(face, "load").mockResolvedValueOnce(face).mockImplementation(realLoad);
 
     await loadFonts();
 
@@ -50,7 +50,7 @@ describe("loadFonts", () => {
 
   it("gives up after five passes on a face that never settles", async () => {
     const face = declareFace("DrainStuck", LOCAL);
-    const load = vi.spyOn(face, "load").mockResolvedValue([]);
+    const load = vi.spyOn(face, "load").mockResolvedValue(face);
 
     await loadFonts();
 
