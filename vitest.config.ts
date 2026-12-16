@@ -208,7 +208,8 @@ export default defineConfig({
           name: "site",
           expect: { poll: { timeout: 10_000 } },
           setupFiles: ["./site/test/setup.ts"],
-          include: ["site/**/*.test.{ts,tsx}"],
+          include: quarantinedOnly ? quarantinedList.filter((file) => file.startsWith("site/")) : ["site/**/*.test.{ts,tsx}"],
+          exclude: [...configDefaults.exclude, ...(quarantinedOnly ? [] : quarantinedList)],
           browser: {
             enabled: true,
             headless: true,
