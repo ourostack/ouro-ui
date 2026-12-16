@@ -337,7 +337,7 @@ export function ResizableGroupFrame({
     onLayoutRef.current = onLayout;
   });
   // A drag writes each size to a custom property on the group (`--ouro-split-<panel>`), which the panels read for their
-  // flex-grow, so a move of the drag sets no React state and renders nothing. A size that crosses zero (a panel
+  // flexGrow, so a move of the drag sets no React state and renders nothing. A size that crosses zero (a panel
   // collapsing) or a cancel goes through state, and a release or any new size clears the properties.
   // Stryker disable next-line BooleanLiteral: preview reads this only after a setResizing call sets it (a move follows the press's setResizing(true), a cancel follows the release's setResizing(false)), so its first value is never read.
   const dragging = useRef(false);
