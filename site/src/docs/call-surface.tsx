@@ -16,7 +16,7 @@ const Mic = icon(<path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 
 const MicOff = icon(<path d="m3 3 18 18M9 5a3 3 0 0 1 6 1v6M9 9v3a3 3 0 0 0 5 2M5 11a7 7 0 0 0 14 0M12 18v3" />);
 const CameraIcon = icon(<path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" />);
 const CameraOff = icon(<path d="m3 3 18 18M7 7h8v10H3V7M15 10l6-3v10l-6-3" />);
-const Hand = icon(<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-5-2-6-4l-2-3a1.5 1.5 0 0 1 3-1L8 14" />);
+const Hand = icon(<path d="M10 12V5a1.5 1.5 0 0 1 3 0v6M13 11V3.5a1.5 1.5 0 0 1 3 0V11M16 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-5-2-6-4l-2-3a1.5 1.5 0 0 1 3-1L10 14" />);
 
 // Synthetic camera pictures, not live streams. The components receive the same content an app's video would supply.
 function Camera({ hue }: { hue: number }): JSX.Element {

@@ -216,7 +216,7 @@ const calls = {
     try {
       await watch.ready();
       const controlled = target.getAttribute("aria-controls");
-      watch.phase(phase, controlled === null ? null : document.getElementById(controlled));
+      watch.phase(phase, controlled === null ? (split ? target.closest('[data-ouro="composer"]') : null) : document.getElementById(controlled));
       if (split) {
         target.focus();
         const key = target.getAttribute("aria-orientation") === "horizontal" ? "ArrowUp" : "ArrowRight";

@@ -23,6 +23,8 @@ let current: "keyboard" | "pointer" | undefined;
 function mark(element: EventTarget | null, pressed = current === "pointer"): void {
   // The page itself holds focus when nothing does; it is no control and draws no ring.
   if (!(element instanceof Element) || element === document.body) return;
+  // An element already marked as wanted has had its wrappers marked with it, so a repeated focus event walks nothing.
+  if (element.hasAttribute(PRESSED_FOCUS) === pressed) return;
   // Forced, toggleAttribute writes only when a mark changes, so a press on an element already marked restyles nothing.
   element.toggleAttribute(PRESSED_FOCUS, pressed);
   const field = element.matches(FIELD_INPUT);
@@ -36,8 +38,9 @@ function mark(element: EventTarget | null, pressed = current === "pointer"): voi
 // reads only data-ouro-input-seen, written once at the first input and never changed, so no later switch restyles
 // the page; no rule reads data-ouro-modality, whose value switches.
 function modality(next: "keyboard" | "pointer"): void {
-  current = next;
   const root = document.documentElement;
+  if (root.getAttribute("data-ouro-modality") === next && root.hasAttribute("data-ouro-input-seen")) return;
+  current = next;
   root.toggleAttribute("data-ouro-input-seen", true);
   root.setAttribute("data-ouro-modality", next);
   mark(document.activeElement);

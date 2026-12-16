@@ -11,6 +11,7 @@ import { html, judge, markdown, median, passLine, unitOf } from "../feel/report.
 import { BRIDGE, serveWithProbe } from "../feel/service.mts";
 import { feelProbeScript } from "./registry.mts";
 import { scratchDir } from "./scratch.mjs";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const probeScript = (() => {
   const script = feelProbeScript(fileURLToPath(new URL("..", import.meta.url)));
@@ -147,7 +148,7 @@ test("Ouro Feel's probe service puts the probe first in the page's head and driv
 
 test("Ouro Feel's probe counts a blank frame by the rows' boxes, so a list that turns off pointer events while it scrolls is not blank, and a gap is", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     // Rows that take no pointer events, as a list does while it scrolls; then a gap of 2000 px with no rows in it.
@@ -184,7 +185,7 @@ for (const [layout, style, hidden] of [
 ]) {
   test(`Ouro Feel's probe reads only the rows in view each frame, and still follows the reader's row, in a list ${layout}`, async () => {
     const probe = probeScript();
-    const browser = await chromium.launch();
+    const browser = await launchBrowser(chromium);
     try {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       const rows = Array.from({ length: 200 }, (_, i) => `<div class="row" style="height:48px;flex:none${hidden && i === 100 ? ";display:none" : ""}">Row ${i}</div>`).join("");
@@ -238,7 +239,7 @@ for (const [layout, style, hidden] of [
 
 test("Ouro Feel's probe takes the list as a selector and finds it again each frame, so a list put in another's place is measured", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     const list = (rows) => `<div id="list" style="height:400px;overflow:auto">${Array.from({ length: rows }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}<div style="height:2000px"></div></div>`;
@@ -273,7 +274,7 @@ test("Ouro Feel's probe takes the list as a selector and finds it again each fra
 
 test("Ouro Feel's probe asks for no frames while it watches nothing and nothing waits on a paint, so a page with it loaded idles as without it", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${Array.from({ length: 20 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -312,7 +313,7 @@ test("Ouro Feel's probe answers a call after the page's module scripts have defi
   writeFileSync(join(dir, "late.js"), "window.ouroFeelCalls = { info: () => 7 };");
   writeFileSync(join(dir, "probe.js"), probeScript());
   const service = await serveWithProbe(dir, join(dir, "probe.js"));
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.route("**/late.js", async (route) => {
@@ -341,7 +342,7 @@ test("Ouro Feel's probe waits before polling again when its bridge answers at on
     if (request.url === "/feel/next") polls++;
     response.writeHead(request.url === "/feel/next" ? 204 : 200).end();
   }).listen(0);
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${service.address().port}/`);
@@ -367,7 +368,7 @@ test("Ouro Feel's probe, watching a scroll, adds no layout a frame and under hal
       }
     }, { passive: true });
   </script>`;
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     /** The script time and layouts of 120 frames of scrolling, a step a frame, with the probe watching or without it. */
     const scroll = async (watched) => {
@@ -410,7 +411,7 @@ test("Ouro Feel's probe, watching a scroll, adds no layout a frame and under hal
 
 test("Ouro Feel's probe counts late frames against the refresh it measures, as a chat app's frame meter does, and long ones over 50 ms", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${Array.from({ length: 20 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -445,7 +446,7 @@ test("Ouro Feel's probe counts late frames against the refresh it measures, as a
 
 test("Ouro Feel's probe times each wheel event to the first frame that moved the list its way, and counts those it never moved", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -494,7 +495,7 @@ test("Ouro Feel's probe times each wheel event to the first frame that moved the
 
 test("Ouro Feel's probe reads where the list stood from the last frame sampled before a wheel, when a frame that began before it is sampled after the list moved", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -528,7 +529,7 @@ test("Ouro Feel's probe reads where the list stood from the last frame sampled b
 
 test("Ouro Feel's probe counts a wheel that moved the list 100 ms after it came as dead input, and one that moved it at once as none", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -559,7 +560,7 @@ test("Ouro Feel's probe counts a wheel that moved the list 100 ms after it came 
 
 test("Ouro Feel's probe counts a blank frame as a chat app's frame meter does: no row with height in the view less 40 px at its top and bottom, or a placeholder anywhere in view, rows or none", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.addScriptTag({ content: probe });
@@ -585,7 +586,7 @@ test("Ouro Feel's probe counts a blank frame as a chat app's frame meter does: n
 
 test("Ouro Feel's probe follows the reader's row by its id, or the attribute watch names, so a row drawn again as a new element that moved is still a jump", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const rows = (gap, name) => `<div style="height:${gap}px"></div>${Array.from({ length: 40 }, (_, i) => `<div class="row" ${name}="r${i}" style="height:48px">Row ${i}</div>`).join("")}`;
     // 150 px keeps the reader's row in the list's 400 px view; 600 px moves it out of the rows the probe reads each frame.
@@ -618,7 +619,7 @@ test("Ouro Feel's probe follows the reader's row by its id, or the attribute wat
 
 test("Ouro Feel's probe leaves out a wheel event no frame began after, as a chat app's frame meter does", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -645,7 +646,7 @@ test("Ouro Feel's probe leaves out a wheel event no frame began after, as a chat
 
 test("Ouro Feel's probe counts a wheel event's frames from the first frame that began after it, as a chat app's frame meter does", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -675,7 +676,7 @@ test("Ouro Feel's probe counts a wheel event's frames from the first frame that 
 
 test("Ouro Feel's probe times a wheel event dispatched after the frame it came before, to that frame's move, as a chat app's frame meter does", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -708,7 +709,7 @@ test("Ouro Feel's probe times a wheel event dispatched after the frame it came b
 
 test("Ouro Feel's probe counts a wheel event while no list is on the page as at the list's end, as a chat app's frame meter does", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<main></main>`);
@@ -732,7 +733,7 @@ test("Ouro Feel's probe counts a wheel event while no list is on the page as at 
 
 test("Ouro Feel's probe judges no jump on the frame a list comes back to the page, after a wheel turned while it was gone", async () => {
   const probe = probeScript();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     await page.setContent(`<main><div id="list" style="height:400px;overflow:auto">${Array.from({ length: 40 }, (_, i) => `<div class="row" id="r${i}" style="height:48px">Row ${i}</div>`).join("")}</div></main>`);
@@ -789,7 +790,7 @@ test("Ouro Feel's report fails a case whose limited measure any run left unmeasu
 test("Ouro Feel's probe reads a measure as unmeasured, never 0, when its source sees nothing that a second source saw, in Chromium and WebKit", async () => {
   for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]]) {
     const probe = probeScript();
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -830,7 +831,7 @@ test("Ouro Feel's probe reads a measure as unmeasured, never 0, when its source 
 test("Ouro Feel's probe times a wheel event that waited behind a long task as the page's own frames do, in Chromium and WebKit", async () => {
   for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]]) {
     const probe = probeScript();
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
@@ -878,7 +879,7 @@ test("Ouro Feel's probe times a wheel event that waited behind a long task as th
 test("Ouro Feel's probe still reads dead input when the page scrolled the list as it started watching, in Chromium and WebKit", async () => {
   for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]]) {
     const probe = probeScript();
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
