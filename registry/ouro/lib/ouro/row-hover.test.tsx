@@ -581,6 +581,7 @@ describe("useRowHover", () => {
     }
     await key(row("r0"), { key: "ArrowRight" });
     expect(layerIn("r0")).not.toBeNull();
+    expect(probe.hover.via).toBe("focus");
   });
 
   it("stays hidden while held, as while a row's menu is open, and from hide until the pointer next arrives", async () => {
