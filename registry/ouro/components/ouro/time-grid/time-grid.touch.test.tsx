@@ -13,6 +13,14 @@ afterEach(async () => {
   for (const node of nodes.splice(0)) node.remove();
 });
 
+// An event's coarse-pointer hit area expands its button's ::before to 44px, so it adds no element and leaves ::after free for squircle corners.
+function hitArea(button: HTMLElement) {
+  expect(button.querySelector("[data-ouro-touch-target]")).toBeNull();
+  const before = getComputedStyle(button, "::before");
+  expect(before.display).toBe("block");
+  return { width: parseFloat(before.width), height: parseFloat(before.height) };
+}
+
 it("gives a short event a 44px touch target, and the hours more room on a phone", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -34,7 +42,7 @@ it("gives a short event a 44px touch target, and the hours more room on a phone"
   const event = host.querySelector<HTMLElement>("[data-ouro-event-key]")!;
   event.scrollIntoView({ block: "center" });
   const box = event.getBoundingClientRect();
-  const target = event.querySelector("[data-ouro-touch-target]")!.getBoundingClientRect();
+  const target = hitArea(event);
   expect(target.height).toBeGreaterThanOrEqual(44);
   expect(target.width).toBeGreaterThanOrEqual(44);
   const cx = box.left + box.width / 2;
@@ -92,7 +100,7 @@ it("gives a background event's thin bar a 44px touch target that leaves the pers
   );
   const [own, bar] = [...host.querySelectorAll<HTMLElement>("[data-ouro-event-key]")];
   bar!.scrollIntoView({ block: "center" });
-  const target = bar!.querySelector("[data-ouro-touch-target]")!.getBoundingClientRect();
+  const target = hitArea(bar!);
   expect(target.width).toBeGreaterThanOrEqual(44);
   const box = bar!.getBoundingClientRect();
   expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("[data-ouro-event-key]")).toBe(bar);
@@ -110,7 +118,7 @@ it("gives the +N chip a 44px touch target that the chip itself answers", async (
   await act(async () => root!.render(<TimeGrid label="Team calendar" view="day" date="2026-03-12" timeZone="America/New_York" now="2026-03-12T08:00:00-04:00" events={events} />));
   const chip = await vi.waitUntil(() => host.querySelector<HTMLElement>('[data-slot="time-grid-more"]'));
   chip.scrollIntoView({ block: "center" });
-  const target = chip.querySelector("[data-ouro-touch-target]")!.getBoundingClientRect();
+  const target = hitArea(chip);
   expect(target.width).toBeGreaterThanOrEqual(44);
   expect(target.height).toBeGreaterThanOrEqual(44);
   const box = chip.getBoundingClientRect();

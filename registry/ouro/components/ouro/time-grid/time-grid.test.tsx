@@ -597,15 +597,20 @@ describe("TimeGrid", () => {
   it("draws a hairline border at every half hour of the day, the half hours at half strength, with no gradient", async () => {
     const { grid } = await render({ view: "day" });
     const lines = [...grid.querySelectorAll<HTMLElement>('[data-slot="time-grid-lines"] > [data-slot="time-grid-line"]')];
-    expect(lines).toHaveLength(48);
-    const step = lines[47]!.offsetTop / 47;
+    expect(lines).toHaveLength(24);
+    const step = lines[23]!.offsetTop / 23;
     expect(step).toBeGreaterThan(1);
+    // The half-hour line is the hour line's ::after, 1px short of half an hour past it (the hour line's own border).
+    const half = (line: HTMLElement) => getComputedStyle(line, "::after");
     lines.forEach((line, index) => {
       const style = getComputedStyle(line);
       expect(style.backgroundImage).toBe("none");
       expect(style.borderTopWidth).toBe("1px");
       expect(Math.abs(line.offsetTop - index * step)).toBeLessThanOrEqual(1.5);
-      expect(style.borderTopColor).toBe(getComputedStyle(lines[index % 2]!).borderTopColor);
+      expect(half(line).borderTopWidth).toBe("1px");
+      expect(half(line).backgroundImage).toBe("none");
+      expect(Math.abs(parseFloat(half(line).top) - (step / 2 - 1))).toBeLessThanOrEqual(1.5);
+      expect(half(line).borderTopColor).toBe(half(lines[0]!).borderTopColor);
     });
     const probe = document.createElement("div");
     probe.style.borderTop = "1px solid var(--border)";
@@ -613,7 +618,7 @@ describe("TimeGrid", () => {
     const full = getComputedStyle(probe).borderTopColor;
     probe.remove();
     expect(getComputedStyle(lines[0]!).borderTopColor).toBe(full);
-    expect(getComputedStyle(lines[1]!).borderTopColor).not.toBe(full);
+    expect(half(lines[0]!).borderTopColor).not.toBe(full);
   });
 
   it("draws the hour lines once across the days, from the gutter's edge to the end, not once per day", async () => {
@@ -621,7 +626,7 @@ describe("TimeGrid", () => {
     const days = grid.querySelectorAll('[data-slot="time-grid-day"]');
     expect(days.length).toBeGreaterThan(1);
     expect(grid.querySelectorAll('[data-slot="time-grid-lines"]')).toHaveLength(1);
-    expect(grid.querySelectorAll('[data-slot="time-grid-line"]')).toHaveLength(48);
+    expect(grid.querySelectorAll('[data-slot="time-grid-line"]')).toHaveLength(24);
     const lines = grid.querySelector<HTMLElement>('[data-slot="time-grid-line"]')!.getBoundingClientRect();
     expect(Math.abs(lines.left - days[0]!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
     expect(Math.abs(lines.right - days[days.length - 1]!.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
@@ -1467,8 +1472,9 @@ describe("TimeGrid", () => {
     const box = (title: string) => titled(title).parentElement!.getBoundingClientRect();
     expect(Math.abs(box("First slot").bottom + gap - box("Second slot").top)).toBeLessThan(0.01);
     expect(Math.abs(box("Second slot").bottom + gap - box("Third slot").top)).toBeLessThan(0.01);
-    const line = [...document.querySelectorAll<HTMLElement>("[data-slot='time-grid-line']")].find((el) => el.style.top.includes("* 10.5)"))!;
-    expect(Math.abs(box("Third slot").bottom + gap - line.getBoundingClientRect().top)).toBeLessThan(0.01);
+    const line = [...document.querySelectorAll<HTMLElement>("[data-slot='time-grid-line']")].find((el) => el.style.top.includes("* 10)"))!;
+    const halfTop = line.getBoundingClientRect().top + parseFloat(getComputedStyle(line, "::after").top) + 1;
+    expect(Math.abs(box("Third slot").bottom + gap - halfTop)).toBeLessThan(0.1);
   });
 
   it("keeps an event's lines in step as a tall grid shrinks and its minimum hour changes", async () => {
@@ -1795,6 +1801,20 @@ describe("TimeGrid", () => {
     expect(document.activeElement).toBe(titled("Standup"));
   });
 
+  it("draws a week of events in fewer elements, with the same accessible names and hit areas", async () => {
+    const { grid } = await render({ view: "week", events: [forum, standup, { id: "closed", title: "Office closed", start: "2026-03-12" }] });
+    expect(grid.querySelector("[data-ouro-touch-target]")).toBeNull();
+    expect(grid.querySelector("bdi")).toBeNull();
+    // Hour labels hold text alone, and an event's start is the text beside its end.
+    for (const label of grid.querySelectorAll('[data-slot="time-grid-hour-label"]')) expect(label.childElementCount).toBe(0);
+    const end = titled("Architecture forum").querySelector('[data-slot="time-grid-event-time-end"]')!;
+    expect(end.previousSibling?.nodeType).toBe(Node.TEXT_NODE);
+    expect(plain(end.parentElement!.textContent)).toMatch(/^10:00\s*–\s*11:00\s*AM/);
+    // Names are read from the event, not its parts, and the hit area is still there to a mouse.
+    expect(titled("Architecture forum").getAttribute("aria-label") ?? titled("Architecture forum").textContent).toContain("Architecture forum");
+    expect(grid.querySelectorAll("*").length).toBeLessThanOrEqual(135);
+  });
+
   it("keeps an event's time range in reading order in a right-to-left page", async () => {
     await render({ view: "day", events: [forum], locale: "en-US" }, (grid) => <div dir="rtl">{grid}</div>);
     const range = titled("Architecture forum").querySelector<HTMLElement>('span[dir="ltr"]')!;
@@ -1809,9 +1829,9 @@ describe("TimeGrid", () => {
     expect(labels.length).toBeGreaterThan(0);
     const gutter = labels[0]!.parentElement!.getBoundingClientRect();
     for (const label of labels) {
-      const text = label.querySelector<HTMLElement>('bdi[dir="ltr"]')!;
-      expect(text).not.toBeNull();
-      expect(getComputedStyle(text).unicodeBidi).toBe("isolate");
+      expect(label.getAttribute("dir")).toBe("ltr");
+      expect(label.querySelector("bdi")).toBeNull();
+      expect(getComputedStyle(label).unicodeBidi).toBe("isolate");
       expect(label.getBoundingClientRect().left - gutter.left).toBeLessThan(gutter.right - label.getBoundingClientRect().right);
     }
   });
