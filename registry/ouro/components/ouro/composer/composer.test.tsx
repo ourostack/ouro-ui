@@ -611,6 +611,22 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  // A new element under a resting pointer gets a pointerenter from the browser, which would open its tooltip.
+  it.each([
+    ["icon-only", false],
+    ["labelled", true],
+  ] as const)("keeps %s Send the same button as a press empties the box and typing fills it, so a pointer resting on it opens no tooltip", async (_kind, showSendLabel) => {
+    const { textarea, send } = await render(<Composer label="Message" defaultValue="Hi" showSendLabel={showSendLabel} onSend={() => {}} />);
+    const button = send;
+    await userEvent.click(button);
+    expect(textarea.value).toBe("");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.keyboard("a");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
@@ -778,6 +794,25 @@ describe("Composer states", () => {
     } finally {
       announced.stop();
     }
+  });
+
+  it("while sending with sendWhileSending, sends on Return, keeps the spinner, and still sends nothing when the box is empty or sending is off", async () => {
+    const onSend = vi.fn();
+    const { textarea, send, rerender } = await render(<Composer label="Message" defaultValue="Hello" sending sendWhileSending onSend={onSend} />);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    textarea.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]![0]).toBe("Hello");
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    // Spaces alone are an empty message, mid-send as at any other time.
+    await userEvent.keyboard("   {Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await rerender(<Composer label="Message" defaultValue="Hello" sending sendWhileSending sendDisabledReason="Sending is off" onSend={onSend} />);
+    await userEvent.type(textarea, "x{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it('says "Sending" when sending turns on, by default', async () => {

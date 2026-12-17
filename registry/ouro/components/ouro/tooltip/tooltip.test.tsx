@@ -879,7 +879,7 @@ describe("Tooltip delay group", () => {
       expect((await shown()).getAttribute("data-instant")).toBeNull();
       // A long fade, so a loaded runner still reaches the second while the first is plainly visible; a tooltip that goes at once
       // runs no transition whatever the token says.
-      document.documentElement.style.setProperty("--ouro-duration-fast", "3s");
+      document.documentElement.style.setProperty("--ouro-duration-fast", "10s");
       // Off the first, past its close delay, onto a gap, until it starts to fade out: watched as the attribute is set, since
       // a poll can miss a fade that starts and ends between two of its reads.
       const fading = new Promise<void>((resolve) => {
