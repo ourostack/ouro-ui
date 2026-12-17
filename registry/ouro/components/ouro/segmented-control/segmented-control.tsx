@@ -32,6 +32,13 @@ export interface SegmentedControlItem {
   icon?: ReactNode | undefined;
   /** A count shown in a small pill after the label (unread messages, matches). Large counts are compact in the reader's locale; screen readers hear the full count. */
   count?: number | undefined;
+  /**
+   * Called when the person right-clicks the segment, presses the context-menu key or ⇧F10 on it. `at` is the pointer's
+   * position, or the segment itself for a key. The browser's own menu is replaced only when this is set.
+   */
+  onContextMenu?: ((at: { x: number; y: number } | HTMLElement) => void) | undefined;
+  /** Called when the person double-clicks the segment. */
+  onDoubleClick?: (() => void) | undefined;
   /** Shows the segment but keeps it from being pressed. */
   disabled?: boolean | undefined;
   /**
@@ -137,6 +144,25 @@ function Segment(props: {
       aria-disabled={reason.off || undefined}
       // The checked segment is the one Tab lands on, as in a radio group.
       tabIndex={tabStop ? 0 : -1}
+      onContextMenu={
+        item.onContextMenu
+          ? (e) => {
+              e.preventDefault();
+              item.onContextMenu!({ x: e.clientX, y: e.clientY });
+            }
+          : undefined
+      }
+      onDoubleClick={item.onDoubleClick ? () => item.onDoubleClick!() : undefined}
+      onKeyDown={
+        item.onContextMenu
+          ? (e) => {
+              if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+                e.preventDefault();
+                item.onContextMenu!(e.currentTarget);
+              }
+            }
+          : undefined
+      }
       onFocus={() => {
         if (!arrowedRef.current) return;
         arrowedRef.current = false;
@@ -300,9 +326,10 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (process.env.NODE_ENV !== "production") {
       const group = document.querySelector<HTMLElement>(`[aria-labelledby="${labelId}"]`)!;
       const observer = new ResizeObserver(() => {
-        // The group grows to its labels' width; the component's root is the room it has.
+        // The group grows to its labels' width; the component's root is the room it has. A root 0px wide has not been
+        // laid out yet (or is hidden), so nothing spills from it: the next observation, with real room, decides.
         const [need, room] = [group.offsetWidth, group.parentElement!.clientWidth];
-        if (need <= room) return;
+        if (room === 0 || need <= room) return;
         // Stryker disable next-line EqualityOperator: of two labels as long as each other, either makes the example
         const longest = items.reduce((a, b) => (b.label.length > a.label.length ? b : a));
         devWarn(

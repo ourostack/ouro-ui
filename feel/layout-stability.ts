@@ -51,6 +51,7 @@ interface Snapshot {
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
   animated: Set<Element>;
+  hidden: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
   /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
@@ -376,6 +377,42 @@ function visibleEdges(element: Element, style: CSSStyleDeclaration, box: Box): M
 function hasInk(element: Element, style: CSSStyleDeclaration, edges: Map<string, number>): boolean {
   if (edges.size > 0 || alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none") return true;
   return element.matches("img, svg, canvas, video, picture, input, textarea, select, progress, meter");
+}
+
+const pausedClipFrames = new WeakMap<Animation, number>();
+const PAUSED_CLIP_FRAMES = 4;
+
+function within(box: Box, band: Box): boolean {
+  return box.x >= band.x - 0.5 && box.y >= band.y - 0.5 && box.x + box.width <= band.x + band.width + 0.5 && box.y + box.height <= band.y + band.height + 0.5;
+}
+
+// The regions an inset() clip cuts away from its target at this frame. Other shapes, or a clip held paused past its start, cut away nothing we may excuse.
+function clipCuts(): { target: Element; bands: Box[] }[] {
+  const result: { target: Element; bands: Box[] }[] = [];
+  for (const animation of document.getAnimations()) {
+    if (!(animation.effect instanceof KeyframeEffect) || (animation.playState !== "running" && animation.playState !== "paused")) continue;
+    const target = animation.effect.target;
+    if (!(target instanceof Element)) continue;
+    const clip = getComputedStyle(target).clipPath;
+    const match = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(clip);
+    if (!match) continue;
+    if (animation.playState === "paused") {
+      const frames = (pausedClipFrames.get(animation) ?? 0) + 1;
+      pausedClipFrames.set(animation, frames);
+      if (frames > PAUSED_CLIP_FRAMES) continue;
+    }
+    const parts = match[1]!.trim().split(/\s+/).map((part) => (/^-?[\d.]+px$/.test(part) ? parseFloat(part) : Number.NaN));
+    if (parts.length < 1 || parts.length > 4 || parts.some(Number.isNaN)) continue;
+    const [top, right = top, bottom = top, left = right] = parts as [number, number?, number?, number?];
+    const { x, y, width, height } = target.getBoundingClientRect();
+    const bands: Box[] = [];
+    if (top! > 0) bands.push({ x, y, width, height: top! });
+    if (bottom! > 0) bands.push({ x, y: y + height - bottom!, width, height: bottom! });
+    if (left! > 0) bands.push({ x, y, width: left!, height });
+    if (right! > 0) bands.push({ x: x + width - right!, y, width: right!, height });
+    result.push({ target, bands });
+  }
+  return result;
 }
 
 /** Whether the element paints a surface whose corners show: a fill, a border or a shadow. */
@@ -1132,6 +1169,8 @@ function snapshot(): Snapshot {
     return found;
   };
   const continuous = new Set<Element>();
+  const hidden = new Set<Element>();
+  const cuts = clipCuts();
   const continuousGeometry = new Set<Element>();
   const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
@@ -1171,7 +1210,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
-    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
@@ -1245,6 +1284,7 @@ function snapshot(): Snapshot {
       continue;
     }
     boxes.set(element, box);
+    if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     texts.set(element, element.textContent ?? "");
     const clips = clipsCached(element);
     const clipped = shown(box, clips);
@@ -1417,7 +1457,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -1512,6 +1552,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     nowAnimated: Set<Element>,
     texts?: { before: Map<Element, string>; after: Map<Element, string> },
     seenOnly = false,
+    hidden?: [Set<Element>, Set<Element>],
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
@@ -1564,6 +1605,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      if (phase === "split" && intended !== undefined && intended.matches('[data-ouro="composer"]')) {
+        // A composer's own edge sets its height: the box and the text in it take the new height and keep their sides and width.
+        return (element === intended || (intended.contains(element) && element.matches('textarea, [data-ouro-part="editor"]'))) && Math.abs(dx) < 1 && Math.abs(dw) < 1;
+      }
       if (phase === "split" && intended !== undefined) {
         // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
         const sibling = element !== intended && element.parentElement === intended.parentElement;
@@ -1582,6 +1627,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
       if (!element) continue;
+      if (hidden && hidden[0].has(element) && hidden[1].has(element)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
       if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
@@ -1783,6 +1829,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
+  let finishedLastSample = new WeakSet<Animation>();
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
@@ -1822,16 +1869,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       const reason = goneReasonOf(state);
+      if (reason === "vanished-opacity" && element.parentElement?.closest("[data-ouro][data-loading]")) {
+        // A loading control hands its label to the spinner by design; the control itself vanishing would not be excused.
+        transientTrack.delete(element);
+        continue;
+      }
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
-        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
-        entry.goneAtEnd = element.getAnimations().some((a) => {
-          const duration = Number(a.effect?.getComputedTiming().duration);
-          return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
-        });
+        // WebKit reads a transition's first value for the frame it ends on (an animation already finished, or finishing on this very sample, counts); the element is not gone, its clock is at the end.
+        for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
+          entry.goneAtEnd = node.getAnimations().some((a) => {
+            const duration = Number(a.effect?.getComputedTiming().duration);
+            if (a.playState === "finished") return !finishedLastSample.has(a);
+            return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
+          });
+        }
       }
     }
+    // An animation that finished on an earlier sample is not on its final frame: only one that finishes now is exempt above.
+    finishedLastSample = new WeakSet(document.getAnimations().filter((a) => a.playState === "finished"));
     if (reappeared.length > 0) {
       const reappearedSet = new Set(reappeared.map((item) => item.element));
       for (const item of reappeared) {
@@ -1875,18 +1932,32 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
+    const drifted = (first: Box, second: Box): boolean =>
+      Math.abs(first.x - second.x) > 0.5 ||
+      Math.abs(first.y - second.y) > 0.5 ||
+      Math.abs(first.width - second.width) > 0.5 ||
+      Math.abs(first.height - second.height) > 0.5;
     const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+      if (drifted(first, again)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
+        if (drifted(first, again)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      const move = (box: Box, from: Box, to: Box): Box => {
+        const sx = from.width > 0 ? to.width / from.width : 1;
+        const sy = from.height > 0 ? to.height / from.height : 1;
+        return {
+          x: to.x + (box.x - from.x) * sx,
+          y: to.y + (box.y - from.y) * sy,
+          width: box.width * sx,
+          height: box.height * sy,
+        };
+      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {
@@ -2317,7 +2388,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);

@@ -580,6 +580,9 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     drive.release();
   }
   await rest(carrier);
+  // A control that stays where the finger left it (a splitter handle, a slider's thumb) has no settle to carry speed into.
+  const landed = carrier.isConnected ? carrier.getBoundingClientRect() : null;
+  if (landed && drawn(landed) && Math.abs(along(axis, landed) - released) <= 1 && Math.abs(back) <= 1) return null;
   // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
   // stood still for its first frame does not; where that settle would turn back, no further back than it.
   // The speed a component reads at the lift (useDrag's), by the events' own times: from where the finger was over the last 100ms
