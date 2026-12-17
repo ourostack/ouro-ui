@@ -260,7 +260,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
               <Button
                 data-ouro-control="agent-change"
                 data-ouro-part="undo"
-                variant="soft"
+                variant="plain"
                 size="sm"
                 onClick={(event) => {
                   handBack(event.currentTarget);

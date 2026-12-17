@@ -176,8 +176,17 @@ describe("AgentChange", () => {
     expect(button("Undo")).toBeUndefined();
     const onUndo = vi.fn();
     await view.rerender(<Pane onUndo={onUndo} />);
-    expect(button("Undo")!.getAttribute("data-variant")).toBe("soft");
-    await userEvent.click(button("Undo")!);
+    const undo = button("Undo")!;
+    expect(undo.getAttribute("data-variant")).toBe("plain");
+    // On the tinted receipt surface, a plain primary Undo mixes 20% toward --foreground for >= 4.5:1 contrast.
+    receipt()!.style.setProperty("--primary", "#9b6834");
+    receipt()!.style.setProperty("--foreground", "#28231d");
+    const expected = document.createElement("span");
+    expected.style.color = "color-mix(in oklab, #9b6834 80%, #28231d)";
+    receipt()!.append(expected);
+    expect(getComputedStyle(undo).color).toBe(getComputedStyle(expected).color);
+    expected.remove();
+    await userEvent.click(undo);
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
@@ -1033,7 +1042,21 @@ describe("AgentChange", () => {
     try {
       const view = await render(
         <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 24 }}>
-          <Pane />
+          <AgentChange change={textSize} onDismiss={() => {}}>
+            <AgentChangeTarget name="Text size" before="medium" after="large">
+              {(value) => (
+                <div>
+                  <label>
+                    Text size
+                    <input value={value} readOnly />
+                  </label>
+                  <p data-testid="description" className="text-muted-foreground">
+                    Changes the base text size.
+                  </p>
+                </div>
+              )}
+            </AgentChangeTarget>
+          </AgentChange>
         </div>,
       );
       await expect.poll(() => row("Text size").hasAttribute("data-highlighted")).toBe(true);
@@ -1052,14 +1075,6 @@ describe("AgentChange", () => {
         context.fillRect(0, 0, 1, 1);
         return [...context.getImageData(0, 0, 1, 1).data];
       };
-      const surface = rgba(getComputedStyle(view.host.firstElementChild!).backgroundColor);
-      target.getAnimations().forEach((animation) => {
-        animation.pause();
-        animation.currentTime = 0;
-      });
-      const wash = rgba(getComputedStyle(target).backgroundColor);
-      const alpha = wash[3]! / 255;
-      const washed = [0, 1, 2].map((i) => wash[i]! * alpha + surface[i]! * (1 - alpha));
       const luminance = (c: number[]) => {
         const [r, g, b] = c.map((v) => {
           const x = v / 255;
@@ -1071,9 +1086,32 @@ describe("AgentChange", () => {
         const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
         return (hi! + 0.05) / (lo! + 0.05);
       };
-      const description = rgba(getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground") || "gray");
-      expect(ratio(description, washed)).toBeGreaterThanOrEqual(4.5);
-      expect(ratio(washed, surface)).toBeGreaterThanOrEqual(1.15);
+      const checkSurface = (host: HTMLElement) => {
+        const surface = rgba(getComputedStyle(host).backgroundColor);
+        target.getAnimations().forEach((animation) => {
+          animation.pause();
+          animation.currentTime = 0;
+        });
+        const wash = rgba(getComputedStyle(target).backgroundColor);
+        const alpha = wash[3]! / 255;
+        const washed = [0, 1, 2].map((i) => wash[i]! * alpha + surface[i]! * (1 - alpha));
+        const description = rgba(getComputedStyle(target.querySelector('[data-testid="description"]')!).color);
+        expect(ratio(description, washed)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(washed, surface)).toBeGreaterThanOrEqual(1.15);
+      };
+      const wrapper = view.host.firstElementChild as HTMLElement;
+      checkSurface(wrapper);
+      // Also verify shadcn's stock neutral tokens (near-black/near-white --primary and 4.74:1 --muted-foreground).
+      wrapper.style.setProperty("--background", scheme === "dark" ? "oklch(0.145 0 0)" : "oklch(1 0 0)");
+      wrapper.style.setProperty("--foreground", scheme === "dark" ? "oklch(0.985 0 0)" : "oklch(0.145 0 0)");
+      wrapper.style.setProperty("--primary", scheme === "dark" ? "oklch(0.922 0 0)" : "oklch(0.205 0 0)");
+      wrapper.style.setProperty("--muted-foreground", scheme === "dark" ? "oklch(0.708 0 0)" : "oklch(0.556 0 0)");
+      checkSurface(wrapper);
+      const expectedDesc = document.createElement("span");
+      expectedDesc.style.color = "color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground))";
+      wrapper.append(expectedDesc);
+      expect(getComputedStyle(target.querySelector('[data-testid="description"]')!).color).toBe(getComputedStyle(expectedDesc).color);
+      expectedDesc.remove();
     } finally {
       document.documentElement.classList.remove("dark");
     }
