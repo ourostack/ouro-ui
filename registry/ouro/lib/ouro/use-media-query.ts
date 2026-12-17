@@ -38,9 +38,11 @@ function endTaskSoon() {
       unref(taskEnd.port2);
     }
     /* istanbul ignore next @preserve -- a browser always has a window and a document; a Node test with a matchMedia stub may not */
+    // Stryker disable next-line ConditionalExpression,StringLiteral: a browser always has a window, so the guard cannot be false there and its Node-only branch has no test.
     if (typeof window !== "undefined") window.addEventListener("resize", dropLists, { passive: true });
     // A page that was hidden may have its media changed unseen, so the lists made before go.
     /* istanbul ignore next @preserve -- as above */
+    // Stryker disable next-line ConditionalExpression,StringLiteral: a browser always has a document, as above.
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", dropLists, { passive: true });
   }
   if (taskEnd !== null) taskEnd.port2.postMessage(null);

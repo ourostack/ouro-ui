@@ -306,6 +306,7 @@ describe("useMediaQuery", () => {
             super();
             made.push(this);
             for (const port of [this.port1, this.port2]) unrefs.set(port, ((port as unknown as { unref: unknown }).unref = vi.fn()));
+            vi.spyOn(this.port2, "postMessage");
           }
         },
       );
@@ -315,6 +316,7 @@ describe("useMediaQuery", () => {
       const channels = made.filter((channel) => [channel.port1, channel.port2].every((port) => unrefs.get(port)!.mock.calls.length === 1));
       expect(channels).toHaveLength(1);
       expect(channels[0]!.port1.onmessage).toEqual(expect.any(Function));
+      expect(channels[0]!.port2.postMessage).toHaveBeenCalledTimes(1);
       await probe.unmount();
     });
 
