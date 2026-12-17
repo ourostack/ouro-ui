@@ -1,0 +1,1 @@
+- Ouro Feel: the motionFrequent measure counts only motion the last hover or press caused (in the control's own component, in what it names, or in a popup it opened), so a progress bar advancing beside a hovered control no longer counts.

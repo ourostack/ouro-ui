@@ -340,9 +340,26 @@ export function createMotionProbe(options: MotionOptions) {
       else keyedFocus.delete(focused);
     }
   };
+  // The last hover or press, and what the page added since: a frequent interaction's motion is what that action caused.
+  let actionTarget: Element | null = null;
+  let appeared: Element[] = [];
+  const caused = (el: Element): boolean => {
+    if (!actionTarget) return false;
+    // The control's own component: a hovered card link grows the card's picture, a hovered row shows the row's actions.
+    const control = actionTarget.closest("[data-ouro-control]");
+    const name = control?.getAttribute("data-ouro-control");
+    const scope = (name ? control!.closest(`[data-ouro="${CSS.escape(name)}"]`) : null) ?? actionTarget.closest("[data-ouro]") ?? actionTarget;
+    if (scope.contains(el)) return true;
+    // What the control names (a menu it controls, a tooltip that describes it), and a popup that opened since, in a portal.
+    const naming = actionTarget.closest("[aria-controls], [aria-describedby], [aria-owns]");
+    const named = ["aria-controls", "aria-describedby", "aria-owns"].flatMap((attribute) => (naming?.getAttribute(attribute) ?? "").split(/\s+/)).flatMap((id) => (id && document.getElementById(id)) || []);
+    return [...named, ...appeared].some((root) => root.contains(el));
+  };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
     for (const record of records) {
-      if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
+      if (record.type === "childList") {
+        for (const node of record.addedNodes) if (node instanceof Element) appeared.push(node);
+      } else if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
     }
   }) : undefined;
   const animations = () => supportsAnimations ? document.getAnimations() : [];
@@ -452,7 +469,7 @@ export function createMotionProbe(options: MotionOptions) {
         else if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
         // A loop is an indicator that runs as long as its state does (a spinner), not the response to an interaction.
-        if (options.frequent && !continuous && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
+        if (options.frequent && !continuous && caused(el) && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
           else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
@@ -495,6 +512,10 @@ export function createMotionProbe(options: MotionOptions) {
   };
   const down = (event: PointerEvent) => {
     scan();
+    if (event.target instanceof Element) {
+      actionTarget = event.target;
+      appeared = [];
+    }
     // A new press interrupts any settle under way: what it showed so far is not a whole settle.
     for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
     actionId++;
@@ -544,9 +565,13 @@ export function createMotionProbe(options: MotionOptions) {
       for (const box of named.length ? named : el.parentElement ? [el.parentElement] : []) watchSettle(box, true);
     }
   };
-  const hover = () => {
+  const hover = (event: PointerEvent) => {
     scan();
     actionId++;
+    if (event.target instanceof Element) {
+      actionTarget = event.target;
+      appeared = [];
+    }
   };
   const click = (event: MouseEvent) => {
     scan();
@@ -565,7 +590,7 @@ export function createMotionProbe(options: MotionOptions) {
   document.addEventListener("click", click, true);
   document.addEventListener("animationstart", scan, true);
   document.addEventListener("transitionrun", scan, true);
-  marks?.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
+  marks?.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
     // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
