@@ -937,6 +937,17 @@ function LegendContent({ payload }: { payload: readonly { dataKey?: unknown }[] 
   );
 }
 
+// The device's reduced motion, read here rather than with useReducedMotion so a chart drawn by type carries none of it:
+// OuroProvider's motion="reduced" stills every transition on the page itself. The server reads it as reduced.
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+const readsReducedMotion = (): boolean => matchMedia(reducedMotion).matches;
+const serverReducedMotion = (): boolean => true;
+function watchReducedMotion(changed: () => void): () => void {
+  const query = matchMedia(reducedMotion);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+
 /**
  * The tooltip for a recharts chart inside `Chart`: the category, then each series' marker,
  * label and value from the chart's `config`, in the theme's popover colors. It follows the
@@ -958,17 +969,6 @@ function LegendContent({ payload }: { payload: readonly { dataKey?: unknown }[] 
  * @claim "The tooltip for a recharts chart" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > labels each series in a legend with a marker shape, so color is not the only cue)
  * @claim "The tooltip for a recharts chart" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > colors each series from the theme's chart tokens, in light and dark)
  */
-// The device's reduced motion, read here rather than with useReducedMotion so a chart drawn by type carries none of it:
-// OuroProvider's motion="reduced" stills every transition on the page itself. The server reads it as reduced.
-const reducedMotion = "(prefers-reduced-motion: reduce)";
-const readsReducedMotion = (): boolean => matchMedia(reducedMotion).matches;
-const serverReducedMotion = (): boolean => true;
-function watchReducedMotion(changed: () => void): () => void {
-  const query = matchMedia(reducedMotion);
-  query.addEventListener("change", changed);
-  return () => query.removeEventListener("change", changed);
-}
-
 // A pure call with its tag inside it, so an app that never renders the part leaves it, and Recharts, out of its build.
 export const ChartTooltip = /* @__PURE__ */ memo(
   /* @__PURE__ */ Object.assign(function ChartTooltip(props: ChartTooltipProps): JSX.Element | null {
