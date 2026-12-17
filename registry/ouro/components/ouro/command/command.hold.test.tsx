@@ -112,12 +112,12 @@ describe("Command kept mounted: the width an opening holds", () => {
     await expect.poll(popup).not.toBeNull();
     mark = watchers.length;
     expect(holder()).toBeUndefined();
-    await toggle();
-    await expect.poll(() => holder()).toBeDefined();
+    // Leave a stale width on the already-closed popup before opening, rather than closing right before reopening,
+    // so Base UI's onOpenChangeComplete cannot clear it via emptyOnceClosed ahead of the opening layout effect.
     popup()!.style.width = "123px";
     await toggle();
-    await toggle();
-    await expect.poll(() => popup()!.style.width).toBe("");
+    await expect.poll(() => holder()).toBeDefined();
+    expect(popup()!.style.width).toBe("");
   });
 
   it("stops watching a palette that closes before its width was measured", async () => {
