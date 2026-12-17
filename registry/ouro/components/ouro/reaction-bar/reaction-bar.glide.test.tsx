@@ -41,6 +41,7 @@ async function press(reduced: boolean) {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Bar />));
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   const boxes = () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')].map((button) => button.getBoundingClientRect());
   const frames: DOMRect[][] = [boxes()];
   const quick = host.querySelector<HTMLElement>('[data-ouro-part="quick"]')!;
@@ -69,6 +70,7 @@ async function mount(reduced: boolean, style?: Record<string, string>) {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Bar />));
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   return () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')];
 }
 

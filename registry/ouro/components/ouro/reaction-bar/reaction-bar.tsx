@@ -379,16 +379,25 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
   type Box = { left: number; top: number; width: number; part: string | undefined };
   const last = useRef(new Map<string, Box>());
   const ours = useRef(new WeakSet<Animation>());
+  const drawn = useRef(false);
+  const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
   useLayoutEffect(() => {
     const own = bar.current;
     if (!own) return;
     const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
+    // The first draw reads no layout: the boxes are read after paint, and a change before then takes its place at once.
+    if (!drawn.current) {
+      const frame = requestAnimationFrame(() => {
+        drawn.current = true;
+        last.current = readBoxes([...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")]);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
     for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
-    const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart });
     const { duration, easing } = glideTiming(getComputedStyle(own));
     const before = last.current;
-    const next = new Map(items.map((item) => [item.dataset.glide!, read(item)]));
+    const next = readBoxes(items);
     last.current = next;
     if (reduced) return;
     const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
