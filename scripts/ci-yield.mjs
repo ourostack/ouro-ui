@@ -1,27 +1,28 @@
 // Yield to the merge queue (.github/workflows/ci.yml, the plan job's "Yield to the merge queue"
 // step, on a pull request only). The organisation's GitHub-hosted Linux and Windows runners are one
-// pool of about 60 jobs at once (the Team plan; 58 to 60 held for over three hours of a busy
-// 2026-11-02 afternoon), and a run's jobs take runners in the order they were queued. So a pull
-// request pushed while a merge group's run is building took the runners that run was waiting for:
-// merge-group jobs waited up to 32 minutes to start (run 41530354782), and a queue entry took 44 to
-// 56 minutes though its jobs took at most 11. Before a pull request's run queues its jobs, this
-// script waits while a merge group's run of this repository has a job waiting for a Linux or
-// Windows runner, so the queue's jobs go first.
+// pool of about 500 jobs at once (467 concurrent ci.yml non-macOS jobs measured at 2026-12-16T18:39Z
+// across 40 runs, p90 460 active during >=60 s waits while non-CI workflows take the rest), and a
+// run's jobs take runners in the order they were queued. Before a pull request's run queues its
+// jobs, this script waits while a merge group's CI run of this repository has a job waiting for a
+// Linux or Windows runner, so the queue's jobs go first.
 //
 // It holds the plan's runner while it waits, so it waits only when that can help. A plan that itself
-// waited SATURATED_MS or more for a runner says the pool is full and every job is served in the
-// order it queued: more waiting only leaves a runner idle (of 34 recent plans, 20 waited the whole
-// 20 minutes, the plans of the waiting runs being part of what filled the pool, and 2 saw the queue
-// clear), so the run starts at once.
+// waited SATURATED_MS (2 minutes) or more for a runner says the pool is already full and every job
+// is served in the order it queued (across 71 PR plans on 2026-12-16, the old 5-minute bar fired on
+// 1 run while 12/12 plans that waited 2–4.8 minutes sat idle another 3–10 minutes, 7 hitting the
+// deadline), so the run starts at once.
 //
-// It fails open: it starts the run once nothing waits, after DEADLINE_MS, when the API rate limits
-// this repository's token or says fewer than RESERVE requests are left, and after ERRORS failed
-// reads in a row. It never fails the step. macOS jobs draw on another pool, so they do not count,
-// nor does a job queued for less than GRACE_MS, which is a runner being found, not a full pool.
+// It fails open: it starts the run once nothing waits, after DEADLINE_MS (5 minutes — 100% of 1,765
+// merge-group jobs in peak hour 2026-12-16T17:58Z..18:57Z started within 291 s, p90 184 s, p95
+// 210 s; waiting longer only watches newer merge groups arrive), when the API rate limits this
+// repository's token or says fewer than RESERVE requests are left, and after ERRORS failed reads in
+// a row. It never fails the step. macOS jobs draw on another pool, so they do not count, nor does a
+// job queued for less than GRACE_MS, which is a runner being found, not a full pool.
 //
-// Its request budget: one read of the merge groups' runs, and one of each open run's jobs, every
-// POLL_MS, from a token that shares 1,000 requests an hour with every other run of the repository.
-// It calls gh with fixed arguments, never through a shell.
+// Its request budget: one read of ci.yml's merge-group runs (skipping non-CI workflows that would
+// otherwise fill per_page=30 with only 3 merge groups) and jobs pages only until a waiting job past
+// GRACE_MS is found, every POLL_MS, from a token that shares 1,000 requests an hour with every other
+// run of the repository. It calls gh with fixed arguments, never through a shell.
 //
 //   node scripts/ci-yield.mjs   in GitHub Actions: GITHUB_REPOSITORY, and GH_TOKEN with actions: read
 import { execFileSync } from "node:child_process";
@@ -31,12 +32,14 @@ import { rateLimited, requestsLeft } from "./ci-fail-fast.mjs";
 import { JOBS_PER_PAGE } from "./run-jobs.mjs";
 
 export { JOBS_PER_PAGE };
+/** The workflow whose merge-group jobs queue on the shared Linux/Windows runner pool. */
+export const workflow = "ci.yml";
 /** How often it reads the queue: once a minute. */
 export const POLL_MS = 60_000;
 /** The longest it holds a pull request's run back; then the run starts anyway. */
-export const DEADLINE_MS = 10 * 60_000;
+export const DEADLINE_MS = 5 * 60_000;
 /** A plan that waited this long for its own runner finds the pool full, and does not yield. */
-export const SATURATED_MS = 5 * 60_000;
+export const SATURATED_MS = 2 * 60_000;
 /** A job queued for less than this is being given a runner, not waiting for one. */
 export const GRACE_MS = 20_000;
 /** It starts the run when the API says fewer requests than this are left this hour, for the required checks. */
@@ -78,9 +81,9 @@ export function read(gh, url) {
   return JSON.parse(output.slice(at).trim());
 }
 
-/** The merge queue's open runs of this repository, each with its latest attempt's jobs. */
+/** The merge queue's open CI runs of this repository, each with its latest attempt's jobs. */
 export function openRuns(gh, repo) {
-  const { workflow_runs: runs } = read(gh, `repos/${repo}/actions/runs?event=merge_group&per_page=30`);
+  const { workflow_runs: runs } = read(gh, `repos/${repo}/actions/workflows/${workflow}/runs?event=merge_group&per_page=30`);
   return runs
     .filter((run) => run.status !== "completed")
     .map((run) => {
@@ -94,6 +97,36 @@ export function openRuns(gh, repo) {
 }
 
 /**
+ * Checks the merge queue's open CI runs page by page, stopping as soon as it finds a Linux or Windows
+ * job (or an unlisted queued run) waiting past GRACE_MS so a busy poll makes two API calls instead of
+ * reading every open run's pages. `more` is true when unread pages or open runs remain.
+ */
+export function findWaiting(gh, repo, now) {
+  const { workflow_runs: runs } = read(gh, `repos/${repo}/actions/workflows/${workflow}/runs?event=merge_group&per_page=30`);
+  const open = runs.filter((run) => run.status !== "completed");
+  const old = (at) => now - Date.parse(at) >= GRACE_MS;
+  for (let index = 0; index < open.length; index += 1) {
+    const run = open[index];
+    let seen = 0;
+    for (let page = 1; ; page += 1) {
+      const body = read(gh, `repos/${repo}/actions/runs/${run.id}/jobs?per_page=${JOBS_PER_PAGE}&page=${page}`);
+      const jobs = body.jobs ?? [];
+      seen += jobs.length;
+      const morePages = seen < body.total_count && jobs.length > 0;
+      const more = morePages || index + 1 < open.length;
+      if (page === 1 && jobs.length === 0) {
+        if (WAITING.includes(run.status) && old(run.created_at)) return { count: 1, runs: [run.id], more: index + 1 < open.length };
+        break;
+      }
+      const queued = jobs.filter((job) => WAITING.includes(job.status) && !onMac(job) && old(job.created_at)).length;
+      if (queued > 0) return { count: queued, runs: [run.id], more };
+      if (!morePages) break;
+    }
+  }
+  return { count: 0, runs: [], more: false };
+}
+
+/**
  * How long this job waited for its runner, from the run's jobs (the one the runner `runner` took),
  * or null when it cannot be told.
  */
@@ -102,7 +135,11 @@ export function ownQueueWait(gh, repo, runId, runner) {
   for (let page = 1; ; page += 1) {
     const { jobs, total_count: total } = read(gh, `repos/${repo}/actions/runs/${runId}/jobs?per_page=${JOBS_PER_PAGE}&page=${page}`);
     const own = jobs.find((job) => job.runner_name === runner && job.status === "in_progress");
-    if (own) return own.created_at && own.started_at ? Date.parse(own.started_at) - Date.parse(own.created_at) : null;
+    if (own) {
+      if (!own.created_at || !own.started_at) return null;
+      const wait = Date.parse(own.started_at) - Date.parse(own.created_at);
+      return wait >= 0 ? wait : null;
+    }
     if (page * JOBS_PER_PAGE >= total || jobs.length === 0) return null;
   }
 }
@@ -129,7 +166,7 @@ export async function yieldToQueue({ gh, repo, queuedMs = null, wait = sleep, no
   for (;;) {
     let found = null;
     try {
-      found = waiting(openRuns(gh, repo), now());
+      found = findWaiting(gh, repo, now());
       failures = 0;
     } catch (error) {
       if (error instanceof RateLimit || rateLimited(said(error))) {
@@ -152,7 +189,7 @@ export async function yieldToQueue({ gh, repo, queuedMs = null, wait = sleep, no
       log(`::notice::The merge queue still had jobs waiting for a runner after ${DEADLINE_MS / 60_000} minutes, so this run starts anyway.`);
       return "deadline";
     }
-    if (found) log(`${found.count} merge-queue job(s) are waiting for a runner (runs ${found.runs.join(", ")}), so this pull request's run waits for them; reading again in a minute.`);
+    if (found) log(`${found.more ? "At least " : ""}${found.count} merge-queue job(s) are waiting for a runner (runs ${found.runs.join(", ")}), so this pull request's run waits for them; reading again in a minute.`);
     await wait(POLL_MS);
   }
 }

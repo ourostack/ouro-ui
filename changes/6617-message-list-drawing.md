@@ -1,0 +1,1 @@
+- MessageList: its scroller carries `data-ouro-message-list-drawing` while the rows past the view are still drawing in, after it opens or jumps far, so a test or tool can wait for the band to finish rather than for frames to pass.

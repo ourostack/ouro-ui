@@ -26,7 +26,7 @@ it("reads Enter and Space on a focused control as keyboard presses, and the next
   await userEvent.keyboard("{Enter}");
   await userEvent.keyboard(" ");
   await expect.poll(() => origins).toEqual(["keyboard", "keyboard"]);
-  await new Promise((done) => requestAnimationFrame(done));
+  await expect.poll(() => pressOrigin({ detail: 0, target: el })).toBe("assistive-technology");
   el.click();
   expect(origins).toEqual(["keyboard", "keyboard", "assistive-technology"]);
 });
@@ -92,7 +92,7 @@ it("sees a key up that the control stops from bubbling", async () => {
   stopping(el, "keyup");
   down(el);
   el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-  await new Promise((done) => requestAnimationFrame(done));
+  await expect.poll(() => pressOrigin({ detail: 0, target: el })).toBe("assistive-technology");
   el.click();
   expect(origins).toEqual(["assistive-technology"]);
 });
@@ -112,6 +112,15 @@ it("ends a key that was never released when focus leaves, even when the control 
   el.focus();
   down(el);
   el.blur();
+  el.click();
+  expect(origins).toEqual(["assistive-technology"]);
+});
+
+it("clears Enter's mark synchronously on keyup, so an immediate virtual click reads as assistive technology's (#6551)", () => {
+  const { el, origins } = button();
+  el.focus();
+  down(el, "Enter");
+  el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   el.click();
   expect(origins).toEqual(["assistive-technology"]);
 });

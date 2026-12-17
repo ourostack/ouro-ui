@@ -52,8 +52,8 @@ interface Person {
 }
 
 const ME = "Priya Okafor";
-// The self view's height plus its margins: the band under the tiles has to be this tall to hold it.
-const SELF_ROOM = 124;
+// The self view's height plus its margins, in root rem so it scales at 4K: the band under the tiles has to be this tall to hold it.
+const SELF_ROOM_REM = 8;
 
 const everyone: Person[] = [
   { name: "Mara Quill", hue: 200 },
@@ -113,9 +113,9 @@ function useFakeLevel(active: boolean): number {
 }
 
 // On a wide screen the grid is as wide as its area's height allows, so 16:9 tiles fit without a scrollbar of their own.
-function gridFit(tiles: number, sharing: boolean, room: number): CSSProperties {
+function gridFit(tiles: number, sharing: boolean, roomRem: number): CSSProperties {
   // Without a share the tiles take the whole height, leaving the room the self view needs while it is showing.
-  if (!sharing) return { "--call-grid-height": `calc(100cqh - ${room}px)` } as CSSProperties;
+  if (!sharing) return { "--call-grid-height": `calc(100cqh - ${roomRem}rem)` } as CSSProperties;
   const faces = tiles - (sharing ? 1 : 0);
   const columns = tiles <= 1 ? 1 : tiles <= 4 ? 2 : 3;
   const rows = Math.ceil(faces / columns);
@@ -203,7 +203,10 @@ function CallDemo(): JSX.Element {
     const grid = gridRef.current;
     const bottom = bottomRef.current;
     if (!grid || !bottom) return;
-    const measure = () => setBandRoom(bottom.getBoundingClientRect().top - grid.getBoundingClientRect().bottom >= SELF_ROOM);
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setBandRoom(bottom.getBoundingClientRect().top - grid.getBoundingClientRect().bottom >= SELF_ROOM_REM * rem);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
@@ -391,7 +394,7 @@ function CallDemo(): JSX.Element {
           ) : null}
           <div
             ref={gridRef}
-            style={gridFit(tiles, sharing, selfHidden ? 0 : SELF_ROOM)}
+            style={gridFit(tiles, sharing, selfHidden ? 0 : SELF_ROOM_REM)}
             className={
               "grid gap-2 " +
               (sharing ? "md:mx-auto md:w-(--call-grid-width) " : "h-(--call-grid-height) auto-rows-fr ") +

@@ -1323,6 +1323,71 @@ describe("MessageList", () => {
     await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
+  it("keeps stay() after a message above the reader changes height, so messages that come are not followed", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items, tall }: { items: Item[]; tall: boolean }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item, index) => <Message key={item.id} role={item.role} name="Ana"><div style={{ paddingBottom: index === 5 && tall ? 6 : 0 }}>{item.text}</div></Message>)}
+      </MessageList>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<List items={items} tall={false} />);
+    await settle(scroller);
+    await act(async () => actions.current!.stay());
+    const top = scroller.scrollTop;
+    await rerender(<List items={items} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBeGreaterThan(top);
+    const held = scroller.scrollTop;
+    await rerender(<List items={[...items, ...history(8, 20)]} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(held);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(100);
+  });
+
+  it("keeps stay() across a carry-paid own write while a wheel turn is active, and without stay() lets an own write that lands at the end re-pin", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items, tall, shrinkEnd }: { items: Item[]; tall: boolean; shrinkEnd?: boolean }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item, index) => (
+          <Message key={item.id} role={item.role} name="Ana">
+            <div style={{ paddingBottom: index === 5 && tall ? 20 : index === 19 && !shrinkEnd ? 14 : 0 }}>{item.text}</div>
+          </Message>
+        ))}
+      </MessageList>
+    );
+    // 1) With stay() active: a wheel turn at the bottom routes the above-view growth through carry() -> pay() -> scrollOwn().
+    const items = history(20);
+    const first = await render(<List items={items} tall={false} />);
+    await settle(first.scroller);
+    await act(async () => actions.current!.stay());
+    const stayed = first.scroller.scrollTop;
+    first.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true }));
+    await first.rerender(<List items={items} tall />);
+    await settle(first.scroller);
+    expect(first.scroller.scrollTop).toBeGreaterThan(stayed);
+    const afterPay = first.scroller.scrollTop;
+    await first.rerender(<List items={[...items, ...history(8, 20)]} tall />);
+    await settle(first.scroller);
+    expect(first.scroller.scrollTop).toBe(afterPay);
+    expect(distanceFromBottom(first.scroller)).toBeGreaterThan(100);
+
+    // 2) Without stay(): an own scroll write (both direct moved and wheel-carried scrollOwn) that lands at the bottom leaves placed null so following resumes.
+    for (const wheeled of [false, true]) {
+      const view = await render(<List items={items} tall={false} shrinkEnd={false} />);
+      await settle(view.scroller);
+      await act(async () => void (view.scroller.scrollTop = Math.max(0, view.scroller.scrollTop - 12)));
+      await settle(view.scroller);
+      expect(distanceFromBottom(view.scroller)).toBeGreaterThan(4);
+      if (wheeled) view.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true }));
+      await view.rerender(<List items={items} tall shrinkEnd />);
+      await expect.poll(() => distanceFromBottom(view.scroller)).toBeLessThanOrEqual(1);
+      await settle(view.scroller);
+      await view.rerender(<List items={[...items, ...history(8, 20)]} tall shrinkEnd />);
+      await expect.poll(() => distanceFromBottom(view.scroller)).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("ignores stay() before it has opened, following the newest once its messages come", async () => {
     const actions = createRef<MessageListActions>();
     const List = ({ items }: { items: Item[] }) => (
