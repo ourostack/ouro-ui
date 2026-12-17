@@ -766,6 +766,37 @@ describe("Chart", () => {
     await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")?.textContent).toMatch(/^(January|February|March)Recipes cooked/);
   });
 
+  it("glides a recharts chart's tooltip from point to point over the fast duration on Ouro's ease-out, and not at all with reduced motion", async () => {
+    const root = getComputedStyle(document.documentElement);
+    const fast = parseDuration(root.getPropertyValue("--ouro-duration-fast"));
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      try {
+        const { chart } = await render(
+          <Chart title="Cooking trend" data={rows} categoryKey="month" config={config}>
+            <LineChart>
+              <XAxis dataKey="month" />
+              <Line dataKey="cooked" stroke="var(--color-cooked)" />
+              <ChartTooltip />
+            </LineChart>
+          </Chart>,
+        );
+        await drawn(chart);
+        await userEvent.hover(chart.querySelector(".recharts-surface")!);
+        await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")).not.toBeNull();
+        const wrapper = getComputedStyle(chart.querySelector(".recharts-tooltip-wrapper")!);
+        if (reduced) expect(wrapper.transitionDuration).toBe("0s");
+        else {
+          expect(wrapper.transitionProperty).toBe("transform");
+          expect(parseDuration(wrapper.transitionDuration)).toBe(fast);
+          expect(wrapper.transitionTimingFunction).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+        }
+      } finally {
+        await commands.emulateMedia({ reducedMotion: "no-preference" });
+      }
+    }
+  });
+
   it("leaves series that are not in config out of the tooltip and the legend", async () => {
     const { chart } = await render(
       <Chart title="Cooking" data={rows} categoryKey="month" config={{ month: { label: "Month" }, cooked: { label: "Recipes cooked" } }}>
