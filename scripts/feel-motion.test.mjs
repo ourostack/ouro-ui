@@ -26,6 +26,7 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
       const old = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, iterations: Infinity });
       ouroFeel.watchMotion({ case: "key" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ width: "40px" }, { width: "80px" }], { duration: 375 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const result = ouroFeel.stopMotion(true);
@@ -109,6 +110,7 @@ test("Feel motion catches animation after text-entry keys without recording type
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
+      document.querySelector("#item").setAttribute("contenteditable", "");
       ouroFeel.watchMotion({ case: "clean" });
       document.querySelector("#item").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
       document.querySelector("#item").animate([{ transform: "translateX(0px)", opacity: 0 }, { transform: "translateX(10px)", opacity: 1 }], { duration: 200 });
@@ -467,6 +469,7 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
       const el = document.querySelector("#item");
       ouroFeel.watchMotion({ case: "focus" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
@@ -475,34 +478,34 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
   } finally { await page.close(); }
 });
 
-test("Feel motion attributes keyboard effects to the target or its controlled element, not an unrelated animation", async () => {
+test("Feel motion attributes keyboard effects to a selection in the target's controlled element, not an unrelated animation", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"></div><div id="other"></div>';
+      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"><div id="option" data-highlighted></div></div><div id="other" data-highlighted></div>';
       ouroFeel.watchMotion({ case: "keyboard-target" });
-      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      el.querySelector("#panel").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      el.querySelector("#option").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       el.querySelector("#other").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
     });
     assert.equal(result.measures.motionKeyboard, 1);
-    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#panel");
-    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\)/);
+    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#option");
+    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\) on a selection the key moved/);
   } finally { await page.close(); }
 });
 
-test("Feel motion lets the pressed control acknowledge a key with a colour, its state wash or an icon's turn, and still counts focus, selection and the rest", async () => {
+test("Feel motion judges a key's motion on focus, selection and text only, and leaves out the state wash and what changes nothing", async () => {
   const page = await pageWithProbe();
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option"></div></div>';
-      const run = async (animate, { focus } = {}) => {
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea>';
+      const run = async (animate, { focus, on = "#pressed" } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
-        el.querySelector("#pressed").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         const animation = animate();
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -515,9 +518,11 @@ test("Feel motion lets the pressed control acknowledge a key with a colour, its 
         wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
         colour: await run(() => pressed.animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         chevron: await run(() => el.querySelector("#chevron").animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
-        // The control itself fades or turns: more than an acknowledgement.
+        // The pressed control's own crossfade (a label giving way to a spinner) and what it reveals: neither focus nor selection.
         fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
-        turn: await run(() => pressed.animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        reveal: await run(() => el.querySelector("#row").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 })),
+        // Typed text that arrives late.
+        text: await run(() => el.querySelector("#text").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), { on: "#text" }),
         // Focus moved on to another control, whose colour fades in: focus that arrives late.
         focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
         // A highlight moves in the list the control names: a selection that arrives late.
@@ -528,7 +533,7 @@ test("Feel motion lets the pressed control acknowledge a key with a colour, its 
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
   } finally { await page.close(); }
 });
 
@@ -541,6 +546,7 @@ test("Feel motion lets a reduced-motion fade follow keyboard input but still cou
       const run = async (frames) => {
         ouroFeel.watchMotion({ case: "reduced-keyboard" });
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         el.animate(frames, { duration: 150 });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         return ouroFeel.stopMotion(true);
