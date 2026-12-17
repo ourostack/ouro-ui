@@ -455,6 +455,7 @@ export async function probeSlidingIndicatorOnPage(
   spec: SlidingIndicatorProbeSpec,
 ): Promise<SlidingIndicatorObservation> {
   const maxSampleMs = spec.maxSampleMs ?? 700;
+  const recorderKey = `__ouroSlidingRecorder${Math.random().toString(36).slice(2)}`;
 
   const baseline = await page.evaluate(
     ({ fromSel, toSel, indSel }) => {
@@ -491,7 +492,7 @@ export async function probeSlidingIndicatorOnPage(
 
   // Start the rAF recorder BEFORE clicking so frame 1 after the click is never missed on fast transitions.
   const samplingPromise = page.evaluate(
-    ({ indSel, maxMs }) =>
+    ({ indSel, toSel, maxMs, key }) =>
       new Promise<IndicatorFrameSample[]>((resolve) => {
         const frames: IndicatorFrameSample[] = [];
         const start = globalThis.performance.now();
@@ -501,15 +502,30 @@ export async function probeSlidingIndicatorOnPage(
         let prevBox: Box | null = null;
         // The window is counted from the input, not from when recording began: a slow click must not eat it.
         let inputAt: number | null = null;
-        const onInput = () => {
-          if (inputAt === null) inputAt = globalThis.performance.now() - start;
+        // Only the target's own input starts the window, and motion seen before it is not the slide's.
+        const onInput = (event: Event) => {
+          if (inputAt !== null) return;
+          const target = event.target;
+          if (!(target instanceof globalThis.Element) || !target.closest(toSel)) return;
+          inputAt = globalThis.performance.now() - start;
+          movedOnce = false;
+          stillCount = 0;
+          prevBox = null;
         };
         globalThis.document.addEventListener("pointerdown", onInput, true);
         globalThis.document.addEventListener("click", onInput, true);
         const finish = () => {
           globalThis.document.removeEventListener("pointerdown", onInput, true);
           globalThis.document.removeEventListener("click", onInput, true);
+          delete (globalThis as Record<string, unknown>)[key];
           resolve(frames);
+        };
+        (globalThis as Record<string, unknown>)[key] = {
+          sawInput: () => inputAt !== null,
+          abort: () => {
+            frames.length = 0;
+            finish();
+          },
         };
         const step = () => {
           const now = globalThis.performance.now() - start;
@@ -536,6 +552,11 @@ export async function probeSlidingIndicatorOnPage(
           const frameSample = { frame: frame++, atMs: now, box, opacity, visible };
           if (inputAt === null && frames.length > 1) frames.pop();
           frames.push(frameSample);
+          if (inputAt === null) {
+            prevBox = box;
+            globalThis.requestAnimationFrame(step);
+            return;
+          }
           if (prevBox && box) {
             const delta = Math.max(
               Math.abs(box.x - prevBox.x),
@@ -555,7 +576,7 @@ export async function probeSlidingIndicatorOnPage(
             el && typeof el.getAnimations === "function"
               ? el.getAnimations().some((anim) => anim.playState === "running")
               : false;
-          if ((movedOnce && !running && stillCount >= 3 && now >= 80) || (inputAt !== null && now - inputAt >= maxMs)) {
+          if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || now - inputAt >= maxMs) {
             finish();
             return;
           }
@@ -563,12 +584,25 @@ export async function probeSlidingIndicatorOnPage(
         };
         globalThis.requestAnimationFrame(step);
       }),
-    { indSel: spec.indicatorSelector, maxMs: maxSampleMs },
+    { indSel: spec.indicatorSelector, toSel: spec.toItemSelector, maxMs: maxSampleMs, key: recorderKey },
   );
 
   samplingPromise.catch(() => undefined);
-  await page.click(spec.toItemSelector);
-  const frames = await samplingPromise;
+  const stopRecorder = (): Promise<unknown> =>
+    page
+      .evaluate((key) => (globalThis as unknown as Record<string, { abort(): void } | undefined>)[key]?.abort(), recorderKey)
+      .catch(() => undefined);
+  try {
+    await page.click(spec.toItemSelector);
+  } catch (error) {
+    await stopRecorder();
+    throw error;
+  }
+  const sawInput = await page
+    .evaluate((key) => (globalThis as unknown as Record<string, { sawInput(): boolean } | undefined>)[key]?.sawInput() ?? true, recorderKey)
+    .catch(() => false);
+  if (!sawInput) await stopRecorder();
+  const frames = sawInput ? await samplingPromise : await samplingPromise.then(() => []);
 
   return {
     id: spec.id,

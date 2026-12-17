@@ -56,7 +56,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0 } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real" } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -70,7 +70,14 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
     const slowClick = {
       evaluate: (...args) => page.evaluate(...args),
       click: async (selector) => {
+        if (preClickShift) {
+          await page.evaluate(() => { document.querySelector("#indicator").style.marginLeft = "6px"; });
+          await new Promise((done) => setTimeout(done, 250));
+          await page.evaluate(() => { document.querySelector("#indicator").style.marginLeft = ""; });
+        }
         await new Promise((done) => setTimeout(done, clickDelayMs));
+        if (click === "skip") return undefined;
+        if (click === "reject") throw new Error("click failed");
         return page.click(selector);
       },
     };
@@ -264,6 +271,44 @@ for (const scale of SCALES) {
         { clickDelayMs: 650 },
       );
       assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    });
+    test(`layout movement before the click does not end the observation early at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-pre-click-shift",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: `
+            ind.style.transform = "translateX(" + (tab.offsetLeft - 18) + "px)";
+            ind.style.width = (tab.offsetWidth - 14) + "px";`,
+        }),
+        { preClickShift: true, clickDelayMs: 100 },
+      );
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    });
+
+    test(`input that never reaches the page is unmeasured, and the recorder is gone at ${scale}x`, async () => {
+      const { obs, result } = await runIndicatorFixture(
+        "no-input",
+        scale,
+        tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
+        { click: "skip" },
+      );
+      assert.deepEqual(obs.frames, []);
+      assert.deepEqual(result.measures, {});
+      assert.match(result.unmeasured.slidingIndicatorJumps, /./);
+    });
+
+    test(`a rejected click fails explicitly and stops the recorder at ${scale}x`, async () => {
+      await assert.rejects(
+        runIndicatorFixture(
+          "click-rejects",
+          scale,
+          tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
+          { click: "reject" },
+        ),
+        /click failed/,
+      );
     });
   });
 }
