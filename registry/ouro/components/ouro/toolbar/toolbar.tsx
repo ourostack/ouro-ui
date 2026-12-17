@@ -633,12 +633,6 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // measures (new items, a size, a font) run in the commit that asks for them, as the page is laid out by then.
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
-  // Set once in the mounting commit's layout effects: React renders again at once, and before it does it runs the passive
-  // effects that commit left pending, on the whole page. They have all run by the time the first measure's observer reports,
-  // so the measure can fit the row before the first paint without running any of them inside the observer's delivery.
-  const [, setPrimed] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the render this asks for is the point: React runs the pending passive effects before it, in the mounting task.
-  useLayoutEffect(() => setPrimed(true), []);
   const alwaysMoreRef = useRef(alwaysMore);
   useLayoutEffect(() => {
     alwaysMoreRef.current = alwaysMore;
@@ -675,20 +669,32 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     }
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
-    const measure = new ResizeObserver(() => {
-      if (undisplayed(root)) return;
+    let frame = 0;
+    const fit = () => {
       measure.disconnect();
       measured.current = true;
       const fits = plan();
-      // The fit lands before the first paint, so a row too narrow never shows its overflow. The page's passive effects
-      // already ran in the mounting task (see primed), so this commit flushes none of them mid-delivery: one that
-      // observes body would otherwise raise "ResizeObserver loop completed with undelivered notifications" in WebKit
-      // (ourostack/ouro-ui#6500).
-      flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+      return () => flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+    };
+    // A row that is drawn is measured and fitted in the first frame's callbacks, which run before that frame lays the page
+    // out and paints, so a row too narrow never shows its overflow. A commit there runs no observer's delivery: flushSync
+    // inside one flushes the page's pending passive effects mid-delivery, and one that observes body raises "ResizeObserver
+    // loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
+    frame = requestAnimationFrame(() => {
+      if (!measured.current && !undisplayed(root)) fit()();
+    });
+    // A row in a hidden subtree is measured once it is drawn, and fitted in the frame after the observer's delivery.
+    const measure = new ResizeObserver(() => {
+      if (undisplayed(root)) return;
+      const apply = fit();
+      frame = requestAnimationFrame(apply);
     });
     measure.observe(root);
     // Stryker disable next-line ArrowFunction: equivalent; an observer left on reports once, and a newer one made after it reports after it in the same delivery and sets the row it measures, while React drops a state set after unmount.
-    return () => measure.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      measure.disconnect();
+    };
   }, [inputs, size, epoch, probe, measuring]);
 
   // A shown entry that is wider or narrower than measured means its text changed without the root resizing.
