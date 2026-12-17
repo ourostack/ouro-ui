@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, JSX, PointerEvent, ReactElement, ReactNode, Ref, RefObject } from "react";
 import type * as Recharts from "recharts";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -937,17 +937,6 @@ function LegendContent({ payload }: { payload: readonly { dataKey?: unknown }[] 
   );
 }
 
-// The device's reduced motion, read here rather than with useReducedMotion so a chart drawn by type carries none of it:
-// OuroProvider's motion="reduced" stills every transition on the page itself. The server reads it as reduced.
-const reducedMotion = "(prefers-reduced-motion: reduce)";
-const readsReducedMotion = (): boolean => matchMedia(reducedMotion).matches;
-const serverReducedMotion = (): boolean => true;
-function watchReducedMotion(changed: () => void): () => void {
-  const query = matchMedia(reducedMotion);
-  query.addEventListener("change", changed);
-  return () => query.removeEventListener("change", changed);
-}
-
 /**
  * The tooltip for a recharts chart inside `Chart`: the category, then each series' marker,
  * label and value from the chart's `config`, in the theme's popover colors. It follows the
@@ -974,14 +963,14 @@ export const ChartTooltip = /* @__PURE__ */ memo(
   /* @__PURE__ */ Object.assign(function ChartTooltip(props: ChartTooltipProps): JSX.Element | null {
     const { warnKey } = useChartPart("ChartTooltip");
     const parts = useRecharts();
-    const reduced = useSyncExternalStore(watchReducedMotion, readsReducedMotion, serverReducedMotion);
     useEffect(() => {
       /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
       if (process.env.NODE_ENV !== "production") checkPartContent(ChartTooltip, props, warnKey);
     });
     if (!parts) return null;
-    // Recharts glides the card on its own timing; it glides as Chart's own tooltip does, and with reduced motion not at all.
-    return <parts.Tooltip cursor wrapperStyle={{ transition: reduced ? undefined : "transform var(--ouro-duration-fast) var(--ouro-ease-out)" }} content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
+    // Recharts glides the card on its own timing; it glides as Chart's own tooltip does, and with reduced motion not at all:
+    // ouro-base sets --ouro-state-duration to 0s then, so the style needs no script and a chart drawn by type carries none of it.
+    return <parts.Tooltip cursor wrapperStyle={{ transition: "transform var(--ouro-state-duration, var(--ouro-duration-fast)) var(--ouro-ease-out)" }} content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
   }, { ouroChartPart: { name: "ChartTooltip", load: loadRecharts } satisfies PartTag }),
 );
 

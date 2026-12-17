@@ -771,17 +771,6 @@ describe("Chart", () => {
 
   it("glides a recharts chart's tooltip from point to point over the fast duration on Ouro's ease-out, and not at all once motion is reduced", async () => {
     const root = getComputedStyle(document.documentElement);
-    const watched = new Set<unknown>();
-    const watch = MediaQueryList.prototype.addEventListener;
-    const unwatch = MediaQueryList.prototype.removeEventListener;
-    vi.spyOn(MediaQueryList.prototype, "addEventListener").mockImplementation(function (this: MediaQueryList, ...args: Parameters<MediaQueryList["addEventListener"]>) {
-      if (this.media === "(prefers-reduced-motion: reduce)") watched.add(args[1]);
-      watch.apply(this, args);
-    });
-    vi.spyOn(MediaQueryList.prototype, "removeEventListener").mockImplementation(function (this: MediaQueryList, ...args: Parameters<MediaQueryList["removeEventListener"]>) {
-      if (this.media === "(prefers-reduced-motion: reduce)") watched.delete(args[1]);
-      unwatch.apply(this, args);
-    });
     try {
       const { chart } = await render(
         <Chart title="Cooking trend" data={rows} categoryKey="month" config={config}>
@@ -802,9 +791,6 @@ describe("Chart", () => {
       // The setting changes while the chart is on screen.
       await commands.emulateMedia({ reducedMotion: "reduce" });
       await expect.poll(() => wrapper().transitionDuration).toBe("0s");
-      // Gone with the chart, it watches the setting no longer.
-      await act(async () => roots.splice(0).forEach((mounted) => mounted.unmount()));
-      expect(watched.size).toBe(0);
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
