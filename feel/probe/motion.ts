@@ -93,6 +93,8 @@ export function createMotionProbe(options: MotionOptions) {
   const focusedByKey = new Set<Element>();
   const textEntry = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
   const selection = '[aria-selected="true"], [data-highlighted], [aria-current]:not([aria-current="false"])';
+  // An overlay that takes focus itself (a sheet, a toast, a menu or a listbox): its entrance is the overlay's own motion.
+  const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover]';
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
   // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
   const keyedFocus = new Map<Element, number>();
@@ -470,7 +472,7 @@ export function createMotionProbe(options: MotionOptions) {
         const acknowledges = moving.every((key) => key === "--ouro-state") || (!!pressedKey?.contains(el) &&
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         const typedIn = pressedKey?.closest(textEntry);
-        const delays = focusedByKey.has(el) ? "the element focus moved to"
+        const delays = focusedByKey.has(el) && !el.matches(overlay) ? "the element focus moved to"
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
         if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of keyboard input`);

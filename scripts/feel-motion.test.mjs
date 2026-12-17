@@ -502,7 +502,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea>';
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1"><button id="inside">Done</button></div>';
       const run = async (animate, { focus, on = "#pressed" } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
         el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -529,11 +529,15 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
         focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
+        // An overlay that takes focus itself: its entrance is the overlay's, judged by the duration and interruption measures.
+        overlay: await run(() => el.querySelector("#sheet").animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 500 }), { focus: "#sheet" }),
+        // A control focused inside it still shows focus at once.
+        insideOverlay: await run(() => el.querySelector("#inside").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#inside" }),
         // Keyframes that change nothing move nothing.
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, insideOverlay: 1, still: 0 });
   } finally { await page.close(); }
 });
 
