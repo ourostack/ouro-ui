@@ -531,9 +531,19 @@ describe("MessageList actions", () => {
     await ready("m1");
     const button = page.getByRole("button", { name: "More actions" }).element();
     const box = button.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
-    await userEvent.hover(button);
+    let x = box.left + box.width / 2;
+    let y = box.top + box.height / 2;
+    // Record the exact pointer coordinates the browser delivered on hover (WebKit rounds to whole pixels).
+    const record = (event: PointerEvent) => {
+      x = event.clientX;
+      y = event.clientY;
+    };
+    document.addEventListener("pointermove", record, { capture: true });
+    try {
+      await userEvent.hover(button);
+    } finally {
+      document.removeEventListener("pointermove", record, { capture: true });
+    }
     // WebKit, as the page changes under a pointer that has not moved: a hit-test sends it to the message beneath the bar's spot.
     const other = message("m2").querySelector("[data-ouro-message-content]")!;
     const resting = (type: string) => new PointerEvent(type, { bubbles: true, composed: true, pointerType: "mouse", clientX: x, clientY: y });
