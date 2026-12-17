@@ -87,7 +87,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   }
 });
 
-test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
+test("--gate fails the motion sweep only on findings for the measures it names, or on one it left unmeasured: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-gate-");
   const sweep = (args) => runMotion(args, out);
   const read = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
@@ -100,12 +100,21 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     assert.equal(passed.gated, 0);
     assert.ok(passed.totals.motionProperties.findings > 0, "a finding the gate leaves alone");
     assert.match(clean.output, /Ouro Feel motion gate \(motionSettleJumps\): pass/);
+    assert.match(clean.output, /\| motionSettleJumps \| [1-9]\d* \| 0 \| 0 \|/, "observed, unmeasured and findings, each counted");
     const failing = await sweep(["--story", "feel-fixture/SettleJump", "--gate", "motionSettleJumps"]);
     assert.equal(failing.status, 1, failing.output);
     assert.equal(read().pass, false);
     assert.ok(read().gated > 0);
     assert.match(failing.output, /Ouro Feel motion gate \(motionSettleJumps\): fail/);
     assert.match(failing.output, /feel-fixture\/SettleJump normal gesture.*motionSettleJumps = [1-9]/);
+    // A gated measure the probe could not see fails the gate, though it found nothing: unmeasured is never a pass.
+    const blind = await sweep(["--story", "feel-fixture/CustomProperty", "--gate", "motionProperties"]);
+    assert.equal(blind.status, 1, blind.output);
+    assert.equal(read().pass, false);
+    assert.equal(read().totals.motionProperties.findings, 0, blind.output);
+    assert.match(blind.output, /Ouro Feel motion gate \(motionProperties\): fail/);
+    assert.match(blind.output, /feel-fixture\/CustomProperty normal exercise.*: motionProperties unmeasured: animated custom properties \(--feel-tint\)/);
+    assert.match(blind.output, /\| motionProperties \| \d+ \| [1-9]\d* \| 0 \|/);
     // A name that is no motion measure fails the gate: it can never be held to 0.
     const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
     assert.equal(unknown.status, 1, unknown.output);
