@@ -32,6 +32,16 @@ function Motion({ property }: { property: "width" | "opacity" }) {
   );
 }
 
+// Presses animate a custom property, whose visible effect the probe cannot see: motionProperties is unmeasured, never 0.
+function CustomProperty() {
+  return (
+    <button type="button" data-ouro-control="fixture"
+      onClick={(event) => event.currentTarget.animate([{ "--feel-tint": "0%" }, { "--feel-tint": "20%" }], { duration: 200 })}>
+      Tint
+    </button>
+  );
+}
+
 function Drag() {
   const start = useRef(0);
   return (
@@ -1958,6 +1968,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledRender": StalledRender,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
+  "feel-fixture/CustomProperty": CustomProperty,
   "feel-fixture/Static": () => <p>No controls</p>,
   "feel-fixture/NoMotion": () => <button type="button" data-ouro-control="fixture">No motion</button>,
   "feel-fixture/Drag": Drag,
