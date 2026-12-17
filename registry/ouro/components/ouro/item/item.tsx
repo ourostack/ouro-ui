@@ -235,7 +235,9 @@ const mediaWithDescription = {
 // not (hover: hover), which would hide them for good from a stylus.
 const revealActionsClass =
   "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast) " +
-  "pointer-fine:[@media(hover:hover)]:not-group-hover/item:not-group-focus-within/item:opacity-(--ouro-item-exp)";
+  "pointer-fine:[@media(hover:hover)]:opacity-(--ouro-item-exp) " +
+  "pointer-fine:[@media(hover:hover)]:group-hover/item:opacity-100 " +
+  "pointer-fine:[@media(hover:hover)]:group-focus-within/item:opacity-100";
 
 // Columns for each layout, and the stacked layout below a breakpoint, where the actions
 // move under the text into the title's column. Literal strings so the app's Tailwind finds them.

@@ -41,13 +41,20 @@ afterEach(async () => {
 const pixel = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 const RouterLink: OuroLinkComponent = (props) => <a data-router="" {...props} />;
 
-/** The @media conditions around each of the page's rules that make an element under this group transparent. */
-function hidingConditions(group: string): string[][] {
+/** The @media conditions around each of the page's rules that hide an element matching `match`. */
+function hidingConditions(match: string | Element): string[][] {
   const found: string[][] = [];
   const walk = (rules: CSSRuleList, chain: string[]) => {
     for (const rule of rules) {
       // Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
-      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && (Number.parseFloat(rule.style.opacity) === 0 || rule.style.opacity === "var(--ouro-item-exp)")) found.push(chain);
+      if (rule instanceof CSSStyleRule && (Number.parseFloat(rule.style.opacity) === 0 || rule.style.opacity === "var(--ouro-item-exp)")) {
+        let hit: boolean;
+        if (typeof match === "string") hit = rule.selectorText.includes(`.${match}`);
+        else {
+          try { hit = match.matches(rule.selectorText); } catch { hit = false; }
+        }
+        if (hit) found.push(chain);
+      }
       if (rule instanceof CSSMediaRule) walk(rule.cssRules, [...chain, rule.conditionText]);
       else if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules, chain);
     }
@@ -176,10 +183,23 @@ describe("Item", () => {
     await settled("1");
   });
 
-  it("hides revealActions' actions only where the pointer can hover, so a stylus that cannot still sees them", () => {
-    const conditions = hidingConditions(CSS.escape("group/item"));
+  it("hides revealActions' actions only where the pointer can hover, so a stylus that cannot still sees them, without negated group :hover/:focus-within descendant selectors", async () => {
+    const { item } = await render(<Item title="Lentil soup" actions={<Button variant="plain" size="sm">Edit</Button>} revealActions />);
+    const actions = item.querySelector<HTMLElement>("[data-item-actions]")!;
+    const conditions = hidingConditions(actions);
     expect(conditions).not.toEqual([]);
     for (const chain of conditions) expect(chain).toContain("(hover: hover)");
+    // Negated `:not(:is(:where(.group/item):focus-within *))` / `:hover *` rules force WebKit to walk every
+    // ancestor's descendants on every focus or pointer change anywhere in the document.
+    const negated: string[] = [];
+    const scan = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule && /:not\(:is\([^{}]*group\\\/item[^{}]*:(?:hover|focus-within)\s+\*\)\)/.test(rule.selectorText)) negated.push(rule.selectorText);
+        if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) scan(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) scan(sheet.cssRules);
+    expect(negated).toEqual([]);
   });
 
   it("finds the hiding rule where the app's Tailwind leaves it nested, as 4.1 does, so the check above holds there too", () => {
