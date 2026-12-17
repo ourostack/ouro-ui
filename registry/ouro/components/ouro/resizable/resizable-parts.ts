@@ -23,26 +23,32 @@ export interface SlideTiming {
 }
 
 /** How far a settling panel comes in from, in px; undefined when the app gave a travel that does not read. */
-function travelOf(element: HTMLElement, own: SlideTiming): number | undefined {
-  const px = resolved(element, own.travel)?.match(/^(-?[\d.]+)(?:px)?$/);
+function travelOf(style: () => CSSStyleDeclaration, own: SlideTiming): number | undefined {
+  const px = resolved(style, own.travel)?.match(/^(-?[\d.]+)(?:px)?$/);
   return px ? Number(px[1]) : undefined;
 }
 
 /** A CSS value as written, or the custom property a `var(--name)` reads, taken from the element. */
-function resolved(element: HTMLElement, value: string | undefined): string | undefined {
+function resolved(style: () => CSSStyleDeclaration, value: string | undefined): string | undefined {
   const name = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
-  return (name ? getComputedStyle(element).getPropertyValue(name) : value)?.trim() || undefined;
+  return (name ? style().getPropertyValue(name) : value)?.trim() || undefined;
+}
+
+/** One style read of the element, taken the first time a token needs it and kept for the tokens after it. */
+function styleOf(element: HTMLElement): () => CSSStyleDeclaration {
+  let style: CSSStyleDeclaration | undefined;
+  return () => (style ??= getComputedStyle(element));
 }
 
 /** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
-function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
-  const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
+function timingOf(style: () => CSSStyleDeclaration, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
+  const time = resolved(style, own.duration)?.match(/^([\d.]+)(ms|s)$/);
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
-  return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
+  return { duration, easing: resolved(style, own.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
 /** The fade under reduced motion: opacity only, on the fast duration and the ease-out tokens. */
 function reducedFade(element: HTMLElement): KeyframeAnimationOptions {
-  return { ...timingOf(element, { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
+  return { ...timingOf(styleOf(element), { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
 }
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -72,8 +78,9 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
 function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void, from?: Keyframe, drawn?: (at: Keyframe) => void): () => void {
-  const timing = timingOf(element, own);
-  const travel = travelOf(element, own);
+  const style = styleOf(element);
+  const timing = timingOf(style, own);
+  const travel = travelOf(style, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
