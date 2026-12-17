@@ -44,7 +44,6 @@ function read(root: string, arm: string, screen: string): Scored[] {
 
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const short = (hash: string | null | undefined) => (hash ? hash.slice(0, 12) : "none");
 const unique = (values: (string | null | undefined)[]) => [...new Set(values.map((value) => value ?? "unknown"))].join(", ") || "unknown";
 
 /** One cell: every run's score, then the median, or how many of the runs exist. */
@@ -68,6 +67,12 @@ function runNotes(root: string, skillRan: boolean): string {
 
 function versions(root: string, ran: Arm[], all: Scored[]): string[] {
   const records = new Map<Arm, ArmRecord>(ran.map((arm) => [arm, readArmRecord(join(root, "arms", `${arm}.json`))]));
+  const versions: string[] = [];
+  const versionName = (hash: string | null | undefined) => {
+    if (!hash) return "none";
+    if (!versions.includes(hash)) versions.push(hash);
+    return String.fromCharCode(64 + versions.length);
+  };
   const each = (value: (record: ArmRecord) => string) => ran.map((arm) => value(records.get(arm)!));
   const packages = [...new Set(ran.flatMap((arm) => Object.keys(records.get(arm)!.packages ?? {})))];
   return [
@@ -76,14 +81,14 @@ function versions(root: string, ran: Arm[], all: Scored[]): string[] {
     row(["Arm made", ...each((record) => record.createdAt?.slice(0, 10) ?? "unknown")]),
     row(["shadcn CLI", ...each((record) => record.shadcnCli ?? "unknown")]),
     row(["Ouro HX release", ...each((record) => record.ouroRef ?? "none")]),
-    row(["Skill", ...each((record) => (record.skill ? `shadcn-ui/ui@${short(record.skill.lock.skills.shadcn?.ref)}, content ${short(record.skill.lock.skills.shadcn?.computedHash)}` : "none"))]),
-    row(["llms.txt (sha256)", ...each((record) => short(record.llmsTxt?.sha256))]),
+    row(["Skill", ...each((record) => (record.skill ? "shadcn-ui/ui's published skill" : "none"))]),
+    row(["llms.txt version", ...each((record) => versionName(record.llmsTxt?.sha256))]),
     row(["Installed files (count)", ...each((record) => String(Object.keys(record.files).length))]),
     ...packages.map((name) => row([name, ...each((record) => record.packages?.[name] ?? "none")])),
     row(["Type errors before the agent ran", ...each((record) => String(record.baseline.typecheck.length))]),
     row(["Lint errors before the agent ran", ...each((record) => String(record.baseline.lint.length))]),
     "",
-    `Scored by harness commit ${unique(all.map((scored) => scored.versions?.harness && short(scored.versions.harness)))}, axe-core ${unique(all.map((scored) => scored.versions?.axeCore))}, Chromium ${unique(all.map((scored) => scored.versions?.chromium))}, formula ${formulaVersion} (scripts/agent-usability/formula.mts).`,
+    `Scored by axe-core ${unique(all.map((scored) => scored.versions?.axeCore))}, Chromium ${unique(all.map((scored) => scored.versions?.chromium))}, formula ${formulaVersion} (scripts/agent-usability/formula.mts).`,
   ];
 }
 

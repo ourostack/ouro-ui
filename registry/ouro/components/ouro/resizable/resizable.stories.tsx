@@ -176,7 +176,7 @@ export const MinPx: Story = {
 function HideableSidebar() {
   const [hidden, setHidden] = useState(false);
   return (
-    <Frame>
+    <Frame height={300}>
       <Button style={{ margin: 16 }} onClick={() => setHidden(!hidden)}>
         {hidden ? "Show sidebar" : "Hide sidebar"}
       </Button>

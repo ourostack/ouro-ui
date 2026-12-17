@@ -8,9 +8,10 @@
       "bundled": {
         "src/composed.mts": "dcd2e39439919ba7c400f6de1f2d8ab56b100c1b4f42dc55545ac67c6a7918d1",
         "src/mcp-app.mts": "2f8a0ceff830c2edae46eb7d8a7a7f1f61898f1ed9cf283033a8859baaa8a10c",
-        "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee"
+        "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
+        "src/fluid.mts": "5d817ee252cb6bdee07f4f767cf0b17b997412bc26d9242100fc3925c404646c"
       },
-      "sha256": "734ad73d16ba07446f6f77f0479f285d22fcaa3c42b15821d942a3459f91b9fb"
+      "sha256": "fd11330d6f6f412988d79176349184a674a8e15a2d296cc4ae5fc7179aa19aab"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
@@ -135,6 +136,26 @@
     "test/fixtures/a2ui/updates/replace-and-set.json": {
       "from": "standard/hx/composed/updates/replace-and-set.json",
       "sha256": "0c758e712c39cb61c53f9b91195ce0a718ed06a074194025274c9b1a262208fd"
+    },
+    "test/fixtures/a2ui/fluid/cook-live-rearrange.json": {
+      "from": "standard/hx/fluid/cases/cook-live-rearrange.json",
+      "sha256": "3354e3c073791ba51e865401674bef2dfe8c88ca4025e8c3e64ff281de5a34ac"
+    },
+    "test/fixtures/a2ui/fluid/cook-peek-resume.json": {
+      "from": "standard/hx/fluid/cases/cook-peek-resume.json",
+      "sha256": "7b288754848b49a0d38bc7fb517c6c981db93005493b56bfced86c6b6f2f9d8b"
+    },
+    "test/fixtures/a2ui/fluid/cook-platform-back.json": {
+      "from": "standard/hx/fluid/cases/cook-platform-back.json",
+      "sha256": "6eec280fc76affb17cfffd9110d9c935e25dd55655084044041f832bc07b90ad"
+    },
+    "test/fixtures/a2ui/fluid/invalid-permissions.json": {
+      "from": "standard/hx/fluid/cases/invalid-permissions.json",
+      "sha256": "529fdc36a8283e32f104dba8a7617b6d2ef5dceb79463eabb95fe5cb02f07b64"
+    },
+    "test/fixtures/a2ui/fluid/invalid-unsupported.json": {
+      "from": "standard/hx/fluid/cases/invalid-unsupported.json",
+      "sha256": "e918dbec8c3d7acb7c5b72f940ccea5b3ec9c41b234904ff41ef1af82fdffbe9"
     }
   }
 }

@@ -103,7 +103,7 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(
-    ["A2uiSurface/Invalid", "Alert/Banner", "Alert/Playground", "Alert/Tones", "Alert/WithAction"],
+    ["A2uiSurface/Invalid", "Alert/Banner", "Alert/Playground", "Alert/Tones", "Alert/WithAction", "FluidSurface/Invalid"],
     ["div[data-ouro=alert]"],
     "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
