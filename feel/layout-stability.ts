@@ -218,6 +218,7 @@ function staleFinishedTransition(animation: Animation): boolean {
 const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
+const TRANSIENT_END_FRAME_MS = 2;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
@@ -1170,7 +1171,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
-    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
@@ -1481,7 +1482,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1563,6 +1564,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return gave >= Math.abs(panelDw) - 1 && closed.x + closed.width <= panel.x + panel.width + 1 && open.x + open.width <= panel.x + 1;
     };
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number, beforeBox: Box, afterBox: Box) => {
+      if (phase === "split" && intended !== undefined && intended.matches('[data-ouro="composer"]')) {
+        // A composer's own edge sets its height: the box and the text in it take the new height and keep their sides and width.
+        return (element === intended || (intended.contains(element) && element.matches('textarea, [data-ouro-part="editor"]'))) && Math.abs(dx) < 1 && Math.abs(dw) < 1;
+      }
       if (phase === "split" && intended !== undefined) {
         // A separator sizes the panels either side of it: they trade length along the split's own axis, and nothing else about them moves.
         const sibling = element !== intended && element.parentElement === intended.parentElement;
@@ -1802,7 +1807,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const [element, state] of after.visibility) {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
-      if (entry?.status === "gone") {
+      if (entry?.status === "gone" && !entry.goneAtEnd) {
         reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
@@ -1821,9 +1826,21 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       const reason = goneReasonOf(state);
+      if (reason === "vanished-opacity" && element.parentElement?.closest("[data-ouro][data-loading]")) {
+        // A loading control hands its label to the spinner by design; the control itself vanishing would not be excused.
+        transientTrack.delete(element);
+        continue;
+      }
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
+        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
+        for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
+          entry.goneAtEnd = node.getAnimations().some((a) => {
+            const duration = Number(a.effect?.getComputedTiming().duration);
+            return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
+          });
+        }
       }
     }
     if (reappeared.length > 0) {
@@ -1869,18 +1886,32 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     };
+    const drifted = (first: Box, second: Box): boolean =>
+      Math.abs(first.x - second.x) > 0.5 ||
+      Math.abs(first.y - second.y) > 0.5 ||
+      Math.abs(first.width - second.width) > 0.5 ||
+      Math.abs(first.height - second.height) > 0.5;
     const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
       if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) {
+      if (drifted(first, again)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (Math.abs(first.x - again.x) > 0.5 || Math.abs(first.y - again.y) > 0.5) return null;
+        if (drifted(first, again)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => ({ ...box, x: box.x + to.x - from.x, y: box.y + to.y - from.y });
+      const move = (box: Box, from: Box, to: Box): Box => {
+        const sx = from.width > 0 ? to.width / from.width : 1;
+        const sy = from.height > 0 ? to.height / from.height : 1;
+        return {
+          x: to.x + (box.x - from.x) * sx,
+          y: to.y + (box.y - from.y) * sy,
+          width: box.width * sx,
+          height: box.height * sy,
+        };
+      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {

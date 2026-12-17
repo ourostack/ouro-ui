@@ -230,6 +230,7 @@ describe("Lightbox fit", () => {
       if (fit) {
         // Named for screen readers, not drawn: the picture is the viewer.
         expect(title.closest("[data-ouro-lightbox-header] > div")!.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+        expect(getComputedStyle(title).fontWeight).toBe("400");
         // One glass group holds them all, each button plain inside it.
         const group = dialog.querySelector<HTMLElement>('[data-ouro-lightbox-header] [data-ouro="button-group"]')!;
         const glass = getComputedStyle(group);
