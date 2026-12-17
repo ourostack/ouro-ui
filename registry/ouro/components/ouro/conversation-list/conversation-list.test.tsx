@@ -767,7 +767,7 @@ describe("ConversationList", () => {
     for (const row of rows) {
       const marks = row.querySelectorAll("[data-ouro-conversation-status]");
       expect(marks).toHaveLength(1);
-      expect(marks[0]!.nextElementSibling).toBe(row.querySelector("[data-ouro-conversation-time]"));
+      expect(marks[0]!.parentElement!.parentElement!.nextElementSibling).toBe(row.querySelector("[data-ouro-conversation-time]"));
     }
     // The activity row's time and mark sit on its last line, under its title.
     const [activity] = rows;
@@ -784,7 +784,7 @@ describe("ConversationList", () => {
     const status = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-status]")!;
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
     const time = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
-    expect(status.nextElementSibling).toBe(time);
+    expect(status.parentElement!.parentElement!.nextElementSibling).toBe(time);
     expect(status.querySelector("svg")!.getBoundingClientRect().width).toBe(16);
     expect(getComputedStyle(status).color).not.toBe(getComputedStyle(title).color);
     expect(rows[0]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left).toBe(rows[1]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left);
@@ -811,7 +811,7 @@ describe("ConversationList", () => {
     const mark = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-ouro-conversation-mark]")!;
     const time = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
     // On the preview line, its end lined up with the time's.
-    expect(mark(rows[0]!).parentElement).toBe(rows[0]!.querySelector("[data-ouro-conversation-preview]")!.parentElement);
+    expect(mark(rows[0]!).parentElement!.parentElement!.parentElement).toBe(rows[0]!.querySelector("[data-ouro-conversation-preview]")!.parentElement);
     expect(Math.round(mark(rows[0]!).getBoundingClientRect().right)).toBe(Math.round(time(rows[0]!).getBoundingClientRect().right));
     expect(mark(rows[0]!).getBoundingClientRect().top).toBeGreaterThanOrEqual(time(rows[0]!).getBoundingClientRect().bottom - 1);
     // The mark replaces the dot, and screen readers still hear that the row is unread.
@@ -819,13 +819,13 @@ describe("ConversationList", () => {
     expect(unread.querySelector('[aria-hidden="true"]')).toBeNull();
     expect(unread.textContent).toBe("Unread");
     // With no preview, on the subtitle's line; with one line, after the time.
-    expect(mark(rows[1]!).parentElement).toBe(rows[1]!.querySelector("[data-ouro-conversation-subtitle]")!.parentElement);
+    expect(mark(rows[1]!).parentElement!.parentElement!.parentElement).toBe(rows[1]!.querySelector("[data-ouro-conversation-subtitle]")!.parentElement);
     expect(mark(rows[1]!).textContent).toBe("in 10 min");
     // Words show small and muted, like the time.
     expect(getComputedStyle(mark(rows[1]!)).fontSize).toBe("12px");
     expect(getComputedStyle(mark(rows[1]!)).color).toBe(getComputedStyle(time(rows[1]!)).color);
     expect(rows[1]!.querySelector("[data-ouro-conversation-unread]")).toBeNull();
-    expect(rows[2]!.querySelector("[data-ouro-conversation-unread]")!.previousElementSibling).toBe(time(rows[2]!));
+    expect(rows[2]!.querySelector("[data-ouro-conversation-unread]")!.parentElement!.parentElement!.previousElementSibling).toBe(time(rows[2]!));
   });
 
   it("keeps the mark on the title line when compact drops the preview", async () => {
@@ -833,7 +833,7 @@ describe("ConversationList", () => {
       <ConversationList label="Conversations" density="compact" items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", time: "9:41", mark: "in 10 min" }]} onSelect={() => {}} />,
     );
     const mark = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-mark]")!;
-    expect(mark.previousElementSibling).toBe(rows[0]!.querySelector("[data-ouro-conversation-time]"));
+    expect(mark.parentElement!.parentElement!.previousElementSibling).toBe(rows[0]!.querySelector("[data-ouro-conversation-time]"));
   });
 
   it("leaves out a mark or a status that is false, and keeps the unread dot", async () => {

@@ -8,6 +8,9 @@
   "registry/ouro/components/ouro/porthole/porthole.tsx": {
     "transition-[width,background-color,border-color,box-shadow]": "an in-flow pill: its width eases as its words change, moving what sits beside it in a header or toolbar, which a transform would overlap or leave a gap beside; box-shadow eases in with the floating look's soft shadow, paint only, nothing it moves; it is off with reduced motion"
   },
+  "registry/ouro/components/ouro/conversation-list/conversation-list.tsx": {
+    "transition-[grid-template-columns,margin-inline-start,opacity]": "a conversation row's status, mark or unread count opening or closing its slot: its width eases, moving the title beside it in the row, which a transform would overlap or leave a gap beside; with reduced motion only opacity changes"
+  },
   "registry/ouro/lib/ouro/css-panel.tsx": {
     "transition-[grid-template-rows]": "an in-flow disclosure: the panel's height moves the content below it, which a transform would overlap; it is off with reduced motion"
   },
