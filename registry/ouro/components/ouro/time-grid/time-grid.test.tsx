@@ -3131,9 +3131,10 @@ describe("TimeGrid", () => {
 
   it("draws a batch of events past the first screen a task after the grid, and the events on it at once", async () => {
     await page.viewport(1280, 400);
-    // Server HTML and hydration draw every event regardless of viewport height so hydration matches SSR.
+    // Server HTML and hydration draw every event regardless of viewport height so hydration matches SSR, using defaultMeasure's hourPx so event time lines render.
     const ssr = renderToString(<TimeGrid {...base} events={[morning, ...late(9)]} />);
     expect(ssr.match(/data-ouro-event-key/g)).toHaveLength(10);
+    expect(ssr).toContain("time-grid-event-time-end");
     await firstFrame([morning, ...late(9)]);
     expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
     await expect.poll(() => events()).toHaveLength(10);
@@ -3222,10 +3223,13 @@ describe("TimeGrid", () => {
     const crowd = Array.from({ length: 6 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
     const { getPropertyValue } = CSSStyleDeclaration.prototype;
     const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
-      return name === "--ouro-time-grid-chip" ? "" : getPropertyValue.call(this, name);
+      return name === "--ouro-time-grid-chip" || name === "--ouro-time-grid-min-hour" ? "" : getPropertyValue.call(this, name);
     });
     try {
       await render({ timeZone: "UTC", view: "week", events: crowd });
+      // A subsequent client mount while still unable to measure must keep finite hourPx so first-screen events still draw.
+      await firstFrame([morning, ...late(9)]);
+      expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toContain("Morning");
     } finally {
       spy.mockRestore();
     }

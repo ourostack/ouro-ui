@@ -820,6 +820,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const openLine = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
   // Stryker disable next-line ArithmeticOperator: viewport height / px-per-hour * 60 converts CSS pixels to minutes on screen; tested via first-screen batching tests.
   const screenTo = openLine + ((globalThis.visualViewport?.height ?? 2000) / ((hourPx * dayRem) / 16)) * 60;
+  // Stryker disable next-line EqualityOperator: an event whose edge meets the first-screen cutoff to the minute shows none of itself on the first screen either way.
   const onScreen = (placed: { top: number; bottom: number }) => placed.bottom > openLine && placed.top < screenTo;
   // A handful past the screen is no batch worth splitting, and drawing them a task late would add them after the first frame.
   const pastScreen = timed.reduce((count, day) => count + day.filter((placed) => !onScreen(placed)).length, 0);
