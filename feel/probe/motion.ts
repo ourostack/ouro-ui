@@ -342,13 +342,14 @@ export function createMotionProbe(options: MotionOptions) {
   };
   // The last hover or press, and what the page added since: a frequent interaction's motion is what that action caused.
   let actionTarget: Element | null = null;
+  let actionKind = "hover";
   let appeared: Element[] = [];
   const caused = (el: Element): boolean => {
     if (!actionTarget) return false;
     // The control's own component: a hovered card link grows the card's picture, a hovered row shows the row's actions.
     const control = actionTarget.closest("[data-ouro-control]");
-    const name = control?.getAttribute("data-ouro-control");
-    const scope = (name ? control!.closest(`[data-ouro="${CSS.escape(name)}"]`) : null) ?? actionTarget.closest("[data-ouro]") ?? actionTarget;
+    const item = control?.getAttribute("data-ouro-control");
+    const scope = (item ? control!.closest(`[data-ouro="${CSS.escape(item)}"]`) : null) ?? actionTarget.closest("[data-ouro]") ?? actionTarget;
     if (scope.contains(el)) return true;
     // What the control names (a menu it controls, a tooltip that describes it), and a popup that opened since, in a portal.
     const naming = actionTarget.closest("[aria-controls], [aria-describedby], [aria-owns]");
@@ -471,7 +472,7 @@ export function createMotionProbe(options: MotionOptions) {
         // A loop is an indicator that runs as long as its state does (a spinner), not the response to an interaction.
         if (options.frequent && !continuous && caused(el) && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
-          else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
+          else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms), after a ${actionKind} on ${name(actionTarget!)}`);
         }
         // Under reduced motion an opacity or colour fade is the allowed replacement, so only geometry counts as keyboard motion.
         if (keyboard && !(reduced && !reducedForbidden.length) && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
@@ -514,6 +515,7 @@ export function createMotionProbe(options: MotionOptions) {
     scan();
     if (event.target instanceof Element) {
       actionTarget = event.target;
+      actionKind = "press";
       appeared = [];
     }
     // A new press interrupts any settle under way: what it showed so far is not a whole settle.
@@ -570,6 +572,7 @@ export function createMotionProbe(options: MotionOptions) {
     actionId++;
     if (event.target instanceof Element) {
       actionTarget = event.target;
+      actionKind = "hover";
       appeared = [];
     }
   };

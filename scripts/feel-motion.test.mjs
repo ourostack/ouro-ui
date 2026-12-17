@@ -146,7 +146,7 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
     assert.equal(results[1].measures.motionFrequent, 1);
     assert.equal(results[2].measures.motionFrequent, 0);
     assert.equal(results[3].measures.motionFrequent, 1);
-    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms/);
+    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms\), after a hover on div#item$/);
     assert.equal(results[0].unmeasured.motionTokenSource, undefined);
   } finally { await page.close(); }
 });
@@ -200,6 +200,7 @@ test("Feel motion does not count a modal's entrance as frequent, but counts a me
     });
     assert.equal(results[0].measures.motionFrequent, 0);
     assert.equal(results[1].measures.motionFrequent, 1);
+    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /, after a press on div#item$/);
   } finally { await page.close(); }
 });
 
