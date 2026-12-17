@@ -699,6 +699,22 @@ describe("Toolbar overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"]')).not.toBeNull();
   });
 
+  it("draws its controls again only when they change, not when the menu does", async () => {
+    let draws = 0;
+    function Counted(props: SVGProps<SVGSVGElement>) {
+      draws++;
+      return <svg viewBox="0 0 16 16" {...props} />;
+    }
+    const items: ToolbarEntry[] = [{ label: "Undo", icon: Counted }, { type: "toggle", label: "Bold", icon: Counted }];
+    const { rerender } = await render(<Toolbar label="Formatting" items={items} menu={[{ label: "One" }]} />, 600);
+    const first = draws;
+    expect(first).toBeGreaterThan(0);
+    await rerender(<Toolbar label="Formatting" items={items} menu={[{ label: "One" }, { label: "Two" }]} />);
+    expect(draws).toBe(first);
+    await rerender(<Toolbar label="Formatting" items={[...items]} menu={[{ label: "One" }, { label: "Two" }]} />);
+    expect(draws).toBeGreaterThan(first);
+  });
+
   it("lays nothing out when it renders again with new items that look the same, and measures again when a label changes", async () => {
     const same = () => formatting.map((entry) => (entry.type === "group" ? { ...entry, items: entry.items.map((item) => ({ ...item })) } : { ...entry }));
     const { rerender, buttons } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 200);

@@ -1,7 +1,7 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, type MenuEntry } from "@/registry/ouro/components/ouro/menu/menu";
@@ -365,11 +365,10 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
   const { rootRef, setRef, probe, shown } = useOverflow(ref, items, size, menuOpen, menu !== undefined && menu.length > 0);
   const { hidden, faded } = useAutoHide(rootRef, delay, autoHideArea, hiddenProp, onHiddenChange);
-  const { visible, overflow } = splitEntries(items, shown);
+  const { visible, overflow } = useMemo(() => splitEntries(items, shown), [items, shown]);
   const alwaysMore = menu !== undefined && menu.length > 0;
   const withMore = probe || overflow.length > 0 || alwaysMore;
   const stop = useTabStop(visible, withMore);
-  const context: ControlContext = { size, keepFocus, disabled, toggles, stop: stop.key, platform };
   const more = moreButton(moreLabel, size, disabled, stop.key === MORE);
 
   return (
@@ -394,6 +393,39 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       )}
     >
       <TooltipsHidden value={hidden}>
+      <VisibleEntries visible={visible} size={size} keepFocus={keepFocus} disabled={disabled} toggles={toggles} stopKey={stop.key} platform={platform} />
+      {withMore && (disabled ? more : <Menu items={[...overflow.map((entry) => asMenuEntry(entry, toggles)), ...(overflow.length > 0 && alwaysMore ? [{ type: "separator" as const }] : []), ...(menu ?? [])]} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
+      </TooltipsHidden>
+      {end !== undefined && end !== null && (
+        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
+          {end}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The row's entries, drawn again only when an entry, a toggle, the tab stop or something the controls share changes, so a change to the menu alone leaves them be. */
+const VisibleEntries = memo(function VisibleEntries({
+  visible,
+  size,
+  keepFocus,
+  disabled,
+  toggles,
+  stopKey,
+  platform,
+}: {
+  visible: readonly ToolbarEntry[];
+  size: ToolbarSize;
+  keepFocus: boolean | undefined;
+  disabled: boolean | undefined;
+  toggles: Toggles;
+  stopKey: string | undefined;
+  platform: Platform;
+}): JSX.Element {
+  const context: ControlContext = { size, keepFocus, disabled, toggles, stop: stopKey, platform };
+  return (
+    <>
       {visible.map((entry, index) => {
         if (entry.type === "separator") return <div key={index} role="separator" aria-orientation="vertical" data-ouro-toolbar-entry={index} className={separatorClass} />;
         if (entry.type === "group") {
@@ -405,16 +437,9 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         }
         return control(entry, context, index, index);
       })}
-      {withMore && (disabled ? more : <Menu items={[...overflow.map((entry) => asMenuEntry(entry, toggles)), ...(overflow.length > 0 && alwaysMore ? [{ type: "separator" as const }] : []), ...(menu ?? [])]} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
-      </TooltipsHidden>
-      {end !== undefined && end !== null && (
-        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
-          {end}
-        </div>
-      )}
-    </div>
+    </>
   );
-}
+});
 
 /** Throws on a shared label, and warns in development about a class, a size or a prop that does nothing. */
 function useToolbarChecks(props: ToolbarProps, sizeProp: string, size: ToolbarSize, delay: number | undefined): void {
@@ -502,13 +527,16 @@ interface Toggles {
 
 function useToggles(): Toggles {
   const [own, setOwn] = useState<Readonly<Record<string, boolean>>>({});
-  return {
-    pressedOf: (entry) => entry.pressed ?? own[entry.label] ?? entry.defaultPressed ?? false,
-    press: (entry, next) => {
-      setOwn((state) => ({ ...state, [entry.label]: next }));
-      entry.onPressedChange?.(next);
-    },
-  };
+  return useMemo(
+    () => ({
+      pressedOf: (entry) => entry.pressed ?? own[entry.label] ?? entry.defaultPressed ?? false,
+      press: (entry, next) => {
+        setOwn((state) => ({ ...state, [entry.label]: next }));
+        entry.onPressedChange?.(next);
+      },
+    }),
+    [own],
+  );
 }
 
 /** An entry's width with its margins, which a separator's `mx-1` adds to the row: leaving them out lets a row that does not fit draw past its edge. */
@@ -524,8 +552,7 @@ function undisplayed(root: HTMLElement): boolean {
 }
 
 /** The width in the root for entries and More: what is left after the padding and the trailing slot. */
-function roomFor(root: HTMLElement): number {
-  const style = getComputedStyle(root);
+function roomFor(root: HTMLElement, style: CSSStyleDeclaration = getComputedStyle(root)): number {
   const end = root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-end]");
   // The trailing slot keeps its width and the gap before it; the entries and More share what is left.
   const taken = end ? end.getBoundingClientRect().width + parseFloat(style.columnGap) : 0;
@@ -540,7 +567,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
   const style = getComputedStyle(root);
   // The root's own classes set its gap, so the computed value is always a length.
   const gap = parseFloat(style.columnGap);
-  const fits = fitCount(widths, moreWidth, gap, roomFor(root), alwaysMore);
+  const fits = fitCount(widths, moreWidth, gap, roomFor(root, style), alwaysMore);
   const entry = root.querySelector(":scope > [data-ouro-toolbar-entry]:focus-within");
   if (entry && Number(entry.getAttribute("data-ouro-toolbar-entry")) >= fits) refocus.current = true;
   return fits;
@@ -565,7 +592,7 @@ function labelWidths(root: HTMLElement, labels: readonly string[]): string {
 function rowFits(root: HTMLElement, widths: readonly number[], alwaysMore: boolean): boolean {
   if (alwaysMore) return false;
   const style = getComputedStyle(root);
-  return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root)) === widths.length;
+  return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root, style)) === widths.length;
 }
 
 /**
