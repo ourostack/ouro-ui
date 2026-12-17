@@ -1,4 +1,86 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canDeferWheelMarks, canTransitionScrollBand, createWheelPlaceGate, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+
+/**
+ * Whether `sync` and the keyboard marks may wait out a wheel scroll: no conversation switch or empty-list wait is pending, and a focused
+ * message, if one is held, is still in the page. A focused message that went runs them at once so focus is not lost.
+ *
+ * @internal
+ * @claim "no conversation switch or empty-list wait is pending" registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::canDeferWheelMarks > defers marks while the wheel turns and a focused message stays in the page, and not once it leaves, or on a switch or a wait)
+ */
+function canDeferWheelMarks({
+  wheeling,
+  waiting,
+  switched,
+  focusedConnected,
+}: {
+  wheeling: boolean;
+  waiting: boolean;
+  switched: boolean;
+  focusedConnected: boolean;
+}): boolean {
+  return wheeling && !waiting && !switched && focusedConnected;
+}
+
+/**
+ * Holds back the roving tabindex's `place()`, and, with focus outside the list, the marks `sync` writes, while a wheel scroll turns, and runs it at
+ * once on a Tab, on focus, or once the wheel rests.
+ *
+ * @internal
+ */
+function createWheelPlaceGate(
+  onPlace: () => void,
+  {
+    restMs = 320,
+    setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimer = (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+  }: {
+    restMs?: number;
+    setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+    clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
+  } = {},
+) {
+  let wheeling = false;
+  let stale = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (!stale) return;
+    stale = false;
+    onPlace();
+  };
+  const armRest = () => {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      wheeling = false;
+      flush();
+    }, restMs);
+  };
+  return {
+    onWheel() {
+      wheeling = true;
+      armRest();
+    },
+    onScroll() {
+      if (wheeling) {
+        stale = true;
+        armRest();
+        return;
+      }
+      onPlace();
+    },
+    flush,
+    isWheeling: () => wheeling,
+    markStale() {
+      stale = true;
+    },
+    dispose() {
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+      wheeling = false;
+      stale = false;
+    },
+  };
+}
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 

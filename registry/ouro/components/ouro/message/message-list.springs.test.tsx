@@ -1005,7 +1005,8 @@ describe("MessageList springs", () => {
     // Drawn, it trails past the edge; laid out, it is wholly in view, so it is the newest message wholly in view.
     expect(edge.getBoundingClientRect().bottom).toBeGreaterThan(view.bottom);
     scroller.dispatchEvent(new Event("scroll"));
-    expect(edge.getAttribute("tabindex")).toBe("0");
+    // The wheel holds the placement until it rests.
+    await expect.poll(() => edge.getAttribute("tabindex")).toBe("0");
   });
 
   it("reads where messages are with no more work than before once they rest", async () => {
