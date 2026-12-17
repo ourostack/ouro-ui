@@ -1958,6 +1958,12 @@ describe("Inspector", () => {
         ]);
         // The scan has gone below the screen, and every outline shows.
         expect(scan.getBoundingClientRect().top).toBeGreaterThanOrEqual(innerHeight);
+        // Its slide over, the band is hidden, so a browser still reading the old style cannot draw it moving.
+        expect(scan.style.visibility).toBe("hidden");
+        // Another property's transition ending leaves the band as it is.
+        scan.style.visibility = "";
+        scan.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "opacity", bubbles: true }));
+        expect(scan.style.visibility).toBe("");
       }
       // Every outline shows: the clip ends as the whole screen, and the tags take the pointer where they sit.
       expect(getComputedStyle(outlines).clipPath).toBe("inset(0px)");

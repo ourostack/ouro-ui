@@ -1,0 +1,1 @@
+- Changed: [Command keeps its search focus from scrolling the page](registry/ouro/components/ouro/command/command.test.tsx "verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > focuses the search without scrolling the page to it)") and shares its recents row only when its chips changed.

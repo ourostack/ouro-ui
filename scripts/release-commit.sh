@@ -5,7 +5,7 @@
 # also stages the generated files main does not commit (scripts/generated-files.mjs), registry.json
 # among them, so the tag carries what `shadcn add ourostack/ouro-ui/<item>#<tag>` reads.
 # release.yml commits the result on the release branch and runs CI on it before the tag exists;
-# CI's checks job runs it on every run for the next patch version, whose tag does not exist either
+# CI's release-rehearsal job runs it on every run for the next patch version, whose tag does not exist either
 # (the release rehearsal), so a check that needs the release's own tag fails there first.
 #
 #   scripts/release-commit.sh <x.y.z>

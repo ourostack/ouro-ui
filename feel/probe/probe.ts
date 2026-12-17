@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton" | "fadeMaskedJumps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -98,6 +98,8 @@ export interface LayoutStabilityWatch {
   ready(): Promise<void>;
   /** Starts a new measurement phase, taking its baseline immediately. `scope` is the panel the input toggles: its own subtree is the intended transition, so `panelToggleGeometryJumps` skips it. */
   phase(name: LayoutPhase, scope?: Element | null): void;
+  /** Ends the boot judgment of geometry and scroll jumps; later frames still judge the resting measures. */
+  endBoot(): void;
   /** Stops sampling and returns counts and element-level evidence. */
   stop(): LayoutStabilityResult;
 }
@@ -118,6 +120,11 @@ export interface OuroFeel {
   watchMotion(options: MotionOptions): void;
   /** Stops the motion watch and returns its counts and findings. */
   stopMotion(settled: boolean): RunResult;
+  /**
+   * Tells the motion watch that the sweep itself moved the page (a scroll to its next control): each settle under way is cut
+   * short, as a new press cuts one, and is not judged as a whole settle. One that starts after is judged in full.
+   */
+  cutMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -236,8 +243,9 @@ export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding
   const chrome = elements.filter((element) => {
     const style = styleOf(element);
     if (!["sticky", "fixed", "absolute"].includes(style.position) || !visible(element) || element.matches('[data-ouro$="-backdrop"]')) return false;
-    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome.
-    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble]") ||
+    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome; a drawn
+    // scroll thumb stands where the browser's own scrollbar would, which is never chrome either.
+    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble], [data-ouro-scroll-affordance]") ||
       element.closest("[data-ouro='avatar']"))) return false;
     if (emptyHitArea(element)) return false;
     const box = clipped(element, element.getBoundingClientRect());
@@ -626,6 +634,7 @@ function install(): OuroFeel {
   // engine has laid out and painted that frame, which is where the probe samples what the reader saw.
   const afterPaint = new MessageChannel();
   const paintWaiters: (() => void)[] = [];
+  const paintedWaiters: (() => void)[][] = [];
   let lastFrameAt = 0;
   let longestFrame = 0;
   let frames = 0;
@@ -668,9 +677,12 @@ function install(): OuroFeel {
     }
     lastFrameAt = at;
     if (watching !== undefined) quietly(sampleLabelFrame);
+    // Only waiters already registered before this frame resolve when its paint lands: a waiter
+    // that arrives after postMessage waits for the next frame instead of a stale message.
+    paintedWaiters.push(paintWaiters.splice(0));
     // The frame's own time goes with it: after a long task the next frame may begin before this one's sample runs.
     afterPaint.port2.postMessage(at);
-    if (watching !== undefined || paintWaiters.length > 0) requestAnimationFrame(frame);
+    if (watching !== undefined) requestAnimationFrame(frame);
     else looping = false;
   }
 
@@ -689,7 +701,7 @@ function install(): OuroFeel {
       moved = quietly(() => sample(options, event.data));
     }
     quietFrames = changed || moved ? 0 : quietFrames + 1;
-    for (const resolve of paintWaiters.splice(0)) resolve();
+    for (const resolve of paintedWaiters.shift()!) resolve();
   };
 
   /** Every row and its box. */
@@ -928,6 +940,9 @@ function install(): OuroFeel {
       motionWatch?.stop();
       motionWatch = createMotionProbe(options);
       motionCase = options.case;
+    },
+    cutMotion() {
+      motionWatch?.cut();
     },
     stopMotion(settled) {
       if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");

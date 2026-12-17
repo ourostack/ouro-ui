@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 // (ourostack/ouro-ui#2891, #3183). Linux CI paints greyscale text, so this runs the scrollers' surface tests with LCD
 // text forced on, at scale 1, which fails a scroller that has lost its opaque background. Report-only:
 // .github/workflows/lcd-text-windows.yml.
-export const lcdTextArguments = ["--enable-lcd-text", "--force-device-scale-factor=1"];
+export const lcdTextArguments = ["--enable-lcd-text", "--force-device-scale-factor=1", "--use-mock-keychain", "--password-store=basic"];
 
 export default defineConfig({
   root,
