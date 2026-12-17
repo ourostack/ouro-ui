@@ -347,9 +347,10 @@ export function createMotionProbe(options: MotionOptions) {
   const caused = (el: Element): boolean => {
     if (!actionTarget) return false;
     // The control's own component: a hovered card link grows the card's picture, a hovered row shows the row's actions.
+    // Plain content that is no control (a layout's padding the pointer crossed) answers for itself alone.
     const control = actionTarget.closest("[data-ouro-control]");
     const item = control?.getAttribute("data-ouro-control");
-    const scope = (item ? control!.closest(`[data-ouro="${CSS.escape(item)}"]`) : null) ?? actionTarget.closest("[data-ouro]") ?? actionTarget;
+    const scope = (item ? control!.closest(`[data-ouro="${CSS.escape(item)}"]`) : null) ?? actionTarget;
     if (scope.contains(el)) return true;
     // What the control names (a menu it controls, a tooltip that describes it), and a popup that opened since, in a portal.
     const naming = actionTarget.closest("[aria-controls], [aria-describedby], [aria-owns]");

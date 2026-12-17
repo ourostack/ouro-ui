@@ -690,13 +690,11 @@ const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textSh
  * Scrolls a control into view for the sweep's next step. A scroll that moved it cuts every settle under way short, as a new
  * press does: the sweep moved the page, and what a settle showed until then is not a whole settle.
  */
-function bringIntoView(element: Element): boolean {
+function bringIntoView(element: Element): void {
   const before = element.getBoundingClientRect();
   element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const after = element.getBoundingClientRect();
-  const scrolled = after.left !== before.left || after.top !== before.top;
-  if (scrolled) window.ouroFeel?.cutMotion();
-  return scrolled;
+  if (after.left !== before.left || after.top !== before.top) window.ouroFeel?.cutMotion();
 }
 
 /**
@@ -1098,15 +1096,8 @@ const calls = {
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
-    const scrolled = bringIntoView(element);
+    bringIntoView(element);
     if (focus) element.focus();
-    // What the sweep's own scroll set moving (a bar that hides as the page scrolls down) ends before the control is used,
-    // so it is not read as the control's motion.
-    if (scrolled) {
-      await frame();
-      await frame();
-      await settleRunning();
-    }
     let before = element.getBoundingClientRect();
     await frame();
     let point = reachablePoint(element);

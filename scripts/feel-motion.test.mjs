@@ -234,7 +234,7 @@ test("Feel motion counts as frequent only the motion a hover or press caused: in
         <div data-ouro="card"><a href="#" data-ouro-control="card"><h3 data-ouro="heading">Braising</h3></a><img id="picture" alt=""></div>
         <button data-ouro="button" data-ouro-control="button" id="trigger">Share</button>
         <div id="named" role="tooltip"></div>
-        <div data-ouro="porthole"><span id="spot"></span><span id="words"></span></div>`;
+        <div data-ouro="stacked-layout"><div id="bar"></div><section id="padding"><span id="inside"></span></section></div>`;
       document.body.append(host);
       const run = async (target, animate, { before, type = "pointerover" } = {}) => {
         ouroFeel.watchMotion({ case: "attribution", frequent: true });
@@ -275,15 +275,16 @@ test("Feel motion counts as frequent only the motion a hover or press caused: in
         ouroFeel.cutMotion();
         return slow(host.querySelector("#picture"));
       });
-      // A component whose hovered part names no control of its own.
-      counts.unnamedControl = await run(host.querySelector("#spot"), () => slow(host.querySelector("#words")));
+      // The pointer crosses a layout's plain padding, which is no control: its layout's bar is not its motion, its own content is.
+      counts.plainContent = await run(host.querySelector("#padding"), () => slow(host.querySelector("#bar")));
+      counts.plainContentItself = await run(host.querySelector("#padding"), () => slow(host.querySelector("#inside")));
       trigger.setAttribute("aria-describedby", "named");
       // A popup that was already on the page and that the control names.
       counts.named = await run(trigger, () => slow(host.querySelector("#named")));
       host.remove();
       return counts;
     });
-    assert.deepEqual(results, { bystander: 0, component: 1, portal: 1, unprompted: 0, beforeHover: 0, beforePress: 0, afterSweepScroll: 0, unnamedControl: 1, named: 1 });
+    assert.deepEqual(results, { bystander: 0, component: 1, portal: 1, unprompted: 0, beforeHover: 0, beforePress: 0, afterSweepScroll: 0, plainContent: 0, plainContentItself: 1, named: 1 });
   } finally { await page.close(); }
 });
 
