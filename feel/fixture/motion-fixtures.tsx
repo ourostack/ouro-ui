@@ -910,6 +910,43 @@ function StealsFocus() {
   return <button type="button" onFocus={(event) => event.currentTarget.blur()}>Refuses focus</button>;
 }
 
+/**
+ * A trigger whose menu puts focus in its search two frames after it opens, unless focus is in the menu already, as a
+ * filterable Base UI menu does, and whose list hands focus back to the search when focus comes to it from there: once the
+ * menu has opened, no key reaches the list. A press on the list chooses, which closes the menu.
+ */
+function SearchFocusesLate() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        if (!menu.current?.contains(document.activeElement)) search.current?.focus();
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Model</button>
+      {open && (
+        <div ref={menu} style={{ width: 200 }}>
+          <input ref={search} aria-label="Search models" />
+          <div role="menu" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="list" style={{ padding: 8 }}
+            onClick={() => setOpen(false)}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget && event.relatedTarget === search.current) search.current?.focus();
+            }}>
+            <span>Sonnet</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // A live region the page makes once and keeps, as an announcer does; the sweep's fresh render takes it out of the body.
 let live: HTMLElement | undefined;
 
@@ -1914,6 +1951,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
+  "feel-reach-fixture/SearchFocusesLate": SearchFocusesLate,
   "feel-reach-fixture/SubmitStopped": SubmitStopped,
   "feel-reach-fixture/LeavesPage": LeavesPage,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,

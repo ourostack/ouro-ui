@@ -650,6 +650,23 @@ async function settleRunning(): Promise<boolean> {
 
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
+
+/**
+ * Waits, up to `REST_MS`, for focus to stay where it is for 3 frames. A popup places its own focus a frame or two after it
+ * opens (a filterable menu's search, Base UI's initial focus), so a control in it is focused only once the popup has.
+ */
+async function focusRests(): Promise<void> {
+  const start = performance.now();
+  let at = document.activeElement;
+  for (let still = 0; still < 3 && performance.now() - start < REST_MS;) {
+    await frame();
+    if (document.activeElement === at) still++;
+    else {
+      at = document.activeElement;
+      still = 0;
+    }
+  }
+}
 const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
@@ -1085,7 +1102,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus) {
+  async locate(target: string, focus: boolean, rest = !focus, opened = false) {
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1093,6 +1110,13 @@ const calls = {
     if (!element) {
       await frame();
       await settleRunning();
+      element = find(target);
+    }
+    // A control the sweep's press just opened the way to is focused once the popup it opened has placed its own focus, as a
+    // person's key finds it: a filterable menu's list, focused before its search takes focus, keeps it, but hands focus
+    // back to the search once it has, so no key reaches the list (#6616).
+    if (element && focus && opened) {
+      await focusRests();
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
