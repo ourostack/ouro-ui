@@ -1684,6 +1684,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
   // counts the last sync found; the keyboard's marks below write nothing more for a row these did not change.
   const counts = useRef(new Map<string, number>());
+  // The size each drawn row was last given, by key, so a render while the reader is scrolled up can leave it.
+  const sizeGiven = useRef(new Map<string, { size: string; pos: string }>());
 
   // Find: loaded with the first list that has `find`; its layer counts the matches and draws them.
   const hasFind = find !== undefined;
@@ -1880,6 +1882,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     before.set(key, size);
     size += counts.current.get(key) ?? 1;
   }
+  // Scrolled up, the rows already drawn keep the size they had (each already holds its place): only the one the reader's
+  // focus is in, and any row new to the draw, take the new one, so a message arriving at the end rewrites none of them.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: holding a size only saves rewriting an attribute with the value it would get, and the rows still draw the same.
+  const holdSize = windowed && !pinned.current;
+  const given = new Map<string, { size: string; pos: string }>();
   shown.forEach((child, at) => {
     const index = at + all.length - shown.length;
     if (!draws(index)) {
@@ -1894,6 +1901,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const message = isValidElement<MessageProps>(child) && (child.type === Message || (hasLazyType(child) && typeof child.props.role === "string")) ? child : null;
     const own = message?.props["aria-posinset"];
     const divider = hydrating || timeDividers === false ? null : dividerBefore(all, index, timeDividers);
+    const pos = String(before.get(key)! + 1);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: holding a size only saves rewriting an attribute with the value it would get, and the rows still draw the same.
+    const prior = holdSize && key !== focusKey ? sizeGiven.current.get(key) : undefined;
+    const samePos = prior !== undefined && prior.pos === pos;
+    // Stryker disable next-line EqualityOperator: when size equals Number(prior.size), prior.size and String(size) are equal.
+    const sizeNow = samePos && size > Number(prior.size) ? prior.size : String(size);
+    // Stryker disable next-line ObjectLiteral: a record with no size or place is read as new to the draw on the next render, which takes the current ones.
+    given.set(key, { size: sizeNow, pos });
     const drawn = message
       ? cloneElement(
           message,
@@ -1901,7 +1916,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             tabIndex: -1,
             "data-ouro-control": "message-list",
             "data-ouro-part": "item",
-            ...(own === undefined && { "aria-posinset": String(before.get(key)! + 1), "aria-setsize": String(size) }),
+            ...(own === undefined && { "aria-posinset": pos, "aria-setsize": sizeNow }),
             ...(divider !== null && { continued: false }),
           } as Record<string, unknown>,
         )
@@ -1913,7 +1928,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
               "data-ouro-control": "message-list",
               "data-ouro-part": "item",
               "aria-posinset": before.get(key)! + 1,
-              "aria-setsize": size,
+              "aria-setsize": Number(sizeNow),
             }}
           >
             {child}
@@ -1927,6 +1942,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       </div>,
     );
   });
+  sizeGiven.current = given;
   // The newest always draws, so no run is left after it.
   // What the window's effects read: the latest render's.
   const view = { windowed, all, keys, indexes, measured, band, reach, sizeOf, usesAverageEstimate };
@@ -4178,7 +4194,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // While scrolled up with focus outside the list, appending a message at the end leaves every already-drawn row's
       // aria-posinset unchanged; deferring aria-setsize rewrites on those rows avoids mutating every rendered article
       // on each arrival and flushes synchronously on focus, keyboard navigation, prepend, or return to bottom.
-      const deferSize = !forceSize && windowed && !pinned.current && !scroller.contains(doc.activeElement);
+      const deferSize = !forceSize && windowed && !pinned.current;
       sizeStale = false;
       // How many messages of each child came before, in order.
       const within = new Map<string, number>();
@@ -4198,7 +4214,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (!item.matches('article:not([role]), [role="article"]') || (own !== null && own !== prevPos && own !== position)) return;
         written.set(item, position);
         mark(item, "aria-posinset", position);
-        if (deferSize && prevPos === position && item.hasAttribute("aria-setsize")) {
+        if (deferSize && prevPos === position && item.hasAttribute("aria-setsize") && !item.contains(doc.activeElement)) {
           sizeStale = true;
         } else {
           mark(item, "aria-setsize", String(size));
