@@ -327,17 +327,34 @@ describe("SnapPiP", () => {
     expect(running).toHaveLength(1);
     const keyframes = (running[0]!.effect as KeyframeEffect).getKeyframes();
     const [sx, sy] = String(keyframes[0]!["scale"]).split(" ").map(Number);
-    expect(sx).toBeCloseTo(picture.width / 44, 3);
-    expect(sy).toBeCloseTo(picture.height / 44, 3);
+    const [fromX, fromY] = String(keyframes[0]!["translate"]).split(" ").map(Number.parseFloat);
+    const [toX, toY] = String(keyframes[1]!["translate"]).split(" ").map(Number.parseFloat);
+    running[0]!.finish();
+    const chip = element.getBoundingClientRect();
+    expect(fromX! - toX!).toBeCloseTo(picture.x + picture.width / 2 - (chip.x + chip.width / 2), 1);
+    expect(fromY! - toY!).toBeCloseTo(picture.y + picture.height / 2 - (chip.y + chip.height / 2), 1);
+    expect(sx).toBeCloseTo(picture.width / element.offsetWidth, 3);
+    expect(sy).toBeCloseTo(picture.height / element.offsetHeight, 3);
     expect(String(keyframes[1]!["scale"]).split(" ").map(Number).every((n) => n === 1)).toBe(true);
     expect(Object.keys(keyframes[0]!)).not.toContain("width");
     const root = getComputedStyle(document.documentElement);
     const timing = running[0]!.effect!.getTiming();
     expect(timing.duration).toBe(parseDuration(root.getPropertyValue("--ouro-duration-fast")));
     expect(timing.easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
-    running[0]!.finish();
-    await render(self({ collapsed: true, size: "large", onCollapsedChange: () => undefined }));
+    await render(self({ collapsed: false, onCollapsedChange: () => undefined }));
+    const back = element.getAnimations().filter((animation) => animation.effect instanceof KeyframeEffect);
+    expect(back).toHaveLength(1);
+    back[0]!.finish();
+    await render(self({ collapsed: false, size: "large", onCollapsedChange: () => undefined }));
     expect(element.getAnimations().filter((animation) => animation.effect instanceof KeyframeEffect)).toHaveLength(0);
+  });
+
+  it("cuts between the picture and its chip with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    const element = await render(self({ collapsed: false, onCollapsedChange: () => undefined }));
+    await render(self({ collapsed: true, onCollapsedChange: () => undefined }));
+    expect(element.getAnimations().filter((animation) => animation.effect instanceof KeyframeEffect)).toHaveLength(0);
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
   });
 
   it("follows a controlled collapsed prop", async () => {
