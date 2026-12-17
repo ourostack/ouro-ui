@@ -4456,7 +4456,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   [setJumpRoom, setShowJump]);
 
   useLayoutEffect(() => {
-    if (initialChildren.current !== children) cancelPlace.current?.();
+    if (initialChildren.current !== children) cancelPlace.current!();
   }, [children]);
 
   // A list that gains its first message stops being a Tab stop itself; one with focus hands it to the message. One that holds

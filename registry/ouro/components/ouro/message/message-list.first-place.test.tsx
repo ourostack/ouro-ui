@@ -87,6 +87,20 @@ it("waits for the first non-empty message commit before marking the list mounted
   }
 });
 
+it("runs the scheduled first-frame placement on a non-overflowing initial mount", async () => {
+  const { root } = mountHost();
+  const { placed, restore } = spyPlaceReads();
+  try {
+    flushSync(() => root.render(listOf([0, 1, 2], undefined, 400)));
+    expect(placed).toEqual([]);
+    await frame();
+    await frame();
+    expect(placed.length).toBeGreaterThanOrEqual(1);
+  } finally {
+    restore();
+  }
+});
+
 it("cancels the scheduled first-frame placement if unmounted before the frame", async () => {
   const { root } = mountHost();
   const { placed, restore } = spyPlaceReads();
