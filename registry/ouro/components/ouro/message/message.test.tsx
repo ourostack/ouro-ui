@@ -2903,6 +2903,42 @@ describe("Message actions", () => {
     }
   });
 
+  it("moves the Tab stop off a button hidden after mount while an equal-width sibling is shown, and keeps one when a row changes or an action is disabled", async () => {
+    const style = document.createElement("style");
+    document.head.append(style);
+    try {
+      style.textContent = '[data-ouro-message-action="share"] { display: none; }';
+      const make = (disabled: boolean) => (
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Jonah Vale"
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {}, disabled },
+            { key: "share", label: "Share", icon: "*", onClick: () => {} },
+          ]}
+        >
+          Agenda
+        </Message>
+      );
+      const { message, rerender } = await render(make(false));
+      const action = (key: string) => barOf(message).querySelector<HTMLElement>(`[data-ouro-message-action="${key}"]`)!;
+      const stops = () => ["like", "reply", "share"].map((key) => action(key).tabIndex);
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+      await expect.poll(stops).toEqual([-1, 0, -1]);
+      style.textContent = '[data-ouro-message-action="reply"] { display: none; }';
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      await rerender(make(true));
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+      await expect.poll(stops).toEqual([-1, -1, 0]);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("shows each action's shortcut in its tooltip and under its reaction in the menu, and gives it to screen readers", async () => {
     const { message } = await render(
       <Message

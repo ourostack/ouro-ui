@@ -187,23 +187,32 @@ export function MessageActionBar({
     event.preventDefault();
     list[next]!.focus();
   };
-  // One observer for the bar's life: when its width changes, the Tab stop moves to the first shown button if its own is hidden.
+  // One observer for the bar's life, on the bar and each of its buttons: a button's size drops to nothing when an app
+  // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
+  // Observing again after the buttons, the row or the stop change makes it report once, with no layout read in a render.
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef({ tabStop, row });
+  const observerRef = useRef<ResizeObserver | undefined>(undefined);
   useLayoutEffect(() => {
     stopRef.current = { tabStop, row };
   });
   useEffect(() => {
     const bar = barRef.current!;
-    const sync = () => {
+    observerRef.current = new ResizeObserver(() => {
       const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
       const { tabStop: stop, row: at } = stopRef.current;
       if (shown.length > 0 && (stop === undefined || !shown.includes(stop))) setCurrent({ row: at, key: shown[0]! });
-    };
-    const observer = new ResizeObserver(sync);
-    observer.observe(bar);
-    return () => observer.disconnect();
+    });
+    return () => observerRef.current!.disconnect();
   }, []);
+  const watched = keys.join("\n");
+  useEffect(() => {
+    const observer = observerRef.current!;
+    const bar = barRef.current!;
+    observer.disconnect();
+    observer.observe(bar);
+    for (const button of bar.querySelectorAll("[data-ouro-message-action]:not(:disabled)")) observer.observe(button);
+  }, [watched, row, tabStop]);
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     const key = (event.target as HTMLElement).getAttribute("data-ouro-message-action");
     // Stryker disable next-line ConditionalExpression: only the bar's buttons take focus, and a key of null falls back to the first button anyway.
