@@ -233,8 +233,9 @@ const mediaWithDescription = {
 // revealActions follows the row's hover with a mouse, focus anywhere in it, and a menu of its actions left
 // open (--ouro-item-exp, set on the row, which an opening menu's aria-expanded raises to 1). It hides them only where the pointer can hover, since Tailwind also negates group-hover under
 // not (hover: hover), which would hide them for good from a stylus.
+// It fades over the fast duration, as a row people hover again and again should.
 const revealActionsClass =
-  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast) " +
+  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
   "pointer-fine:[@media(hover:hover)]:not-group-hover/item:not-group-focus-within/item:opacity-(--ouro-item-exp)";
 
 // Columns for each layout, and the stacked layout below a breakpoint, where the actions
