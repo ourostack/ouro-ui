@@ -1072,15 +1072,18 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // The order is always of these same sections, so each id names one.
     return sections.map((section) => (section.reorderable === true ? byId.get(ids[at++]!)! : section));
   }, [sections, ids]);
-  const { loose, groupsShown, keys } = useMemo(() => {
+  const { loose, groupsShown, fresh } = useMemo(() => {
     const loose = items.filter((item) => !known.has(item.section));
     const groupsShown = shownSections.map((section) => ({ section, rows: items.filter((item) => item.section === section.id) })).filter((group) => group.rows.length > 0);
-    const keys = [
+    const fresh = [
       ...loose.map((item) => `row:${item.id}`),
       ...groupsShown.flatMap(({ section, rows }) => [`section:${section.id}`, ...(openOf(section, opened) ? rows : []).map((item) => `row:${item.id}`)]),
     ];
-    return { loose, groupsShown, keys };
+    return { loose, groupsShown, fresh };
   }, [items, shownSections, known, opened]);
+  // Keep the same keys array when an update leaves the order alone (a new preview), so index and place memos skip rebuilding.
+  const [keys, setKeys] = useState(fresh);
+  if (keys.length !== fresh.length || fresh.some((key, index) => key !== keys[index])) setKeys(fresh);
   const movable = groupsShown.filter(({ section }) => section.reorderable === true).map(({ section }) => section.id);
   const current = `row:${String(selectedId)}`;
   const tabStop = keys.includes(active) ? active : keys.includes(current) ? current : keys[0];
