@@ -34,13 +34,10 @@ const componentsDir = "registry/ouro/components/ouro";
 export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"];
 
 /**
- * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
- * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
- * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
- * ConversationFind once #6115 did.
+ * Every component with a story file, which both motion measures below gate: each read 0 for it in both engines on a full
+ * motion sweep (Feel motion run 50100990676 on main b24eacec).
  */
-export const gatedMotion = {
-  motionSettleJumps: [
+const everyMotionComponent = [
     "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
@@ -58,7 +55,18 @@ export const gatedMotion = {
     "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
     "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
     "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
-  ],
+  ];
+
+/**
+ * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
+ * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
+ * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
+ * ConversationFind once #6115 did. motionReduced (spatial motion under reduced motion, MC-03) covers every story file too:
+ * a reduced-motion attempt of every story read 0 for it on that sweep.
+ */
+export const gatedMotion = {
+  motionSettleJumps: everyMotionComponent,
+  motionReduced: everyMotionComponent,
 };
 
 /**
@@ -243,6 +251,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
  */
 export const motionNotCovered = {
   motionSettleJumps: {},
+  motionReduced: {},
 };
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
@@ -287,14 +296,20 @@ export function motionShare(components, count, index, seconds) {
  * is empty. A sweep runs both motion preferences: the reduced-motion attempt of a story is what excuses a normal-motion
  * attempt a moving control left incomplete.
  */
-export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}) {
+export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}, gated = gatedMotion) {
   sweepArgs({ engine, shard, stories, out });
   const [index, count] = shard.split("/").map(Number);
-  return Object.entries(gatedMotion).flatMap(([measure, components]) => {
+  // Measures that gate the same components share one sweep, which runs both preferences for any of them.
+  const groups = new Map();
+  for (const [measure, components] of Object.entries(gated)) {
+    const key = components.join(",");
+    groups.set(key, { components, measures: [...(groups.get(key)?.measures ?? []), measure] });
+  }
+  return [...groups.values()].flatMap(({ components, measures }) => {
     const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
     const selection = motionShare(planned, count, index, seconds);
     if (selection.length === 0) return [];
-    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--modes", "normal,reduced", "--out", `${out}/${measure}`]];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), ...measures.flatMap((measure) => ["--gate", measure]), "--modes", "normal,reduced", "--out", `${out}/${measures.join("+")}`]];
   });
 }
 
