@@ -3692,6 +3692,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
         widen(performance.now());
       }
       } finally {
+        // Rows still waiting to draw (the frame and task that widen the band, or a slice that drips in) mark the scroller, so a
+        // test or tool can wait for the band to finish rather than for frames to pass. Every widen and drip starts, is cancelled
+        // and ends in a sync, so this one write follows them.
+        scroller.toggleAttribute("data-ouro-message-list-drawing", widening.current !== null || dripping.current !== null);
         const endWrite = pendingEndRef.current;
         pendingEndRef.current = null;
         endWrite?.();
