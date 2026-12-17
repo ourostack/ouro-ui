@@ -173,6 +173,17 @@ export function medianCeiling(baseline: number): number {
   return Math.max(2 * baseline, baseline + 24);
 }
 
+/** The quiet-runner Chromium frame budget for the stage's switch to still water, in ms (`stage-switch.latency.spec.ts`). */
+export const SWITCH_CHROMIUM_BUDGET = 50;
+
+/**
+ * The stage switch's Chromium frame budget at the runner's calibration factor (`runnerFactor`): 50 ms on a quiet runner
+ * (factor 1), scaled up to `LATENCY.maxFactor` on a slower runner, matching every other Chromium latency check (#5159).
+ */
+export function switchChromiumBudget(factor = 1): number {
+  return Math.round(SWITCH_CHROMIUM_BUDGET * Math.min(LATENCY.maxFactor, Math.max(1, factor)));
+}
+
 /**
  * The p95's bound at the runner's factor, LATENCY.p95 times it, rounded to the nearest 8 ms step, ties up: Event
  * Timing rounds each duration to the nearest 8 ms (https://w3c.github.io/event-timing/#sec-fin-event-timing, "rounded
@@ -683,6 +694,18 @@ export function slowRunnerMessage(label: string, reads: readonly number[], found
   const probe = `probe ${reads.join(" ms, then ")} ms, steady, past ${LATENCY.maxFactor}× quiet (${LATENCY.probeQuiet} ms)`;
   const missed = `${label} misses its bounds at ${LATENCY.maxFactor}×`;
   return `infrastructure: runner too slow to judge: ${probe}; ${foundBy === undefined ? missed : `found on "${foundBy}"; ${missed}`}`;
+}
+
+/**
+ * The infrastructure message for a one-off timing (a page's first open, which has no presses of its own to judge or
+ * re-measure) that misses its fixed ceiling on a runner the probe read past the cap (pastCap), or undefined when the
+ * timing is within its ceiling or the runner was not past the cap. The ceiling is the same on every runner: a miss on a
+ * runner within the cap fails as it always has, and only a miss the runner's slowness can explain becomes the verdict
+ * that the latency retry measures again (scripts/latency-retry.mjs, ourostack/ouro-ui#6607).
+ */
+export function oneOffSlowRunner(label: string, ms: number, ceiling: number, probe: readonly number[]): string | undefined {
+  if (ms <= ceiling || probe.length === 0 || !pastCap(probe)) return undefined;
+  return `${slowRunnerMessage(label, [median(probe)])} (${ms} ms against ${ceiling} ms)`;
 }
 
 /** Whether a control's samples meet its bounds at a factor, as expectWithinBudget holds them. */

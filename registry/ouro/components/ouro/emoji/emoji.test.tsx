@@ -445,6 +445,46 @@ describe("Emoji's animation", () => {
     await expect.poll(() => fetched(sources)).toContain(party.animatedSrc);
   });
 
+  it("lets go of the fetched animation once it has loaded, or when the emoji goes first", async () => {
+    await motion();
+    const released: HTMLImageElement[] = [];
+    const remove = HTMLImageElement.prototype.removeAttribute;
+    vi.spyOn(HTMLImageElement.prototype, "removeAttribute").mockImplementation(function (this: HTMLImageElement, name: string) {
+      if (name === "src") released.push(this);
+      remove.call(this, name);
+    });
+    const warmed: HTMLImageElement[] = [];
+    const set = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!.set!;
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, src: string) {
+      if (src === party.animatedSrc) warmed.push(this);
+      set.call(this, src);
+    });
+    await render(<Emoji item={party} />);
+    await expect.poll(() => warmed.length).toBe(1);
+    await expect.poll(() => released).toContain(warmed[0]);
+    // Gone while the animation is still loading: it is let go of then.
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, src: string) {
+      if (src === blink.filmstrip!.src) warmed.push(this);
+    });
+    const loading = await render(<Emoji item={blink} />);
+    await expect.poll(() => warmed.length).toBe(2);
+    expect(released).not.toContain(warmed[1]);
+    await loading.rerender(null);
+    expect(released).toContain(warmed[1]);
+  });
+
+  it("fetches nothing for an emoji that goes before its still has decoded", async () => {
+    await motion();
+    const sources = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+    let settle!: () => void;
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(new Promise<void>((resolve) => (settle = resolve)));
+    const { rerender } = await render(<Emoji item={party} />);
+    await rerender(null);
+    settle();
+    await act(() => Promise.resolve());
+    expect(fetched(sources)).not.toContain(party.animatedSrc);
+  });
+
   it("is not fetched under reduced motion, which plays nothing, or for a still that fails to load", async () => {
     const sources = vi.spyOn(HTMLImageElement.prototype, "src", "set");
     const { host, rerender } = await render(<Emoji item={party} />);

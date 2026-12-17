@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { installHooks } from "./install-hooks.mjs";
-import { attributionProblems, main, massDeletion, pullRequestText, pushedBranch, queuedPullRequest } from "./pre-push.mjs";
+import { attributionProblems, lintWorktree, main, massDeletion, pullRequestText, pushedBranch, pushedSha, queuedPullRequest } from "./pre-push.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -133,4 +133,87 @@ test("the pre-push hook refuses a commit that deletes over 200 files unless its 
   const meant = git(["rev-parse", "HEAD"]).stdout.trim();
   assert.equal(massDeletion(`refs/heads/x ${meant} refs/heads/x ${"0".repeat(40)}\n`, repo), null);
   assert.equal(massDeletion("", repo), null);
+});
+
+test("the pre-push hook lints the commit being pushed rather than the checked-out HEAD", () => {
+  assert.equal(pushedSha(`refs/heads/a ${"a".repeat(40)} refs/heads/b ${"0".repeat(40)}\n`), "a".repeat(40));
+  assert.equal(pushedSha(`(delete) ${"0".repeat(40)} refs/heads/b ${"a".repeat(40)}\n`), "");
+
+  const dir = scratchDir("ouro-pre-push-sha-");
+  const git = (args) => spawnSync("git", ["-c", "user.name=Ari Mendelow", "-c", "user.email=16390116+arimendelow@users.noreply.github.com", ...args], { cwd: dir, encoding: "utf8" });
+  const copy = (rel) => {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    copyFileSync(rel, join(dir, rel));
+  };
+  git(["init", "-q", "-b", "main"]);
+  for (const rel of [
+    "package.json",
+    ".github/required-checks.json",
+    "scripts/claims.mjs",
+    "scripts/latest-release.mjs",
+    "scripts/real-clock-ratchet.mjs",
+    "scripts/source-rules.mjs",
+    "scripts/physical-allowed.json",
+    "scripts/layout-animation-allowed.json",
+    "scripts/gradient-known.json",
+    "scripts/ts71.mts",
+    "registry/ouro/lib/ouro/claims-check.mjs",
+    "registry/ouro/lib/ouro/claims.ts",
+  ]) copy(rel);
+  writeFileSync(join(dir, "claims.config.json"), JSON.stringify({
+    surfaces: [{ match: "\\.md$", mode: "markdown" }],
+    requiredChecks: ".github/required-checks.json",
+    exemptions: [],
+  }));
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  const baseSha = git(["rev-parse", "HEAD"]).stdout.trim();
+
+  // Branch commit 1: adds a verified file cited by the PR body and a clean change fragment.
+  mkdirSync(join(dir, "changes"), { recursive: true });
+  writeFileSync(join(dir, "feature.txt"), "export const ready = true;\n");
+  writeFileSync(join(dir, "changes", "feature.md"), "- Fix: keeps the pushed commit clean.\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "Add feature"]);
+  const cleanSha = git(["rev-parse", "HEAD"]).stdout.trim();
+
+  // Branch commit 2: adds a change fragment with an unsourced claim.
+  git(["checkout", "-q", "--detach", baseSha]);
+  mkdirSync(join(dir, "changes"), { recursive: true });
+  writeFileSync(join(dir, "changes", "bad.md"), "- Fix: makes the site 40 percent faster.\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "Add bad fragment"]);
+  const badSha = git(["rev-parse", "HEAD"]).stdout.trim();
+
+  // Detach back to origin/main (reproducing #4129: HEAD is origin/main, pushing a different commit).
+  git(["checkout", "-q", "--detach", baseSha]);
+
+  // lintWorktree reuses cwd when pushing HEAD, and uses a clean detached worktree when pushing another commit.
+  const same = lintWorktree(`refs/heads/main ${baseSha} refs/heads/main ${"0".repeat(40)}\n`, dir);
+  assert.equal(same.dir, dir);
+  same.cleanup();
+  const other = lintWorktree(`refs/heads/feat ${cleanSha} refs/heads/feat ${"0".repeat(40)}\n`, dir);
+  assert.notEqual(other.dir, dir);
+  assert.equal(existsSync(join(other.dir, "feature.txt")), true);
+  other.cleanup();
+  assert.equal(existsSync(other.dir), false);
+
+  const bin = scratchDir("ouro-gh-sha-");
+  const runPush = (sha, body) => {
+    const view = JSON.stringify({ title: "Add feature", body, state: "OPEN" });
+    const queue = JSON.stringify({ data: { repository: { pullRequests: { nodes: [] } } } });
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ]; then printf '%s' '${queue}'; else printf '%s' '${view}'; fi\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const input = `${sha} ${sha} refs/heads/feat ${"0".repeat(40)}\n`;
+    return main(sandboxEnv({ CI: "" }, [bin]), input, dir);
+  };
+
+  // Pushing cleanSha while HEAD is detached on origin/main verifies the PR body claim against cleanSha's files.
+  assert.equal(runPush(cleanSha, 'Adds [the feature](feature.txt "verify:fileLine(feature.txt, /ready = true/)").'), 0);
+  // Pushing badSha while HEAD is detached on origin/main catches badSha's unsourced change fragment.
+  assert.notEqual(runPush(badSha, "Adds a fix."), 0);
+  // Pushing cleanSha while HEAD sits on badSha does not falsely fail on HEAD's bad change fragment.
+  git(["checkout", "-q", "--detach", badSha]);
+  assert.equal(runPush(cleanSha, 'Adds [the feature](feature.txt "verify:fileLine(feature.txt, /ready = true/)").'), 0);
 });

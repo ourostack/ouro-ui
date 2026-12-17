@@ -1,0 +1,1 @@
+- Fixed: [Message](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message name tag > wraps a wide tag under the name in a narrow column instead of cutting the name short)") wraps a wide `nameTag` and the time onto a second line in a narrow column, so the author's name is no longer cut short.

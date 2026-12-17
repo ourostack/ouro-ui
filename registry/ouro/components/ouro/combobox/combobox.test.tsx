@@ -1530,6 +1530,56 @@ describe("Combobox looks", () => {
     await expect.poll(() => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom).toBeCloseTo(gap, 1);
   });
 
+  it("reads the text size for the popup's gap once, and again when the text size changes", async () => {
+    document.documentElement.style.fontSize = "17px";
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("font-size");
+    });
+    const { input, group } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(popup).not.toBeNull();
+    const gap = () => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    // The browser puts the popup on a whole pixel, so half of 17px is drawn as 8 or 9.
+    await expect.poll(gap).toBeGreaterThanOrEqual(8);
+    expect(gap()).toBeLessThanOrEqual(9);
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === document.documentElement && new Error().stack!.includes("combobox.tsx")) reads++;
+      return original(element, pseudo);
+    });
+    for (let step = 0; step < 3; step++) {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }
+    expect(reads).toBe(0);
+    document.documentElement.style.fontSize = "24px";
+    await page.viewport(innerWidth, innerHeight - 20);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight + 20));
+    await expect.poll(gap).toBeGreaterThanOrEqual(11);
+    expect(reads).toBe(1);
+  });
+
+  it("reads the text size for the popup's gap again when the page's density changes", async () => {
+    const style = document.createElement("style");
+    style.textContent = 'html[data-density="roomy"] { font-size: 30px; }';
+    document.head.append(style);
+    onTestFinished(() => {
+      style.remove();
+      document.documentElement.removeAttribute("data-density");
+    });
+    const { input, group } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(popup).not.toBeNull();
+    const gap = () => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    await expect.poll(gap).toBeLessThan(10);
+    document.documentElement.setAttribute("data-density", "roomy");
+    window.dispatchEvent(new Event("resize"));
+    await expect.poll(gap).toBeGreaterThanOrEqual(14);
+  });
+
   it("closes with only a fade when reduced motion is on", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
