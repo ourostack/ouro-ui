@@ -11,6 +11,7 @@ import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { afterPaint, useAfterPaint } from "../after-paint";
 import { useStable } from "../use-stable";
 import { crewFace } from "../chapters/crew-faces";
+import { openXray } from "../xray-store";
 import { GITHUB } from "../../paths";
 import { bandAt, BANDS, describeScene, LOG, MAX_DEPTH, OPENING_LOG, SPEAKER, SPEEDS, STAGE_COPY, TANKS, type LogLine, type Speed } from "./copy";
 import { Scene } from "./scene";
@@ -286,6 +287,13 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
     afterPaint(() => write(line));
   });
 
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    element.setAttribute("data-stage-hydrated", "");
+    return () => element.removeAttribute("data-stage-hydrated");
+  }, []);
+
   // The picture follows the controls once the press has painted (useAfterPaint), so no press waits
   // on the porthole's repaint.
   const scene = useAfterPaint(
@@ -293,7 +301,7 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
   );
 
   return (
-    <div ref={root} className="stage" data-stage="" data-offscreen={offscreen ? "" : undefined} data-paced={paced ? "" : undefined}>
+    <div id="stage" ref={root} className="stage" data-stage="" data-offscreen={offscreen ? "" : undefined} data-paced={paced ? "" : undefined}>
       <div className="stage-frame">
         {/* On a phone the porthole and the crew's newest line stay under the header while the console scrolls beneath them (stage.css), so every press shows its effect without the page jumping. */}
         <div className="stage-window">
@@ -323,6 +331,11 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
       </div>
     </div>
   );
+}
+
+/** The home page's stage, wired to the site's X-ray toggle so StageIsland needs no prop across the lazy boundary. */
+export function HomeStage(): JSX.Element {
+  return <Stage onXray={openXray} />;
 }
 
 /** The "real components" footer row: memoised so Stage state changes never re-render its Button or Link. */
