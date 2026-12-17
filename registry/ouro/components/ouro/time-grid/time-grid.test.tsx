@@ -4303,6 +4303,31 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(during[1]! - during[0]!).toBe(0);
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
   });
+
+  it("skips the synchronous day layout read while mounted inside an inert ancestor, leaving only the observer's", async () => {
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    const readsOf = async (inert: boolean) => {
+      let dayReads = 0;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        if (this.hasAttribute("data-ouro-time-grid-day")) dayReads++;
+        return origRect.call(this);
+      };
+      try {
+        await render(
+          { view: "week", events: [{ id: "a", title: "Standup", start: at(12, "09:00"), end: at(12, "10:00") }], className: "h-[24rem]" },
+          (grid) => <div {...(inert ? { inert: true } : {})} style={{ height: "384px" }}>{grid}</div>,
+        );
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return dayReads;
+      } finally {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      }
+    };
+    const visible = await readsOf(false);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    const hidden = await readsOf(true);
+    expect(hidden).toBeLessThan(visible);
+  });
 });
 
 describe("TimeGrid bottom edge", () => {
