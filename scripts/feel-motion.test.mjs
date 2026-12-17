@@ -502,7 +502,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><div id="closing" role="listbox" tabindex="-1" data-closed data-ending-style></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><div id="leaving" role="listbox" tabindex="-1"></div><div id="closing" role="listbox" tabindex="-1" data-closed data-ending-style></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
       const run = async (animate, { focus, on = "#pressed", before } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
         if (before) {
@@ -556,6 +556,12 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         openBefore: await run(() => el.querySelector("#open-list").animate([{ translate: "0 4px" }, { translate: "0 0" }], { duration: 150 }), { focus: "#open-list" }),
         // The finding names the key and that the overlay was open before it.
         openBeforeDetail: last,
+        // An open popup the key closes (Tab out of a select's list), playing its exit: the overlay's, not focus drawn late.
+        closed: await run(() => {
+          const leaving = el.querySelector("#leaving");
+          leaving.setAttribute("data-ending-style", "");
+          return leaving.animate([{ scale: "1", opacity: 1 }, { scale: "0.96", opacity: 0 }], { duration: 200 });
+        }, { focus: "#leaving" }),
         // Only its entrance: an outline it draws as focus reaches it is focus drawn late.
         overlayOutline: await run(() => el.querySelector("#sheet").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#sheet" }),
         // A control focused inside it still shows focus at once.
@@ -591,7 +597,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 0, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
   } finally { await page.close(); }
 });
 
