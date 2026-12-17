@@ -37,6 +37,7 @@ jobs:
         run: |
           mkdir -p .tmp/probe
           for i in 1 2 3 4 5; do
+            echo "== run $i" >> .tmp/probe/dbg.txt
             node scripts/feel-gate.mjs run --engine chromium --shard 1/1 --stories reaction-bar > .tmp/probe/run-$i.txt 2>&1 || echo "run $i failed" >> .tmp/probe/summary.txt
             mkdir -p .tmp/probe/reports-$i; find .tmp/feel/gate/motion -name motion-report.json | while read f; do cp "$f" .tmp/probe/reports-$i/r_$(echo $f | tr / _); done
           done

@@ -3,7 +3,8 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const dbgLog = (m: string) => { mkdirSync(".tmp/probe", { recursive: true }); appendFileSync(".tmp/probe/dbg.txt", m + "\n"); };
 import { fork } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -553,7 +554,7 @@ for (const engine of engines) {
                 const at = ancestors.findLastIndex((step) => step.target === trigger);
                 const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);
                 const rested = way?.reachable ? await restOn(trigger) : undefined;
-                if (target.includes("quick")) console.error(`PROBEDBG reset ${target.slice(-50)} trigger=${trigger.slice(-40)} way=${way?.reachable} absent=${way?.absent} rested=${JSON.stringify(rested)}`);
+                if (target.includes("quick")) dbgLog(`PROBEDBG reset ${target.slice(-50)} trigger=${trigger.slice(-40)} way=${way?.reachable} absent=${way?.absent} rested=${JSON.stringify(rested)}`);
                 if (rested) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return settled(found);
               }
@@ -702,7 +703,7 @@ for (const engine of engines) {
               await paint(page);
               await paint(page);
               const dbg = await page.evaluate((t) => document.querySelectorAll("[data-popup-open]").length + "/" + document.querySelectorAll("[role=tooltip],[data-ouro-control=tooltip]").length, target);
-              if (target.includes("quick")) console.error(`PROBEDBG restOn ${target.slice(-60)} at=${at.x},${at.y} popups/tips=${dbg}`);
+              if (target.includes("quick")) dbgLog(`PROBEDBG restOn ${target.slice(-60)} at=${at.x},${at.y} popups/tips=${dbg}`);
               return await call<Landing>(service, "hovered", at.x, at.y);
             }
             /**
