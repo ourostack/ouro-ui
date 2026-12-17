@@ -1668,7 +1668,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const all = useMemo(() => Children.toArray(children), [children]);
   const top = keyOf(all[0]);
   // Above windowAbove children, WINDOW_ABOVE unless `windowing` is a number, only the messages near the view draw; see "The window" below.
-  const windowAbove = typeof windowing === "number" && Number.isFinite(windowing) ? Math.max(0, windowing) : WINDOW_ABOVE;
+  const windowAbove = Number.isFinite(windowing) ? Math.max(0, windowing as number) : WINDOW_ABOVE;
   const windowed = windowing !== false && all.length > windowAbove;
   // The key of the first child, and of the first one drawn: a page of older ones above it waits.
   // Stryker disable next-line ObjectLiteral: an empty start takes the first child's key in the first render instead; this only spares that render.
