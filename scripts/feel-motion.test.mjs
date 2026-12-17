@@ -42,16 +42,17 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
   } finally { await page.close(); }
 });
 
-test("Feel motion allows a layout property only in a component that keeps it, an SVG stroke drawing in, a clip reveal and a loop's object position", async () => {
+test("Feel motion allows a layout property only in the component that keeps it, not one nested inside it, and an SVG stroke drawing in, a clip reveal and a loop's object position", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
-      document.body.insertAdjacentHTML("beforeend", `<div data-ouro="porthole"><div><span id="kept"></span></div></div><div data-ouro="badge"><span id="other"></span></div><svg><path id="stroke" d="M0 0L10 10"></path></svg><img id="sprite" alt="">`);
+      document.body.insertAdjacentHTML("beforeend", `<div data-ouro="porthole"><div><span id="kept"></span><div data-ouro="badge"><span id="nested"></span></div></div></div><div data-ouro="badge"><span id="other"></span></div><svg><path id="stroke" d="M0 0L10 10"></path></svg><img id="sprite" alt="">`);
       ouroFeel.watchMotion({ case: "allowed", allowed: { porthole: ["width"] } });
       const run = (selector, keyframes, timing = { duration: 200 }) => document.querySelector(selector).animate(keyframes, timing);
       run("#kept", [{ width: "10px" }, { width: "20px" }]);
       run("#kept", [{ height: "10px" }, { height: "20px" }]);
       run("#other", [{ width: "10px" }, { width: "20px" }]);
+      run("#nested", [{ width: "10px" }, { width: "20px" }]);
       run("#stroke", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
       run("#item", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
       run("#item", [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }]);
@@ -65,9 +66,10 @@ test("Feel motion allows a layout property only in a component that keeps it, an
       "div#item animated properties: strokeDashoffset",
       "img#sprite animated properties: objectPosition",
       "span#kept animated properties: height",
+      "span#nested animated properties: width",
       "span#other animated properties: width",
     ]);
-    assert.equal(result.measures.motionProperties, 4);
+    assert.equal(result.measures.motionProperties, 5);
   } finally { await page.close(); }
 });
 
@@ -86,10 +88,21 @@ test("Feel motion's layout allowances give each component the properties of the 
   const { join } = await import("node:path");
   const { scratchDir } = await import("./scratch.mjs");
   const root = scratchDir("feel-layout-allowed-");
-  mkdirSync(join(root, "scripts"));
-  mkdirSync(join(root, "registry/ouro/components/ouro"), { recursive: true });
-  writeFileSync(join(root, "scripts/layout-animation-allowed.json"), JSON.stringify({ "registry/ouro/lib/ouro/x.tsx": { "h-auto": "a reason" } }));
+  const write = (path, text) => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  const list = (entries) => write("scripts/layout-animation-allowed.json", JSON.stringify(entries));
+  write("registry/ouro/lib/ouro/panel.tsx", `export const panel = "transition-[height]";\nexport type Panel = string;\n`);
+  write("registry/ouro/components/ouro/runs/runs.tsx", `import { panel } from "@/registry/ouro/lib/ouro/panel";\nexport const Runs = () => <div data-ouro="runs" className={panel} />;\n`);
+  write("registry/ouro/components/ouro/typed/typed.tsx", `import type { Panel } from "@/registry/ouro/lib/ouro/panel";\nimport { type Panel as Same } from "@/registry/ouro/lib/ouro/panel";\nexport const Typed = (_: Panel, __: Same) => <div data-ouro="typed" />;\n`);
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "transition-[height]": "a reason" } });
+  assert.deepEqual(layoutAllowances(root), { runs: ["height"] }, "a type-only import keeps no animation");
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "h-auto": "a reason" } });
   assert.throws(() => layoutAllowances(root), /"h-auto" names no transition Feel can read\. Fix:/);
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "transition-[height]": "a reason" }, "registry/ouro/lib/ouro/lost.tsx": { "transition-[width]": "a reason" } });
+  write("registry/ouro/lib/ouro/lost.tsx", `export const lost = "transition-[width]";\n`);
+  assert.throws(() => layoutAllowances(root), /registry\/ouro\/lib\/ouro\/lost\.tsx keeps an animation no component's data-ouro root reaches/);
 });
 
 test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {

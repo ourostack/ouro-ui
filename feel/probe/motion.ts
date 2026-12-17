@@ -393,12 +393,12 @@ export function createMotionProbe(options: MotionOptions) {
         unmeasured.motionProperties = reason;
         if (reduced) unmeasured.motionReduced = reason;
       }
-      // A component keeps a property its own allowance names, anywhere inside it; an SVG stroke may draw in, a clip may
-      // reveal, and a loop that never ends may step a sprite's object position.
+      // The component that owns the element, the nearest `data-ouro` root, keeps a property its allowance names; another
+      // component nested inside it does not. An SVG stroke may draw in, a clip may reveal, and a loop that never ends may
+      // step a sprite's object position.
+      const owner = el.closest("[data-ouro]")?.getAttribute("data-ouro");
       const kept = (key: string) => {
-        for (let node: Element | null = el.closest("[data-ouro]"); node; node = node.parentElement?.closest("[data-ouro]") ?? null) {
-          if (options.allowed?.[node.getAttribute("data-ouro")!]?.includes(key)) return true;
-        }
+        if (owner && options.allowed?.[owner]?.includes(key)) return true;
         return (key === "strokeDashoffset" && el instanceof SVGElement) || key === "clipPath" ||
           (key === "objectPosition" && effect.getComputedTiming().iterations === Infinity);
       };

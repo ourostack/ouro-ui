@@ -24,7 +24,9 @@ export function layoutAllowances(root: string): Record<string, string[]> {
     if (found) return found;
     found = [];
     imports.set(file, found);
-    for (const [, path] of readFileSync(file, "utf8").matchAll(/from\s+["']@\/(registry\/ouro\/[^"']+)["']/g)) {
+    // A type-only import (`import type`, or braces of `type` names only) brings in no runtime code, and so no animation.
+    for (const [, kind, names, path] of readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s+(type\s+)?([^;]*?)\s*from\s+["']@\/(registry\/ouro\/[^"']+)["']/gm)) {
+      if (kind || /^\{[^}]*\}$/.test(names!) && names!.slice(1, -1).split(",").map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith("type "))) continue;
       const target = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"].map((suffix) => resolve(root, path + suffix)).find(isFile);
       if (target) found.push(target);
     }
@@ -43,13 +45,20 @@ export function layoutAllowances(root: string): Record<string, string[]> {
   };
   const components = join(root, "registry/ouro/components/ouro");
   const allowed: Record<string, string[]> = {};
+  const reached = new Set<string>();
   for (const folder of readdirSync(components, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
     const dir = join(components, folder.name);
     const runtime = readdirSync(dir).filter((file) => /\.tsx?$/.test(file) && !/\.(test|test-d|stories|spec)\.tsx?$/.test(file) && !/\.[a-z]+\.test\.tsx?$/.test(file)).map((file) => join(dir, file));
-    const properties = new Set([...reach(runtime)].flatMap((file) => kept.get(file) ?? []));
+    const files = [...reach(runtime)].filter((file) => kept.has(file));
+    const properties = new Set(files.flatMap((file) => kept.get(file)!));
     if (!properties.size) continue;
     const names = new Set(runtime.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/data-ouro"?\s*[=:]\s*"([a-z][a-z0-9-]*)"/g)].map(([, name]) => name!)));
     for (const name of names) allowed[name] = [...new Set([...(allowed[name] ?? []), ...properties])];
+    if (names.size) for (const file of files) reached.add(file);
+  }
+  for (const file of kept.keys()) {
+    const path = file.slice(resolve(root).length + 1);
+    if (!reached.has(file)) throw new Error(`scripts/layout-animation-allowed.json: ${path} keeps an animation no component's data-ouro root reaches, so Feel would judge it nowhere. Fix: remove the entry, or name the component's root with data-ouro.`);
   }
   return allowed;
 }
