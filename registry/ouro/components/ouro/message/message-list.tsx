@@ -2462,7 +2462,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // As in keepAnchor: hidden, the scroller's height and scroll range both read zero, so scrolling it "to the end" now
       // would scroll it to the top instead, and it would stay there once shown again.
       if (!laidOut(scroller)) return;
-      clearWheel();
       const height = content.offsetHeight;
       setFloor(height > scroller.clientHeight ? height : 0);
       toBottom();
