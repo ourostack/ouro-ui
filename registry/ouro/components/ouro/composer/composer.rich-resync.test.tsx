@@ -74,9 +74,9 @@ describe("Composer rich editor value read back as the same words", () => {
   it("puts the caret at the end when the app sets other words", async () => {
     const { root, editor } = await render(<Held draft={own} />);
     await caretAt(editor, 2);
-    await act(async () => root.render(<Held draft="a \\* b d!" />));
-    expect(editor.textContent).toBe("a * b d!");
-    expect([editor.selectionStart, editor.selectionEnd]).toEqual([8, 8]);
+    await act(async () => root.render(<Held draft="other **words**" />));
+    expect(editor.textContent).toBe("other words");
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([11, 11]);
   });
 
   it("puts the caret at the end when another conversation's draft reads as the same words", async () => {
