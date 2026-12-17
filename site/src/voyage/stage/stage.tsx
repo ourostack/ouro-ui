@@ -123,6 +123,15 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
     return rect.bottom <= 0 || rect.top >= viewHeight || rect.right <= 0 || rect.left >= viewWidth;
   };
 
+  // Mark client hydration before the pacing effect below runs so tests intercepting Stage's 500 ms beat
+  // can tell it apart from earlier 500 ms timers (such as Navbar's Safari sheet fallback).
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    element.setAttribute("data-stage-hydrated", "");
+    return () => element.removeAttribute("data-stage-hydrated");
+  }, []);
+
   // A screen too slow to swim the fish (frames over 100 ms apart, as on a machine drawing without its GPU) gets still water:
   // the speed goes to Stop, which its control shows, and Half or Full sets them swimming again. Moving fish there hold the
   // page between frames, so a press anywhere lands late. Judged once a visit, on the middle gap of a second of frames (so
@@ -286,13 +295,6 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
     // No toast: the line is the answer, said once, and nothing covers the bell or moves the page.
     afterPaint(() => write(line));
   });
-
-  useEffect(() => {
-    const element = root.current;
-    if (!element) return;
-    element.setAttribute("data-stage-hydrated", "");
-    return () => element.removeAttribute("data-stage-hydrated");
-  }, []);
 
   // The picture follows the controls once the press has painted (useAfterPaint), so no press waits
   // on the porthole's repaint.
