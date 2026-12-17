@@ -934,24 +934,33 @@ describe("Toolbar overflow", () => {
     host.style.display = "none";
     document.body.append(host);
     mounted.push(host);
+    // Observers report in the order they were made: this one, made before the row's, opens each delivery that reports the
+    // row shown, and one made after the row's closes it. A commit inside the row's report lands between the two, and the
+    // mutation records it makes are read in the checkpoint after the row's callback, while the delivery is still open.
+    let delivering = false;
+    const opens = new ResizeObserver(() => void (delivering = host.offsetHeight > 0));
+    opens.observe(host);
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />));
     await frames();
     const bar = host.querySelector<HTMLElement>('[data-ouro="toolbar"]')!;
-    // Made after the row's own observer, so it reports after it in the same delivery: the row has committed nothing by then.
-    const inReport = await new Promise<boolean>((done) => {
-      const after = new ResizeObserver(() => {
-        if (bar.getClientRects().length === 0) return;
-        after.disconnect();
-        done(bar.querySelector(":scope > [data-ouro-toolbar-more]") !== null);
-      });
-      after.observe(bar);
-      host.style.display = "";
+    const closes = new ResizeObserver(() => void (delivering = false));
+    closes.observe(bar);
+    const drawnInReport: boolean[] = [];
+    const watch = new MutationObserver((records) => {
+      if (records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.matches("[data-ouro-toolbar-more]")))) drawnInReport.push(delivering);
     });
-    expect(inReport, "More drawn inside the observer's delivery").toBe(false);
-    await frames();
-    expect(bar.querySelector(":scope > [data-ouro-toolbar-more]")).not.toBeNull();
+    watch.observe(bar, { childList: true });
+    try {
+      host.style.display = "";
+      await expect.poll(() => bar.querySelector(":scope > [data-ouro-toolbar-more]")).not.toBeNull();
+      expect(drawnInReport, "More drawn inside the observer's delivery").not.toContain(true);
+    } finally {
+      watch.disconnect();
+      opens.disconnect();
+      closes.disconnect();
+    }
   });
 
   it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
