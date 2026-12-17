@@ -2520,17 +2520,23 @@ describe("Resizable slide", () => {
 });
 
 describe("Resizable holdFirst", () => {
-  const settle = () =>
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+  // A ResizeObserver attached after render() delivers after Resizable's own observer has recorded the initial length.
+  const observed = (element: Element) =>
     act(
-      async () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-        ),
+      () =>
+        new Promise<void>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(element);
+        }),
     );
 
   it("keeps the first panel's width when the group narrows, and the second takes the change", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
     const [first, second] = widths(screen.panels) as [number, number];
     screen.host.style.width = "600px";
     await expect.poll(() => widths(screen.panels)).toEqual([first, second - 300]);
@@ -2539,7 +2545,7 @@ describe("Resizable holdFirst", () => {
 
   it("never paints the first panel at another width while the group resizes", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
     const first = widths(screen.panels)[0]!;
     const seen: number[] = [];
     new ResizeObserver((entries) => {
@@ -2565,7 +2571,7 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
     expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(false);
     screen.host.style.width = "400px";
     await expect.poll(() => screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
@@ -2594,7 +2600,7 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
     screen.host.style.width = "600px";
     await expect.poll(() => Math.abs(widths(screen.panels)[0]! - 180)).toBeLessThanOrEqual(5);
     await screen.unmount();
@@ -2609,11 +2615,10 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
     const before = widths(screen.panels)[0]!;
     await dragHandle(screen.handles[0]!, 60, 0);
     await expect.poll(() => widths(screen.panels)[0]!).toBeGreaterThan(before + 30);
-    await settle();
     const dragged = widths(screen.panels)[0]!;
     screen.host.style.width = "600px";
     await expect.poll(() => Math.abs(widths(screen.panels)[0]! - (dragged * 600) / 900)).toBeLessThanOrEqual(0.5);
@@ -2622,13 +2627,12 @@ describe("Resizable holdFirst", () => {
 
   it("holds the width a person dragged the first panel to, not the one it had before", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
     const [first, second] = widths(screen.panels) as [number, number];
     screen.host.style.width = "800px";
     await expect.poll(() => widths(screen.panels)).toEqual([first, second - 100]);
     await dragHandle(screen.handles[0]!, 50, 0);
     await expect.poll(() => widths(screen.panels)[0]!).toBeGreaterThan(first + 30);
-    await settle();
     const dragged = widths(screen.panels)[0]!;
     screen.host.style.width = "700px";
     await expect.poll(() => Math.abs(widths(screen.panels)[0]! - dragged)).toBeLessThanOrEqual(0.5);
