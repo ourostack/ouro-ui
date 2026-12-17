@@ -714,6 +714,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-fold-posture`,
 `lib-form-answer`,
 `lib-fragment-focus-script`,
+`lib-glide-timing`,
 `lib-halve`,
 `lib-hero-preload-script`,
 `lib-insert-text`,
