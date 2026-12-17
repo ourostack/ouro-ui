@@ -4424,7 +4424,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const scrolled = () => place(tops);
 
     sync(true);
-    keyboardMark.current = markItems;
+    keyboardMark.current = () => (cancelAnimationFrame(placing), markItems());
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
