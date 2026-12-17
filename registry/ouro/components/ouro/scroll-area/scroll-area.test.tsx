@@ -362,6 +362,19 @@ describe("ScrollArea", () => {
     expect(getComputedStyle(fits).maskImage).toBe("none");
   });
 
+  it("toggles no sideways marker on a scroll that leaves both edges as they were", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div style={{ width: 600, height: 40, flex: "none" }} /></ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    viewport.scrollLeft = 10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
+    viewport.scrollLeft = 20;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-start")).toBe("20px");
+    expect(toggles).not.toHaveBeenCalled();
+  });
+
   it("drops the fade once content that ran past the edge fits again", async () => {
     const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 600, height: 40, flex: "none" }} /></ScrollArea>);
     await expect.poll(() => getComputedStyle(viewport).maskImage).not.toBe("none");
