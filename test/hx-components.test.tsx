@@ -165,7 +165,7 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       description={String(c.props.description)}
       mediaSize={c.props.mediaSize as "icon"}
       actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
-      onSelect={c.id === "pressable-with-badge" ? () => {} : undefined}
+      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
     />
   ),
   "item-group": (c) => (
@@ -235,7 +235,7 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
     </Message>
   ),
   "message-list": (c) => (
-    <MessageList label={String(c.props.label)} hasOlder={c.props.hasOlder === true} first={c.props.hasOlder === true ? <button>Load older messages</button> : undefined}>
+    <MessageList label={String(c.props.label)} hasOlder={c.props.hasOlder === true}>
       {split(c.slots!.messages!).map((entry) => {
         const [key, rest] = entry.split(": ");
         const [name, time, text, mine] = rest!.split(" | ");
