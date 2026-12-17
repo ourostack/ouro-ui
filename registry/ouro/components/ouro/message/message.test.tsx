@@ -1,4 +1,4 @@
-import { createRef, Profiler, useState, type CSSProperties, type ReactNode } from "react";
+import { createRef, Profiler, startTransition, Suspense, use, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -2904,6 +2904,39 @@ describe("Message actions", () => {
     await userEvent.click(like());
     await userEvent.click(reply());
     expect(log).toEqual(["like second", "reply second"]);
+  });
+
+  it("a click reaches the displayed action while an update suspends, and the new handler once it commits", async () => {
+    const log: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let setTag!: (tag: string) => void;
+    const Gate = ({ tag }: { tag: string }): null => {
+      if (tag === "second") use(gate);
+      return null;
+    };
+    const Page = () => {
+      const [tag, set] = useState("first");
+      useEffect(() => void (setTag = set), [set]);
+      return (
+        <>
+          <Message variant="chat" role="assistant" name="Jonah Vale" actions={[{ key: "like", label: "Like", icon: "+", onClick: () => void log.push(`like ${tag}`) }]}>
+            Agenda
+          </Message>
+          <Suspense fallback={null}>
+            <Gate tag={tag} />
+          </Suspense>
+        </>
+      );
+    };
+    const { message } = await render(<Page />);
+    const like = () => barOf(message).querySelector<HTMLElement>('[data-ouro-message-action="like"]')!;
+    await act(async () => startTransition(() => setTag("second")));
+    await userEvent.click(like());
+    expect(log).toEqual(["like first"]);
+    await act(async () => release());
+    await userEvent.click(like());
+    expect(log).toEqual(["like first", "like second"]);
   });
 
   it("shows each action's shortcut in its tooltip and under its reaction in the menu, and gives it to screen readers", async () => {
