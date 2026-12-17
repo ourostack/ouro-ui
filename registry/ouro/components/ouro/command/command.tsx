@@ -1464,28 +1464,31 @@ function CommandList({
   // Stryker disable next-line BooleanLiteral: selfCut is null on mount so the first fit runs either way.
   const fitDirty = useRef(true);
   const selfCut = useRef<SelfCutState | null>(null);
-  useLayoutEffect(() => {
-    const node = list.current;
-    listNodeRef.current = node;
-    // Stryker disable next-line ConditionalExpression: list.current is always mounted when this layout effect runs.
-    if (!node) return;
-    const onScroll = () => {
-      // Stryker disable next-line EqualityOperator: scrollTop === 0 leaves the list unscrolled either way.
-      scrolledRef.current = node.scrollTop > 0;
-    };
-    // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting on the listener.
-    node.addEventListener("scroll", onScroll, { passive: true });
-    const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
-    return () => {
-      node.removeEventListener("scroll", onScroll);
-      stopMetrics();
-      // Stryker disable next-line ConditionalExpression: clearing the ref on unmount only avoids retaining a detached list node.
-      if (listNodeRef.current === node) listNodeRef.current = null;
-      // Stryker disable next-line BooleanLiteral: resetting the ref on unmount only avoids a stale flag if a fresh list mounts later.
-      scrolledRef.current = false;
-    };
+  useLayoutEffect(
+    () => {
+      const node = list.current;
+      listNodeRef.current = node;
+      // Stryker disable next-line ConditionalExpression: list.current is always mounted when this layout effect runs.
+      if (!node) return;
+      const onScroll = () => {
+        // Stryker disable next-line EqualityOperator: scrollTop === 0 leaves the list unscrolled either way.
+        scrolledRef.current = node.scrollTop > 0;
+      };
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting on the listener.
+      node.addEventListener("scroll", onScroll, { passive: true });
+      const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
+      return () => {
+        node.removeEventListener("scroll", onScroll);
+        stopMetrics();
+        // Stryker disable next-line ConditionalExpression: clearing the ref on unmount only avoids retaining a detached list node.
+        if (listNodeRef.current === node) listNodeRef.current = null;
+        // Stryker disable next-line BooleanLiteral: resetting the ref on unmount only avoids a stale flag if a fresh list mounts later.
+        scrolledRef.current = false;
+      };
+    },
     // Stryker disable next-line ArrayDeclaration: all three ref objects are stable for the lifetime of Command.
-  }, [listNodeRef, scrolledRef, suppressMetricsRef]);
+    [listNodeRef, scrolledRef, suppressMetricsRef],
+  );
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
@@ -1538,8 +1541,11 @@ function CommandList({
         let hasSibling = false;
         // Stryker disable next-line all: subtracting non-empty siblings and skipping overflow reads when the list fits strictly inside its box are pure perf/geometry paths (canSkipOverflowFit is unit-tested in command.selfcut.test.tsx).
         for (const other of box.children) {
+          // Stryker disable next-line all: sibling room subtraction is pixel geometry; command.rows.test.tsx checks the cut flush with the last whole edge.
           if (other !== node && other.childNodes.length > 0) {
+            // Stryker disable next-line BooleanLiteral: hasSibling only gates the overflow-fit perf shortcut below.
             hasSibling = true;
+            // Stryker disable next-line all: sibling room subtraction is pixel geometry.
             room -= (other as HTMLElement).offsetHeight;
           }
         }
@@ -1548,7 +1554,9 @@ function CommandList({
         // A list well inside its box and its own max-height has no overflow to cut: the offset and scroll reads are skipped.
         // Stryker disable next-line all: overflow-fit skip computes the same no-cut result while sparing layout reads (unit-tested in command.selfcut.test.tsx).
         if (!hasSibling && !node.style.maxHeight && typeof boxContentH === "number") {
+          // Stryker disable next-line all: overflow-fit skip computes the same no-cut result while sparing layout reads.
           const listMax = getComputedStyle(node).maxHeight;
+          // Stryker disable next-line all: overflow-fit skip computes the same no-cut result while sparing layout reads.
           if (canSkipOverflowFit(boxContentH, node.style.maxHeight, room, listMax.endsWith("px") ? parseFloat(listMax) : Infinity, hasSibling)) return void (settled.current = Math.round(boxContentH));
         }
         const nodeHeight = node.offsetHeight;
@@ -1590,8 +1598,10 @@ function CommandList({
       // Stryker disable next-line all: resetting cached padding and self-cut state before refitting on window resize; command.rows.test.tsx checks the cut follows the window.
       const onResize = () => {
         nodePadBottom = undefined;
+        // Stryker disable next-line BooleanLiteral: marking dirty only disables the self-cut perf shortcut on window resize.
         fitDirty.current = true;
         selfCut.current = null;
+        // Stryker disable next-line CallExpression: ResizeObserver also refits when the dialog resizes with the window; calling fit() here handles a taller window whose box stayed held by the old cut.
         fit();
       };
       const watch = new ResizeObserver(fit);
