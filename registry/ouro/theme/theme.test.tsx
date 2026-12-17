@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import ouroPlain from "./ouro-plain.css?inline";
@@ -753,6 +754,27 @@ describe("current, toggle, segment and option classes for plain markup", () => {
     expect(selected!.backgroundColor).toBe(color("accent"));
     expect(selected!.color).toBe(color("accent-foreground"));
     expect(other!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+});
+
+describe("arrival classes", () => {
+  it("fade an arrival in on the ease-out token, and with reduced motion only fade it, over the fast duration on that token", async () => {
+    const root = getComputedStyle(document.documentElement);
+    const easeOut = root.getPropertyValue("--ouro-ease-out").trim();
+    const read = (classes: string) => {
+      const style = getComputedStyle(mount(`<div class="${classes}"></div>`).firstElementChild!);
+      return { name: style.animationName, duration: parseDuration(style.animationDuration), easing: style.animationTimingFunction };
+    };
+    expect(read("ouro-arrive")).toEqual({ name: "ouro-composer-fade-in", duration: parseDuration(root.getPropertyValue("--ouro-duration-base")), easing: easeOut });
+    expect(read("ouro-arrive ouro-arrive-rise").name).toBe("ouro-queue-rise");
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const fast = parseDuration(root.getPropertyValue("--ouro-duration-fast"));
+      expect(read("ouro-arrive")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
+      expect(read("ouro-arrive ouro-arrive-rise")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 });
 

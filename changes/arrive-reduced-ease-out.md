@@ -1,0 +1,1 @@
+- An arrival that `.ouro-arrive` fades in (Alert, QueueDock, PreviewBar, PermissionPrompt, PlanApproval, ConversationFind, AttentionCard and PaneHeader) fades on `--ouro-ease-out` with reduced motion too, as an entry does, instead of on `ease`.
