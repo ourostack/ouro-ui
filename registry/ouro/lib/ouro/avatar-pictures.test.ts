@@ -134,4 +134,26 @@ describe("avatar pictures", () => {
     expect(isPictureKnown("trim-kept")).toBe(true);
     expect(isPictureKnown("trim-dropped")).toBe(false);
   });
+
+  it("reading a ready picture alone keeps it known after many others are remembered", async () => {
+    trimReadyPictures();
+    const image = await settledImage();
+    rememberPicture("ready-only", image);
+    for (let index = 0; index < KNOWN_PICTURES + 5; index++) {
+      rememberPicture(`churn-${index}`, image);
+      expect(isPictureReady("ready-only")).toBe(true);
+    }
+    expect(isPictureKnown("ready-only")).toBe(true);
+  });
+
+  it("trimming keeps a kept address known even when it is no longer ready", async () => {
+    trimReadyPictures();
+    const image = await settledImage();
+    rememberPicture("evicted-kept", image);
+    for (let index = 0; index < READY_PICTURES; index++) rememberPicture(`push-${index}`, image);
+    expect(isPictureReady("evicted-kept")).toBe(false);
+    trimReadyPictures(new Set(["evicted-kept"]));
+    expect(isPictureKnown("evicted-kept")).toBe(true);
+    expect(isPictureKnown("push-0")).toBe(false);
+  });
 });
