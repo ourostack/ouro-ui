@@ -825,9 +825,13 @@ export function Command(props: CommandProps): JSX.Element {
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
-  const [kept, setKept] = useState(false);
+  // One that mounts open, or opens before that transition commits, stays mounted in its own sync state so closing plays its exit.
+  const [deferred, setDeferred] = useState(false);
+  const [opened, setOpened] = useState(isOpenNow);
+  if (isOpenNow && !opened) setOpened(true);
   // Stryker disable next-line ArrayDeclaration: a list that changes never would still run this once.
-  useEffect(() => startTransition(() => setKept(true)), []);
+  useEffect(() => startTransition(() => setDeferred(true)), []);
+  const kept = deferred || opened;
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     // Stryker disable next-line ConditionalExpression,OptionalChaining: clearing a width that is already empty writes nothing new.
