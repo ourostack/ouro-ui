@@ -71,13 +71,13 @@ test("the Feel gate does not run for a change no story renders", async () => {
 });
 
 test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
-  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"]);
+  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.equal(stabilityWorkers, 3);
   assert.equal(fullShards, 12);
   assert.equal(storiesPerShard, 65);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips", "--gate", "splitContainerMotion", "--gate", "splitContentMotion",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
@@ -174,4 +174,21 @@ test("each gated motion component is a story file, named once and in order, and 
     assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
   }
   assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
+});
+
+test("the Feel gate scopes a narrow lib/ouro/ helper to its importing components and skips its unit test", async () => {
+  const plan = await feelGatePlan(["registry/ouro/lib/ouro/row-hover.ts"]);
+  assert.equal(plan.run, true);
+  assert.equal(plan.full, false);
+  assert.ok(plan.stories.includes("message"));
+  assert.ok(!plan.stories.includes("slider"));
+  assert.ok(plan.shards < fullShards, String(plan.shards));
+
+  const unit = await feelGatePlan(["registry/ouro/lib/ouro/row-hover.test.tsx"]);
+  assert.deepEqual([unit.run, unit.shards], [false, 0]);
+
+  for (const shared of ["registry/ouro/lib/ouro/cn.ts", "registry/ouro/lib/ouro/testing/act.ts", "registry/ouro/lib/ouro/env.d.ts"]) {
+    const full = await feelGatePlan([shared]);
+    assert.deepEqual([full.run, full.full, full.shards], [true, true, fullShards], shared);
+  }
 });

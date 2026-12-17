@@ -1,0 +1,566 @@
+/** Bounding box in CSS pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type SlidingIndicatorMeasure = "slidingIndicatorJumps";
+export type SlidingIndicatorPhase = "start" | "collapse" | "settle";
+
+/** One sampled animation frame of the sliding indicator. */
+export interface IndicatorFrameSample {
+  frame: number;
+  atMs: number;
+  /** Indicator bounding box on this frame, or null if unmounted/disconnected. */
+  box: Box | null;
+  /** Computed opacity (`0` if hidden/unmounted). */
+  opacity: number;
+  /** Whether the indicator is connected and visibly rendered (`display !== "none"`, `visibility !== "hidden"`). */
+  visible: boolean;
+}
+
+/** Complete transition observation of a sliding indicator moving from `fromItemBox` to `toItemBox`. */
+export interface SlidingIndicatorObservation {
+  /** Structural identifier for reports (never page text). */
+  id: string;
+  /** Source item bounding box (selected before the switch), or null if absent. */
+  fromItemBox: Box | null;
+  /** Target item bounding box (selected after the switch), or null if absent. */
+  toItemBox: Box | null;
+  /** Indicator bounding box at rest on the source item BEFORE triggering the switch. */
+  baselineIndicatorBox: Box | null;
+  /** Ordered frames captured right after triggering the switch through settle. */
+  frames: readonly IndicatorFrameSample[];
+  /** Whether `prefers-reduced-motion: reduce` was active during the transition. Defaults to `false`. */
+  reducedMotion?: boolean | undefined;
+  /** Optional explicit expected final indicator box; inferred from baseline insets on `fromItemBox` -> `toItemBox` when omitted. */
+  expectedEndBox?: Box | undefined;
+}
+
+/** Tuning thresholds for {@link judgeSlidingIndicator}. */
+export interface SlidingIndicatorOptions {
+  /** Minimum travel distance in CSS px between source and target to judge a slide. Defaults to `8`. */
+  minTravelPx?: number | undefined;
+  /** Maximum tolerated initial distance from baseline start position as a fraction of travel before flagging wrong-origin/jump. Defaults to `0.55`. */
+  maxStartJumpShare?: number | undefined;
+  /** Maximum tolerated backward displacement away from target on early frames in CSS px. Defaults to `4`. */
+  maxBacktrackPx?: number | undefined;
+  /** Minimum preserved fraction of `min(startDim, endDim)` for both width and height across every frame. Defaults to `0.5`. */
+  minSizeRatio?: number | undefined;
+  /** Minimum opacity across every frame to avoid visibility-drop collapse. Defaults to `0.1`. */
+  minOpacity?: number | undefined;
+  /** Maximum tolerated CSS px error between settled indicator box and expected target box. Defaults to `2.0`. */
+  maxSettleErrorPx?: number | undefined;
+  /** Maximum tolerated overshoot past the target along the slide axis as a share of travel. Defaults to `0.25`. */
+  maxOvershootShare?: number | undefined;
+}
+
+/** One detected start, collapse, or settle defect on a sliding indicator. */
+export interface SlidingIndicatorFinding {
+  measure: SlidingIndicatorMeasure;
+  target: string;
+  /** Transition phase where the defect occurred (`"start"`, `"collapse"`, or `"settle"`). */
+  phase: SlidingIndicatorPhase;
+  kind:
+    | "wrong-origin"
+    | "teleport"
+    | "width-collapse"
+    | "height-collapse"
+    | "visibility-drop"
+    | "misaligned"
+    | "unsettled"
+    | "overshoot";
+  measurements: Record<string, number>;
+}
+
+/** Diagnostic record when a sliding indicator transition could not be judged. */
+export interface SlidingIndicatorSkipped {
+  target: string;
+  reason: string;
+}
+
+/** Full result returned by {@link judgeSlidingIndicator}. */
+export interface SlidingIndicatorResult {
+  /** Per-measure finding counts; omitted when no valid transition was measured (never silently `0`). */
+  measures: Partial<Record<SlidingIndicatorMeasure, number>>;
+  unmeasured: Partial<Record<SlidingIndicatorMeasure, string>>;
+  findings: SlidingIndicatorFinding[];
+  measuredTransitions: number;
+  skipped: SlidingIndicatorSkipped[];
+}
+
+type ResolvedOptions = { [K in keyof SlidingIndicatorOptions]-?: NonNullable<SlidingIndicatorOptions[K]> };
+
+const DEFAULTS: ResolvedOptions = {
+  minTravelPx: 8,
+  maxStartJumpShare: 0.55,
+  maxBacktrackPx: 4,
+  minSizeRatio: 0.5,
+  minOpacity: 0.1,
+  maxSettleErrorPx: 2.0,
+  maxOvershootShare: 0.25,
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+const centerOf = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+// Predicts the expected settled indicator box on `toItem` by preserving the baseline indicator's insets from `fromItem`
+// along the active axes (handles full-bleed thumbs, inset pills, bottom underlines, and vertical side bars alike).
+function inferExpectedEndBox(fromItem: Box, toItem: Box, baseline: Box): Box {
+  const dxCenter = Math.abs(centerOf(toItem).x - centerOf(fromItem).x);
+  const dyCenter = Math.abs(centerOf(toItem).y - centerOf(fromItem).y);
+  const horizontal = dxCenter >= dyCenter;
+
+  const insetLeft = baseline.x - fromItem.x;
+  const insetRight = fromItem.x + fromItem.width - (baseline.x + baseline.width);
+  const insetTop = baseline.y - fromItem.y;
+  const insetBottom = fromItem.y + fromItem.height - (baseline.y + baseline.height);
+
+  if (horizontal) {
+    const width = Math.max(1, toItem.width - insetLeft - insetRight);
+    return { x: toItem.x + insetLeft, y: toItem.y + insetTop, width, height: baseline.height };
+  }
+  const height = Math.max(1, toItem.height - insetTop - insetBottom);
+  return { x: toItem.x + insetLeft, y: toItem.y + insetTop, width: baseline.width, height };
+}
+
+/**
+ * Judges sliding active-indicator transitions (tabs underlines, segmented-control thumbs, nav pills) under one plural
+ * measure, `slidingIndicatorJumps`, with `phase` (`"start" | "collapse" | "settle"`) and `kind` in every finding:
+ * - `start`: starts from the wrong origin (e.g. `(0, 0)` or backtracking away from target) or teleports with zero
+ *   intermediate frames under normal motion (`prefers-reduced-motion: reduce` permits immediate landing).
+ * - `collapse`: width collapse, height collapse, or visibility/opacity drop on any sampled frame.
+ * - `settle`: fails to settle cleanly on the predicted target box, remains unsettled at window end, or overshoots.
+ *
+ * Missing-data and positive-visibility controls omit unmeasured transitions from `measures` rather than reporting `0`.
+ */
+export function judgeSlidingIndicator(
+  observations: readonly SlidingIndicatorObservation[],
+  userOptions: SlidingIndicatorOptions = {},
+): SlidingIndicatorResult {
+  const options: ResolvedOptions = {
+    minTravelPx: userOptions.minTravelPx ?? DEFAULTS.minTravelPx,
+    maxStartJumpShare: userOptions.maxStartJumpShare ?? DEFAULTS.maxStartJumpShare,
+    maxBacktrackPx: userOptions.maxBacktrackPx ?? DEFAULTS.maxBacktrackPx,
+    minSizeRatio: userOptions.minSizeRatio ?? DEFAULTS.minSizeRatio,
+    minOpacity: userOptions.minOpacity ?? DEFAULTS.minOpacity,
+    maxSettleErrorPx: userOptions.maxSettleErrorPx ?? DEFAULTS.maxSettleErrorPx,
+    maxOvershootShare: userOptions.maxOvershootShare ?? DEFAULTS.maxOvershootShare,
+  };
+
+  const findings: SlidingIndicatorFinding[] = [];
+  const skipped: SlidingIndicatorSkipped[] = [];
+  let measuredTransitions = 0;
+
+  if (!observations || observations.length === 0) {
+    const reason = "no sliding-indicator observations provided";
+    return {
+      measures: {},
+      unmeasured: { slidingIndicatorJumps: reason },
+      findings,
+      measuredTransitions,
+      skipped,
+    };
+  }
+
+  for (const obs of observations) {
+    if (!obs.fromItemBox || obs.fromItemBox.width <= 0 || obs.fromItemBox.height <= 0) {
+      skipped.push({ target: obs.id, reason: "source item is missing or not visible" });
+      continue;
+    }
+    if (!obs.toItemBox || obs.toItemBox.width <= 0 || obs.toItemBox.height <= 0) {
+      skipped.push({ target: obs.id, reason: "target item is missing or not visible" });
+      continue;
+    }
+    if (!obs.baselineIndicatorBox || obs.baselineIndicatorBox.width <= 0 || obs.baselineIndicatorBox.height <= 0) {
+      skipped.push({ target: obs.id, reason: "baseline indicator is missing or not visible on source item" });
+      continue;
+    }
+    if (obs.frames.length < 2) {
+      skipped.push({ target: obs.id, reason: "insufficient transition frames sampled (< 2)" });
+      continue;
+    }
+
+    const startBox = obs.baselineIndicatorBox;
+    const expectedEnd = obs.expectedEndBox ?? inferExpectedEndBox(obs.fromItemBox, obs.toItemBox, startBox);
+    const startCenter = centerOf(startBox);
+    const endCenter = centerOf(expectedEnd);
+    const vx = endCenter.x - startCenter.x;
+    const vy = endCenter.y - startCenter.y;
+    const travelPx = Math.hypot(vx, vy);
+
+    if (travelPx < options.minTravelPx) {
+      skipped.push({
+        target: obs.id,
+        reason: `travel distance ${round2(travelPx)}px is below minimum ${options.minTravelPx}px`,
+      });
+      continue;
+    }
+
+    measuredTransitions++;
+    const ux = vx / travelPx;
+    const uy = vy / travelPx;
+    const projectAlong = (box: Box) => {
+      const c = centerOf(box);
+      return (c.x - startCenter.x) * ux + (c.y - startCenter.y) * uy;
+    };
+    const projectPerp = (box: Box) => {
+      const c = centerOf(box);
+      return Math.abs(-(c.x - startCenter.x) * uy + (c.y - startCenter.y) * ux);
+    };
+
+    const reduced = obs.reducedMotion === true;
+
+    // 1. Mid-flight non-collapse check (applies in BOTH normal and reduced motion).
+    const minExpectedWidth = Math.max(2, Math.min(startBox.width, expectedEnd.width) * options.minSizeRatio);
+    const minExpectedHeight = Math.max(1, Math.min(startBox.height, expectedEnd.height) * options.minSizeRatio);
+    let reportedCollapse = false;
+
+    for (const sample of obs.frames) {
+      if (!sample.visible || !sample.box || sample.opacity < options.minOpacity) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "collapse",
+          kind: "visibility-drop",
+          measurements: { frame: sample.frame, atMs: round2(sample.atMs), opacity: round2(sample.opacity) },
+        });
+        reportedCollapse = true;
+        break;
+      }
+      if (sample.box.width < minExpectedWidth) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "collapse",
+          kind: "width-collapse",
+          measurements: {
+            frame: sample.frame,
+            atMs: round2(sample.atMs),
+            widthPx: round2(sample.box.width),
+            minExpectedWidthPx: round2(minExpectedWidth),
+          },
+        });
+        reportedCollapse = true;
+        break;
+      }
+      if (sample.box.height < minExpectedHeight) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "collapse",
+          kind: "height-collapse",
+          measurements: {
+            frame: sample.frame,
+            atMs: round2(sample.atMs),
+            heightPx: round2(sample.box.height),
+            minExpectedHeightPx: round2(minExpectedHeight),
+          },
+        });
+        reportedCollapse = true;
+        break;
+      }
+    }
+
+    const visibleFrames = obs.frames.filter(
+      (sample): sample is IndicatorFrameSample & { box: Box } =>
+        sample.visible && sample.box !== null && sample.opacity >= options.minOpacity,
+    );
+    if (visibleFrames.length === 0) {
+      if (!reportedCollapse) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "collapse",
+          kind: "visibility-drop",
+          measurements: { frame: 0, atMs: 0, opacity: 0 },
+        });
+      }
+      continue;
+    }
+
+    // 2. Start check: starts near source item A without backtracking to (0,0) or teleporting under normal motion.
+    const projections = visibleFrames.map((sample) => ({
+      sample,
+      along: projectAlong(sample.box),
+      perp: projectPerp(sample.box),
+    }));
+
+    const minAlong = Math.min(...projections.map((p) => p.along));
+    const maxPerp = Math.max(...projections.map((p) => p.perp));
+    const firstMoved = projections.find((p) => Math.abs(p.along) > 1 || p.perp > 1);
+
+    if (minAlong < -options.maxBacktrackPx || maxPerp > Math.max(options.maxBacktrackPx * 2, Math.min(startBox.height, startBox.width))) {
+      const worst = projections.reduce((a, b) => (b.along < a.along ? b : a));
+      findings.push({
+        measure: "slidingIndicatorJumps",
+        target: obs.id,
+        phase: "start",
+        kind: "wrong-origin",
+        measurements: {
+          minAlongPx: round2(minAlong),
+          maxPerpPx: round2(maxPerp),
+          travelPx: round2(travelPx),
+          frame: worst.sample.frame,
+          atMs: round2(worst.sample.atMs),
+        },
+      });
+    } else if (!reduced) {
+      const intermediateFrames = projections.filter(
+        (p) => p.along > Math.max(1.5, travelPx * 0.03) && p.along < travelPx - Math.max(1.5, travelPx * 0.03),
+      );
+      const firstShare = firstMoved ? firstMoved.along / travelPx : 0;
+      if (intermediateFrames.length === 0 && projections.some((p) => Math.abs(p.along - travelPx) <= options.maxSettleErrorPx + 2)) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "start",
+          kind: "teleport",
+          measurements: {
+            travelPx: round2(travelPx),
+            firstMoveShare: round2(firstShare),
+            sampledFrames: visibleFrames.length,
+          },
+        });
+      } else if (firstMoved && firstShare > options.maxStartJumpShare && intermediateFrames.length < 2) {
+        findings.push({
+          measure: "slidingIndicatorJumps",
+          target: obs.id,
+          phase: "start",
+          kind: "wrong-origin",
+          measurements: {
+            travelPx: round2(travelPx),
+            firstMovePx: round2(firstMoved.along),
+            firstMoveShare: round2(firstShare),
+            frame: firstMoved.sample.frame,
+          },
+        });
+      }
+    }
+
+    // 3. Settle check: lands cleanly on expected target box, stops moving, and does not excessively overshoot.
+    const last = visibleFrames[visibleFrames.length - 1]!;
+    const prev = visibleFrames.length >= 2 ? visibleFrames[visibleFrames.length - 2]! : last;
+    const tailMove = Math.max(
+      Math.abs(last.box.x - prev.box.x),
+      Math.abs(last.box.y - prev.box.y),
+      Math.abs(last.box.width - prev.box.width),
+      Math.abs(last.box.height - prev.box.height),
+    );
+    const maxAlong = Math.max(...projections.map((p) => p.along));
+    const overshootPx = maxAlong - travelPx;
+    const maxOvershootPx = Math.max(6, travelPx * options.maxOvershootShare);
+
+    const settleErrX = Math.abs(last.box.x - expectedEnd.x);
+    const settleErrY = Math.abs(last.box.y - expectedEnd.y);
+    const settleErrW = Math.abs(last.box.width - expectedEnd.width);
+    const settleErrH = Math.abs(last.box.height - expectedEnd.height);
+    const maxSettleErr = Math.max(settleErrX, settleErrY, settleErrW, settleErrH);
+
+    if (tailMove > 0.5) {
+      findings.push({
+        measure: "slidingIndicatorJumps",
+        target: obs.id,
+        phase: "settle",
+        kind: "unsettled",
+        measurements: {
+          tailMovePx: round2(tailMove),
+          maxSettleErrorPx: round2(maxSettleErr),
+          lastFrame: last.frame,
+          lastAtMs: round2(last.atMs),
+        },
+      });
+    } else if (maxSettleErr > options.maxSettleErrorPx) {
+      findings.push({
+        measure: "slidingIndicatorJumps",
+        target: obs.id,
+        phase: "settle",
+        kind: "misaligned",
+        measurements: {
+          errXPx: round2(settleErrX),
+          errYPx: round2(settleErrY),
+          errWidthPx: round2(settleErrW),
+          errHeightPx: round2(settleErrH),
+          maxSettleErrorPx: round2(maxSettleErr),
+          expectedX: round2(expectedEnd.x),
+          actualX: round2(last.box.x),
+          expectedWidth: round2(expectedEnd.width),
+          actualWidth: round2(last.box.width),
+        },
+      });
+    } else if (overshootPx > maxOvershootPx) {
+      findings.push({
+        measure: "slidingIndicatorJumps",
+        target: obs.id,
+        phase: "settle",
+        kind: "overshoot",
+        measurements: {
+          overshootPx: round2(overshootPx),
+          maxAllowedOvershootPx: round2(maxOvershootPx),
+          travelPx: round2(travelPx),
+        },
+      });
+    }
+  }
+
+  if (measuredTransitions === 0) {
+    const reason = skipped[0]?.reason ?? "no valid sliding-indicator transitions measured";
+    return {
+      measures: {},
+      unmeasured: { slidingIndicatorJumps: reason },
+      findings,
+      measuredTransitions,
+      skipped,
+    };
+  }
+
+  return {
+    measures: {
+      slidingIndicatorJumps: findings.length,
+    },
+    unmeasured: {},
+    findings,
+    measuredTransitions,
+    skipped,
+  };
+}
+
+/** Minimal structural Playwright-like page interface for live browser probing without extra dependencies. */
+export interface SlidingIndicatorPage {
+  click(selector: string): Promise<void>;
+  evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
+}
+
+/** Selector specification for probing a sliding indicator transition on a live browser page. */
+export interface SlidingIndicatorProbeSpec {
+  id: string;
+  /** Selector for the initially selected item. */
+  fromItemSelector: string;
+  /** Selector for the target item to click/activate. */
+  toItemSelector: string;
+  /** Selector for the sliding indicator / thumb / underline element. */
+  indicatorSelector: string;
+  /** Maximum milliseconds to sample frames until settled. Defaults to `700`. */
+  maxSampleMs?: number | undefined;
+}
+
+/**
+ * Captures baseline geometry, clicks `toItemSelector`, and samples every animation frame of the sliding indicator
+ * until settled (or `maxSampleMs`), returning an observation ready for {@link judgeSlidingIndicator}.
+ */
+export async function probeSlidingIndicatorOnPage(
+  page: SlidingIndicatorPage,
+  spec: SlidingIndicatorProbeSpec,
+): Promise<SlidingIndicatorObservation> {
+  const maxSampleMs = spec.maxSampleMs ?? 700;
+
+  const baseline = await page.evaluate(
+    ({ fromSel, toSel, indSel }) => {
+      const boxOf = (sel: string) => {
+        const el = globalThis.document.querySelector(sel);
+        if (!el) return null;
+        const s = globalThis.getComputedStyle(el);
+        if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0) return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+      };
+      const reducedMotion =
+        typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      return {
+        fromItemBox: boxOf(fromSel),
+        toItemBox: boxOf(toSel),
+        baselineIndicatorBox: boxOf(indSel),
+        reducedMotion,
+      };
+    },
+    { fromSel: spec.fromItemSelector, toSel: spec.toItemSelector, indSel: spec.indicatorSelector },
+  );
+
+  if (!baseline.fromItemBox || !baseline.toItemBox || !baseline.baselineIndicatorBox) {
+    return {
+      id: spec.id,
+      fromItemBox: baseline.fromItemBox,
+      toItemBox: baseline.toItemBox,
+      baselineIndicatorBox: baseline.baselineIndicatorBox,
+      frames: [],
+      reducedMotion: baseline.reducedMotion,
+    };
+  }
+
+  // Start the rAF recorder BEFORE clicking so frame 1 after the click is never missed on fast transitions.
+  const samplingPromise = page.evaluate(
+    ({ indSel, maxMs }) =>
+      new Promise<IndicatorFrameSample[]>((resolve) => {
+        const frames: IndicatorFrameSample[] = [];
+        const start = globalThis.performance.now();
+        let frame = 0;
+        let movedOnce = false;
+        let stillCount = 0;
+        let prevBox: Box | null = null;
+        const step = () => {
+          const now = globalThis.performance.now() - start;
+          const el = globalThis.document.querySelector(indSel);
+          let box: Box | null = null;
+          let opacity = 0;
+          let visible = false;
+          if (el && el.isConnected) {
+            let op = 1;
+            let hidden = false;
+            for (let node: Element | null = el; node; node = node.parentElement) {
+              const s = globalThis.getComputedStyle(node);
+              if (s.display === "none" || s.visibility === "hidden") {
+                hidden = true;
+                break;
+              }
+              op *= Number(s.opacity);
+            }
+            const r = el.getBoundingClientRect();
+            opacity = hidden ? 0 : op;
+            visible = !hidden && opacity > 0;
+            box = { x: r.x, y: r.y, width: r.width, height: r.height };
+          }
+          frames.push({ frame: frame++, atMs: now, box, opacity, visible });
+          if (prevBox && box) {
+            const delta = Math.max(
+              Math.abs(box.x - prevBox.x),
+              Math.abs(box.y - prevBox.y),
+              Math.abs(box.width - prevBox.width),
+              Math.abs(box.height - prevBox.height),
+            );
+            if (delta > 0.25) {
+              movedOnce = true;
+              stillCount = 0;
+            } else if (movedOnce) {
+              stillCount++;
+            }
+          }
+          prevBox = box;
+          const running =
+            el && typeof el.getAnimations === "function"
+              ? el.getAnimations().some((anim) => anim.playState === "running")
+              : false;
+          if ((movedOnce && !running && stillCount >= 3 && now >= 80) || now >= maxMs) {
+            resolve(frames);
+            return;
+          }
+          globalThis.requestAnimationFrame(step);
+        };
+        globalThis.requestAnimationFrame(step);
+      }),
+    { indSel: spec.indicatorSelector, maxMs: maxSampleMs },
+  );
+
+  await page.click(spec.toItemSelector);
+  const frames = await samplingPromise;
+
+  return {
+    id: spec.id,
+    fromItemBox: baseline.fromItemBox,
+    toItemBox: baseline.toItemBox,
+    baselineIndicatorBox: baseline.baselineIndicatorBox,
+    frames,
+    reducedMotion: baseline.reducedMotion,
+  };
+}

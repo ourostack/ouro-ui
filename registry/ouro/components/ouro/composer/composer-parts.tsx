@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { bindRichControl, drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -676,6 +676,59 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 }
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
+
+/**
+ * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
+ * @internal
+ */
+function isPlainAsciiInsert(payload: string): boolean {
+  if (payload.length !== 1) return false;
+  const code = payload.charCodeAt(0);
+  return code >= 0x20 && code < 0x7f;
+}
+
+/**
+ * Whether the character before the caret can finish a Markdown shortcut: a trigger of an inline one, or a space after the
+ * start of a block one. The checks Lexical's own update listener makes (a collapsed selection in a text node the update
+ * changed) are left to it.
+ * @internal
+ */
+function mayTriggerMarkdownShortcut(editorState: EditorState, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
+  return editorState.read(() => {
+    const selection = $getSelection();
+    return $isRangeSelection(selection) && endsMarkdownShortcut(selection, triggers, blockStarts);
+  });
+}
+
+function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
+  const text = anchor.getNode().getTextContent();
+  const last = text.charAt(anchor.offset - 1);
+  return triggers.has(last) || (last === " " && blockStarts.some((start) => start.test(text)));
+}
+
+/**
+ * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
+ * @internal
+ */
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[]): () => void {
+  // A text-match transformer with no trigger adds undefined, which no typed character is.
+  const triggers = new Set<string | undefined>();
+  const blockStarts: RegExp[] = [];
+  for (const t of reading) {
+    if (t.type === "text-format") triggers.add(t.tag.slice(-1));
+    else if (t.type === "text-match") triggers.add(t.trigger);
+    else blockStarts.push(t.type === "element" ? t.regExp : t.regExpStart);
+  }
+  const listen: LexicalEditor["registerUpdateListener"] = (listener) =>
+    editor.registerUpdateListener((payload) => {
+      if (mayTriggerMarkdownShortcut(payload.editorState, triggers, blockStarts)) listener(payload);
+    });
+  // registerMarkdownShortcuts reads only methods off the editor it is given (hasNode, isComposing, update and the two
+  // register functions), each bound to the editor itself so the shortcuts' updates run on it.
+  const gated = new Proxy(editor, { get: (target, prop) => (prop === "registerUpdateListener" ? listen : Reflect.get(target, prop).bind(target)) });
+  return registerMarkdownShortcuts(gated, reading);
+}
+
 // Fast path when every block is a plain ParagraphNode of unformatted TextNodes with no Markdown syntax: plain text and
 // Markdown (and their character offsets) are identical, avoiding $convertToMarkdownString and scratch discrete updates.
 function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
@@ -1160,11 +1213,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       if (!inMarkdown.current) lastPlain = { state: key[0] as EditorState, value: last.read.value };
       return last.read;
     };
-    Object.defineProperties(root, {
-      value: { configurable: true, get: readValue },
-      selectionStart: { configurable: true, get: () => read().start },
-      selectionEnd: { configurable: true, get: () => read().end },
-    });
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
     placeRef.current = place;
@@ -1177,12 +1225,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: the caret is placed in the same task either way, so only when it is drawn differs
       editor.update(() => $selectText(at, at), { discrete: true });
     };
-    Object.assign(root, {
-      setSelectionRange: (start: number, end: number) => {
+    const unbindControl = bindRichControl(root, {
+      readValue,
+      readSelection: read,
+      setSelectionRange: (_root, start: number, end: number) => {
         const [from, to] = [place(start), place(end)];
         editor.update(() => $selectText(from, to), { discrete: true });
       },
-      setRangeText: (text: string, start: number, end: number) => {
+      setRangeText: (_root, text: string, start: number, end: number) => {
         if (inMarkdown.current) {
           if (root.getAttribute("contenteditable") !== "true") return;
           putMarkdown(text, start, end);
@@ -1236,7 +1286,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
-      registerMarkdownShortcuts(editor, reading),
+      registerFastMarkdownShortcuts(editor, reading),
       // A selectionchange gives the caret the format of the text it sits in, unless it comes within 200 ms of the editor placing the caret with a format of its own. A loaded page reports it later, and the plain caret a typed-out **bold** leaves at the bold's end turned bold, taking the next words with it (ourostack/ouro-ui#6054). So a selectionchange that leaves the selection where it was keeps its format, however late it comes.
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
@@ -1268,10 +1318,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           // native event instead, and is left to Lexical's own insertion, which this line's test covers.
           const selection = $getSelection();
           if (typeof payload !== "string" || !$isRangeSelection(selection)) return false;
-          const normalized = normalizeLineBreaks(payload);
-          const hasEmoji = emoji.current ? splitEmojiText(normalized, emoji.current).some((part) => typeof part !== "string") : false;
+          const plainAscii = isPlainAsciiInsert(payload);
+          const normalized = plainAscii ? payload : normalizeLineBreaks(payload);
+          const hasEmoji = !plainAscii && emoji.current ? splitEmojiText(normalized, emoji.current).some((part) => typeof part !== "string") : false;
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
-          if (!hasEmoji && !normalized.includes("\n")) {
+          if (plainAscii || (!hasEmoji && !normalized.includes("\n"))) {
             // The first letter fits on an empty box: keep Lexical's selection update without measuring every ancestor to scroll it.
             if (held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
             return false;
@@ -1433,6 +1484,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       made.forEach((src) => URL.revokeObjectURL(src));
       // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
       editor.setRootElement(null);
+      unbindControl();
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
