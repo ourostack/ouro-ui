@@ -102,7 +102,7 @@ describe("ReactionBar glide", () => {
     const before = buttons().length;
     await act(async () => root!.render(<Bar late />));
     expect(buttons()).toHaveLength(before + 1);
-    expect(buttons().at(-1)!.textContent).toContain("1");
+    expect(buttons().some((button) => button.dataset.glide === ":star")).toBe(true);
   });
 
   it("carries a button that wraps to another row across the row's height, from where it was", async () => {
