@@ -66,9 +66,13 @@ function Closing(props: Partial<Parameters<typeof Resizable>[0]>) {
 /** Drags a handle's center by (dx, dy) with a real mouse, once a spring back from an earlier drag has settled and the handle is back on its seat. */
 async function dragHandle(handle: HTMLElement, dx: number, dy: number) {
   await expect.poll(() => handle.hasAttribute("data-ouro-settling")).toBe(false);
-  const rect = handle.getBoundingClientRect();
-  const x = rect.left + rect.width / 2;
-  const y = rect.top + rect.height / 2;
+  const centre = () => {
+    const rect = handle.getBoundingClientRect();
+    return [rect.left + rect.width / 2, rect.top + rect.height / 2] as const;
+  };
+  // A press before the first layout lands on whatever sits under the handle's old seat.
+  await expect.poll(() => handle.contains(document.elementFromPoint(...centre()))).toBe(true);
+  const [x, y] = centre();
   await commands.drag({ from: [x, y], to: [x + dx, y + dy], steps: 8, durationMs: 160 });
 }
 
