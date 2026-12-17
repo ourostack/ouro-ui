@@ -180,7 +180,14 @@ export const reconcileDuplicateTails = (maps, labels) => {
 /** Where a file's statements and branch arms went unhit, as `line:column`, since a line can read covered while one of its statements or arms is not. */
 const unreachedPlaces = ({ s, statementMap, b, branchMap }) => [
   ...Object.keys(s).filter((id) => s[id] === 0).map((id) => `statement ${statementMap[id].start.line}:${statementMap[id].start.column}`),
-  ...Object.keys(b).flatMap((id) => b[id].flatMap((hits, arm) => (hits === 0 ? [`${branchMap[id].type} arm ${arm} ${branchMap[id].locations[arm].start.line}:${branchMap[id].locations[arm].start.column}`] : []))),
+  ...Object.keys(b).flatMap((id) =>
+    b[id].flatMap((hits, arm) => {
+      if (hits !== 0) return [];
+      // An implicit else has no coordinates of its own, so it takes its branch's.
+      const at = [branchMap[id].locations[arm], branchMap[id].loc].find((place) => Number.isInteger(place?.start?.line));
+      return [`${branchMap[id].type} arm ${arm} ${at ? `${at.start.line}:${at.start.column}` : "?"}${at === branchMap[id].locations[arm] ? "" : " (branch)"}`];
+    }),
+  ),
 ];
 
 /**

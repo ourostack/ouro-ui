@@ -47,6 +47,13 @@ test("with labels, a shard whose map lacks a short file is left out of its by-sh
 });
 
 /** Issue #3082's actual recurrence on main at bc4201c: a shard reporting 0% of its own share of a file was named as 62% short alongside the genuinely doubled shard, because merging had mutated the clean shard's own map in place. */
+test("an implicit else, whose arm has no coordinates, is named at its branch's location", async () => {
+  const shard = map("/a.ts", { s: [1, 1], f: [1], b: [1, 0] });
+  shard["/a.ts"].branchMap[0].locations[1] = { start: { line: undefined, column: undefined }, end: { line: undefined, column: undefined } };
+  const merged = await mergeCoverage([shard]);
+  assert.deepEqual(merged.short[0].places, ["if arm 1 2:0 (branch)"]);
+});
+
 test("merging a shard that covers a statement into one that doesn't must not change the other's own share", async () => {
   const merged = await mergeCoverage([map("/a.ts", { s: [0, 0] }), map("/a.ts", { s: [0, 1] })], ["clean", "covers-one"]);
   assert.deepEqual(merged.short, [
