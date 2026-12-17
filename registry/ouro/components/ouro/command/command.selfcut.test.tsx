@@ -14,6 +14,7 @@ describe("shouldSkipSelfCutFit", () => {
     expect(shouldSkipSelfCutFit(true, false, null, "120px", 800, 400)).toBe(false);
     expect(shouldSkipSelfCutFit(true, false, cut, "90px", 800, 400)).toBe(false);
     expect(shouldSkipSelfCutFit(true, false, cut, "120px", 700, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, cut, "120px", 800, 400.5)).toBe(false);
     expect(shouldSkipSelfCutFit(true, false, cut, "120px", 800, 401)).toBe(false);
   });
 

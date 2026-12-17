@@ -1956,6 +1956,28 @@ describe("Command server search", () => {
     expect(list.style.minHeight).toBe("");
   });
 
+  it("cancels the trailing busy release timer when a fresh search starts before it expires", async () => {
+    const jump = (loading: boolean) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
+    );
+    await render(jump(true));
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => roots[0]!.render(jump(false)));
+      await act(async () => vi.advanceTimersByTime(200));
+      await act(async () => roots[0]!.render(jump(true)));
+      await act(async () => roots[0]!.render(jump(false)));
+      await act(async () => vi.advanceTimersByTime(150));
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(list.hasAttribute("aria-busy")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command

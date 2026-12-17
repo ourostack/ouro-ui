@@ -340,7 +340,15 @@ function shouldSkipSelfCutFit(
  * @internal
  */
 function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
-  return !currentCut && !hasSibling && typeof boxContentH === "number" && boxContentH > 0 && Number.isFinite(room) && boxContentH + 1 < Math.min(room, nodeMax);
+  return (
+    !currentCut &&
+    !hasSibling &&
+    // Stryker disable next-line ConditionalExpression: narrows number | undefined for TypeScript; undefined > 0 is already false at runtime.
+    typeof boxContentH === "number" &&
+    boxContentH > 0 &&
+    Number.isFinite(room) &&
+    boxContentH + 1 < Math.min(room, nodeMax)
+  );
 }
 
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */

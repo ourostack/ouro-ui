@@ -857,6 +857,7 @@ export function Command(props: CommandProps): JSX.Element {
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
   const listNodeRef = useRef<HTMLDivElement | null>(null);
+  // Stryker disable next-line BooleanLiteral: listScrolled only gates the no-op scrollTop = 0 write on unscrolled keystrokes.
   const listScrolled = useRef(false);
 
   const run = (item: CommandItem) => {
@@ -1351,7 +1352,7 @@ function KeepHighlight({
   useLayoutEffect(() => {
     const want = heldRef.current;
     if (idle || want.query !== query) return;
-    // Stryker disable next-line ConditionalExpression,StringLiteral: listNodeRef points inside the command element; the closest fallback handles an unmounted list.
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: listNodeRef points inside the command element; the closest fallback handles an unmounted list.
     const container = listNodeRef.current ?? mark.current!.closest('[data-ouro="command"]')!;
     const first = container.querySelector<HTMLElement>("[data-ouro-command-value]");
     if (!first) return;
@@ -1471,16 +1472,19 @@ function CommandList({
       // Stryker disable next-line ConditionalExpression: list.current is always mounted when this layout effect runs.
       if (!node) return;
       const onScroll = () => {
-        // Stryker disable next-line EqualityOperator: scrollTop === 0 leaves the list unscrolled either way.
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: scrolledRef only gates a no-op scrollTop = 0 write on unscrolled keystrokes.
         scrolledRef.current = node.scrollTop > 0;
       };
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting on the listener.
       node.addEventListener("scroll", onScroll, { passive: true });
       const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
+      // Stryker disable next-line ArrowFunction,BlockStatement: unmount cleanup only detaches listeners, restores property descriptors, and clears refs on a removed list node.
       return () => {
+        // Stryker disable next-line StringLiteral,CallExpression: unmount cleanup on a detached list node changes nothing observable.
         node.removeEventListener("scroll", onScroll);
+        // Stryker disable next-line CallExpression: restoring own-property metric descriptors on unmount only frees memory on a detached list node.
         stopMetrics();
-        // Stryker disable next-line ConditionalExpression: clearing the ref on unmount only avoids retaining a detached list node.
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: clearing the ref on unmount only avoids retaining a detached list node.
         if (listNodeRef.current === node) listNodeRef.current = null;
         // Stryker disable next-line BooleanLiteral: resetting the ref on unmount only avoids a stale flag if a fresh list mounts later.
         scrolledRef.current = false;
