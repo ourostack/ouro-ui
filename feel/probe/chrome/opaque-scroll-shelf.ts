@@ -26,6 +26,15 @@ const MAX_PILL_WIDTH_SHARE = 0.85;
 const MAX_PILL_TOP_INSET = 40;
 const MIN_PILL_RADIUS_SHARE = 0.35;
 const RULE_MAX_HEIGHT = 4;
+const VEIL_EDGE_INSETS = [2, 16];
+const VEIL_X_SHARES = [0.15, 0.5, 0.85];
+const MIN_VEIL_HEIGHT = 8;
+const MAX_VEIL_SHARE = 0.5;
+const MIN_BACKING_WIDTH_SHARE = 0.9;
+const BACKING_EDGE_SLACK = 2;
+const FADE_SOLID_ALPHA = 204;
+const FADE_CLEAR_ALPHA = 26;
+const OVERLAY_LAYER = 'dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"]';
 
 const ALLOW_RULES = ["opaque-scroll-shelf", "opaqueScrollShelf"] as const;
 
@@ -226,19 +235,27 @@ function resolveOpaqueStrip(candidate: Element, parseColor: (raw: string) => Rgb
   return resolveOpaqueStrip(onlyChild, parseColor, depth + 1);
 }
 
-function hasBottomSeparatorInside(container: Element, bg: Rgba, parseColor: (raw: string) => Rgba | null): boolean {
+type Edge = "top" | "bottom";
+type Side = "Top" | "Bottom";
+
+// The side of a shelf that faces its scroller: a shelf above meets it with its bottom, a shelf below with its top.
+function facing(edge: Edge): { shelf: Side; scroller: Side } {
+  return edge === "top" ? { shelf: "Bottom", scroller: "Top" } : { shelf: "Top", scroller: "Bottom" };
+}
+
+function hasSeparatorInside(container: Element, side: Side, bg: Rgba, parseColor: (raw: string) => Rgba | null): boolean {
   const containerRect = container.getBoundingClientRect();
   for (const child of container.children) {
     if (!visible(child)) continue;
     const childRect = child.getBoundingClientRect();
-    if (Math.abs(childRect.bottom - containerRect.bottom) > 2) continue;
+    if (Math.abs(side === "Bottom" ? childRect.bottom - containerRect.bottom : childRect.top - containerRect.top) > 2) continue;
     if (childRect.height <= RULE_MAX_HEIGHT && childRect.width >= containerRect.width * 0.5) {
       if (isHorizontalRule(child, containerRect.width, bg, parseColor)) return true;
     }
     if (childRect.width >= containerRect.width * 0.9 && childRect.height >= containerRect.height * 0.9) {
       if (
         backdropBlurPx(child) >= MIN_SEPARATOR_BLUR_PX ||
-        hasVisibleBorder(child, "Bottom", bg, parseColor) ||
+        hasVisibleBorder(child, side, bg, parseColor) ||
         hasSeparatorShadow(child, bg, parseColor)
       ) {
         return true;
@@ -252,20 +269,22 @@ function hasVisualSeparator(
   strip: Element,
   candidate: Element,
   scroller: Element,
-  pane: Element,
+  paneElement: Element,
   parent: Element,
+  edge: Edge,
   bg: Rgba,
   parseColor: (raw: string) => Rgba | null,
 ): boolean {
-  for (const top of [strip, candidate]) {
-    if (backdropBlurPx(top) >= MIN_SEPARATOR_BLUR_PX) return true;
-    if (hasVisibleBorder(top, "Bottom", bg, parseColor)) return true;
-    if (hasSeparatorShadow(top, bg, parseColor)) return true;
-    if (hasBottomSeparatorInside(top, bg, parseColor)) return true;
+  const sides = facing(edge);
+  for (const shelf of [strip, candidate]) {
+    if (backdropBlurPx(shelf) >= MIN_SEPARATOR_BLUR_PX) return true;
+    if (hasVisibleBorder(shelf, sides.shelf, bg, parseColor)) return true;
+    if (hasSeparatorShadow(shelf, bg, parseColor)) return true;
+    if (hasSeparatorInside(shelf, sides.shelf, bg, parseColor)) return true;
   }
-  for (const bottom of [scroller, pane]) {
-    if (hasVisibleBorder(bottom, "Top", bg, parseColor)) return true;
-    if (hasSeparatorShadow(bottom, bg, parseColor)) return true;
+  for (const pane of [scroller, paneElement]) {
+    if (hasVisibleBorder(pane, sides.scroller, bg, parseColor)) return true;
+    if (hasSeparatorShadow(pane, bg, parseColor)) return true;
   }
   return hasMaskFade(scroller, parent);
 }
@@ -317,14 +336,16 @@ function hasPaneContentBesideHeader(header: Element, pane: Element): boolean {
 
 type PrecedingShelf = { element: Element } | { separated: true } | null;
 
-function precedingFlowShelf(
+function adjacentFlowShelf(
   pane: Element,
+  edge: Edge,
   scrollerWidth: number,
   bg: Rgba | null,
   parseColor: (raw: string) => Rgba | null,
   stopOnRule: boolean,
 ): PrecedingShelf {
-  for (let sib = pane.previousElementSibling; sib; sib = sib.previousElementSibling) {
+  const step = (node: Element) => (edge === "top" ? node.previousElementSibling : node.nextElementSibling);
+  for (let sib = step(pane); sib; sib = step(sib)) {
     if (!visible(sib) || !isFlowElement(sib)) continue;
     if (bg !== null && isHorizontalRule(sib, scrollerWidth, bg, parseColor)) {
       if (stopOnRule) return { separated: true };
@@ -339,56 +360,154 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function isScroller(element: Element): boolean {
+  if (!visible(element) || element.matches("input, textarea, select")) return false;
+  if (!["auto", "scroll", "overlay"].includes(getComputedStyle(element).overflowY)) return false;
+  if (element.scrollHeight <= element.clientHeight + 1) return false;
+  const rect = element.getBoundingClientRect();
+  return rect.width >= MIN_PANE_WIDTH && rect.height >= MIN_PANE_HEIGHT;
+}
+
+interface Port {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+// The part of a scroller its content scrolls through: its padding box less any scrollbar.
+function scrollport(scroller: Element): Port {
+  if (scroller === document.scrollingElement) {
+    const width = document.documentElement.clientWidth;
+    const height = window.innerHeight;
+    return { left: 0, top: 0, right: width, bottom: height, width, height };
+  }
+  const rect = scroller.getBoundingClientRect();
+  const left = rect.left + scroller.clientLeft;
+  const top = rect.top + scroller.clientTop;
+  return { left, top, right: left + scroller.clientWidth, bottom: top + scroller.clientHeight, width: scroller.clientWidth, height: scroller.clientHeight };
+}
+
+const COLOR_TOKEN = /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|\btransparent\b|#[0-9a-f]{3,8}\b/gi;
+
+// A gradient that fades from a near-solid color to clear: a wash over whatever scrolls beneath it.
+function isWashFade(image: string, parseColor: (raw: string) => Rgba | null): boolean {
+  if (!/gradient\(/i.test(image)) return false;
+  let solid = false;
+  let clear = false;
+  for (const match of image.matchAll(COLOR_TOKEN)) {
+    const color = parseColor(match[0]);
+    if (color === null) continue;
+    if (color.a >= FADE_SOLID_ALPHA) solid = true;
+    if (color.a <= FADE_CLEAR_ALPHA) clear = true;
+  }
+  return solid && clear;
+}
+
+type VeilPaint = "opaque" | "fade";
+
+function veilPaint(node: Element, parseColor: (raw: string) => Rgba | null): VeilPaint | null {
+  const opacity = effectiveOpacity(node);
+  if (opacity < 0.1) return null;
+  const layers = [getComputedStyle(node), getComputedStyle(node, "::before"), getComputedStyle(node, "::after")];
+  for (const [index, style] of layers.entries()) {
+    if (index > 0 && (style.content === "none" || style.content === "normal" || style.display === "none")) continue;
+    if (isWashFade(style.backgroundImage, parseColor)) return "fade";
+  }
+  if (opacity < 0.9) return null;
+  for (const [index, style] of layers.entries()) {
+    if (index > 0 && (style.content === "none" || style.content === "normal" || style.display === "none")) continue;
+    // Frosted glass lets what scrolls beneath show through; only a solid fill hides it.
+    if (isOpaque(parseColor(style.backgroundColor))) return "opaque";
+  }
+  return null;
+}
+
+function staysPut(element: Element): boolean {
+  return /^(fixed|sticky)$/.test(getComputedStyle(element).position);
+}
+
+// What sits over a scroller at a point, from the top: each element that paints above its content and does not scroll with
+// it, up to the first piece of content. Hit testing reads paint order; pointer events are forced on for that one read, so a
+// veil that lets clicks through (a pointer-events: none fade) is still found.
+function coveringChains(scroller: Element, x: number, y: number): Element[][] {
+  const chains: Element[][] = [];
+  for (const hit of document.elementsFromPoint(x, y)) {
+    if (hit === scroller || hit.contains(scroller)) break;
+    const chain: Element[] = [];
+    if (scroller.contains(hit)) {
+      let root: Element | null = null;
+      for (let node: Element | null = hit; node && node !== scroller; node = node.parentElement) {
+        chain.push(node);
+        if (staysPut(node)) root = node;
+      }
+      if (root === null) break;
+      chain.length = chain.indexOf(root) + 1;
+    } else {
+      for (let node: Element | null = hit; node && !node.contains(scroller); node = node.parentElement) chain.push(node);
+    }
+    if (chain.some((node) => node.matches(OVERLAY_LAYER))) break;
+    chains.push(chain);
+  }
+  return chains;
+}
+
+function holdsControl(element: Element): boolean {
+  return element.querySelector('button, textarea, input, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]') !== null;
+}
+
 export function opaqueScrollShelf(): ChromeFinding[] {
   const parseColor = createColorParser();
   const byCandidate = new Map<Element, { strip: Element; related: Element; measurements: Record<string, number> }>();
   const allElements = [...document.querySelectorAll("body *")];
 
-  // Signature A: an opaque shelf directly above a vertically scrollable pane with matching background and no visual separator.
+  // Signature A: an opaque shelf directly above or below a vertically scrollable pane with matching background and no
+  // visual separator, so scrolled content ends in a hard cut against it.
   for (const scroller of allElements) {
-    if (!visible(scroller) || scroller.matches("input, textarea, select")) continue;
-    const style = getComputedStyle(scroller);
-    if (!["auto", "scroll", "overlay"].includes(style.overflowY)) continue;
-    if (scroller.scrollHeight <= scroller.clientHeight + 1) continue;
+    if (!isScroller(scroller)) continue;
     const scrollerRect = scroller.getBoundingClientRect();
-    if (scrollerRect.width < MIN_PANE_WIDTH || scrollerRect.height < MIN_PANE_HEIGHT) continue;
     if (allowed(scroller, ...ALLOW_RULES)) continue;
 
     const paneBg = resolvedBackground(scroller, parseColor);
-    for (let pane: Element | null = scroller; pane && pane !== document.body && pane.parentElement; pane = pane.parentElement) {
-      const paneRect = pane.getBoundingClientRect();
-      if (Math.abs(paneRect.top - scrollerRect.top) > 2) break;
-      const parent = pane.parentElement;
-      const prev = precedingFlowShelf(pane, scrollerRect.width, paneBg, parseColor, true);
-      if (prev && "separated" in prev) break;
-      const candidate = prev?.element ?? null;
-      if (!candidate) continue;
-      if (allowed(candidate, ...ALLOW_RULES)) continue;
-      const candidateRect = candidate.getBoundingClientRect();
-      const gapY = scrollerRect.top - candidateRect.bottom;
-      if (gapY < -2 || gapY > MAX_VERTICAL_GAP) continue;
-      if (candidateRect.height < MIN_SHELF_HEIGHT || candidateRect.height > MAX_SHELF_HEIGHT) continue;
-      if (!spansWidth(candidateRect, scrollerRect)) continue;
-      const strip = resolveOpaqueStrip(candidate, parseColor);
-      if (!strip || allowed(strip, ...ALLOW_RULES)) continue;
-      const stripBg = parseColor(getComputedStyle(strip).backgroundColor);
-      if (stripBg === null || !isOpaque(stripBg) || !colorsMatch(stripBg, paneBg)) continue;
-      if (hasVisualSeparator(strip, candidate, scroller, pane, parent, paneBg, parseColor)) continue;
+    for (const edge of ["top", "bottom"] as const) {
+      for (let pane: Element | null = scroller; pane && pane !== document.body && pane.parentElement; pane = pane.parentElement) {
+        const paneRect = pane.getBoundingClientRect();
+        if (Math.abs(edge === "top" ? paneRect.top - scrollerRect.top : paneRect.bottom - scrollerRect.bottom) > 2) break;
+        const parent = pane.parentElement;
+        const next = adjacentFlowShelf(pane, edge, scrollerRect.width, paneBg, parseColor, true);
+        if (next && "separated" in next) break;
+        const candidate = next?.element ?? null;
+        if (!candidate) continue;
+        if (allowed(candidate, ...ALLOW_RULES)) continue;
+        const candidateRect = candidate.getBoundingClientRect();
+        const gapY = edge === "top" ? scrollerRect.top - candidateRect.bottom : candidateRect.top - scrollerRect.bottom;
+        if (gapY < -2 || gapY > MAX_VERTICAL_GAP) continue;
+        if (candidateRect.height < MIN_SHELF_HEIGHT || candidateRect.height > MAX_SHELF_HEIGHT) continue;
+        if (!spansWidth(candidateRect, scrollerRect)) continue;
+        const strip = resolveOpaqueStrip(candidate, parseColor);
+        if (!strip || allowed(strip, ...ALLOW_RULES)) continue;
+        const stripBg = parseColor(getComputedStyle(strip).backgroundColor);
+        if (stripBg === null || !isOpaque(stripBg) || !colorsMatch(stripBg, paneBg)) continue;
+        if (hasVisualSeparator(strip, candidate, scroller, pane, parent, edge, paneBg, parseColor)) continue;
 
-      if (!byCandidate.has(candidate)) {
-        byCandidate.set(candidate, {
-          strip,
-          related: scroller,
-          measurements: {
-            opaqueShelf: 1,
-            pushedFloatingPills: 0,
-            shelfHeight: round1(candidateRect.height),
-            widthRatio: Math.round((horizontalOverlap(candidateRect, scrollerRect) / scrollerRect.width) * 100) / 100,
-            gap: round1(gapY),
-          },
-        });
+        if (!byCandidate.has(candidate)) {
+          byCandidate.set(candidate, {
+            strip,
+            related: scroller,
+            measurements: {
+              opaqueShelf: 1,
+              pushedFloatingPills: 0,
+              bottomEdge: edge === "bottom" ? 1 : 0,
+              shelfHeight: round1(candidateRect.height),
+              widthRatio: Math.round((horizontalOverlap(candidateRect, scrollerRect) / scrollerRect.width) * 100) / 100,
+              gap: round1(gapY),
+            },
+          });
+        }
+        break;
       }
-      break;
     }
   }
 
@@ -415,7 +534,7 @@ export function opaqueScrollShelf(): ChromeFinding[] {
       if (pillTopOffset < -2 || pillTopOffset > MAX_PILL_TOP_INSET) continue;
 
       const paneBg = resolvedBackground(pane, parseColor);
-      const prev = precedingFlowShelf(pane, paneRect.width, paneBg, parseColor, false);
+      const prev = adjacentFlowShelf(pane, "top", paneRect.width, paneBg, parseColor, false);
       const candidate = prev && "element" in prev ? prev.element : null;
       if (!candidate || allowed(candidate, ...ALLOW_RULES)) continue;
       const candidateRect = candidate.getBoundingClientRect();
@@ -444,6 +563,75 @@ export function opaqueScrollShelf(): ChromeFinding[] {
       }
       break;
     }
+  }
+
+  // Signature C: a layer that stays put over a scroller's top or bottom edge and hides what scrolls beneath it, either a
+  // solid strip that reaches the edge across the scroller's width (the backing behind a floating composer or status card) or
+  // a fade from solid to clear. A card that floats with clear margins, frosted glass and overlays are left alone.
+  const forceHits = document.createElement("style");
+  forceHits.dataset["ouroFeelInternal"] = "hit-test";
+  forceHits.textContent = "*, *::before, *::after { pointer-events: auto !important; }";
+  const veils = new Map<Element, { scroller: Element; edges: Set<Edge>; paint: VeilPaint }>();
+  document.head.append(forceHits);
+  try {
+    const scrollers = allElements.filter(isScroller);
+    const root = document.scrollingElement;
+    if (root && root.scrollHeight > window.innerHeight + 1) scrollers.push(root);
+    for (const scroller of scrollers) {
+      if (allowed(scroller, ...ALLOW_RULES)) continue;
+      const port = scrollport(scroller);
+      for (const edge of ["top", "bottom"] as const) {
+        for (const inset of VEIL_EDGE_INSETS) {
+          const y = edge === "top" ? port.top + inset : port.bottom - inset;
+          for (const share of VEIL_X_SHARES) {
+            for (const chain of coveringChains(scroller, port.left + port.width * share, y)) {
+              for (const node of chain) {
+                if (veils.has(node)) {
+                  veils.get(node)!.edges.add(edge);
+                  break;
+                }
+                if (allowed(node, ...ALLOW_RULES)) break;
+                const rect = node.getBoundingClientRect();
+                const width = horizontalOverlap(rect, port as DOMRect);
+                const height = Math.min(rect.bottom, port.bottom) - Math.max(rect.top, port.top);
+                if (height < MIN_VEIL_HEIGHT || height > port.height * MAX_VEIL_SHARE) continue;
+                const paint = veilPaint(node, parseColor);
+                if (paint === "fade" && width >= port.width * MIN_WIDTH_SHARE) {
+                  veils.set(node, { scroller, edges: new Set([edge]), paint });
+                  break;
+                }
+                const reachesEdge = edge === "top" ? rect.top <= port.top + BACKING_EDGE_SLACK : rect.bottom >= port.bottom - BACKING_EDGE_SLACK;
+                if (paint === "opaque" && reachesEdge && width >= port.width * MIN_BACKING_WIDTH_SHARE) {
+                  veils.set(node, { scroller, edges: new Set([edge]), paint });
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    forceHits.remove();
+  }
+  for (const [veil, { scroller, edges, paint }] of veils) {
+    if (byCandidate.has(veil)) continue;
+    const rect = veil.getBoundingClientRect();
+    const port = scrollport(scroller);
+    byCandidate.set(veil, {
+      strip: veil,
+      related: scroller,
+      measurements: {
+        opaqueShelf: 0,
+        pushedFloatingPills: 0,
+        opaqueVeil: paint === "opaque" ? 1 : 0,
+        fadeVeil: paint === "fade" ? 1 : 0,
+        backsControl: paint === "opaque" && holdsControl(veil) ? 1 : 0,
+        bottomEdge: edges.has("bottom") ? 1 : 0,
+        shelfHeight: round1(Math.min(rect.bottom, port.bottom) - Math.max(rect.top, port.top)),
+        widthRatio: Math.round((horizontalOverlap(rect, port as DOMRect) / port.width) * 100) / 100,
+      },
+    });
   }
 
   return [...byCandidate.values()].map(({ strip, related, measurements }) => finding(strip, measurements, related));

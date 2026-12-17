@@ -1099,6 +1099,24 @@ describe("Avatar presence", () => {
     expect(glyphDrawn("busy").some(Boolean)).toBe(false);
   });
 
+  it("draws the offline cross and the out of office arrow at every size, so a small ring never reads as an empty checkbox", async () => {
+    const { host } = await render(
+      <>
+        {sizes.map((size) => (
+          <Avatar key={`offline-${size}`} name="Ana Lind" size={size} presence="offline" presenceLabel="Offline" />
+        ))}
+        {sizes.map((size) => (
+          <Avatar key={`out-${size}`} name="Ben Ito" size={size} presence="out-of-office" presenceLabel="Out of office" />
+        ))}
+      </>,
+    );
+    const avatars = [...host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')];
+    expect(avatars).toHaveLength(sizes.length * 2);
+    for (const avatar of avatars) {
+      expect(avatar.querySelectorAll("[data-ouro-avatar-presence] path:not([data-ouro-presence-shape])")).toHaveLength(1);
+    }
+  });
+
   it("bites the dot out of the avatar's surface, so a non-plain background shows through the gap", async () => {
     for (const dir of ["ltr", "rtl"] as const) {
       const { host } = await render(
@@ -1243,6 +1261,35 @@ describe("Avatar presence", () => {
     expect(getComputedStyle(away!).fill).not.toBe(token("warning"));
     // A different state's dot, and the general warning tone itself, are untouched by that override.
     expect(getComputedStyle(busy!).fill).toBe(token("destructive"));
+  });
+
+  it("draws the filled dot and ring as four cubic squircle curves rather than a segmented polygon, so WebKit paints both layers alike", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" presence="available" presenceLabel="Available" />
+        <Avatar name="Ben Ito" presence="offline" presenceLabel="Offline" />
+      </>,
+    );
+    const shapes = [...host.querySelectorAll<SVGPathElement>("[data-ouro-presence-shape]")];
+    expect(shapes).toHaveLength(2);
+    for (const [index, shape] of shapes.entries()) {
+      const d = shape.getAttribute("d") ?? "";
+      // Four cubic Bézier quarters, no straight-line polygon segments whose rasterizer can switch between layers.
+      expect(d.match(/C/g)).toHaveLength(4);
+      expect(d).not.toContain("L");
+      // Every point sampled along the path lies on |x - 8|^4 + |y - 8|^4 = r^4 within 0.05 viewBox units.
+      const radius = index === 0 ? 8 : 7;
+      const total = shape.getTotalLength();
+      expect(total).toBeGreaterThan(radius * 6);
+      for (let step = 0; step < 32; step++) {
+        const pt = shape.getPointAtLength((total * step) / 32);
+        const dx = pt.x - 8;
+        const dy = pt.y - 8;
+        const radial = Math.hypot(dx, dy);
+        const exact = radius * radial * Math.pow(dx ** 4 + dy ** 4, -0.25);
+        expect(Math.abs(radial - exact)).toBeLessThan(0.05);
+      }
+    }
   });
 
   it("refuses a human presence indicator on an agent in server HTML", () => {

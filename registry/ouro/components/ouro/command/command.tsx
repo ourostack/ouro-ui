@@ -32,6 +32,7 @@ import {
   DialogViewport,
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
+  bindCommandSearchFocus,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -49,6 +50,8 @@ import {
   commandSheetListClass,
   commandSheetSearchClass,
   fairShare,
+  guardInputScrollMetrics,
+  guardUnscrolledListMetrics,
   matchesQuery,
   queryMatch,
   queryRanges,
@@ -443,6 +446,7 @@ function toGroups(entries: readonly CommandEntry[]): Group[] {
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
 
 // Muted, but mixed toward the text so it keeps its contrast on the highlighted row.
+const HIDDEN_STYLE = { display: "none" } as const;
 const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /** Sets the palette's width to its width now, so it neither grows nor shrinks while it is open; it still narrows with the screen. */
@@ -646,7 +650,7 @@ export function Command(props: CommandProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
   // A sheet once its code is here, and while open, the form the palette opened with (sheet-loader.ts).
-  const { sheet: sheetCode, asSheet, waiting } = useLatchedSheet(useSheetPresentation("auto"), isOpenNow);
+  const { sheet: sheetCode, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation("auto"), isOpenNow);
   const SheetFrame = sheetCode?.SheetFrame;
   // Stryker disable next-line ConditionalExpression: asSheet is true only once the sheet's module is here (useLatchedSheet), so SheetFrame is too; the check narrows its type.
   const sheet = asSheet && SheetFrame !== undefined;
@@ -671,6 +675,19 @@ export function Command(props: CommandProps): JSX.Element {
   const triggerRef = useRef<HTMLElement>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Layout reads that Base UI makes on a keystroke are answered with 0 while these are set, so typing forces no layout.
+  const suppressInputMetrics = useRef(false);
+  const suppressListMetrics = useRef(false);
+  // Stryker disable next-line ArrayDeclaration: the callbacks read only refs and module functions, so re-creating them each render binds the same way.
+  const setSearchRef = useCallback((el: HTMLDivElement | null) => bindCommandSearchFocus(el!), []);
+  const setSearchInputRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      searchInputRef.current = el;
+      return guardInputScrollMetrics(el!, suppressInputMetrics);
+    },
+    // Stryker disable next-line ArrayDeclaration: the callback reads only refs and module functions, so re-creating it each render binds the same way.
+    [],
+  );
   // The dialog fits the commands it opens with, from 32rem to 40rem, and then keeps that width while it is open: taken as
   // it mounts with its rows, so filtering or a server's answer never moves the input or the rows sideways.
   const holdOnOpen = useCallback(
@@ -798,10 +815,13 @@ export function Command(props: CommandProps): JSX.Element {
   // Never after a touch or pen tap, which opens the palette focused on itself, so no software keyboard pops up.
   useLayoutEffect(() => {
     if (!isOpenNow || lastInput() === "touch" || lastInput() === "pen") return;
+    // A palette kept mounted has its search on the page already: focused here, in the commit that opens it, with no scroll.
+    // A search that is hidden takes no focus, and the microtask below tries again.
+    searchInputRef.current?.focus({ preventScroll: true });
     // Base UI shows the palette in the commit just after this one, which a microtask comes after: still in the task of
     // the key that opened it, before any later key. A palette shut again by then has no search to focus, or a hidden one.
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
-    queueMicrotask(() => searchInputRef.current?.focus());
+    queueMicrotask(() => searchInputRef.current?.focus({ preventScroll: true }));
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
@@ -845,16 +865,22 @@ export function Command(props: CommandProps): JSX.Element {
   const [chip, setChip] = useState(0);
   // Whether a chip holds focus: the chip is then the one highlight, whether the keyboard or the pointer put it there.
   const [chipActive, setChipActive] = useState(false);
-  const showRecents = recents !== undefined && recents.length > 0 && query === "";
+  const hasRecents = recents !== undefined && recents.length > 0;
+  const showRecents = hasRecents && query === "";
+  // Stryker disable next-line StringLiteral: with no chips the key is only compared with itself, so any text that is not a label list reads the same.
+  const recentsKey = hasRecents ? recents.map((recent) => recent.label).join("\0") : "";
+  const shareRecentsRef = useRef<(() => void) | null>(null);
   const hasOptions = useMemo(() => ranked.some((group) => group.items.length > 0), [ranked]);
-  const setRecentsRef = useCallback((row: HTMLDivElement) => {
+  const [setRecentsRef] = useState(() => (row: HTMLDivElement) => {
     chipsContainer.current = row;
     const share = () => {
+      // A row hidden while something is typed has no width to share; it is shared again when it shows.
+      if (row.hidden) return;
       const nodes = [...row.querySelectorAll<HTMLElement>(`[${RECENT_PART_ATTR}="${RECENT_PART}"]`)];
-      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
-      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const style = getComputedStyle(row);
       const room = row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - parseFloat(style.columnGap) * (nodes.length - 1);
+      // Stryker disable next-line ConditionalExpression: clearing a max width that is empty writes nothing new.
+      for (const node of nodes) if (node.style.maxWidth) node.style.maxWidth = "";
       const cap = fairShare(nodes.map((node) => node.offsetWidth), room);
       // Stryker disable next-line StringLiteral: the max widths were cleared above, so a value CSS rejects leaves them empty as well.
       const next = Number.isFinite(cap) ? `${Math.floor(cap)}px` : "";
@@ -863,13 +889,21 @@ export function Command(props: CommandProps): JSX.Element {
     };
     const observer = new ResizeObserver(share);
     observer.observe(row);
+    // Observing the row again reports it again, which shares the room out for the chips drawn since.
+    shareRecentsRef.current = () => {
+      observer.unobserve(row);
+      observer.observe(row);
+    };
     // Stryker disable next-line BlockStatement,ArrowFunction: a leftover observer on a removed row only calls share on a detached node, which a test cannot see.
     return () => {
       observer.disconnect();
+      shareRecentsRef.current = null;
       chipsContainer.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: the row's observer is renewed when the recents change, so it reads the chips they draw.
-  }, [recents]); // eslint-disable-line react-hooks/exhaustive-deps -- re-shares the chips when the recents change
+  });
+  useLayoutEffect(() => {
+    if (isOpenNow) shareRecentsRef.current?.();
+  }, [isOpenNow, recentsKey]);
   const enterChips = (event: KeyboardEvent<HTMLElement>) => {
     if (!showRecents || event.key !== "ArrowDown") return;
     // A row the pointer highlighted is walked from, not skipped for the chips.
@@ -913,6 +947,10 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
+        suppressListMetrics.current = true;
+        queueMicrotask(() => {
+          suppressListMetrics.current = false;
+        });
         setQuery(next);
         if (onQueryChange) search(next);
       }}
@@ -921,21 +959,39 @@ export function Command(props: CommandProps): JSX.Element {
         data-ouro="command"
         ref={inSheet ? sizePhone : undefined}
         // Stryker disable next-line ConditionalExpression,StringLiteral: the stylesheet reads only that the attribute is present, and the chips' own mark carries the visible state.
-        data-chips-active={chipActive ? "" : undefined}
+        data-chips-active={showRecents && chipActive ? "" : undefined}
         className="group/command flex min-h-0 flex-1 flex-col"
       >
-        <div data-ouro-command-search="" onKeyDownCapture={enterChips} className={inSheet ? commandSheetSearchClass : commandSearchClass}>
+        <div
+          ref={setSearchRef}
+          data-ouro-command-search=""
+          onKeyDownCapture={(event) => {
+            enterChips(event);
+            // The input measures its overflow on every key but End; the flag lasts until the key's handlers have run.
+            // Stryker disable next-line ConditionalExpression: a key from another element sets the flag, and the row's own key handler clears it before the input could measure.
+            suppressInputMetrics.current = event.target === searchInputRef.current && event.key !== "End";
+          }}
+          onKeyDown={() => {
+            suppressInputMetrics.current = false;
+          }}
+          onKeyUp={() => {
+            suppressInputMetrics.current = false;
+          }}
+          className={inSheet ? commandSheetSearchClass : commandSearchClass}
+        >
           <SearchIcon />
-          <Autocomplete.Input ref={searchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
+          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
             {announcement === "on" ? loadingLabel : ""}
           </span>
         </div>
-        {showRecents && (
+        {hasRecents && (
           <div
             ref={setRecentsRef}
+            hidden={!showRecents}
+            style={showRecents ? undefined : HIDDEN_STYLE}
             data-slot="command-recents"
             data-ouro-command-recents=""
             data-has-options={hasOptions ? "" : undefined}
@@ -948,13 +1004,13 @@ export function Command(props: CommandProps): JSX.Element {
               <button
                 key={`${recent.label}-${index}`}
                 type="button"
-                tabIndex={index === chip ? 0 : -1}
+                tabIndex={showRecents && index === chip ? 0 : -1}
                 data-slot="command-recent"
                 data-ouro-control="command"
                 data-ouro-part="recent"
                 className={commandRecentClass}
                 // Stryker disable next-line StringLiteral: the stylesheet reads only that the attribute is present.
-                data-highlighted={chipActive && index === chip ? "" : undefined}
+                data-highlighted={showRecents && chipActive && index === chip ? "" : undefined}
                 onFocus={() => {
                   setChip(index);
                   setChipActive(true);
@@ -997,19 +1053,18 @@ export function Command(props: CommandProps): JSX.Element {
         >
           {/* Nothing here yet is said at once; while more is on its way, the loading line says so under it. */}
           {/* With nothing typed and the recents showing, the list is empty and silent: no label, no announcement. */}
-          {!showRecents && (
-            <Autocomplete.Empty className={commandEmptyRoomClass}>
-              <div data-ouro-command-empty="" className={commandEmptyClass}>
-                {empty ?? emptyLabel}
-                {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
-              </div>
-            </Autocomplete.Empty>
-          )}
+          <CommandEmpty hidden={showRecents}>
+            <div data-ouro-command-empty="" className={commandEmptyClass}>
+              {empty ?? emptyLabel}
+              {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
+            </div>
+          </CommandEmpty>
           <NoMatchNote query={query}>{empty ?? emptyLabel}</NoMatchNote>
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
             holding={searching}
+            suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1056,7 +1111,7 @@ export function Command(props: CommandProps): JSX.Element {
           // so the search input stays where the thumb left it.
           snapPoints={phoneSnapPoints}
           snapPoint={phoneSnapPoints?.[0] ?? 1}
-          open={isOpenNow}
+          open={isOpenNow && !entering}
           onOpenChange={setOpen}
           presentation="sheet"
           // The sheet itself after a touch or pen tap, so no software keyboard pops up. Otherwise the search, unless focus
@@ -1066,6 +1121,8 @@ export function Command(props: CommandProps): JSX.Element {
             const search = searchInputRef.current!;
             const popup = search.closest<HTMLElement>('[data-ouro="sheet"]')!;
             if (lastInput() === "touch" || lastInput() === "pen") return popup;
+            // Base UI 1.9 mounts the sheet in the commit the focus effect's microtask follows, so the search holds focus by now; the fallback is for a mount that comes later.
+            /* istanbul ignore next @preserve -- the search already holds focus when Base UI asks */
             return popup.contains(document.activeElement) ? false : search;
           }}
           {...finalFocus}
@@ -1086,7 +1143,7 @@ export function Command(props: CommandProps): JSX.Element {
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
                 // Tab pressed before that frame. When the dialog mounted too late for that, Base UI focuses the search.
                 initialFocus={() =>
-                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== popupRef.current!.querySelector("input")
+                  lastInput() === "touch" || lastInput() === "pen" ? popupRef.current : document.activeElement !== searchInputRef.current
                 }
                 // Kept mounted and closed, it is no dialog: nothing that looks for an open one finds it.
                 // Stryker disable next-line StringLiteral: an empty role takes the dialog role away as well
@@ -1321,16 +1378,24 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
   );
 }
 
+/** The empty state: it takes the room the results had while nothing matches, and shares it with them otherwise. */
+function CommandEmpty({ hidden, children }: { hidden: boolean; children: ReactNode }): JSX.Element {
+  const none = Autocomplete.useFilteredItems().length === 0 && !hidden;
+  return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
+}
+
 /**
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
+function CommandList({ children, className, holding, snap, suppressMetricsRef }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean; suppressMetricsRef: { readonly current: boolean } }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
+  // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
+  useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height

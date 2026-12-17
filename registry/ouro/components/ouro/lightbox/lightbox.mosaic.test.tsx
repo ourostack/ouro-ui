@@ -327,7 +327,8 @@ describe("Lightbox mosaic in a chat message", () => {
     return performance.now() - start;
   };
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  const median = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
+  // A busy machine only ever adds time, so the fastest of the layouts is the cost of the layout itself.
+  const fastest = (times: number[]) => Math.min(...times);
 
   // Each mosaic's size once its pictures had loaded, before they were pinned to their cells: in a 400px conversation the
   // bubble's column holds it to 340px, and in an 800px one it is as big as a chat shows pictures.
@@ -382,7 +383,7 @@ describe("Lightbox mosaic in a chat message", () => {
     // Turn about, each alone in the page, so a busy machine slows both alike.
     const control: number[] = [];
     const pictures: number[] = [];
-    for (let run = 0; run < 9; run++) {
+    for (let run = 1; run <= 9; run++) {
       for (const [host, times] of [[plain.host, control], [mosaics.host, pictures]] as const) {
         host.style.display = "";
         await frame();
@@ -391,8 +392,8 @@ describe("Lightbox mosaic in a chat message", () => {
       }
       await frame();
     }
-    const [mosaicMs, plainMs] = [median(pictures), median(control)];
-    await annotate(`a layout of 60 mosaics took ${mosaicMs.toFixed(1)} ms; of 60 plain grids, ${plainMs.toFixed(1)} ms (medians of 9)`);
+    const [mosaicMs, plainMs] = [fastest(pictures), fastest(control)];
+    await annotate(`a layout of 60 mosaics took ${mosaicMs.toFixed(1)} ms; of 60 plain grids, ${plainMs.toFixed(1)} ms (fastest of 9)`);
     // With each picture sized by a percentage height it took ten times the plain grids' (44 ms against 4 ms); pinned, under two.
     expect(mosaicMs, `mosaics ${pictures.map((ms) => ms.toFixed(0)).join(" ")} ms; plain grids ${control.map((ms) => ms.toFixed(0)).join(" ")} ms`).toBeLessThanOrEqual(3 * plainMs + 4);
   });

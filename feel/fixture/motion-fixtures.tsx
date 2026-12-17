@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
@@ -217,6 +217,243 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
       ))}
       {/* With `opensAt`, that item opens details of its own, past the catalogue's first ones. */}
       {open && <button type="button" onClick={() => setOpen(false)}>Close details</button>}
+    </div>
+  );
+}
+
+/**
+ * A find field over a list of 14 alike buttons, whose Enter shows a status line above the list and draws 14 more, as a
+ * long conversation's find draws the rows it jumps to: they show up while the sweep presses the field's keys, after its
+ * presses' look, under the list's new place.
+ */
+function KeyDraws() {
+  const [found, setFound] = useState(false);
+  return (
+    <div>
+      <input aria-label="Find" onKeyDown={(event) => event.key === "Enter" && setFound(true)} />
+      {found && <span role="status">Found</span>}
+      <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+        {Array.from({ length: found ? 28 : 14 }, (_, n) => (
+          <div key={n}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Item {n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * `count` alike rows that show from row `first` on when they mount, then draw the rows above it, one every second frame, as
+ * a long conversation fills in the rows above the one it opens at: each row slides down a place as each row above it comes.
+ */
+function FillsUpward({ count, first }: { count: number; first: number }) {
+  const [from, setFrom] = useState(first);
+  useEffect(() => {
+    let frames = 0;
+    let left = first;
+    let next = 0;
+    const step = () => {
+      frames += 1;
+      if (frames % 2 === 0) setFrom((left -= 1));
+      if (left > 0) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(next);
+  }, [first]);
+  return (
+    <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+      {Array.from({ length: count - from }, (_, n) => (
+        <div key={from + n}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item">Row {from + n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A Clear button over 18 rows that mount as their last 2 and fill in upward: Clear takes the rows away, so the sweep renders
+ * the story afresh to reach each, and the rows fill in again there.
+ */
+function FillsAfterReset() {
+  const [cleared, setCleared] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setCleared(true)}>Clear</button>
+      {!cleared && <FillsUpward count={18} first={16} />}
+    </div>
+  );
+}
+
+/**
+ * A Show button whose panel holds a Hide button over 16 rows that mount as their last 2 and fill in upward each time the
+ * panel opens: Hide closes the panel, so the sweep presses Show again to reach each row, and the rows fill in again after it.
+ * A Ready button comes a few frames after the story mounts, so the page draws of its own accord after its first paint.
+ */
+function FillsAfterPress() {
+  const [open, setOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let next = requestAnimationFrame(() => (next = requestAnimationFrame(() => (next = requestAnimationFrame(() => setReady(true))))));
+    return () => cancelAnimationFrame(next);
+  }, []);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((now) => !now)}>Show</button>
+      {open && (
+        <div>
+          <button type="button" onClick={() => setOpen(false)}>Hide</button>
+          <FillsUpward count={16} first={14} />
+        </div>
+      )}
+      {ready && <button type="button">Ready</button>}
+    </div>
+  );
+}
+
+/**
+ * A button, held moving for 800 ms after it mounts, over a list that draws its 14 alike rows a frame at a time from two frames
+ * after it mounts, as a long conversation draws the rows past its view after its first paint.
+ */
+function DrawsLate() {
+  const [count, setCount] = useState(0);
+  const [moving, setMoving] = useState(true);
+  useEffect(() => {
+    let drawn = 0;
+    let next = 0;
+    const step = () => {
+      drawn += 1;
+      setCount(drawn);
+      if (drawn < 14) next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(() => (next = requestAnimationFrame(step)));
+    const still = setTimeout(() => setMoving(false), 800);
+    return () => {
+      cancelAnimationFrame(next);
+      clearTimeout(still);
+    };
+  }, []);
+  return (
+    <div>
+      <div data-ouro-moving={moving ? "" : undefined}>
+        <button type="button">Open</button>
+      </div>
+      <AlikeList count={count} />
+    </div>
+  );
+}
+
+/**
+ * A button over a list that draws 14 alike rows at the pointer's first move, after the sweep's first look, and takes them
+ * away at the button's first press: rows no step revealed, gone before the sweep's last look.
+ */
+function DrawnBetweenLooks() {
+  const [phase, setPhase] = useState<"none" | "drawn" | "gone">("none");
+  useEffect(() => {
+    const draw = () => flushSync(() => setPhase((now) => (now === "none" ? "drawn" : now)));
+    window.addEventListener("pointermove", draw);
+    return () => window.removeEventListener("pointermove", draw);
+  }, []);
+  return (
+    <div>
+      <button type="button" onClick={() => setPhase("gone")}>Open</button>
+      {phase === "drawn" && <AlikeList count={14} />}
+    </div>
+  );
+}
+
+/**
+ * 14 alike buttons, each of whose Tab draws one more, as a long list draws the next row a key scrolls to: more of a kind
+ * the sweep already sampled, which it leaves to that sample.
+ */
+function KeyMore() {
+  const [count, setCount] = useState(14);
+  return (
+    <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+      {Array.from({ length: count }, (_, n) => (
+        <div key={n}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" onKeyDown={(event) => event.key === "Tab" && setCount((drawn) => drawn + 1)}>Item {n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 14 alike rows, each of whose pointer presses draws 8 more at the list's end, up to 120, as pressing a long conversation's
+ * rows scrolls it and draws the rows it scrolls to, over a Latest button after the list: the rows the presses reveal pass
+ * the sweep's 100-control discovery cap before it reaches that button, which its first look found.
+ */
+function RevealsPastCap() {
+  const [count, setCount] = useState(14);
+  return (
+    <div>
+      <div data-ouro="fixture-grid" style={{ display: "flex", flexWrap: "wrap" }}>
+        {Array.from({ length: count }, (_, n) => (
+          <div key={n}>
+            {/* Only a pointer's press draws more (a key's click has no detail), so every row drawn is one a press revealed. */}
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" onClick={(event) => event.detail > 0 && setCount((drawn) => Math.min(drawn + 8, 120))}>Item {n + 1}</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="latest">Latest</button>
+    </div>
+  );
+}
+
+/**
+ * A column of alike rows that slides down by one row the first time the pointer comes onto a row past the first three,
+ * as a list settling under the pointer does, so a press aimed at that row lands on the row above it.
+ */
+function SlidesUnderPointer() {
+  const [slid, setSlid] = useState(false);
+  return (
+    <div data-ouro="fixture-grid" style={{ paddingTop: slid ? 40 : 0 }}>
+      {Array.from({ length: 14 }, (_, n) => (
+        <div key={n} style={{ height: 40 }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 40 }} onPointerEnter={() => { if (n >= 4) setSlid(true); }}>Item {n + 1}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A column of alike rows where a transient cover (a shield a press removes) sits over one row past the first three, so the
+ * first press at that row goes to the cover and the row, still at the same point, takes the next.
+ */
+function CoveredOnce() {
+  const [covered, setCovered] = useState(true);
+  return (
+    <div data-ouro="fixture-grid" style={{ position: "relative" }}>
+      {Array.from({ length: 14 }, (_, n) => (
+        <div key={n} style={{ height: 40, position: "relative" }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 40 }}>Item {n + 1}</button>
+          {n === 6 && covered ? <div data-test-harness style={{ position: "absolute", inset: 0 }} onPointerDown={() => setCovered(false)} /> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A focusable scroller whose middle is a thumbnail that opens a viewer over the page, as a message list's attachment does:
+ * a press at the scroller's middle opens the viewer, so the sweep presses the scroller in the gap beside the thumbnail.
+ */
+function ScrollerWithViewer() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <div data-ouro="fixture-scroller" data-ouro-control="fixture-scroller" data-ouro-part="scroller" tabIndex={0} style={{ width: 240, height: 160, overflowY: "auto", padding: 40 }}>
+        <button type="button" data-ouro-control="fixture-scroller" data-ouro-part="thumbnail" aria-haspopup="dialog" style={{ width: 160, height: 80 }} onClick={() => setOpen(true)}>Thumbnail</button>
+        <div style={{ height: 200 }} />
+      </div>
+      {open ? (
+        <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }} onClick={() => setOpen(false)}>
+          <button type="button" data-test-harness autoFocus onKeyDown={(event) => event.stopPropagation()}>Viewer</button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -932,6 +1169,62 @@ function FoldsWhenLeft() {
 }
 
 /**
+ * Three cards stacked at the top as a toaster at the top stacks its toasts: folded, the middle and back cards peek out below
+ * the front one, and a pointer over the stack fans them out downward, the back card furthest. Each card moves itself, and the
+ * middle card slides down over the point where the back card peeked out well before the back card has left it, as a stack of
+ * toasts slides the second toast over the third. A hover that goes out of the way and comes back finds the middle card there
+ * while the back card, still sliding, holds the point (#6267).
+ */
+function FanSlidesOver() {
+  const [open, setOpen] = useState(false);
+  const card = { position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start" } as const;
+  return (
+    <>
+      <style>{".fixture-slide-back { transition: transform 1200ms linear; } .fixture-slide-middle { transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-slide-back, .fixture-slide-middle { transition: none; } }"}</style>
+      <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: open ? 216 : 112 }}>
+        <button type="button" className="fixture-slide-back" style={{ ...card, transform: `translateY(${open ? 152 : 48}px)` }}>Oldest</button>
+        <button type="button" className="fixture-slide-middle" style={{ ...card, zIndex: 1, transform: `translateY(${open ? 76 : 24}px)` }}>Older</button>
+        <button type="button" style={{ ...card, zIndex: 2 }}>Newest</button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * A card that slides down its tray while a pointer is over the tray, and takes no press until its slide has ended: until then
+ * a press goes through it to the tray, which holds another button too, as WebKit sends a press to the page under a toast in
+ * the last frame of the toast's transition (#6267). The last 500 ms of its 900 ms slide move it under 1 px a frame, so a card judged at rest by its box
+ * alone is pressed while its presses still go through.
+ */
+function LandsLate() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current!;
+    const sliding = () => card.getAnimations().some((animation) => animation.playState === "running");
+    card.style.pointerEvents = sliding() ? "none" : "";
+    const land = () => {
+      if (!sliding()) card.style.pointerEvents = "";
+    };
+    card.addEventListener("transitionend", land);
+    card.addEventListener("transitioncancel", land);
+    return () => {
+      card.removeEventListener("transitionend", land);
+      card.removeEventListener("transitioncancel", land);
+    };
+  }, [open]);
+  return (
+    <>
+      <style>{".fixture-lands { transition: transform 900ms cubic-bezier(0.23, 1, 0.32, 1); } @media (prefers-reduced-motion: reduce) { .fixture-lands { transition: none; } }"}</style>
+      <div data-ouro="feel-fixture" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} style={{ position: "fixed", insetInlineEnd: 40, top: 40, width: 280, height: 240 }}>
+        <button ref={ref} type="button" className="fixture-lands" style={{ position: "absolute", insetInline: 0, top: 0, height: 64, padding: "0 16px", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: 12, background: "var(--popover)", color: "inherit", font: "inherit", textAlign: "start", transform: `translateY(${open ? 120 : 0}px)` }}>Lands late</button>
+        <button type="button" style={{ position: "absolute", insetInlineEnd: 0, bottom: 0, height: 40 }}>Clear</button>
+      </div>
+    </>
+  );
+}
+
+/**
  * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
  * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
  * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
@@ -1198,6 +1491,101 @@ function CoveredOnHover() {
   );
 }
 
+/**
+ * A button whose clipping box closes once the pointer comes onto it, as a list that scrolls or shrinks can clip a row out of
+ * its view: the button's box still holds the pointer, but the browser hits what lies under the clip, which holds another
+ * button too, and the clipped button never gets the press.
+ */
+function ClippedOnHover() {
+  const [clipped, setClipped] = useState(false);
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 16, height: 40 }}>
+      <div style={{ height: clipped ? 0 : 40, overflow: "hidden" }}>
+        <button type="button" style={{ width: 160, height: 40 }} onPointerEnter={() => setClipped(true)}>Clipped</button>
+      </div>
+      <button type="button">Beside</button>
+    </div>
+  );
+}
+
+/**
+ * A scroll box whose rows sit inside a padded wrapper (`div:0`): pressing Space on the first row starts a multi-frame
+ * smooth scroll (as Chromium's Space key does on MessageList) that carries the next row past the scroller's top edge
+ * while `locate` waits for it to rest, leaving its clipped box overlapping the wrapper above the scroller (#6276).
+ */
+function ScrolledOutWhileSettling() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const frameId = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frameId.current), []);
+  const startSmoothScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    cancelAnimationFrame(frameId.current);
+    let step = 0;
+    const tick = () => {
+      step += 1;
+      // Carry row 2 to top ~ -28..36 (clipped above the scroller's y=36 edge, overlapping the padded wrapper at y=0..36).
+      box.scrollTop = Math.min(188, step * 24);
+      if (step < 8) frameId.current = requestAnimationFrame(tick);
+    };
+    frameId.current = requestAnimationFrame(tick);
+  };
+  return (
+    <div style={{ padding: 36 }}>
+      <div ref={scroller} style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}>
+        {Array.from({ length: 8 }, (_, index) => (
+          <button
+            key={index}
+            type="button"
+            style={{ height: 64, flexShrink: 0 }}
+            onKeyDown={(event) => {
+              if (index === 0 && event.key === " ") startSmoothScroll();
+            }}
+          >
+            Row {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A scroll box that once puts its scroll position back on the first scroll away from the bottom (as MessageList's
+ * stray-scroll hold can yank back `scrollIntoView` before disarming), leaving a row clipped above the scroller over
+ * its padded wrapper until scrolled again (#6276).
+ */
+function YankedClippedRow() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const yanked = useRef(false);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    // Start so Item 1 sits at y = -40..24 (clipped above scroller top y = 36, with its lower sample points at y = 8..14 over the wrapper).
+    if (box) box.scrollTop = 76;
+  }, []);
+  return (
+    <div style={{ padding: 36 }}>
+      <div
+        ref={scroller}
+        style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}
+        onScroll={(event) => {
+          const box = event.currentTarget;
+          if (!yanked.current && box.scrollTop !== 76) {
+            yanked.current = true;
+            box.scrollTop = 76;
+          }
+        }}
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <button key={index} type="button" style={{ height: 64, flexShrink: 0 }}>
+            Item {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
 const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
@@ -1432,6 +1820,13 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
+  "feel-reach-fixture/KeyDraws": KeyDraws,
+  "feel-reach-fixture/FillsAfterReset": FillsAfterReset,
+  "feel-reach-fixture/FillsAfterPress": FillsAfterPress,
+  "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/DrawsLate": DrawsLate,
+  "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
+  "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
@@ -1442,6 +1837,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/ReusedOwnedPopup": ReusedOwnedPopup,
   "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
+  "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
+  "feel-reach-fixture/CoveredOnce": CoveredOnce,
+  "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
@@ -1458,6 +1856,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
+  "feel-reach-fixture/FanSlidesOver": FanSlidesOver,
+  "feel-reach-fixture/LandsLate": LandsLate,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
@@ -1465,6 +1865,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
+  "feel-reach-fixture/ClippedOnHover": ClippedOnHover,
   "feel-reach-fixture/HiddenInRow": HiddenInRow,
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/MountsClosed": MountsClosed,
@@ -1489,4 +1890,6 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PlayFails": withPlay(Revealed, async () => {
     throw new Error("the story never reached the state it shows");
   }),
+  "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
+  "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
 };

@@ -19,9 +19,12 @@ export const SURFACES = {
 
 const NOT_YET = /Not yet checked on (web|apple):\s*(.+?)(?:\.(?:\s|$))/i;
 
+const NOT_YET_ONLY = /^\s*Not yet checked (?:on|in) [^:]*?\.?\s*$/i;
+
 /** How one side proves a claim: "checked", "partly" (with what is still open), or "none". */
 export function sideState(text) {
   if (typeof text !== "string" || text.trim() === "") return { state: "none", open: "" };
+  if (NOT_YET_ONLY.test(text)) return { state: "none", open: "" };
   const gap = NOT_YET.exec(text);
   return gap ? { state: "partly", open: gap[2] } : { state: "checked", open: "" };
 }
