@@ -82,9 +82,9 @@ export function Freshness(props: FreshnessProps): JSX.Element {
   const [before, after] = fits ? parts : words.updated.split("{age}");
   return (
     <span
+      data-slot="freshness"
       {...rest}
       data-ouro="freshness"
-      data-slot="freshness"
       data-ouro-refreshing={refreshing ? "" : undefined}
       aria-busy={refreshing || undefined}
       className={cn("inline-flex min-w-0 items-center gap-1.5 text-sm text-[color-mix(in_oklab,var(--muted-foreground)_88%,var(--foreground))]", className)}
