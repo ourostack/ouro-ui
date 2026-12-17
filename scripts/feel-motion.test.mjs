@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, ouroFeel, KeyboardEvent, PointerEvent, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, FocusEvent, KeyboardEvent, PointerEvent, requestAnimationFrame */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -491,6 +491,40 @@ test("Feel motion attributes keyboard effects to the target or its controlled el
     assert.equal(result.measures.motionKeyboard, 1);
     assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#panel");
     assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\)/);
+  } finally { await page.close(); }
+});
+
+test("Feel motion lets the pressed control acknowledge a key with a colour, its state wash or an icon's turn, and still counts focus, selection and the rest", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option"></div></div>';
+      const run = async (animate, { focus } = {}) => {
+        ouroFeel.watchMotion({ case: "acknowledge" });
+        el.querySelector("#pressed").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = animate();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      const pressed = el.querySelector("#pressed");
+      return {
+        wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
+        colour: await run(() => pressed.animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
+        chevron: await run(() => el.querySelector("#chevron").animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        // The control itself fades or turns: more than an acknowledgement.
+        fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
+        turn: await run(() => pressed.animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        // Focus moved on to another control, whose colour fades in: focus that arrives late.
+        focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
+        // A highlight moves in the list the control names: a selection that arrives late.
+        selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
+      };
+    });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1 });
   } finally { await page.close(); }
 });
 
