@@ -1,0 +1,1 @@
+- BuildChip no longer shows a commit hash: a build's `label` is a branch or version name, `builtAt` reads as "built 12 min ago", and `info` (the commit) is reached only through a "Copy build info" item.

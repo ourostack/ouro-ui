@@ -534,6 +534,29 @@ function useDoubleTap(onDoubleTap: (x: number, y: number) => void): Pick<HTMLAtt
   return { onPointerDown, onPointerUp };
 }
 
+const hiddenAddresses = new WeakMap<HTMLImageElement, { src: string; sources: Array<[Element, string]> }>();
+
+/**
+ * A thumbnail's ref: while its page is hidden (or it is removed) the picture's address, and its `<picture>` sources', are
+ * taken off, so the browser frees the decoded bitmap at once instead of holding it; shown again, they are put back.
+ */
+function releaseWhenHidden(thumbnail: HTMLImageElement | null): () => void {
+  const image = thumbnail!;
+  const kept = hiddenAddresses.get(image);
+  if (kept !== undefined) {
+    // Stryker disable next-line CallExpression: the next hide sets this picture's entry again before any later show reads it, so a kept entry is never seen; the delete only frees it.
+    hiddenAddresses.delete(image);
+    image.setAttribute("src", kept.src);
+    for (const [source, srcset] of kept.sources) source.setAttribute("srcset", srcset);
+  }
+  return () => {
+    const sources = [...image.parentElement!.querySelectorAll("source[srcset]")].map((source): [Element, string] => [source, source.getAttribute("srcset")!]);
+    hiddenAddresses.set(image, { src: image.getAttribute("src")!, sources });
+    image.removeAttribute("src");
+    for (const [source] of sources) source.removeAttribute("srcset");
+  };
+}
+
 /**
  * One image and its caption. Zoomed, the image is drawn larger in a scroller over the slide, so a
  * finger, a trackpad or the arrow keys move around it, and a swipe there pans instead of turning
@@ -755,7 +778,7 @@ function LightboxViewer({
   // Stryker disable next-line EqualityOperator: no layout draws an image at exactly minZoom of its fitted size, so > and >= agree.
   const zoomable = (maxima[shown] ?? 1) > minZoom;
   useLayoutEffect(() => {
-    if (fit && !CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
+    if (fit && !CSS.supports?.("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
       return followPictureCorner(header.current!, shown);
     }
   }, [fit, shown]);
@@ -1209,7 +1232,7 @@ export function Lightbox(props: LightboxProps): JSX.Element {
       {/* With reduced motion an animated image's thumbnail shows its still frame: chosen by the browser under the device's setting, always under OuroProvider's motion="reduced", never under "full". */}
       <picture data-slot="lightbox-picture" className="contents">
         {image.still !== undefined && motion !== "full" && <source media={motion === "reduced" ? "all" : "(prefers-reduced-motion: reduce)"} srcSet={image.still} />}
-        <img data-slot="lightbox-thumbnail-image" src={image.thumbnail ?? image.src} alt={image.alt} decoding="async" data-ouro-allow={mosaic ? "near-miss" : undefined} data-ouro-allow-why={mosaic ? "A chat mosaic is one picture cut into tiles with a hairline between them, so the tiles sit close by design." : undefined} className={mosaic ? mosaicImageClass : thumbnailImageClass} />
+        <img data-slot="lightbox-thumbnail-image" ref={releaseWhenHidden} src={image.thumbnail ?? image.src} alt={image.alt} decoding="async" data-ouro-allow={mosaic ? "near-miss" : undefined} data-ouro-allow-why={mosaic ? "A chat mosaic is one picture cut into tiles with a hairline between them, so the tiles sit close by design." : undefined} className={mosaic ? mosaicImageClass : thumbnailImageClass} />
       </picture>
       {more > 0 && (
         <>

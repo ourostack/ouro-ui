@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { createContext, useContext, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   badgeClass,
@@ -52,6 +52,7 @@ import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
@@ -368,8 +369,36 @@ function keepSheetFocus(event: ReactFocusEvent<HTMLDivElement> & { preventBaseUI
   if (event.target === event.currentTarget && (input === "touch" || input === "pen")) event.preventBaseUIHandler();
 }
 
+/** What Base UI places a menu against in place of an element: a box, and the element it belongs to, whose moves and resizes it follows. */
+type Anchor = { getBoundingClientRect: () => DOMRect; readonly contextElement: Element | undefined };
+
+/**
+ * The button as the first menu is placed against it: its laid-out box, not the smaller one a press draws while its scale
+ * runs. The menu opens on the press, so Base UI first measures the button mid-scale, and again inside the resize report
+ * a frame later, when the scale may have moved on: the room it gives the menu then changes, and a menu as tall as its
+ * room resizes inside that report, which WebKit reports as a ResizeObserver loop (#6672). The scale keeps the box's
+ * centre, and the computed width and height (the button is `box-border`) are its laid-out size. `ref` goes on the button.
+ */
+function layoutAnchor(): { anchor: Anchor; ref: RefCallback<HTMLElement> } {
+  let button: HTMLElement | undefined;
+  const anchor: Anchor = {
+    get contextElement() {
+      return button;
+    },
+    getBoundingClientRect() {
+      const drawn = button!.getBoundingClientRect();
+      const style = getComputedStyle(button!);
+      const width = parseFloat(style.width);
+      const height = parseFloat(style.height);
+      return new DOMRect(drawn.x + (drawn.width - width) / 2, drawn.y + (drawn.height - height) / 2, width, height);
+    },
+  };
+  // React calls the ref with null as the button goes.
+  return { anchor, ref: (element) => void (button = element ?? undefined) };
+}
+
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
-function Surface({ sheet, label, sub, side, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; className: string; finalFocus?: (() => HTMLElement | true) | undefined; children: ReactNode }): JSX.Element {
+function Surface({ sheet, label, sub, side, anchor, className, finalFocus, children }: { sheet: boolean; label: string; sub?: boolean; side?: "left" | "right" | undefined; anchor?: Anchor; className: string; finalFocus?: (() => HTMLElement | true) | undefined; children: ReactNode }): JSX.Element {
   // Stryker disable next-line BooleanLiteral,StringLiteral: the name and flag only word a development message and pick a layer a story cannot tell apart.
   const portal = usePortalContainer("ModelPicker", true);
   const presentation = sheet ? "sheet" : undefined;
@@ -384,6 +413,7 @@ function Surface({ sheet, label, sub, side, className, finalFocus, children }: {
           // The first opens above the button, as a Composer sits at the bottom of a chat; the others beside their rows, their first row level with it.
           // Stryker disable next-line ObjectLiteral,UnaryOperator: the pixel gap and shift of a submenu beside its row are visual.
           {...(sub ? { side, sideOffset: 4, alignOffset: -4 } : { side: "top", align: "start", sideOffset: 6 })}
+          anchor={anchor}
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
@@ -804,6 +834,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
+  const [{ anchor, ref: anchorRef }] = useState(layoutAnchor);
+  const buttonRef = useMergedRef(ref, anchorRef);
   // Stryker disable next-line BooleanLiteral: the value before the first measurement, replaced on the first render in a browser.
   const sheet = useMediaQuery(sheetQuery, false);
   const [query, setQuery] = useState("");
@@ -847,7 +879,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       render={<div />}
       nativeButton={false}
       // Base UI types the trigger as a button; rendered as a div (as Select's is, for VoiceOver), it is one.
-      ref={ref as Ref<HTMLButtonElement> | undefined}
+      ref={buttonRef as Ref<HTMLButtonElement>}
       data-slot="model-picker-trigger"
       data-ouro-control="model-picker"
       data-ouro-part="trigger"
@@ -886,7 +918,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         if (next && reason.off) details.cancel();
       }}
     >
-      <Surface sheet={sheet} label={label} className={effortShown || contextShown ? menuWidthClass : listWidth} finalFocus={returnTo.finalFocus}>
+      <Surface sheet={sheet} label={label} anchor={anchor} className={effortShown || contextShown ? menuWidthClass : listWidth} finalFocus={returnTo.finalFocus}>
         {effortShown || contextShown ? (
           <>
             <Submenu marks={{ "data-ouro-control": "model-picker", "data-ouro-part": "model" }} label={label} value={name} sheet={sheet} backLabel={backLabel} className={listWidth} filter={filter} onPress={pressModelRow}>
