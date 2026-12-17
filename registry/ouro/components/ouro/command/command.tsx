@@ -825,9 +825,13 @@ export function Command(props: CommandProps): JSX.Element {
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
-  const [kept, setKept] = useState(false);
+  // One that mounts open, or opens before that transition commits, stays mounted in its own sync state so closing plays its exit.
+  const [deferred, setDeferred] = useState(false);
+  const [opened, setOpened] = useState(isOpenNow);
+  if (isOpenNow && !opened) setOpened(true);
   // Stryker disable next-line ArrayDeclaration: a list that changes never would still run this once.
-  useEffect(() => startTransition(() => setKept(true)), []);
+  useEffect(() => startTransition(() => setDeferred(true)), []);
+  const kept = deferred || opened;
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     // Stryker disable next-line ConditionalExpression,OptionalChaining: clearing a width that is already empty writes nothing new.
@@ -1457,20 +1461,39 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
-      const watch = new ResizeObserver(fit);
+      // A window resize is fitted once the page has laid out, in a one-shot observer on the box, rather than inside the listener where the reads lay the page out early. The watch observer's own delivery in that frame fits already, so it cancels the one-shot.
+      let afterLayout: ResizeObserver | undefined;
+      const watch = new ResizeObserver(() => {
+        afterLayout?.disconnect();
+        afterLayout = undefined;
+        fit();
+      });
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
+      const onResize = () => {
+        if (typeof ResizeObserver === "undefined") return fit();
+        if (afterLayout) return;
+        const once: ResizeObserver = new ResizeObserver(() => {
+          // Stryker disable next-line CallExpression: the box's next resize also reaches the watch observer, whose fit is the same one, so an observer left connected repeats it without a visible change.
+          once.disconnect();
+          afterLayout = undefined;
+          fit();
+        });
+        afterLayout = once;
+        once.observe(box);
+      };
       // The palette's own size is held by this list's cut, so a taller window has to be heard on its own.
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-      window.addEventListener("resize", fit);
+      window.addEventListener("resize", onResize);
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       return () => {
         observer.current = null;
         // Stryker disable next-line CallExpression: the box leaves the page with the palette and never resizes again, so an observer left connected calls nothing; disconnecting lets it go sooner.
         watch.disconnect();
+        afterLayout?.disconnect();
         // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-        window.removeEventListener("resize", fit);
+        window.removeEventListener("resize", onResize);
       };
     },
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.

@@ -12,9 +12,12 @@
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { DEADLINE_MS, ERRORS, POLL_MS, RateLimit, read, WAITING } from "./ci-yield.mjs";
+import { ERRORS, POLL_MS, RateLimit, read, WAITING } from "./ci-yield.mjs";
 import { rateLimited } from "./ci-fail-fast.mjs";
 import { listJobs } from "./run-jobs.mjs";
+
+/** The longest a pull request's screen-reader lane waits for the five-runner macOS pool. */
+export const DEADLINE_MS = 10 * 60_000;
 
 /** The lane's workflow file: its runs of every event, a push to main and a release's dispatch alike. */
 export const lane = "screen-reader.yml";

@@ -1228,6 +1228,71 @@ describe("MessageList arrival", () => {
     }
   });
 
+  it("re-places the Tab stop onto a visible row when a far scroll's windowed band mounts after the scroll event", async () => {
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Far scroll" springy={false} style={{ height: 220, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 260 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const items = Array.from({ length: 40 }, (_, index) => ({ id: `f-${index}`, text: `Row ${index}` }));
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    expect(scroller.querySelector("#f-0")).toBeNull();
+    expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+
+    // Hold animation frames while jumping to an undrawn band so the scroll event runs before React mounts the new band,
+    // and suppress any delayed browser scroll event so only the band's own DOM commit can re-place the Tab stop.
+    const held = holdFrames();
+    let blockFollowUpScroll = false;
+    const stopFollowUpScroll = (event: Event) => {
+      if (blockFollowUpScroll) event.stopImmediatePropagation();
+    };
+    scroller.addEventListener("scroll", stopFollowUpScroll, true);
+    try {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      blockFollowUpScroll = true;
+      expect(scroller.querySelector("#f-0")).toBeNull();
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+      held.release();
+      await expect.poll(() => scroller.querySelector("#f-0")).not.toBeNull();
+      // The band commit itself re-placed the Tab stop onto visible #f-0 (partially in view, taller than the 220px viewport)
+      // instead of leaving it on off-screen #f-39.
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("-1");
+      expect(scroller.querySelector("#f-0")?.getAttribute("tabindex")).toBe("0");
+
+      // A later tail arrival that unmounts #f-39 triggers no follow-up layout read in the MutationObserver microtask.
+      let reads = 0;
+      const origRect = scroller.getBoundingClientRect.bind(scroller);
+      const rectSpy = vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(() => {
+        reads++;
+        return origRect();
+      });
+      try {
+        flushSync(() => root.render(view([...items, { id: "f-40", text: "Row 40" }])));
+        const commitReads = reads;
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reads).toBe(commitReads);
+      } finally {
+        rectSpy.mockRestore();
+      }
+    } finally {
+      held.release();
+      scroller.removeEventListener("scroll", stopFollowUpScroll, true);
+    }
+  });
+
   it("toggles Jump to latest without re-rendering MessageList or re-running divider passes", async () => {
     const host = document.createElement("div");
     document.body.append(host);
