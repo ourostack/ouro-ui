@@ -719,3 +719,115 @@ describe("willOverflow", () => {
     expect(willOverflow(false, 101, 100)).toBe(true);
   });
 });
+
+describe("Navbar font loading", () => {
+  // Single-word labels never wrap onto a second line when widened, so widening them changes only `list.scrollWidth`,
+  // not `slot` or `list`'s box size (the exact case ResizeObserver misses in ourostack/ouro-ui#6502).
+  const many = [
+    { label: "Recipes", href: "/recipes" },
+    { label: "Cookbooks", href: "/cookbooks" },
+    { label: "Shopping", href: "/shopping" },
+    { label: "Planning", href: "/planning" },
+    { label: "Pantry", href: "/pantry" },
+  ];
+
+  const linksWidth = (list: HTMLElement) =>
+    list.lastElementChild!.getBoundingClientRect().right - list.firstElementChild!.getBoundingClientRect().left;
+  const twoFrames = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+  it("folds when a font arriving after hydration widens the links past the slot, and unfolds even within the resize margin once a narrower font fits", async () => {
+    await page.viewport(1024, 768);
+    const { host, bar, menuButton } = await render(<Navbar label="Main" brand="Spoonjoy" items={many} currentPath="/recipes" />);
+    const slot = host.querySelector<HTMLElement>("[data-ouro-navbar-links]")!;
+    const list = slot.querySelector<HTMLElement>("ul")!;
+    // Size the bar so the links fit with 4px to spare (inside the 8px resize hysteresis margin).
+    const needed = Math.ceil(linksWidth(list));
+    const chrome = bar.clientWidth - slot.clientWidth;
+    host.style.width = `${chrome + needed + 4}px`;
+    await expect.poll(() => slot.clientWidth - needed).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => slot.clientWidth - needed).toBeLessThan(8);
+    await twoFrames();
+    expect(getComputedStyle(menuButton).display).toBe("none");
+
+    // A wider web font widens scrollWidth without changing slot or list size: ResizeObserver alone misses it.
+    list.style.letterSpacing = "3px";
+    await twoFrames();
+    expect(getComputedStyle(menuButton).display).toBe("none");
+    await act(async () => document.fonts.dispatchEvent(new Event("loadingdone")));
+    await expect.poll(() => getComputedStyle(menuButton).display).not.toBe("none");
+
+    // A narrower web font arrives via loading -> ready (WebKit's path) leaving only 4px to spare:
+    // the fallback-font fold must not stay latched, so hydration-first matches font-first.
+    list.style.letterSpacing = "";
+    await twoFrames();
+    expect(getComputedStyle(menuButton).display).not.toBe("none");
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await expect.poll(() => getComputedStyle(menuButton).display).toBe("none");
+  });
+
+  it("re-measures when fonts already loading at mount become ready, and cleans up after unmount", async () => {
+    await page.viewport(1024, 768);
+    // Load every declared face first so mounting Navbar triggers no browser "loading" event of its own.
+    await Promise.allSettled([...document.fonts].map((face) => face.load()));
+    await document.fonts.ready;
+    let resolveReady!: (fonts: FontFaceSet) => void;
+    const pendingReady = new Promise<FontFaceSet>((resolve) => {
+      resolveReady = resolve;
+    });
+    const readySpy = vi.spyOn(document.fonts, "ready", "get").mockReturnValue(pendingReady);
+    const addSpy = vi.spyOn(document.fonts, "addEventListener");
+    const removeSpy = vi.spyOn(document.fonts, "removeEventListener");
+    const disconnectSpy = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    try {
+      const { host, bar, menuButton } = await render(<Navbar label="Main" brand="Spoonjoy" items={many} currentPath="/recipes" />);
+      expect(readySpy).toHaveBeenCalled();
+      const slot = host.querySelector<HTMLElement>("[data-ouro-navbar-links]")!;
+      const list = slot.querySelector<HTMLElement>("ul")!;
+      const needed = Math.ceil(linksWidth(list));
+      const chrome = bar.clientWidth - slot.clientWidth;
+      host.style.width = `${chrome + needed + 4}px`;
+      await expect.poll(() => slot.clientWidth - needed).toBeGreaterThanOrEqual(2);
+      await twoFrames();
+      expect(getComputedStyle(menuButton).display).toBe("none");
+
+      // The font that was already loading before mount arrives with no post-mount font event.
+      list.style.letterSpacing = "3px";
+      await twoFrames();
+      expect(getComputedStyle(menuButton).display).toBe("none");
+      await act(async () => {
+        resolveReady(document.fonts);
+        await pendingReady;
+      });
+      await expect.poll(() => getComputedStyle(menuButton).display).not.toBe("none");
+
+      // Unmounting while another fonts.ready promise is in flight neither throws nor leaks listeners.
+      let resolveAfterUnmount!: (fonts: FontFaceSet) => void;
+      const afterUnmount = new Promise<FontFaceSet>((resolve) => {
+        resolveAfterUnmount = resolve;
+      });
+      readySpy.mockReturnValue(afterUnmount);
+      document.fonts.dispatchEvent(new Event("loading"));
+      const loadingHandler = addSpy.mock.calls.find(([type]) => type === "loading")?.[1];
+      const doneHandler = addSpy.mock.calls.find(([type]) => type === "loadingdone")?.[1];
+      expect(loadingHandler).toEqual(expect.any(Function));
+      expect(doneHandler).toEqual(expect.any(Function));
+      const root = roots.pop()!;
+      await act(async () => root.unmount());
+      expect(disconnectSpy).toHaveBeenCalled();
+      expect(removeSpy).toHaveBeenCalledWith("loading", loadingHandler);
+      expect(removeSpy).toHaveBeenCalledWith("loadingdone", doneHandler);
+      await act(async () => {
+        resolveAfterUnmount(document.fonts);
+        await afterUnmount;
+      });
+    } finally {
+      readySpy.mockRestore();
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+      disconnectSpy.mockRestore();
+    }
+  });
+});
