@@ -204,6 +204,7 @@ export interface MessageListOwnProps {
    * conversation opens and redraws in about the time a screenful does. The browser's find in page, and
    * code that reads messages from the page, see only the messages drawn: search your own messages and
    * call `actionsRef.current.reveal(id)` to show a match. Set `false` to keep every message in the page.
+   * A number windows a list of more children than that number, which suits rows so tall that a few fill the view.
    * A list the reader scrolled up in that takes older and newer messages in one commit renders no more than 20 of the
    * children it drew before, and the 20 newest, before it finds the view; scrolling up through rows never drawn moves
    * what the reader looks at by under a pixel in every frame; and a list opens at its end with no frame moving the row at the
@@ -229,7 +230,7 @@ export interface MessageListOwnProps {
    * @claim "Above 20 children the list draws" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const OVERSCAN = 800;/) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /Math\.max\(OVERSCAN, clientHeight\)/)
    * @claim "Set `false` to keep every message" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps every message in the page with windowing={false})
    */
-  windowing?: boolean | undefined;
+  windowing?: boolean | number | undefined;
   /**
    * A map the list writes the heights of its children into, under a child's key and the list's width in CSS pixels, rounded
    * to a multiple of `BUCKET`, and reads before it measures. Keep one in your app, by conversation, and hand it to each list that shows the conversation:
@@ -1668,8 +1669,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Read again only when the app hands in new children, not on the list's own renders as it measures and places them.
   const all = useMemo(() => Children.toArray(children), [children]);
   const top = keyOf(all[0]);
-  // Above WINDOW_ABOVE children, only the messages near the view draw; see "The window" below.
-  const windowed = windowing && all.length > WINDOW_ABOVE;
+  // Above windowAbove children, WINDOW_ABOVE unless `windowing` is a number, only the messages near the view draw; see "The window" below.
+  const windowAbove = Number.isFinite(windowing) ? Math.max(0, windowing as number) : WINDOW_ABOVE;
+  const windowed = windowing !== false && all.length > windowAbove;
   // The key of the first child, and of the first one drawn: a page of older ones above it waits.
   // Stryker disable next-line ObjectLiteral: an empty start takes the first child's key in the first render instead; this only spares that render.
   const [edge, setEdge] = useState(() => ({ first: top, drawn: top }));
@@ -1834,7 +1836,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const drawnBefore = keys.findIndex((key) => lastDrawn.current.has(key));
       // Stryker disable next-line ConditionalExpression: the edge's key is in the list and was drawn, so some key was drawn before; the guard only keeps a list with none drawn from starting the window at -1.
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
-      range = [from, Math.min(last, from + WINDOW_ABOVE)];
+      range = [from, Math.min(last, from + windowAbove)];
     } else {
       const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
