@@ -261,6 +261,12 @@ export interface CommandBaseProps {
   /** The search input's label for screen readers. @default "Search commands" */
   searchLabel?: string | undefined;
   /**
+   * When the hairline under the search field shows. `"always"` draws it at rest and in the ring
+   * colour while the input has keyboard focus; `"focus"` draws it only while the input has keyboard focus.
+   * @default "always"
+   */
+  searchDivider?: "always" | "focus" | undefined;
+  /**
    * Marks the words of the search in each command's label and description, with the theme's
    * colours (the system's mark colours under forced colours). The commands' names stay their
    * plain text.
@@ -550,6 +556,7 @@ export function Command(props: CommandProps): JSX.Element {
     showTitle,
     items,
     searchLabel: givenSearchLabel,
+    searchDivider = "always",
     placeholder = givenSearchLabel === undefined ? "Type a command or search…" : `${givenSearchLabel}…`,
     emptyLabel = "No results",
     empty,
@@ -969,6 +976,7 @@ export function Command(props: CommandProps): JSX.Element {
         <div
           ref={setSearchRef}
           data-ouro-command-search=""
+          data-divider={searchDivider}
           onKeyDownCapture={(event) => {
             enterChips(event);
             // The input measures its overflow on every key but End; the flag lasts until the key's handlers have run.
