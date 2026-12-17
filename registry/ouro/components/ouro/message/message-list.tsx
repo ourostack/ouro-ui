@@ -3177,6 +3177,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const basePadRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<((tailItem?: HTMLElement) => void) | undefined>(undefined);
+  const cancelPlace = useRef<(() => void) | undefined>(undefined);
+  const initialChildren = useRef(children);
   const syncSizeRef = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
   const wide = useRef(false);
@@ -4229,6 +4231,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The list's own messages, as `sync` last found them.
     // Stryker disable next-line ArrayDeclaration: sync(true) finds them below, before any scroll can read them.
     let tops: HTMLElement[] = [];
+    let mounted = false;
+    let placing = 0;
 
     // The message an element is in, or is, among this list's messages.
     const itemOf = (node: Element, list = topItems(content)): HTMLElement | null => list.find((item) => item.contains(node)) ?? null;
@@ -4399,8 +4403,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (refocus) [focused, waiting] = [null, false];
       switched.current = false;
       if (!changed) return;
+      cancelAnimationFrame(placing);
       const list = markItems();
-      if (!current?.isConnected || unplaced) place(list);
+      if (!current?.isConnected || unplaced) {
+        // As the list mounts nothing is laid out yet, and reading it here would lay the page out before the browser does: the newest message
+        // holds the Tab stop until the frame's own read places it.
+        if (!mounted) {
+          if (list.length > 0) {
+            mounted = true;
+            setCurrent(list.findLast((item) => item.style.display !== "none") ?? list.at(-1)!);
+            placing = requestAnimationFrame(() => place(tops));
+          }
+        } else place(list);
+      }
       // A switch has its messages in (an empty commit is not one: "does not switch on an empty commit"), so there is a Tab stop.
       if (refocus) focusOn(current!);
       const hasMessages = list.length > 0;
@@ -4614,6 +4629,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
       markItems();
     };
+    cancelPlace.current = () => cancelAnimationFrame(placing);
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
@@ -4645,10 +4661,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     doc.addEventListener("keydown", tabKey, true);
     doc.addEventListener("focusin", elsewhere);
     // Stryker disable next-line all: once the list is gone, nothing reads what these listeners would change; removing them frees memory only.
-    return () => (observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
+    return () => (cancelAnimationFrame(placing), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
   },
   // Stryker disable next-line ArrayDeclaration: both callbacks never change, so any constant list runs this effect once, as this one does.
   [setJumpRoom, setShowJump]);
+
+  useLayoutEffect(() => {
+    if (initialChildren.current !== children) cancelPlace.current!();
+  }, [children]);
 
   // A list that gains its first message stops being a Tab stop itself; one with focus hands it to the message. One that holds
   // its messages hidden for its find stays the Tab stop until they show.
