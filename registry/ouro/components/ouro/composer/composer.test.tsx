@@ -611,6 +611,22 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  // A new element under a resting pointer gets a pointerenter from the browser, which would open its tooltip.
+  it.each([
+    ["icon-only", false],
+    ["labelled", true],
+  ] as const)("keeps %s Send the same button as a press empties the box and typing fills it, so a pointer resting on it opens no tooltip", async (_kind, showSendLabel) => {
+    const { textarea, send } = await render(<Composer label="Message" defaultValue="Hi" showSendLabel={showSendLabel} onSend={() => {}} />);
+    const button = send;
+    await userEvent.click(button);
+    expect(textarea.value).toBe("");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.keyboard("a");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
@@ -1011,6 +1027,30 @@ describe("Composer quote", () => {
       flushSync(() => root.render(<Composer label="Reply to Ana" onSend={() => {}} />));
       flushSync(() => root.render(<Composer label="Reply to Ana" quote={quoteOf()} onSend={() => {}} />));
       expect(quote().getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity")).toBe(true);
+    } finally {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      root.unmount();
+      host.remove();
+    }
+  });
+
+  it("draws a quote that arrives with a conversation switch at once, and still fades one added within a conversation", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      const quote = () => host.querySelector<HTMLElement>("[data-ouro-composer-quote]")!;
+      const fades = () => quote().getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
+      const show = (conversation: string, quoted: boolean) =>
+        flushSync(() => root.render(<Composer label="Reply" conversation={conversation} quote={quoted ? quoteOf() : undefined} onSend={() => {}} />));
+      show("a", false);
+      show("b", true);
+      expect(getComputedStyle(quote()).opacity).toBe("1");
+      expect(fades()).toBe(false);
+      show("b", false);
+      show("b", true);
+      expect(fades()).toBe(true);
     } finally {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       root.unmount();

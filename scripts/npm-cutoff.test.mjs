@@ -157,7 +157,7 @@ test("install-test.sh pins the test tooling from package.json in current before 
   assert.match(script, /^pin_test_tools\(\) \{/m);
   const current = script.slice(script.indexOf('if [ "$variant" = current ]; then'), script.indexOf('if [ -n "${OURO_REUSE_APP:-}" ]'));
   const pinAt = current.indexOf("pin_test_tools");
-  const addAt = current.indexOf('"${shadcn[@]}" add --yes "${test_items[@]}"');
+  const addAt = current.indexOf('shadcn_add "${test_items[@]}"');
   const cmpAt = current.indexOf('cmp package.json "$registry/package.before.json"');
   assert.ok(pinAt > 0 && addAt > pinAt && cmpAt > addAt, "current pins the test tools before adding -tests items and checks package.json stays unchanged");
 });
