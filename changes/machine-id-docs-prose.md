@@ -1,0 +1,1 @@
+- The agent-usability results table and the Gatefold and claims prose no longer show commit hashes: they say what the commit is, and the llms.txt row names versions A and B.
