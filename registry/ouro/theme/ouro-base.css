@@ -436,10 +436,10 @@
 @supports selector(:focus-visible) {
   :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
   [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
-  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"], [data-ouro-composer-editor]):focus-visible,
   :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
   :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
-  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
+  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"], [data-ouro-composer-editor])[data-ouro-pressed-focus]:focus-visible,
   :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
   :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
   :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus-visible),
@@ -450,8 +450,10 @@
   :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
     outline-style: none;
   }
-  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea, [data-ouro-composer-editor]):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
-  .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
+  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame][data-ouro-composer-focused]:not([data-ouro-composer-invalid]),
+  [data-ouro-composer-frame][data-ouro-pressed-within][data-ouro-composer-focused]:not([data-ouro-composer-invalid]),
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:not([data-ouro-composer-frame]):has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
+  .ouro-field-cue:not([data-ouro-composer-frame])[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
   }

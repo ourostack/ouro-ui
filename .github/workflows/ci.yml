@@ -133,6 +133,7 @@ jobs:
       changed: ${{ steps.changed.outputs.files }}
       screen_reader: ${{ steps.lane.outputs.screen_reader }}
       screen_reader_specs: ${{ steps.lane.outputs.screen_reader_specs }}
+      quarantined_files: ${{ steps.quarantined-files.outputs.run }}
     steps:
       # How many of the repository's runs wait for a runner as this one starts, in the run's
       # summary: every run's jobs share the organization's runners.
@@ -469,6 +470,16 @@ jobs:
             echo "No screen-reader lane for $EVENT${BASE_REF:+ into $BASE_REF}: it runs on main after the merge."
             echo "screen_reader=none" >> "$GITHUB_OUTPUT"
             echo "screen_reader_specs=" >> "$GITHUB_OUTPUT"
+          fi
+      # Whether any live whole-file quarantine entry exists (.github/quarantine.json, title `*`): when
+      # none does, quarantined-files skips instead of booting a Playwright container to run nothing.
+      - id: quarantined-files
+        name: Are any whole-file quarantine entries active?
+        run: |
+          if node -e 'import("./scripts/quarantined-files.mjs").then((m) => process.exit(m.quarantinedFilesNow().length > 0 ? 0 : 1))'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
           fi
   sr-yield:
     # Waits while main's screen-reader lane holds or waits for a macOS runner (scripts/sr-yield.mjs), so a pull request's
@@ -918,9 +929,9 @@ jobs:
     # (scripts/quarantined-files.mjs): a hang in one starves the tests beside it, and no test name fails for the
     # judge to forgive. They run here, in their own job beside the browser shards, in a step that never fails the
     # job, so their results keep reporting (#3785) and no shard's time waits on them. Not part of the ci check.
-    # With no live entry it runs nothing.
+    # Skipped by the plan when no live entry exists.
     needs: [plan, yield]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
@@ -4964,7 +4975,7 @@ jobs:
     # upstream made !contains(needs.*.result, 'skipped') false on every run.
     name: Full suite passed on tree ${{ needs.plan.outputs.tree }}
     needs: [plan, ci, quarantined-files, themes, conformance, mutation, visual, registry, e2e, theme-install, latency, lighthouse, install-gate, install, install-upgrade, install-current]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && needs.quarantined-files.result == 'success' && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && (needs.quarantined-files.result == 'success' || (needs.quarantined-files.result == 'skipped' && needs.plan.outputs.quarantined_files == 'false')) && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

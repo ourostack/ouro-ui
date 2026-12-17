@@ -275,6 +275,7 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
     setSpeed(value);
     write(LOG.speed[value]);
   });
+  const onXrayStable = useStable(onXray);
   const onBell = useStable(() => {
     markChanged();
     const line = LOG.bell[rings % LOG.bell.length]!;
@@ -317,23 +318,35 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
             <ShipLog log={log} logOpen={logOpen} />
             <Bell rings={rings} onRing={onBell} />
           </div>
-          <div className="stage-row stage-real" data-stage-control="xray">
-            <span>{STAGE_COPY.real}</span>
-            <span className="stage-real-links">
-              <Button variant="plain" tone="primary" size="sm" className="h-auto min-h-0 px-1" onClick={onXray}>
-                {STAGE_COPY.xray}
-              </Button>
-              <span aria-hidden="true">·</span>
-              <Link href={STAGE_SOURCE} external tone="primary" className="px-1">
-                {STAGE_COPY.source}
-              </Link>
-            </span>
-          </div>
+          <StageReal onXray={onXrayStable} />
         </section>
       </div>
     </div>
   );
 }
+
+/** The "real components" footer row: memoised so Stage state changes never re-render its Button or Link. */
+const StageReal = memo(function StageReal({ onXray }: { onXray: () => void }): JSX.Element {
+  return (
+    <div className="stage-row stage-real" data-stage-control="xray">
+      <span>{STAGE_COPY.real}</span>
+      <span className="stage-real-links">
+        <Button variant="plain" tone="primary" size="sm" className="h-auto min-h-0 px-1" onClick={onXray}>
+          {STAGE_COPY.xray}
+        </Button>
+        <span aria-hidden="true">·</span>
+        <Link href={STAGE_SOURCE} external tone="primary" className="px-1">
+          {STAGE_COPY.source}
+        </Link>
+      </span>
+    </div>
+  );
+});
+
+/** The speaker's portrait in the crew strip: memoised so consecutive lines from the same speaker never re-render Avatar. */
+const CrewFace = memo(function CrewFace({ name }: { name: Entry["name"] }): JSX.Element {
+  return <Avatar name={name} src={crewFace(name)} alt="" size="sm" />;
+});
 
 /**
  * The crew's newest line, under the porthole: who said it and what, read out when it changes. At
@@ -364,7 +377,7 @@ const CrewLine = memo(function CrewLine({ entry, logOpen }: { entry: Entry; logO
   }, [entry, quiet]);
   return (
     <p className="stage-crew" data-stage-crew="">
-      <Avatar name={entry.name} src={crewFace(entry.name)} alt="" size="sm" />
+      <CrewFace name={entry.name} />
       <span className="stage-crew-words">
         <span className="stage-crew-name">{SPEAKER[entry.name]}:</span> {entry.text}
       </span>
@@ -569,6 +582,26 @@ const LogEntry = memo(function LogEntry({ entry }: { entry: Entry }): JSX.Elemen
   );
 });
 
+const ShipLogFold = memo(function ShipLogFold({
+  count,
+  open,
+  onOpenChange,
+  list,
+}: {
+  count: number;
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+  list: JSX.Element;
+}): JSX.Element {
+  return (
+    <div className="stage-log-fold" data-stage-control="log">
+      <Collapsible title={STAGE_COPY.logAll(count)} open={open} onOpenChange={onOpenChange}>
+        {list}
+      </Collapsible>
+    </div>
+  );
+});
+
 /**
  * The ship's log: every line the crew has said lately, folded under "Ship's log (n)" (the newest
  * also shows under the porthole).
@@ -581,7 +614,7 @@ const ShipLog = memo(function ShipLog({ log, logOpen }: { log: Entry[]; logOpen:
   // catch-up in a microtask, so the panel opens in the next one, before the frame).
   const [shown, setShown] = useState(log);
   if (open && shown !== log) setShown(log);
-  const onOpenChange = (next: boolean) => {
+  const onOpenChange = useStable((next: boolean) => {
     logOpen.set(next);
     if (!next) {
       setOpen(false);
@@ -589,7 +622,7 @@ const ShipLog = memo(function ShipLog({ log, logOpen }: { log: Entry[]; logOpen:
     }
     flushSync(() => setShown(log));
     queueMicrotask(() => flushSync(() => setOpen(true)));
-  };
+  });
   const list = useMemo(
     () => (
       <MessageList label={STAGE_COPY.log} className="stage-log">
@@ -604,13 +637,7 @@ const ShipLog = memo(function ShipLog({ log, logOpen }: { log: Entry[]; logOpen:
   // the console's foot cost CI's WebKit a repaint of everything between them: 51 to 103 ms together, against 21 to 61 ms
   // for the strip alone (ourostack/ouro-ui#5159).
   const count = useAfterPaint(log.length);
-  return (
-    <div className="stage-log-fold" data-stage-control="log">
-      <Collapsible title={STAGE_COPY.logAll(count)} open={open} onOpenChange={onOpenChange}>
-        {list}
-      </Collapsible>
-    </div>
-  );
+  return <ShipLogFold count={count} open={open} onOpenChange={onOpenChange} list={list} />;
 });
 
 /**
