@@ -895,21 +895,34 @@ const MOUNT_ONLY: never[] = [];
 // Until the rich editor binds, its box holds plain lines, one to each paragraph, drawn as the editor draws them.
 /** The box's text, and the offset in it of a point in its DOM (the end when the point isn't in it). */
 function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: string; at: number } {
+  const kids = root.childNodes;
+  if (stop === null && kids.length <= 1) {
+    // An empty box, a bare run, or one plain paragraph is read without a walk.
+    const only = kids[0];
+    if (!only) return { text: "", at: 0 };
+    const quick = only.nodeType === 3 ? only : only.nodeName === "P" && !(only as Element).hasAttribute("data-ouro-markdown") ? only.firstChild : undefined;
+    if (quick === null || (quick && quick.nodeType === 3 && quick.nextSibling === null) || (quick?.nodeName === "BR" && quick.nextSibling === null)) {
+      const text = quick?.nodeType === 3 ? (quick as Text).data : "";
+      return { text, at: text.length };
+    }
+  }
   let text = "";
   let at = -1;
-  const visit = (node: Node, top: boolean) => {
-    node.childNodes.forEach((child, i) => {
+  const visit = (node: Node, children: NodeListOf<ChildNode>, top: boolean) => {
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
       if (top && i > 0) text += "\n";
       if (node === stop && i === stopAt) at = text.length;
-      if (child === stop && child instanceof Text) at = text.length + stopAt;
-      if (child instanceof Text) text += child.data;
-      else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      if (child.nodeType === 3) {
+        if (child === stop) at = text.length + stopAt;
+        text += (child as Text).data;
+      } else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
       else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
-      else visit(child, false);
-    });
+      else visit(child, child.childNodes, false);
+    }
     if (node === stop && at < 0) at = text.length;
   };
-  visit(root, true);
+  visit(root, kids, true);
   return { text, at: at < 0 ? text.length : at };
 }
 
