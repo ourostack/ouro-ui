@@ -571,6 +571,16 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
   });
 
+  it("a modifier key or shortcut on a focused row whose layer is hidden does not summon it", async () => {
+    await render(<List count={2} />);
+    for (const init of [{ key: "e", metaKey: true }, { key: "e", ctrlKey: true }, { key: "e", altKey: true }, { key: "Meta" }, { key: "Control" }, { key: "Alt" }, { key: "Shift" }]) {
+      await key(row("r0"), init);
+      expect(layers()).toHaveLength(0);
+    }
+    await key(row("r0"), { key: "ArrowRight" });
+    expect(layerIn("r0")).not.toBeNull();
+  });
+
   it("stays hidden while held, as while a row's menu is open, and from hide until the pointer next arrives", async () => {
     await render(<List count={3} />);
     await userEvent.hover(row("r0").querySelector("[data-text]")!);
