@@ -999,12 +999,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (!link) return;
         if (!href) return void $toggleLink(null);
         link.setURL(href);
+        // New words take the first word's formatting.
         if (label && label !== link.getTextContent()) {
-          const first = link.getFirstDescendant();
-          const format = $isTextNode(first) ? first.getFormat() : 0;
-          const old = link.getChildren();
-          link.append($createTextNode(label).setFormat(format));
-          old.forEach((child) => child.remove());
+          const [first, ...rest] = link.getAllTextNodes();
+          first!.setTextContent(label);
+          rest.forEach((node) => node.remove());
         }
         return;
       }
