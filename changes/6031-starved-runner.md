@@ -1,0 +1,1 @@
+- Fixed: Ouro check times a fixed piece of work before it judges a slow step again, and on a starved runner fails as unjudged instead of reporting a jank finding.

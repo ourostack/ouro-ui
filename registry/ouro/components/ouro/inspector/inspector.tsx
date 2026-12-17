@@ -841,7 +841,15 @@ function InspectorLayer({
       <div ref={radiusProbe} data-slot="inspector-radius-probe" aria-hidden="true" className="invisible fixed top-0 start-0 h-0 overflow-hidden [contain:strict]">
         <div data-slot="inspector-radius-value" className="block min-w-0 max-w-none" />
       </div>
-      <div aria-hidden="true" data-ouro-part="scan" className={scanClass} />
+      <div
+        aria-hidden="true"
+        data-ouro-part="scan"
+        className={scanClass}
+        // Past the screen's foot the band has nothing left to show; hiding it as its slide ends keeps a browser that reads the old style for one more frame from moving it.
+        onTransitionEnd={(event) => {
+          if (event.propertyName === "translate") event.currentTarget.style.visibility = "hidden";
+        }}
+      />
       <div aria-hidden="true" data-ouro-part="outlines" className={outlinesClass}>
         {found.map((component) => (
           <div

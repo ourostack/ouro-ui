@@ -45,19 +45,24 @@ function Chat({ items }: { items: string[] }) {
 
 const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 
-/** Waits until the scroll position reads the same across two frames (touch scrolling coasts), and no message springs. */
+/** Waits until the scroll position, scroll height, and mounted slots read the same across two frames (touch scrolling coasts), and no message springs. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
+  // The two frames awaited in each pass are the wait, so the poll adds none of its own.
   await expect
-    .poll(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
-      return same;
-    })
+    .poll(
+      async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { interval: 0 },
+    )
     .toBe(true);
   // And the messages have come to rest from the springs, so where each is drawn is where it is laid out.
-  await expect.poll(() => scroller.querySelector("[data-ouro-settling]")).toBeNull();
+  await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 0 }).toBeNull();
 }
 
 /** A real one-finger swipe on the list: positive `dy` drags the content down, toward older messages. */
@@ -191,7 +196,7 @@ it("keeps a scrolled-up reader's place while the keyboard opens and closes and m
 it("keeps the message a scrolled-up reader is on in place when older history loads above it", async () => {
   const items = make(10, 20);
   const { scroller, rerender } = await render(<PhoneChat items={items} height={800} />);
-  await swipe(scroller, 250);
+  await swipe(scroller, 320);
   const viewTop = scroller.getBoundingClientRect().top;
   const first = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.getBoundingClientRect().top >= viewTop)!;
   const before = first.getBoundingClientRect().top;

@@ -108,3 +108,24 @@ describe("Avatar with pictures the app marked ready", () => {
     await expect.poll(() => avatar.getAttribute("data-image")).toBe("error");
   });
 });
+
+describe("Avatar with a picture the browser holds but cannot draw", () => {
+  it("keeps the initials for an image that is complete with no width, on the first frame and after it loads", async () => {
+    const src = await freshPicture();
+    await settled(src);
+    class Empty extends window.Image {
+      override get complete(): boolean {
+        return true;
+      }
+      override get naturalWidth(): number {
+        return 0;
+      }
+    }
+    vi.stubGlobal("Image", Empty);
+    const avatar = firstPaint(src);
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(drawn(avatar)).toBe("AL");
+    await expect.poll(() => avatar.getAttribute("data-image")).toBe("error");
+    expect(drawn(avatar)).toBe("AL");
+  });
+});

@@ -46,6 +46,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           LIST: ${{ steps.breaches.outputs.list }}
           RUN: ${{ github.event.workflow_run.html_url }}
+          QUIET_HOURS: 24
+          QUIET_UNLESS_NEW: ${{ steps.breaches.outputs.list }}
         run: |
           scripts/scheduled-failure.sh "$RUN" "Headroom breaches on main" "Browser tests ran over half their timeout:
           $LIST

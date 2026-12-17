@@ -39,19 +39,19 @@ async function openAndLeaveEnd() {
   let still = 0;
   await expect.poll(async () => {
     await frames();
-    const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
     still = now === last ? still + 1 : 0;
     last = now;
     // The list measures what it drew for a few frames after it opens, so one still read is not rest.
     return still >= 3;
   }).toBe(true);
   const end = scroller.scrollTop;
-  scroller.scrollTop = end - 1000;
-  scroller.dispatchEvent(new Event("scroll"));
-  await frames();
-  await frames();
+  await act(async () => {
+    scroller.scrollTop = end - 1000;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
   const jump = () => host.querySelector("button")?.textContent?.includes("Jump to latest") ?? false;
-  expect(jump()).toBe(true);
+  await expect.poll(jump).toBe(true);
   return { scroller, end, last: host.querySelector<HTMLElement>("#m299")!, jump };
 }
 

@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 const [out = ".tmp/site-screens", ...pathArgs] = process.argv.slice(2);
 const paths = pathArgs.length > 0 ? pathArgs : ["/", "/docs/sheet/"];
@@ -18,7 +19,7 @@ const preview = spawn("pnpm", ["exec", "vite", "preview", "--config", "site/vite
 await new Promise<void>((resolve) => preview.stdout!.on("data", (chunk: Buffer) => chunk.toString().includes(String(port)) && resolve()));
 
 const errors: string[] = [];
-const browser = await chromium.launch();
+const browser = await launchBrowser(chromium);
 try {
   for (const scheme of ["light", "dark"] as const) {
     for (const width of [390, 1280]) {

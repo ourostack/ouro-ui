@@ -485,7 +485,7 @@ const draftLimit = 50;
 // (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
-  "ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
@@ -1066,7 +1066,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
-    document.execCommand("insertText", false, text);
+    document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
@@ -1371,7 +1371,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration: `kept` is the module's one store, so the dependency never changes.
     [kept],
   );
-  if (conversation !== ownConversation) {
+  // A controlled box holds its own text, so a switch leaves the drafts alone and sets nothing: no second render.
+  if (value === undefined && conversation !== ownConversation) {
     // The draft left behind waits for its conversation; the oldest of more than `draftLimit` are dropped.
     // A box with no conversation has no draft to keep, and the store is shared with every other box.
     if (ownConversation !== undefined) {
@@ -1379,8 +1380,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (own !== "") kept.set(ownConversation, own);
       if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
     }
-    setOwnConversation(conversation);
     setOwn(kept.get(conversation) ?? defaultValue ?? "");
+    setOwnConversation(conversation);
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1673,6 +1674,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
       const style = getComputedStyle(frame);
       frame.style.clipPath = moveClip(frame);
+      frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
       ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
@@ -1716,6 +1718,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.clipPath = "";
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
+      // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
+      frame.getBoundingClientRect();
+      frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
       frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
@@ -1899,6 +1904,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               Editor={rich?.Editor}
               onNeedEditor={needRich}
               handleRef={richRef}
+              conversation={conversation}
               catalogue={catalogue}
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}

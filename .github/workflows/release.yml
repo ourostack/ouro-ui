@@ -327,16 +327,19 @@ jobs:
           fi
   pages:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
-    # names GitHub's newest release, this one, whatever main says.
+    # names GitHub's newest release, this one, whatever main says. Then it checks the published site's
+    # llms.txt and starts the next release: steps of this job, not jobs of their own, so neither waits
+    # minutes for a runner to run seconds of shell, and this job's scopes already cover both.
     needs: release
     if: ${{ needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # deploy Pages
       contents: read # resolve the tag's commit SHA and read the release
-    # The Pages deploy (5 minutes) and the check of what it serves, waiting up to 15 minutes: 20,
-    # and 1.5 times that 30 (scripts/workflows.test.mjs).
-    timeout-minutes: 30
+    # A Pages run (possibly queued behind an in-flight deploy plus runner contention), the live
+    # namespace check and the published-page check (--wait 900 each, up to 15 minutes): 60 minutes
+    # leaves headroom without holding a hung watcher for hours (#6064).
+    timeout-minutes: 60
     env:
       TAG: v${{ inputs.version }}
     steps:
@@ -368,12 +371,11 @@ jobs:
           # under the previous release, so GitHub Pages treats pages_build_version as already succeeded and
           # skips publishing the new artifact (#5929, #5819, #5807, #5746).
           # Only a successful Pages run on this tag's commit, or a push Pages run created at or after this
-          # release's publish time (a newer main commit with a fresh SHA), can already serve $TAG.
-          head=$(git rev-parse HEAD)
+          # release's publish time (any newer main commit with a fresh SHA), can already serve $TAG.
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           [ -n "$tag_sha" ] || { echo "::error::Could not resolve commit SHA for tag $TAG."; exit 1; }
           published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
-          done_run=$(gh run list --workflow pages.yml --status success --created ">=$published" --limit 10 --json databaseId,headSha,event --jq "[.[] | select(.headSha == \"$tag_sha\" or (.headSha == \"$head\" and .event == \"push\"))][0].databaseId // 0")
+          done_run=$(gh run list --workflow pages.yml --status success --created ">=$published" --limit 10 --json databaseId,headSha,event --jq "[.[] | select(.headSha == \"$tag_sha\" or .event == \"push\")][0].databaseId // 0")
           if [ "$done_run" != 0 ]; then
             echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
           else
@@ -416,42 +418,28 @@ jobs:
           # The @ouro namespace Pages now serves is this release, every item byte for byte as built
           # from the tag.
           node scripts/public-registry.mjs verify-live "$TAG" --wait 900
-  publish:
-    # Checks what is published: the site's llms.txt.
-    needs: [release, pages]
-    runs-on: ubuntu-latest
-    permissions: {}
-    # The check of the published page, waiting up to 15 minutes: 20, and 1.5 times that 30
-    # (scripts/workflows.test.mjs).
-    timeout-minutes: 30
-    env:
-      TAG: v${{ inputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          persist-credentials: false
-      - id: pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        continue-on-error: true
-      - *pnpm-stalled
-      - *pnpm-retry
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          # No pnpm install runs in this job (the check below reads only node built-ins), so there is
-          # nothing to cache: a cache-save hiccup here must not red a release that already published.
       - name: Check what is published
         run: |
           # What people and agents read, the site's llms.txt: fail when an install command
-          # there still names another release.
+          # there still names another release. It reads only node built-ins, and no token.
           node scripts/published-release.mjs "$TAG" --wait 900
+      - name: Start the next release
+        # A run that Release auto dispatched with GITHUB_TOKEN starts no workflow_run when it ends, so
+        # the release that follows is started from here once the tag is out and published; a release
+        # that failed before its tag starts nothing, so a failure cannot repeat itself, and the next
+        # push's green CI starts the next. The run id says this run no longer counts as a release in
+        # progress.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
   finish:
     # A release whose tag is out but whose main or Pages did not follow (a failed or cancelled job,
     # a timeout included, after the tag): an issue says so, and the run fails. Nothing to do when
     # no tag was pushed (the release job cleans up after itself) or the tag was already released.
-    needs: [release, pages, publish]
-    if: ${{ always() && needs.release.outputs.new != 'false' && (needs.release.result != 'success' || needs.pages.result != 'success' || needs.publish.result != 'success') }}
+    needs: [release, pages]
+    if: ${{ always() && needs.release.outputs.new != 'false' && (needs.release.result != 'success' || needs.pages.result != 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # see whether the tag was pushed
@@ -461,7 +449,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
-      RESULTS: "release: ${{ needs.release.result }}, pages: ${{ needs.pages.result }}, publish: ${{ needs.publish.result }}"
+      RESULTS: "release: ${{ needs.release.result }}, pages: ${{ needs.pages.result }}"
     steps:
       - name: Report a release main and Pages did not follow
         run: |
@@ -471,23 +459,6 @@ jobs:
           gh issue create --title "Release $TAG: main or Pages did not follow" --body "$body" || echo "::warning::Could not open the issue."
           echo "::error::$body"
           exit 1
-  next:
-    # A run that Release auto dispatched with GITHUB_TOKEN starts no workflow_run when it ends, so
-    # the release that follows is started from here once the tag is out; a release that failed before its tag starts nothing, so a failure cannot repeat itself, and the next push's green CI starts the next.
-    # The run id says this run no longer counts as a release in progress.
-    needs: [release, pages, publish]
-    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write # start Release auto
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Start the next release
-        run: |
-          gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
   docs-pin:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.
