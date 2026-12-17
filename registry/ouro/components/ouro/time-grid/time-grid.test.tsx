@@ -2777,22 +2777,27 @@ describe("TimeGrid", () => {
     await near(hour() * 9.5 - 8);
   });
 
-  it("draws its day header as glass over the hours scrolled beneath it, with no mask on the scroller", async () => {
+  it("draws its day header as glass over the hours scrolled beneath it, with its shadow on a layer that fades, and no mask on the scroller", async () => {
     await render();
     await expect.poll(() => viewport().hasAttribute("data-overflow-y-start")).toBe(true);
     expect(getComputedStyle(viewport()).maskImage).toBe("none");
     const head = viewport().querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     expect(getComputedStyle(head).backdropFilter).toBe("blur(24px)");
     await expect.poll(() => Number(getComputedStyle(head).backgroundColor.match(/\/ ([\d.]+)\)/)?.[1])).toBeCloseTo(0.88, 2);
-    // The edge is a soft shadow, not a hairline, so an hour rule under it is never a second line of the same weight.
-    await expect.poll(() => getComputedStyle(head).boxShadow).not.toBe("none");
+    // The edge is a soft shadow, not a hairline, so an hour rule under it is never a second line of the same weight. It is a
+    // layer of its own that fades by opacity, so no frame repaints a shadow.
+    const edge = () => getComputedStyle(head, "::after");
+    expect(edge().boxShadow).not.toBe("none");
+    await expect.poll(() => edge().opacity).toBe("1");
+    expect(getComputedStyle(head).boxShadow).toBe("none");
+    expect(getComputedStyle(head).transitionProperty).not.toMatch(/shadow/);
     expect(getComputedStyle(head).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
     await expect.poll(() => getComputedStyle(head).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     viewport().scrollTop = 0;
     await expect.poll(() => viewport().hasAttribute("data-overflow-y-start")).toBe(false);
     await expect.poll(() => getComputedStyle(head).backdropFilter).toBe("none");
     await expect.poll(() => getComputedStyle(head).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    await expect.poll(() => getComputedStyle(head).boxShadow).toBe("none");
+    await expect.poll(() => edge().opacity).toBe("0");
     expect(warnings()).toEqual([]);
   });
 
