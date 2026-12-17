@@ -391,6 +391,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
         drawn.current = true;
         last.current = readBoxes([...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")]);
       });
+      // Stryker disable next-line ArrowFunction: a frame left running reads the same boxes the cancelled one would have
       return () => cancelAnimationFrame(frame);
     }
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.

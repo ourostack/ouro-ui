@@ -62,7 +62,7 @@ const step = (frames: DOMRect[][]) => Math.max(...frames.slice(1).flatMap((boxes
 const glides = (button: HTMLElement) =>
   button.getAnimations().filter((animation) => !(animation instanceof CSSTransition) && (animation.effect as KeyframeEffect).getKeyframes().some((frame) => "width" in frame || "translate" in frame));
 
-async function mount(reduced: boolean, style?: Record<string, string>) {
+async function mount(reduced: boolean, style?: Record<string, string>, painted = true) {
   await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
   host = document.createElement("div");
   host.style.width = "360px";
@@ -70,7 +70,7 @@ async function mount(reduced: boolean, style?: Record<string, string>) {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Bar />));
-  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  if (painted) await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   return () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')];
 }
 
@@ -89,6 +89,12 @@ describe("ReactionBar glide", () => {
     const buttons = await mount(false);
     await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
     expect(buttons()[0]!.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+  });
+
+  it("takes a change that comes before the first paint at once, reading no layout to glide from", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" }, false);
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    for (const button of buttons()) expect(button.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
   });
 
   it("carries a button that wraps to another row across the row's height, from where it was", async () => {
