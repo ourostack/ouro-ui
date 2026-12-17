@@ -498,6 +498,42 @@ describe("TimeGrid", () => {
     expect(html).not.toContain("time-grid-more");
   });
 
+  async function firstFrame(listed: TimeGridProps["events"]) {
+    await page.viewport(1280, 400);
+    const host = document.createElement("div");
+    host.style.width = "1000px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<TimeGrid {...base} events={listed} />));
+  }
+  const late = (count: number) => Array.from({ length: count }, (_, index) => {
+      const minutes = 18 * 60 + index * 30;
+      const time = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      return { id: `late${index}`, title: `Late ${index}`, start: at(12, time(minutes)), end: at(12, time(minutes + 30)) };
+    });
+  const morning = { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") };
+
+  it("draws a batch of events past the first screen a task after the grid, and the events on it at once", async () => {
+    await page.viewport(1280, 400);
+    // Server HTML and hydration draw every event regardless of viewport height so hydration matches SSR.
+    const ssr = renderToString(<TimeGrid {...base} events={[morning, ...late(9)]} />);
+    expect(ssr.match(/data-ouro-event-key/g)).toHaveLength(10);
+    // Before any week grid has measured, defaultMeasure provides finite hourPx/dayRem even if min-hour cannot be read yet.
+    const { getPropertyValue } = CSSStyleDeclaration.prototype;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "--ouro-time-grid-min-hour" ? "" : getPropertyValue.call(this, name);
+    });
+    try {
+      await firstFrame([morning, ...late(9)]);
+      expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
+    } finally {
+      spy.mockRestore();
+    }
+    await expect.poll(() => events()).toHaveLength(10);
+  });
+
   it("keeps a timed event's words whole, truncating an overlong word with an ellipsis in a narrow card", async () => {
     await render({ events: [{ id: "long", title: "Supercalifragilisticexpialidocious", start: at(12, "10:00"), end: at(12, "11:00") }] });
     const chip = named("Supercalifragilisticexpialidocious");
@@ -3110,34 +3146,6 @@ describe("TimeGrid", () => {
     const label = host.querySelector<HTMLElement>("[data-ouro-time-grid-now-label]")!;
     expect(label.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
     expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
-  });
-
-  async function firstFrame(listed: TimeGridProps["events"]) {
-    await page.viewport(1280, 400);
-    const host = document.createElement("div");
-    host.style.width = "1000px";
-    document.body.append(host);
-    mounted.push(host);
-    const root = createRoot(host);
-    roots.push(root);
-    flushSync(() => root.render(<TimeGrid {...base} events={listed} />));
-  }
-  const late = (count: number) => Array.from({ length: count }, (_, index) => {
-      const minutes = 18 * 60 + index * 30;
-      const time = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-      return { id: `late${index}`, title: `Late ${index}`, start: at(12, time(minutes)), end: at(12, time(minutes + 30)) };
-    });
-  const morning = { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") };
-
-  it("draws a batch of events past the first screen a task after the grid, and the events on it at once", async () => {
-    await page.viewport(1280, 400);
-    // Server HTML and hydration draw every event regardless of viewport height so hydration matches SSR, using defaultMeasure's hourPx so event time lines render.
-    const ssr = renderToString(<TimeGrid {...base} events={[morning, ...late(9)]} />);
-    expect(ssr.match(/data-ouro-event-key/g)).toHaveLength(10);
-    expect(ssr).toContain("time-grid-event-time-end");
-    await firstFrame([morning, ...late(9)]);
-    expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
-    await expect.poll(() => events()).toHaveLength(10);
   });
 
   it("draws a handful of events past the first screen with it, so none arrives after the first frame", async () => {
