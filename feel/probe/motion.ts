@@ -123,7 +123,8 @@ export function createMotionProbe(options: MotionOptions) {
   const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover], [data-side]';
   // Controls that turned disabled or enabled since the last key: their dim or brighten is their state, not focus drawn late.
   let toggledDisabled = new Set<Element>();
-  // The overlays already showing when the key went down: one of them moving as focus enters it is not its entrance.
+  // The overlays already showing when the key went down, and not on their way out (Base UI marks a closing popup
+  // data-closed and data-ending-style): one of them moving as focus enters it is not its entrance.
   let openBeforeKey = new WeakSet<Element>();
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
   // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
@@ -545,7 +546,7 @@ export function createMotionProbe(options: MotionOptions) {
     pressedKey = event.target instanceof Element ? event.target : null;
     focusedByKey.clear();
     toggledDisabled = new Set();
-    openBeforeKey = new WeakSet([...document.querySelectorAll(overlay)].filter((open) => open.getClientRects().length > 0));
+    openBeforeKey = new WeakSet([...document.querySelectorAll(overlay)].filter((open) => open.getClientRects().length > 0 && !open.matches("[data-closed], [data-ending-style]")));
     if (event.target instanceof Element) {
       keyboardTargets.add(event.target);
       for (const id of (event.target.getAttribute("aria-controls") ?? "").split(/\s+/)) {
