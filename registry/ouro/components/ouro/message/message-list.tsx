@@ -2553,6 +2553,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       belowAtScroll = farthest() - readTop(scroller);
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
+      if (!viewRef.current.windowed) syncJump();
     };
     followEnd();
     open(true);
