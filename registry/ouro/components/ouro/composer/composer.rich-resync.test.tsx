@@ -46,8 +46,9 @@ async function render(node: ReactNode) {
 const own = "a * b c";
 const escaped = "a \\* b c";
 
+// Focus puts the caret at the end a microtask later, so the place is set after that has run.
 async function caretAt(editor: Control, start: number, end = start) {
-  editor.focus();
+  await act(async () => editor.focus());
   await act(async () => editor.setSelectionRange(start, end));
   await expect.poll(() => [editor.selectionStart, editor.selectionEnd]).toEqual([start, end]);
 }
