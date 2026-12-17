@@ -98,4 +98,40 @@ describe("avatar pictures", () => {
     expect(isPictureKnown("known-1")).toBe(true);
     expect(isPictureKnown(`known-${KNOWN_PICTURES}`)).toBe(true);
   });
+
+  it("a read refreshes an address's recency in both the ready and the known lists", async () => {
+    trimReadyPictures();
+    const image = await settledImage();
+    rememberPicture("reread", image);
+    for (let index = 0; index < KNOWN_PICTURES + 40; index++) {
+      rememberPicture(`filler-${index}`, image);
+      expect(isPictureKnown("reread")).toBe(true);
+    }
+    expect(isPictureReady("reread")).toBe(true);
+    for (let index = 0; index < READY_PICTURES + 1; index++) rememberPicture(`after-${index}`, image);
+    expect(isPictureReady("reread")).toBe(false);
+    expect(isPictureKnown("reread")).toBe(true);
+  });
+
+  it("a read of a known address that is no longer ready keeps it past the next known eviction", async () => {
+    trimReadyPictures();
+    const image = await settledImage();
+    for (let index = 0; index < KNOWN_PICTURES; index++) rememberPicture(`old-${index}`, image);
+    expect(isPictureReady("old-0")).toBe(false);
+    expect(isPictureKnown("old-0")).toBe(true);
+    rememberPicture("newcomer", image);
+    expect(isPictureKnown("old-0")).toBe(true);
+    expect(isPictureKnown("old-1")).toBe(false);
+  });
+
+  it("trimming releases the dropped images and keeps a kept address known", async () => {
+    trimReadyPictures();
+    const dropped = await settledImage();
+    rememberPicture("trim-dropped", dropped);
+    rememberPicture("trim-kept", await settledImage());
+    expect(trimReadyPictures(new Set(["trim-kept"]))).toBe(1);
+    expect(dropped.getAttribute("src")).toBeNull();
+    expect(isPictureKnown("trim-kept")).toBe(true);
+    expect(isPictureKnown("trim-dropped")).toBe(false);
+  });
 });
