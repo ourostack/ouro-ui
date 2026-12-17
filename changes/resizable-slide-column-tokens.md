@@ -1,0 +1,1 @@
+- Resizable: a hidden panel slides on `--ouro-duration-column` and `--ouro-ease-column` unless it names its own timing, as a pane sliding in from an edge does, instead of on fixed values of its own.

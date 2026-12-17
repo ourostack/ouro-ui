@@ -2,8 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
-const SLIDE_MS = 240;
-const SLIDE_EASE = "cubic-bezier(0.25, 0.1, 0.25, 1)";
+// A pane sliding in from an edge: the column tokens, and their values for an app whose theme leaves them out.
+const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var(--ouro-ease-column)" };
+const SLIDE_MS = 200;
+const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
 
 interface Box {
   left: number;
@@ -34,11 +36,16 @@ function resolved(element: HTMLElement, value: string | undefined): string | und
   return (name ? getComputedStyle(element).getPropertyValue(name) : value)?.trim() || undefined;
 }
 
-/** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
+/** A CSS time in ms, or undefined when it does not read as one. */
+function msOf(element: HTMLElement, value: string | undefined): number | undefined {
+  const time = resolved(element, value)?.match(/^([\d.]+)(ms|s)$/);
+  return time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : undefined;
+}
+
+/** The animation options for one slide: the panel's own timing where it gave one that reads, else the column tokens. */
 function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
-  const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
-  const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
-  return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
+  const duration = msOf(element, own.duration) ?? msOf(element, SLIDE.duration) ?? SLIDE_MS;
+  return { duration, easing: resolved(element, own.ease) ?? resolved(element, SLIDE.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
 /** The fade under reduced motion: opacity only, on the fast duration and the ease-out tokens. */
 function reducedFade(element: HTMLElement): KeyframeAnimationOptions {
