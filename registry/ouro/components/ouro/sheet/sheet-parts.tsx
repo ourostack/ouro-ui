@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useMemo, type JSX, type Ref } f
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -469,16 +470,18 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  */
 export function SheetPopupUnchecked({ className, ref, onTouchEnd, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
   const guardFocus = useCallback(
     (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
     // Stryker disable next-line ArrayDeclaration: the callback reads only its argument, so a changing identity would only re-run the guard
     [],
   );
-  const popupRef = useMergedRef(ref, guardFocus);
+  const popupRef = useMergedRef(useMergedRef(ref, guardFocus), handoff.ref);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      finalFocus={handoff.finalFocus as SheetPopupProps["finalFocus"]}
       onTouchEnd={(event) => {
         guardCompositeTouchEnd(event);
         onTouchEnd?.(event);
