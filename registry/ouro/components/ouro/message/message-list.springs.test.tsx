@@ -1006,8 +1006,7 @@ describe("MessageList springs", () => {
     expect(edge.getBoundingClientRect().bottom).toBeGreaterThan(view.bottom);
     scroller.dispatchEvent(new Event("scroll"));
     // The wheel holds the placement until it rests.
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(edge.getAttribute("tabindex")).toBe("0");
+    await expect.poll(() => edge.getAttribute("tabindex")).toBe("0");
   });
 
   it("reads where messages are with no more work than before once they rest", async () => {
