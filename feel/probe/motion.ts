@@ -84,8 +84,8 @@ export function createMotionProbe(options: MotionOptions) {
   const supportsAnimations = typeof document.getAnimations === "function" && typeof KeyframeEffect !== "undefined";
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
-  // The control a key was pressed on: its colour, its state wash or an icon turning in it acknowledges the key, and delays
-  // neither focus, selection, text nor the action's result (MC-02), so only its other motion counts.
+  // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
+  // selection, text nor the action's result (MC-02), so only its other motion counts.
   let pressedKey: Element | null = null;
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
   // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
@@ -460,8 +460,9 @@ export function createMotionProbe(options: MotionOptions) {
         }
         // Under reduced motion an opacity or colour fade is the allowed replacement, so only geometry counts as keyboard motion.
         const moving = keys.filter((key) => !metadata.has(key) && changes(key));
-        const acknowledges = !!pressedKey?.contains(el) &&
-          (moving.every((key) => color.test(key) || key === "--ouro-state") || (el instanceof SVGElement && moving.every((key) => key === "rotate")));
+        // Nothing changes, or only the state wash, which shows hover, press or open and never focus or selection: no key waits on it.
+        const acknowledges = moving.every((key) => key === "--ouro-state") || (!!pressedKey?.contains(el) &&
+          (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         if (keyboard && !acknowledges && !(reduced && !reducedForbidden.length) && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
     }

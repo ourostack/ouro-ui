@@ -1,1 +1,1 @@
-- Ouro Feel: the motionKeyboard measure leaves out a colour change, the state wash or an icon turning on the control a key was pressed on, which acknowledge the key without delaying focus, selection or the result; focus and selection motion still count.
+- Ouro Feel: the motionKeyboard measure leaves out keyframes that change nothing, the `--ouro-state` wash anywhere, and a colour change or an icon turning on the control a key was pressed on; focus and selection motion still count.

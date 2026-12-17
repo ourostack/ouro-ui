@@ -522,9 +522,13 @@ test("Feel motion lets the pressed control acknowledge a key with a colour, its 
         focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
         // A highlight moves in the list the control names: a selection that arrives late.
         selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
+        // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
+        focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
+        // Keyframes that change nothing move nothing.
+        still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
   } finally { await page.close(); }
 });
 
