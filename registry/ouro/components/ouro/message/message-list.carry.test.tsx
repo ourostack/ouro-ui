@@ -1004,15 +1004,20 @@ describe("MessageList paying into a stale scroll echo", () => {
     const grown = (count: number) => conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(count) } : item));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void vi.useRealTimers());
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     const from = scroller.scrollTop;
     await act(async () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
       root.render(<Chat items={grown(words)} />);
     });
+    // Wait for the ResizeObserver carry while the wheel clock is still turning, before advancing `now`.
+    for (let step = 0; step < 10 && content.style.translate === ""; step++) await frame();
+    expect(content.style.translate).not.toBe("");
     now += 10_000;
     await frame();
     await act(async () => root.render(<Chat items={grown(more)} />));
-    await frame();
+    for (let step = 0; step < 10 && content.style.translate !== ""; step++) await frame();
+    expect(content.style.translate).toBe("");
     const to = scroller.scrollTop;
     // No wheel event has reached the main thread: the scroll lands where the list was before the pay.
     now += late;
