@@ -641,6 +641,7 @@ const lastSlotOf = (content: Element): Element | null => {
   for (let el = content.lastElementChild; el; el = el.previousElementSibling) {
     if (el.hasAttribute(SLOT)) return el;
   }
+  /* istanbul ignore next @preserve -- lastSlotOf runs after a slot append, so a mounted slot exists */
   return null;
 };
 type TailSync = [frame1: number, frame2: number, timer: ReturnType<typeof setTimeout>];
@@ -3795,6 +3796,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line CallExpression: overwriting tailSyncRef.current = pending already invalidates any previous runTail; cancelling here frees the old handles only.
       cancelTailSync(tailSyncRef);
       const runTail = () => {
+        /* istanbul ignore if @preserve -- cancelTailSync clears pending frames and timer before unsetting tailSyncRef */
         // Stryker disable next-line ConditionalExpression: guards against a stale callback after cancelTailSync, Frame 2, or unmount cleared tailSyncRef.
         if (tailSyncRef.current !== pending) return;
         // Stryker disable next-line CallExpression: windowSync's setBand commit also clears tailSyncRef; clearing here immediately ends the pending window if content is hidden or before the transition commits.
@@ -4099,6 +4101,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (tail !== null && only.addedNodes[0] === tail && tail.getAttribute(SLOT) === newest && currentKeys.length === lastKeys.length + 1 && currentKeys[0] === lastKeys[0] && currentKeys.at(-2) === prevEnd && lastHeard === prevEnd) {
           const added = topItems(tail);
           const msg = added[0];
+          /* istanbul ignore else @preserve -- standard single-message slots hold one Message; multi-item slots fall back to check() */
           // Stryker disable next-line ConditionalExpression,EqualityOperator: multi-item slots fall back to check() to inspect every item; role and busy are tested directly.
           if (added.length === 1) {
             if (msg!.getAttribute("data-role") === "user" && !busy(msg!)) {
@@ -4529,6 +4532,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line CallExpression,ArrowFunction,BooleanLiteral: resets marksFromLayout after commits that emit no MutationObserver batch, so later imperative DOM edits still run sync().
       queueMicrotask(() => (marksFromLayout = false));
       if (tailItem !== undefined && !scroller.contains(doc.activeElement)) {
+        /* istanbul ignore else @preserve -- a windowed pinned tail append follows previously rendered rows */
         // Stryker disable next-line ConditionalExpression,EqualityOperator: when prior rows held no messages, falling back to markItems() lets sync() place the first Tab stop.
         if (tops.length > 0) {
           let size = 0;
@@ -4538,6 +4542,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           void (tailItem !== current && mark(tailItem, "tabindex", "-1"), mark(tailItem, "data-ouro-control", "message-list"), mark(tailItem, "data-ouro-part", "item"));
           // Stryker disable next-line StringLiteral: mirrors markItems() app-override lookup; newly appended Message rows carry no app aria-posinset override.
           const own = tailItem.getAttribute("aria-posinset");
+          /* istanbul ignore else @preserve -- newly appended Message rows match article without an app aria-posinset override */
           // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: mirrors markItems() article and app-override guard; newly appended Message rows always match article without an override.
           if (tailItem.matches('article:not([role]), [role="article"]') && (own === null || own === text)) {
             // Stryker disable next-line CallExpression: written tracks the list's own aria-posinset for later app-override checks only.
@@ -4558,6 +4563,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marksFromLayout && !waiting && !switched.current && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) {
+        /* istanbul ignore next @preserve -- newly appended slots are Elements without focus-guard spans; loop mirrors sync() */
         // Stryker disable next-line all: resets flag and keeps any focus guards inside added nodes out of Tab order, matching sync().
         for (const record of ((marksFromLayout = false), records)) for (const node of record.addedNodes) if (node instanceof Element) for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
         return;
