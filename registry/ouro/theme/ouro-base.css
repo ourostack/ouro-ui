@@ -546,6 +546,20 @@
       --ouro-state-duration: 0s;
     }
   }
+  /* Round the stroke's far edge to a device pixel at 1x, 2x and 3x. */
+  :root {
+    --ouro-sf: round(100%, 1px);
+  }
+  @media (min-resolution: 2dppx) {
+    :root {
+      --ouro-sf: round(100%, 0.5px);
+    }
+  }
+  @media (min-resolution: 3dppx) {
+    :root {
+      --ouro-sf: round(100%, calc(1px / 3));
+    }
+  }
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
