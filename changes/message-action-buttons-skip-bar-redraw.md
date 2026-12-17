@@ -1,1 +1,1 @@
-- Changed: a message's action buttons are drawn again only when they change, not each time the bar moves its Tab stop or its message changes.
+- Changed: a message's action buttons are drawn again only when they change, so a bar that redraws leaves them alone.
