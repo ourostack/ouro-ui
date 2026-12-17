@@ -1,0 +1,1 @@
+- Added: [part names (`data-slot`) on Link, Navbar, SegmentedControl, Spinner, Timer, Toggle and Toolbar](scripts/part-names-baseline.json "verify:fileLine(scripts/part-names-baseline.json, /\"toolbar\"/)").
