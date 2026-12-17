@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: `MessageList` now [clears any prior scroll's pending `scrollend` grace timer when a new wheel turn starts](registry/ouro/components/ouro/message/message-list.windowing.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > clears a prior scroll's pending scrollend timer when a new wheel turn starts, so a slow frame mid-scroll never pays early (#6536))"), so a slow frame mid-scroll does not pay a carried offset early (#6536).
+- Changed: [A message's hover bar](registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx::MessageList bar fade > holds a new bar transparent past its commit, then clears it so the fade runs)") fades in without making the browser style the page early as it appears.
