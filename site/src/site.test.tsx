@@ -1622,7 +1622,7 @@ describe("guides and exports without an item", () => {
     try {
       await userEvent.click(mark);
       await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(location.hash).toBe(mark.getAttribute("href"));
+      await expect.poll(() => location.hash).toBe(mark.getAttribute("href"));
       // Jumped to once the list has grown to it, so it lands where the browser's own jump puts a :target, below the sticky header.
       await expect.poll(() => Math.round(target.getBoundingClientRect().top)).toBe(Math.round(parseFloat(getComputedStyle(target).scrollMarginTop)));
       expect(target.checkVisibility()).toBe(true);
