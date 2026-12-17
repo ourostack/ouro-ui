@@ -1,0 +1,1 @@
+- Changed: a Toolbar whose menu changes leaves its row of controls as drawn, and a toggle keeps one set of handlers until its state changes, so an app that updates the menu often draws the controls less.
