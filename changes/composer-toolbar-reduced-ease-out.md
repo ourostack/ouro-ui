@@ -1,0 +1,1 @@
+- Composer: with reduced motion, the toolbar fades in on `--ouro-ease-out`, as an entry does, instead of on `ease`.
