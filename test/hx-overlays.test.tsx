@@ -112,8 +112,11 @@ describe("core's HX overlay cases", () => {
         expect(forward).toEqual(expected.map((stop) => (stop.slot ? { slot: stop.slot } : stop)));
         if (name !== "sheet" || c.props.modal !== false) {
           await pressTab();
-          expect(inPopup(), "Tab past the last stop stays inside the popup").toBe(true);
+          // WebKit hands focus back through the focus guards a task later.
+          await expect.poll(() => inPopup() && !document.activeElement!.hasAttribute("data-base-ui-focus-guard") && !document.activeElement!.hasAttribute("data-floating-ui-focus-guard"), { message: "Tab past the last stop stays inside the popup" }).toBe(true);
           await pressTab({ shift: true });
+          const last = expected[expected.length - 1]!;
+          await expect.poll(() => describeStop(document.activeElement!, last)).toEqual(last.slot ? { slot: last.slot } : last);
         }
         for (const stop of [...expected].reverse().slice(1)) {
           await pressTab({ shift: true });
