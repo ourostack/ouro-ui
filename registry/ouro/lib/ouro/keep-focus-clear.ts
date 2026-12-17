@@ -98,6 +98,9 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   /** Whether the stack may move: it is at the bottom edge, or it has moved from there to the top. */
   const movable = () => place === "top" || viewport.getAttribute("data-edge") === "bottom";
 
+  /** Whether the viewport's own CSS sits in the window's upper half (not lifted from the bottom by `avoid`). */
+  const ownTop = () => !viewport.style.bottom && viewport.getBoundingClientRect().top < innerHeight / 2;
+
   /**
    * Measures the stack's toasts: its column, its height, and the gap under
    * it while it is at the bottom. It reads the toasts' boxes, not the viewport's, which is an anchor
@@ -127,8 +130,12 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
             checked.add(node);
             const { position } = getComputedStyle(node);
             if (viewport.contains(node) || (position !== "fixed" && position !== "sticky")) continue;
-            // An element under the window's top edge, or one whose child reaches it, keeps the stack below its bottom.
-            if (node.checkVisibility({ visibilityProperty: true })) bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
+            // An element under the window's top edge, or one whose child reaches it, keeps the stack below its bottom;
+            // full-window overlays and backdrops (`fixed inset-0`) span the screen rather than sitting at the top edge.
+            if (node.checkVisibility({ visibilityProperty: true })) {
+              const nodeBottom = node.getBoundingClientRect().bottom;
+              if (nodeBottom < innerHeight) bottom = Math.max(bottom, nodeBottom);
+            }
           }
         }
       }
@@ -173,16 +180,16 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   }
 
   /** Puts the stack in `next` place and its state attributes; a stack at the top hangs from the top edge, as an app's top toaster does. */
-  function apply(next: Place): void {
+  function apply(next: Place, top?: number): void {
     place = next;
     if (next === "top") {
       viewport.setAttribute("data-ouro-toaster-moved", "top");
-      viewport.style.setProperty("--ouro-toaster-moved-top", `${clearance()}px`);
+      viewport.style.setProperty("--ouro-toaster-moved-top", `${top}px`);
     } else {
       viewport.removeAttribute("data-ouro-toaster-moved");
       viewport.style.removeProperty("--ouro-toaster-moved-top");
     }
-    viewport.setAttribute("data-edge", next === "top" ? "top" : "bottom");
+    viewport.setAttribute("data-edge", next === "top" || ownTop() ? "top" : "bottom");
   }
 
   /** Cross-fades the stack out, moves it to `next` where it is invisible, and fades it back in. */
@@ -217,7 +224,19 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   function land(next: Place): void {
     stopFade();
     stopFade = () => {};
-    apply(next);
+    if (next === "top") {
+      const top = clearance();
+      // Abort if the app moved the viewport to the top itself during the fade, or a header grew so the stack no longer fits.
+      if (!movable() || ownTop() || top + size.height > innerHeight) {
+        viewport.removeAttribute("data-ouro-toaster-fading");
+        fading = false;
+        refresh();
+        return;
+      }
+      apply("top", top);
+    } else {
+      apply("bottom");
+    }
     viewport.removeAttribute("data-ouro-toaster-fading");
     fading = false;
     ready = false;
