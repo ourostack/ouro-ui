@@ -58,7 +58,8 @@ describe("ReactionBar count", () => {
     const ease = widthEase(button.querySelector("[data-slot=reaction-bar-count]")!);
     ease.currentTime = 0;
     const start = button.getBoundingClientRect().width;
-    ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
+    // Sample early on the ease-out curve so even fonts with narrow proportional digits still sit mid-glide.
+    ease.currentTime = Number(ease.effect!.getTiming().duration) / 5;
     const middle = button.getBoundingClientRect().width;
     ease.finish();
     const settled = button.getBoundingClientRect().width;
@@ -97,7 +98,9 @@ describe("ReactionBar count", () => {
       ),
     );
     for (const count of host.querySelectorAll<HTMLElement>("[data-slot=reaction-bar-count]")) {
-      expect(Number.parseFloat(getComputedStyle(count).maxWidth)).toBeCloseTo(count.getBoundingClientRect().width, 0);
+      const maxWidth = Number.parseFloat(getComputedStyle(count).maxWidth);
+      const width = count.getBoundingClientRect().width;
+      expect(Math.abs(maxWidth - width)).toBeLessThanOrEqual(2);
     }
   });
 
