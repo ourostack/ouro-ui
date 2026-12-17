@@ -58,3 +58,13 @@ it("runs the check by itself when the module loads", async () => {
   style.remove();
   host.remove();
 });
+
+it("does not throw where CSS has no supports method, as in a simulated DOM", () => {
+  const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+  Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+  try {
+    expect(() => bootSquircle()).not.toThrow();
+  } finally {
+    Object.defineProperty(CSS, "supports", supports);
+  }
+});

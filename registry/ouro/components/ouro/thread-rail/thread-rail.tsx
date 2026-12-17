@@ -75,7 +75,7 @@ function inPopup(target: Element, rail: Element): boolean {
 /** The close button's icon, a cross. */
 function CloseIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
+    <svg aria-hidden="true" data-slot="thread-rail-close-icon" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
@@ -214,6 +214,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
     <aside
       ref={rail}
       id={id}
+      data-slot="thread-rail"
       data-ouro="thread-rail"
       aria-labelledby={headingId}
       tabIndex={-1}
@@ -221,15 +222,15 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
       onKeyDown={onKeyDown}
       className={cn("flex h-full min-h-0 flex-col bg-accent [--ouro-scroller-surface:var(--background)] [--ouro-message-list-bubble-default:var(--muted)] outline-none forced-colors:border-s forced-colors:border-solid forced-colors:border-[CanvasText]", className)}
     >
-      <div ref={headerRef} data-ouro-thread-rail-header="" data-scrolled={scrolled ? "" : undefined} className={cn(headerClass, scrolled && "border-border/60 contrast-more:border-current")}>
-        <div className="min-w-0 flex-1">
-          <h2 id={headingId} className="m-0 truncate text-base leading-6 font-semibold font-[family-name:var(--font-heading,inherit)]">
+      <div ref={headerRef} data-slot="thread-rail-header" data-ouro-thread-rail-header="" data-scrolled={scrolled ? "" : undefined} className={cn(headerClass, scrolled && "border-border/60 contrast-more:border-current")}>
+        <div data-slot="thread-rail-heading" className="min-w-0 flex-1">
+          <h2 id={headingId} data-slot="thread-rail-title" className="m-0 truncate text-base leading-6 font-semibold font-[family-name:var(--font-heading,inherit)]">
             {title ?? label}
           </h2>
-          {detail !== undefined && <p className="m-0 truncate text-sm leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">{detail}</p>}
-          {meta !== undefined && <p className="m-0 text-xs leading-4 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">{meta}</p>}
+          {detail !== undefined && <p data-slot="thread-rail-detail" className="m-0 truncate text-sm leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">{detail}</p>}
+          {meta !== undefined && <p data-slot="thread-rail-meta" className="m-0 text-xs leading-4 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">{meta}</p>}
         </div>
-        <Tooltip content={<span className="inline-flex items-center gap-2">{closeLabel}<Kbd keys={["escape"]} /></span>}>
+        <Tooltip content={<span data-slot="thread-rail-close-tip" className="inline-flex items-center gap-2">{closeLabel}<Kbd keys={["escape"]} /></span>}>
           <Button
             ref={closeRef}
             data-ouro-control="thread-rail"
@@ -245,7 +246,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
           </Button>
         </Tooltip>
       </div>
-      <div ref={bodyRef} onScrollCapture={onScrollCapture} className="flex min-h-0 flex-1 flex-col gap-1 ps-5 pe-3 pb-3">
+      <div ref={bodyRef} data-slot="thread-rail-body" onScrollCapture={onScrollCapture} className="flex min-h-0 flex-1 flex-col gap-1 ps-5 pe-3 pb-3">
         {children}
       </div>
     </aside>

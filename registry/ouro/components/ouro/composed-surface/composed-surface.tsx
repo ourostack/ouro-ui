@@ -136,7 +136,7 @@ export function ComposedSurface(props: ComposedSurfaceProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   return (
-    <div data-ouro="composed-surface" className={cn("min-w-0", className)}>
+    <div data-slot="composed-surface" data-ouro="composed-surface" className={cn("min-w-0", className)}>
       <ComposedTree tree={tree} data={data} onPress={onPress} onHandoff={onHandoff} components={components} />
     </div>
   );
@@ -148,6 +148,8 @@ export interface ComposedTreeProps extends Pick<ComposedSurfaceProps, "tree" | "
   data: Json | undefined;
   /** Which surface the tree is, such as an A2UI surface's id: another one starts the fields over from `data`. */
   origin?: unknown;
+  /** Hears the person's answers as they write them, with their pointers, after the tree holds them: FluidSurface's state follows its fields. */
+  onWrite?: ((pointer: string, value: Json) => void) | undefined;
 }
 
 /** The data model as the person fills it in: what the agent last sent, what the fields hold now, and where the person wrote. */
@@ -196,7 +198,7 @@ function carry(held: Held, origin: unknown, data: Json | undefined): Held {
  *
  * @internal
  */
-export function ComposedTree({ tree, data, origin, onPress, onHandoff, components }: ComposedTreeProps): ReactNode {
+export function ComposedTree({ tree, data, origin, onPress, onHandoff, components, onWrite }: ComposedTreeProps): ReactNode {
   const renderers = components ?? NO_COMPONENTS;
   useDevWarnings(
     "ComposedSurface",
@@ -212,7 +214,10 @@ export function ComposedTree({ tree, data, origin, onPress, onHandoff, component
     current = next.current;
     setHeld(next);
   }
-  const write = (pointer: string, value: Json) => setHeld((h) => ({ ...h, current: setPointer(h.current, pointer, value), edited: new Set(h.edited).add(pointer) }));
+  const write = (pointer: string, value: Json) => {
+    setHeld((h) => ({ ...h, current: setPointer(h.current, pointer, value), edited: new Set(h.edited).add(pointer) }));
+    onWrite?.(pointer, value);
+  };
   // Stryker disable next-line StringLiteral: the root's key only prefixes its descendants' keys, which are unique under any prefix.
   return renderNode(tree, { onPress, onHandoff, components: renderers, data: current, write }, "root");
 }
@@ -252,13 +257,13 @@ function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
       );
     case "Heading":
       return (
-        <Heading key={key} level={p.level as 1 | 2 | 3}>
+        <Heading key={key} data-slot="composed-surface-heading" level={p.level as 1 | 2 | 3}>
           {text(p.text)}
         </Heading>
       );
     case "Text":
       return (
-        <Text key={key} tone={p.tone === "muted" ? "muted" : "default"}>
+        <Text key={key} data-slot="composed-surface-text" tone={p.tone === "muted" ? "muted" : "default"}>
           {text(p.text)}
         </Text>
       );
@@ -273,11 +278,11 @@ function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
     case "List": {
       const items = (p.items as string[]).map((item, i) => <li key={i}>{item}</li>);
       return p.ordered === true ? (
-        <ol key={key} className={cn(LIST_CLASS, "list-decimal")}>
+        <ol key={key} data-slot="composed-surface-list" className={cn(LIST_CLASS, "list-decimal")}>
           {items}
         </ol>
       ) : (
-        <ul key={key} className={cn(LIST_CLASS, "list-disc")}>
+        <ul key={key} data-slot="composed-surface-list" className={cn(LIST_CLASS, "list-disc")}>
           {items}
         </ul>
       );
@@ -380,12 +385,12 @@ function ActionButton({ node, ctx }: { node: ComposedNode; ctx: Context }): JSX.
             <>
               {p.confirm!.description}
               {p.confirm!.fields.map((f) => (
-                <span key={f.label} className={FIELD_CLASS}>
-                  <span className={FIELD_LABEL_CLASS}>{f.label}:</span> {f.value}
+                <span key={f.label} data-slot="composed-surface-confirm-field" className={FIELD_CLASS}>
+                  <span data-slot="composed-surface-confirm-label" className={FIELD_LABEL_CLASS}>{f.label}:</span> {f.value}
                   {f.raw !== undefined && (
                     <>
                       {" "}
-                      <span className={RAW_CLASS}>{f.raw}</span>
+                      <span data-slot="composed-surface-confirm-raw" className={RAW_CLASS}>{f.raw}</span>
                     </>
                   )}
                 </span>

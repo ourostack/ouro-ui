@@ -232,7 +232,7 @@ describe("MessageList switching conversations", () => {
     expect(setSize(scroller)).toBe("1000");
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(2);
     // History is never announced.
-    expect(list.host.querySelector("[data-ouro-message-list-live]")!.textContent).toBe("");
+    expect(document.querySelector("[data-ouro-message-list-live]")!.textContent).toBe("");
   });
 
   it("follows the end of the conversation it switched to, with nothing to jump to by its first frame, from where the reader was", async () => {

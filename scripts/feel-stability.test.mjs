@@ -167,7 +167,7 @@ test("layout stability measures Composer's horizontal resize edge in both engine
   const work = `feel-stability-composer-work-${process.pid}`;
   try {
     const run = await sweep(["--story", "composer/Resizable", "--story", "composer/WithContext", "--out", out], work);
-    assert.equal(run.status, 1, run.output);
+    assert.equal(run.status, 0, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
@@ -176,8 +176,8 @@ test("layout stability measures Composer's horizontal resize edge in both engine
         const split = report.runs.find((r) => r.engine === engine && r.story === story && r.phase === "split");
         assert.ok(split, `${engine} ${story} has a split interaction`);
         for (const measure of ["splitContainerMotion", "splitContentMotion"]) {
-          assert.ok(split.result.measures[measure] > 0, `${engine} ${story} ${measure}`);
-          assert.ok(split.result.details.some((f) => f.measure === measure && f.after.height !== f.before.height));
+          assert.equal(split.result.measures[measure], 0, `${engine} ${story} ${measure}: the composer's own resize edge is its intended height change`);
+          assert.deepEqual(split.result.details.filter((f) => f.measure === measure), []);
         }
       }
       for (const measure of ["transientDisappearances", "textControlCollisions", "postSettleSnaps", "unframedScrollClips"]) {

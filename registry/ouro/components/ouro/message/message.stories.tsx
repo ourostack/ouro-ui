@@ -820,6 +820,19 @@ export const Agent: Story = {
   ),
 };
 
+/** In a narrow column, a wide tag wraps under the name with the time instead of cutting the name short. */
+export const WideNameTag: Story = {
+  render: () => (
+    <Surface>
+      <div style={{ width: 220 }}>
+        <Message variant="post" role="assistant" name="Alex Example" nameTag="External · Fabrikam · not trusted" time="3:24 PM">
+          Launch crew sync
+        </Message>
+      </div>
+    </Surface>
+  ),
+};
+
 /** While the author's name is still loading (`name={null}`), a name-sized line holds its place and the avatar shimmers; nothing moves when the name arrives. */
 export const NameLoading: Story = {
   parameters: { screenshot: { name: "message-name-loading" } },
