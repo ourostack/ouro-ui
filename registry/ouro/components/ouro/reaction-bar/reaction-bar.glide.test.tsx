@@ -10,15 +10,15 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const image = (name: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>${name}</title></svg>`)}`;
 const catalogue: EmojiCatalogue = {
-  categories: [{ id: "all", label: "All", items: ["party", "heart", "laugh", "check"].map((id) => ({ id, name: id, src: image(id) })) }],
+  categories: [{ id: "all", label: "All", items: ["party", "heart", "laugh", "check", "star"].map((id) => ({ id, name: id, src: image(id) })) }],
 };
 
-function Bar() {
+function Bar({ late = false }: { late?: boolean }) {
   const [list, setList] = useState([{ key: "party", count: 3, mine: true }]);
   return (
     <ReactionBar
       catalogue={catalogue}
-      reactions={list}
+      reactions={late ? [...list, { key: "star", count: 1, mine: false }] : list}
       quick={["heart", "laugh", "check"]}
       onReact={(key) => setList((current) => [...current, { key, count: 1, mine: true }])}
       onMore={() => {}}
@@ -95,6 +95,14 @@ describe("ReactionBar glide", () => {
     const buttons = await mount(false, { "--ouro-duration-base": "5s" }, false);
     await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
     for (const button of buttons()) expect(button.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+  });
+
+  it("lets a reaction that arrives after the first paint take its place, and glides the rest", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    const before = buttons().length;
+    await act(async () => root!.render(<Bar late />));
+    expect(buttons()).toHaveLength(before + 1);
+    expect(buttons().at(-1)!.textContent).toContain("1");
   });
 
   it("carries a button that wraps to another row across the row's height, from where it was", async () => {
