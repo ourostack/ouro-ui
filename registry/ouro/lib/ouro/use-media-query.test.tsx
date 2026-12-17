@@ -211,6 +211,26 @@ describe("useMediaQuery", () => {
     await act(async () => root.unmount());
   });
 
+  it("asks again after the page is shown again, as WebKit's lists made before it was hidden can be stale", async () => {
+    await page.viewport(1000, 800);
+    const query = "(min-width: 644px)";
+    const real = window.matchMedia.bind(window);
+    let calls = 0;
+    vi.stubGlobal("matchMedia", (asked: string) => {
+      if (asked === query) calls++;
+      return real(asked);
+    });
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    flushSync(() => root.render(<Probe query={query} serverDefault={false} />));
+    flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
+    expect(calls).toBe(1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    flushSync(() => root.render(<><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /><Probe query={query} serverDefault={false} /></>));
+    expect(calls).toBe(2);
+    await act(async () => root.unmount());
+  });
+
   it("binds its resize listener once, however many tasks make lists", async () => {
     await page.viewport(1000, 800);
     const bound = vi.spyOn(window, "addEventListener");
