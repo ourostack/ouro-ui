@@ -269,6 +269,11 @@ test("Feel motion counts as frequent only the motion a hover or press caused: in
       const added = () => document.body.appendChild(document.createElement("div"));
       counts.beforeHover = await run(heading, (early) => slow(early), { before: added });
       counts.beforePress = await run(heading, (early) => slow(early), { before: added, type: "pointerdown" });
+      // The sweep scrolled the page after the hover, to bring the next control into view: what moves next is the scroll's.
+      counts.afterSweepScroll = await run(heading, async () => {
+        ouroFeel.cutMotion();
+        return slow(host.querySelector("#picture"));
+      });
       // A component whose hovered part names no control of its own.
       counts.unnamedControl = await run(host.querySelector("#spot"), () => slow(host.querySelector("#words")));
       trigger.setAttribute("aria-describedby", "named");
@@ -277,7 +282,7 @@ test("Feel motion counts as frequent only the motion a hover or press caused: in
       host.remove();
       return counts;
     });
-    assert.deepEqual(results, { bystander: 0, component: 1, portal: 1, unprompted: 0, beforeHover: 0, beforePress: 0, unnamedControl: 1, named: 1 });
+    assert.deepEqual(results, { bystander: 0, component: 1, portal: 1, unprompted: 0, beforeHover: 0, beforePress: 0, afterSweepScroll: 0, unnamedControl: 1, named: 1 });
   } finally { await page.close(); }
 });
 

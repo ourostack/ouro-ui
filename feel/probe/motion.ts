@@ -597,6 +597,9 @@ export function createMotionProbe(options: MotionOptions) {
     // new press cuts one, so what it showed so far is not judged as a whole settle.
     cut() {
       for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
+      // The sweep scrolled the page to bring a control into view: what moves next, until a hover or press, is that scroll's.
+      actionTarget = null;
+      appeared = [];
     },
     stop() {
       scan();
