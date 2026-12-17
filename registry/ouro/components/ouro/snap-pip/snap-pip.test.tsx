@@ -8,6 +8,7 @@ import { SnapPiP, type SnapPiPCorner, type SnapPiPProps } from "@/registry/ouro/
 import { anchorFor, clearsKeepOut, cornerToward, HINT_DELAY, nearestCorner, snapPipAx, widthFor } from "@/registry/ouro/components/ouro/snap-pip/snap-pip-styles";
 import { rubberband } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { holdFrames, type HeldFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -330,7 +331,13 @@ describe("SnapPiP", () => {
     expect(sy).toBeCloseTo(picture.height / 44, 3);
     expect(String(keyframes[1]!["scale"]).split(" ").map(Number).every((n) => n === 1)).toBe(true);
     expect(Object.keys(keyframes[0]!)).not.toContain("width");
+    const root = getComputedStyle(document.documentElement);
+    const timing = running[0]!.effect!.getTiming();
+    expect(timing.duration).toBe(parseDuration(root.getPropertyValue("--ouro-duration-fast")));
+    expect(timing.easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
     running[0]!.finish();
+    await render(self({ collapsed: true, size: "large", onCollapsedChange: () => undefined }));
+    expect(element.getAnimations().filter((animation) => animation.effect instanceof KeyframeEffect)).toHaveLength(0);
   });
 
   it("follows a controlled collapsed prop", async () => {

@@ -558,8 +558,8 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     const pip = element.current!;
     const style = getComputedStyle(pip);
     const token = style.getPropertyValue("--ouro-duration-fast").trim();
-    const duration = token.endsWith("ms") ? Number.parseFloat(token) : token.endsWith("s") ? Number.parseFloat(token) * 1000 : 0;
-    if (!before || duration <= 0 || latest.current.reduced) return;
+    const duration = Number.parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
+    if (!before || latest.current.reduced) return;
     const { x, y } = at.current;
     const width = pip.offsetWidth;
     const height = pip.offsetHeight;
@@ -569,7 +569,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
         { translate: `${before.x + (before.width - width) / 2}px ${before.y + (before.height - height) / 2}px`, scale: `${before.width / width} ${before.height / height}` },
         { translate: `${x}px ${y}px`, scale: "1 1" },
       ],
-      { duration, easing: style.getPropertyValue("--ouro-ease-out").trim() || "ease-out" },
+      { duration, easing: style.getPropertyValue("--ouro-ease-out").trim() },
     );
   }, [collapsed, reflow]);
   useLayoutEffect(() => {
