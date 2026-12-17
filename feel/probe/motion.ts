@@ -75,6 +75,22 @@ interface Settle {
 interface Frame { edges: number[]; across: number; down: number; ms: number; wait: number; release: boolean; span: number }
 
 /** Watches browser animations and, when requested, a drag target. */
+// Where the pointer last was, kept across watches: a pointer that came to rest before a watch began still hovers what is under
+// it, such as a select's trigger once the popup over it closes.
+let pointer: { x: number; y: number } | undefined;
+if (typeof document !== "undefined") {
+  for (const type of ["pointermove", "pointerover", "pointerdown"]) {
+    document.addEventListener(type, (event) => {
+      pointer = { x: (event as PointerEvent).clientX, y: (event as PointerEvent).clientY };
+    }, { capture: true, passive: true });
+  }
+}
+/** Whether the pointer is over the element now, read where it last was. */
+const underPointer = (element: Element): boolean => {
+  const at = pointer && document.elementFromPoint(pointer.x, pointer.y);
+  return !!at && element.contains(at);
+};
+
 export function createMotionProbe(options: MotionOptions) {
   const details: MotionDetail[] = [];
   const seen = new WeakSet<Animation>();
@@ -478,9 +494,12 @@ export function createMotionProbe(options: MotionOptions) {
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         const typedIn = pressedKey?.closest(textEntry);
         const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
+        // A colour the pointer's hover changes as focus arrives (a popup closed from over the trigger) is the hover's; a focus
+        // ring's colour is never left out.
+        const hoverColour = moving.every((key) => color.test(key) && key !== "outlineColor") && underPointer(el);
         // A chart's point that grows where it is as the arrows reach it: its place and its tooltip are there at once.
         const pointGrows = el instanceof SVGElement && moving.every((key) => key === "scale");
-        const delays = focusedByKey.has(el) && !el.matches(overlay) && !dims ? "the element focus moved to"
+        const delays = focusedByKey.has(el) && !el.matches(overlay) && !dims && !hoverColour ? "the element focus moved to"
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
         if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of keyboard input`);

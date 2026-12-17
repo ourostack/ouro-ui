@@ -567,6 +567,51 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves a hover's colour on the focused element to the hover, but never a late focus ring", async () => {
+  const page = await pageWithProbe();
+  try {
+    await page.evaluate(() => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="trigger" style="width: 40px; height: 40px; border: 1px solid">Pick</button><div id="list" tabindex="-1"></div>';
+    });
+    // The pointer rests where a popup closed: over the trigger focus comes back to.
+    const box = await page.locator("#trigger").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const results = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      const run = async (keyframes) => {
+        ouroFeel.watchMotion({ case: "hovered" });
+        document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = trigger.animate(keyframes, { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      return {
+        border: await run([{ borderColor: "gray" }, { borderColor: "blue" }]),
+        ring: await run([{ outlineColor: "transparent" }, { outlineColor: "blue" }]),
+        moves: await run([{ translate: "0 0" }, { translate: "4px 0" }]),
+      };
+    });
+    // With the pointer elsewhere, the same colour is focus drawn late.
+    await page.mouse.move(300, 300);
+    const away = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      ouroFeel.watchMotion({ case: "away" });
+      document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      const animation = trigger.animate([{ borderColor: "gray" }, { borderColor: "blue" }], { duration: 150 });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      animation.cancel();
+      return result.measures.motionKeyboard;
+    });
+    assert.deepEqual({ ...results, away }, { border: 0, ring: 1, moves: 1, away: 1 });
+  } finally { await page.close(); }
+});
+
 test("Feel motion lets a reduced-motion fade follow keyboard input but still counts a reduced transform", async () => {
   const page = await pageWithProbe();
   try {
