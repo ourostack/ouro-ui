@@ -510,6 +510,9 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
     await key(row("r0"), { key: "ArrowRight" });
     expect(layerIn("r0")).not.toBeNull();
+    // A layer shown by a key is owned by focus, so leaving the list hides it.
+    await act(async () => row("r0").blur());
+    expect(layers()).toHaveLength(0);
   });
 
   it("hides on focus leaving the list in a later update, not inside the focus event", async () => {
