@@ -975,10 +975,15 @@ describe("dragging (Chromium)", () => {
     const sheet = await openUncontrolled();
     await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 400, steps: 8 });
     await commands.pointerPress({ selector: "[data-ouro-sheet-content]", action: "down" });
-    const caught = sheet.getBoundingClientRect().top;
-    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
-    expect(sheet.getBoundingClientRect().top).toBe(caught);
-    await commands.pointerPress({ action: "up" });
+    try {
+      // animation.pause() stays pending until the compositor commits the pause; read caught once every animation is ready.
+      await Promise.all(sheet.getAnimations().map((animation) => animation.ready));
+      const caught = sheet.getBoundingClientRect().top;
+      for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+      expect(sheet.getBoundingClientRect().top).toBe(caught);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
