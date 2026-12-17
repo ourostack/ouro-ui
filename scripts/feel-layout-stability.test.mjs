@@ -1631,3 +1631,38 @@ test("overlaps under a running scale transform: moving a sampled box to its re-r
     }
   }
 });
+
+test("text-control overlaps: re-reads the text range and control back to back when range drifted from its parent or a transition just ended (#6604)", async () => {
+  const html = (running, extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } .row { display:flex; gap:8px; align-items:center } #label { display:inline-block; line-height:24px } button { height:32px; width:48px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.95) } to { transform:scale(0.95) } } #wrap { transform-origin:0 0; ${running ? "animation:grow 3s linear 1 forwards" : ""} }</style><div id="wrap"><div class="row"><div id="label">Fernwood</div><button id="b" style="${extra}">Z</button></div></div>`;
+  // Simulates WebKit advancing a transform between element.getBoundingClientRect() and range.getClientRects(),
+  // or across a finishing transition right after document.getAnimations() already cleared sample.transforming.
+  const staleRange = `<script>
+    const label = document.getElementById("label");
+    const origRangeRects = Range.prototype.getClientRects;
+    let calls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && label.contains(this.startContainer)) {
+        calls += 1;
+        if (calls === 2) return [...list].map((r) => new DOMRect(r.x + 25, r.y, r.width, r.height));
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const runningSkew = await watchScript(page, `${html(true)}${staleRange}`, "await frames(3);");
+      assert.equal(runningSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} running range skew ${JSON.stringify(runningSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const endedSkew = await watchScript(page, `${html(false)}${staleRange}`, "await frames(3);");
+      assert.equal(endedSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} transition-end range skew ${JSON.stringify(endedSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const realOverlap = await watchScript(page, html(false, "margin-inline-start:-40px"), "await frames(3);");
+      assert.ok(realOverlap.measures.textControlCollisions > 0, `${engine.name()} real overlap ${JSON.stringify(realOverlap.details)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
