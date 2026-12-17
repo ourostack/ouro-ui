@@ -336,6 +336,7 @@ function shouldSkipSelfCutFit(
  * Whether an auto-height list fits strictly inside both its box and its own max-height, so no cut is needed and the
  * layout reads that look for an overflow can be skipped.
  *
+ * @claim "Whether an auto-height list fits strictly" registry/ouro/components/ouro/command/command.selfcut.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.selfcut.test.tsx::canSkipOverflowFit > skips the overflow reads for a list that fits strictly inside its box and its max-height)
  * @internal
  */
 function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
