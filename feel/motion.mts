@@ -649,11 +649,19 @@ for (const engine of engines) {
               }
               // Each press follows a control the one before moved from under the pointer.
               // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
+              const inPopup = target.includes("⇢");
               const second = first.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? first.movedTo) : at;
               await page.mouse.click(second.x, second.y);
-              if (first.movedTo) await paint(page);
+              if (first.movedTo || inPopup) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
+              if (!moved.present && (moved.hiddenBy || inPopup)) {
+                const why = moved.hiddenBy ? `hidden from the rest of the page under ${moved.hiddenBy} after its second press` : "gone after its second press";
+                if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
+                await page.mouse.move(second.x, second.y);
+                const restingTrigger = await call<string | undefined>(service, "restingTip", target, second.x, second.y, restingTiming.open);
+                return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: [...first.targets, ...moved.targets], restingTrigger };
+              }
               const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
