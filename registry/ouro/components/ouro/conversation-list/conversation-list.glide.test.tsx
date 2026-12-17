@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const list = (item: Partial<ConversationListItem>) => (
-  <ConversationList label="Conversations" onSelect={() => {}} items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", time: "9:41", ...item }]} />
+  <ConversationList label="Conversations" onSelect={() => {}} items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", time: "9:41", ...item } as ConversationListItem]} />
 );
 const slot = (host: Element, part: string) => host.querySelector(`[${part}]`)?.parentElement?.parentElement as HTMLElement | null | undefined;
 
