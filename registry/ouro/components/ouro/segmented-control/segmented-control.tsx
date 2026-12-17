@@ -360,7 +360,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   } as CSSProperties;
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
-      <span id={labelId} data-slot="segmented-control-label" className={cn(labelClass, hideLabel && "sr-only")}>
+      <span id={labelId} data-slot="segmented-control-group-label" className={cn(labelClass, hideLabel && "sr-only")}>
         {label}
       </span>
       <div
