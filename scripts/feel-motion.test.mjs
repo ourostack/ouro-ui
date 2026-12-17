@@ -76,6 +76,7 @@ test("Feel motion's layout allowances give each component the properties of the 
   const allowed = layoutAllowances(process.cwd());
   assert.deepEqual(allowed.porthole?.sort(), ["backgroundColor", "borderColor", "boxShadow", "width"]);
   assert.ok(allowed.accordion?.includes("gridTemplateRows"), "accordion imports the CSS panel");
+  assert.deepEqual(allowed.card?.sort(), ["gridTemplateRows", "opacity"], "Card names its root in a props object");
   assert.ok(allowed["tool-call"]?.includes("gridTemplateRows"), "a tool call reaches the CSS panel through Collapsible");
   assert.deepEqual(allowed.composer?.filter((property) => property === "height"), ["height"]);
   assert.ok(allowed["navigation-menu"]?.includes("left") && allowed["navigation-menu"]?.includes("width"));

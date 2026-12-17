@@ -48,7 +48,7 @@ export function layoutAllowances(root: string): Record<string, string[]> {
     const runtime = readdirSync(dir).filter((file) => /\.tsx?$/.test(file) && !/\.(test|test-d|stories|spec)\.tsx?$/.test(file) && !/\.[a-z]+\.test\.tsx?$/.test(file)).map((file) => join(dir, file));
     const properties = new Set([...reach(runtime)].flatMap((file) => kept.get(file) ?? []));
     if (!properties.size) continue;
-    const names = new Set(runtime.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/data-ouro="([a-z][a-z0-9-]*)"/g)].map(([, name]) => name!)));
+    const names = new Set(runtime.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/data-ouro"?\s*[=:]\s*"([a-z][a-z0-9-]*)"/g)].map(([, name]) => name!)));
     for (const name of names) allowed[name] = [...new Set([...(allowed[name] ?? []), ...properties])];
   }
   return allowed;
