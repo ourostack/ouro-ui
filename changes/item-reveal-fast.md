@@ -1,0 +1,1 @@
+- Item: `revealActions` shows a row's actions over `--ouro-duration-fast`, as a row people hover again and again should, instead of `--ouro-duration-base`.
