@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, ouroFeel, KeyboardEvent, PointerEvent, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, KeyboardEvent, PointerEvent, requestAnimationFrame, setTimeout */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
