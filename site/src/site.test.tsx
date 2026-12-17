@@ -45,7 +45,7 @@ import readme from "../../README.md?raw";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
-await loadPageCode("/");
+await Promise.all([loadPageCode("/"), loadPageCode("/docs/updating/")]);
 
 const llmsResponse = await fetch(href("/llms.txt"));
 if (!llmsResponse.ok || !llmsResponse.headers.get("content-type")?.includes("text/plain")) {
@@ -505,6 +505,7 @@ describe("home page", () => {
       expect([image.getAttribute("width"), image.getAttribute("height"), image.loading]).toEqual(["2560", "1380", "lazy"]);
       expect(image.alt).toMatch(/^Spoonjoy's Crispy Lemon Chickpeas recipe/);
     }
+    expect(pictures[1]!.querySelector("img")!.alt).toBe(pictures[0]!.querySelector("img")!.alt);
     // Not a link of its own: the row's "X-ray it" already opens the Test Kitchen with X-ray on.
     expect(pictures[0]!.closest("a")).toBeNull();
     await expect.element(page.getByText(/Real app, real recipe, real chickpeas\.$/)).toBeVisible();
@@ -560,8 +561,8 @@ describe("home page", () => {
       expect([...night.querySelectorAll("source")].every((source) => source.srcset.split(", ").every((entry) => entry.includes(`/${scene}-dark`)))).toBe(true);
       const [dayImage, nightImage] = [day.querySelector("img")!, night.querySelector("img")!];
       expect([nightImage.loading, nightImage.fetchPriority === "high"]).toEqual(["lazy", false]);
-      expect(nightImage.alt).toBe(SCENES[scene as keyof typeof SCENES].night.alt ?? dayImage.alt);
-      expect(nightImage.alt).toMatch(/\b(night|moon|moonlit)\b/);
+      expect(dayImage.alt).toBe(SCENES[scene as keyof typeof SCENES].alt);
+      expect(nightImage.alt).toBe(dayImage.alt);
       const shown = () => [getComputedStyle(day).display, getComputedStyle(night).display];
       document.documentElement.classList.remove("dark");
       expect(shown()).toEqual(["block", "none"]);
@@ -1440,7 +1441,6 @@ describe.each([
     it.each(sliced(routes, "site: axe"))("$path has zero axe violations", async ({ path }) => {
       setScheme(scheme);
       await renderPage(path);
-      await settle();
       const violations = await scan();
       // A scrollable region with no tab stop: what each ScrollArea viewport looked like when the scan ended (#1620).
       const viewports = violations.some((violation) => violation.rule === "scrollable-region-focusable")
@@ -1494,7 +1494,7 @@ describe("head tags", () => {
   });
   it("end a card's title with a full stop before its scene in the alt text, when the title has none", () => {
     const tags = headTags({ path: "/ax/", title: "Ouro AX", description: "A morning with an agent" }, true).join("\n");
-    expect(tags).toContain('<meta property="og:image:alt" content="Ouro AX: A morning with an agent. Inside a sleek high-speed train in low golden morning sun, ');
+    expect(tags).toContain('<meta property="og:image:alt" content="Ouro AX: A morning with an agent. Inside a sleek high-speed train, ');
     expect(tags).not.toContain("agent..");
   });
   it("give a component page Open Graph and Twitter tags with the docs card, a 1200x630 storybook scene", async () => {

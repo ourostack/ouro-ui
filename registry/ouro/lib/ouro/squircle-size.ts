@@ -19,36 +19,45 @@ function watchSquircleHosts(): () => void {
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
-  const visit = (node: Node, fn: (element: Element) => void): void => {
-    if (!(node instanceof Element)) return;
-    if (node.matches(selector)) fn(node);
-    node.querySelectorAll(selector).forEach(fn);
+  const visit = (nodes: NodeList, fn: (element: Element) => void): void => {
+    const match = selector || "style,link[rel=stylesheet]";
+    nodes.forEach((node) => {
+      if (!(node instanceof Element)) return;
+      if (node.matches(match)) fn(node);
+      node.querySelectorAll(match).forEach(fn);
+    });
   };
   const take = (element: Element) => sizes.observe(element);
   const drop = (element: Element) => sizes.unobserve(element);
   const read = (): void => {
-    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
-    if (!listed) return;
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
+    if (!listed || listed === selector) return;
     selector = listed;
     document.querySelectorAll(selector).forEach(take);
     added.observe(document, { childList: true, subtree: true });
-    document.removeEventListener("load", read, true);
+    document.removeEventListener("load", onLoad, true);
+  };
+  // Images and frames fire load too; only a stylesheet link's can bring the list, so only it reads styles.
+  const onLoad = (event: Event): void => {
+    if ((event.target as Element).localName === "link") read();
   };
   const added = new MutationObserver((records) => {
-    if (!selector) return read();
     for (const { addedNodes, removedNodes } of records) {
-      removedNodes.forEach((node) => visit(node, drop));
-      addedNodes.forEach((node) => visit(node, take));
+      if (!selector) visit(addedNodes, read);
+      else {
+        visit(removedNodes, drop);
+        visit(addedNodes, take);
+      }
     }
   });
   read();
   if (!selector) {
-    added.observe(document.head, { childList: true });
-    document.addEventListener("load", read, true);
+    added.observe(document.head ?? document.documentElement, { childList: true });
+    document.addEventListener("load", onLoad, true);
   }
   return () => {
     added.disconnect();
     sizes.disconnect();
-    document.removeEventListener("load", read, true);
+    document.removeEventListener("load", onLoad, true);
   };
 }

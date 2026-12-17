@@ -303,20 +303,38 @@ export function Navbar(props: NavbarProps): JSX.Element {
 
   // Before paint, so a client mount never shows a row that does not fit.
   useLayoutEffect(() => {
-    const measure = () => {
+    const readRoom = () => {
       // The room the links would have: the slot, and the menu button's place when it shows. Its own negative
       // margin (-ms-ouro-2) already gives back the one gap its appearing adds to the row, so its offsetWidth
       // alone is the room the slot loses when it shows, not offsetWidth plus a gap on top of that.
       const button = menuButton.current!.offsetWidth;
-      const room = slot.current!.clientWidth + button;
-      const needed = list.current!.scrollWidth;
+      return { room: slot.current!.clientWidth + button, needed: list.current!.scrollWidth };
+    };
+    const measure = () => {
+      const { room, needed } = readRoom();
       setOverflow((was) => willOverflow(was, needed, room));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(slot.current!);
     observer.observe(list.current!);
-    return () => observer.disconnect();
+    // A web font arriving after mount changes the links' scrollWidth without resizing the slot or list, and a fold
+    // latched in a wider fallback font should not stick once the real font fits (ourostack/ouro-ui#6502).
+    const fonts = document.fonts;
+    const refit = () => {
+      if (slot.current === null) return;
+      const { room, needed } = readRoom();
+      setOverflow(willOverflow(false, needed, room));
+    };
+    const onLoading = () => void fonts.ready.then(refit);
+    fonts.addEventListener("loading", onLoading);
+    fonts.addEventListener("loadingdone", refit);
+    onLoading();
+    return () => {
+      observer.disconnect();
+      fonts.removeEventListener("loading", onLoading);
+      fonts.removeEventListener("loadingdone", refit);
+    };
   }, []);
 
   // An item's own `current` wins; otherwise the path decides, across the links and the groups.
