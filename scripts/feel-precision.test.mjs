@@ -6,13 +6,14 @@ import { test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import ts from "typescript";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const clean = readFileSync(new URL("../feel/fixture/stability-precision-clean.html", import.meta.url), "utf8");
 const prepend = readFileSync(new URL("../feel/fixture/stability-precision-prepend.html", import.meta.url), "utf8");
 
 test("layout precision detects a single-frame prepend drift and resting physical pixels at each device scale", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     for (const dpr of [1, 2, 1.25]) {
       const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
@@ -89,7 +90,7 @@ test("layout precision detects a single-frame prepend drift and resting physical
 });
 
 test("layout precision suppresses input, real scroll and active animation, then resumes after settling", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     await page.setContent(prepend);
@@ -134,8 +135,48 @@ test("layout precision suppresses input, real scroll and active animation, then 
   }
 });
 
+test("layout precision ignores a one-layout-unit re-measure and still counts two", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(prepend);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const widths = await page.evaluate(async () => {
+      const found = {};
+      for (const width of ["100.015625px", "100.03125px"]) {
+        let advance;
+        const watch = window.ouroFeelLayoutStability({
+          painted: () => new Promise((resolve) => { advance = resolve; }),
+          quietly: (fn) => fn(),
+        });
+        const step = async () => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          advance();
+          await Promise.resolve();
+          await Promise.resolve();
+        };
+        await step();
+        await watch.ready();
+        const target = document.getElementById("target");
+        await step();
+        await step();
+        await step();
+        target.style.width = width;
+        await step();
+        found[width] = watch.stop().details.filter((d) => d.measure === "subpixelShifts" && d.element.includes("#target")).map((d) => d.valuePx);
+        target.style.width = "";
+      }
+      return found;
+    });
+    assert.deepEqual(widths, { "100.015625px": [], "100.03125px": [0.03125] });
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("layout precision counts an edge under a transformed ancestor, and excludes transparent ones, without excluding visible overrides or target transforms", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     for (const dpr of [1, 2, 1.25]) {
       const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
@@ -179,7 +220,7 @@ test("layout precision counts an edge under a transformed ancestor, and excludes
 });
 
 test("layout precision keeps edges eligible when computed transform properties are unsupported", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor"><div id="target"></div></div>');
@@ -221,7 +262,7 @@ test("layout precision keeps edges eligible when computed transform properties a
 });
 
 test("layout precision keeps excluded edges in drift comparisons and requires two eligible snapshots before reporting edges", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     for (const ancestor of ["opacity:0"]) {
@@ -276,7 +317,7 @@ test("layout precision keeps excluded edges in drift comparisons and requires tw
 });
 
 test("layout precision reports unavailable comparisons instead of a clean result", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     await page.setContent(clean);
@@ -308,7 +349,7 @@ test("layout precision reports unavailable comparisons instead of a clean result
 });
 
 test("resting off-pixel counts only a visible edge off the grid: a border, ring or outline when a transform puts its fraction there, and text only when it snaps apart from its row, never a bare box", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
     const edges = async (target) => {
@@ -340,7 +381,7 @@ test("resting off-pixel counts only a visible edge off the grid: a border, ring 
 });
 
 test("subpixel shifts count only visible content, and a panel toggle skips the panel's own subtree", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     await page.setContent(`<style>body { margin:0 } #ink, #ghost, #panel, #other { position:absolute; left:0; width:50px; height:20px } #ink { top:10px; background:#000 } #ghost { top:40px } #panel { top:70px; background:#ccc } #other { top:200px; background:#ccc }</style><div id="ink"></div><div id="ghost"></div><div id="panel"><div id="inner" style="position:absolute;top:0;width:10px;height:10px;background:#000"></div></div><div id="other"></div>`);
@@ -375,7 +416,7 @@ test("subpixel shifts count only visible content, and a panel toggle skips the p
 });
 
 test("subpixel shifts excuse the frame after an animation reports finished for its own subtree only", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     await page.setContent(`<style>body { margin:0 } #fin { position:absolute; top:0; left:0; width:100px; height:60px } .ink { position:absolute; left:0; width:20px; height:20px; background:#000 } #inside { top:10px } #outside { top:300px }</style><div id="fin"><div class="ink" id="inside"></div></div><div class="ink" id="outside"></div>`);
@@ -405,7 +446,7 @@ test("subpixel shifts excuse the frame after an animation reports finished for i
 });
 
 test("a panel's wrappers and followers reflow with it without being panel-toggle jumps, while a sibling that moves sideways still is", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     await page.setContent(`<style>body { margin:0 } #wrap { width:300px; background:#eee } #panel { height:50px; background:#ccc } #after { height:20px; background:#999 } #side { position:absolute; top:300px; left:400px; width:50px; height:20px; background:#ccc }</style><div id="wrap"><div id="panel"></div><div id="after"></div></div><div id="side"></div>`);
@@ -433,8 +474,66 @@ test("a panel's wrappers and followers reflow with it without being panel-toggle
   }
 });
 
+async function railToggle() {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; padding-right:20px; background:#eee } #inner { height:40px; background:#ccc } #open { width:80px; height:30px; margin-left:auto; background:#999 } #rail { display:none; width:300px; background:#ccc } </style><div id="row"><div id="main"><div id="inner"></div><div id="open"></div></div><div id="rail"></div></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    await page.close();
+    return result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("what sits beside a side panel gives up its width when the panel opens without that being a panel-toggle jump", async () => {
+  const jumps = await railToggle();
+  assert.deepEqual(jumps, []);
+});
+
+test("a side panel's neighbour that moves further than the room it gave up, or down, is still a panel-toggle jump", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; background:#eee } #down { height:40px; background:#ccc } #rail { display:none; width:300px; background:#ccc } #far { position:absolute; top:400px; left:100px; width:50px; height:20px; background:#ccc }</style><div id="row"><div id="main"><div id="down"></div></div><div id="rail"></div></div><div id="far"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      document.getElementById("down").style.marginTop = "30px";
+      document.getElementById("far").style.left = "160px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(jumps.some((e) => e.includes("#down")), "a neighbour that also drops vertically is still a jump");
+    assert.ok(jumps.some((e) => e.includes("#far")), "an element outside the row that moves is still a jump");
+    assert.ok(!jumps.some((e) => e.includes("#main") && !e.includes("#down")), "the column narrowing for the panel is not");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel that leaves the layout moves what follows it without that being a panel-toggle jump", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     await page.setContent(`<style>body { margin:0 } #panel { height:80px; background:#ccc } #after { height:20px; background:#999 }</style><div id="panel"></div><div id="after"></div>`);
@@ -459,7 +558,7 @@ test("a panel that leaves the layout moves what follows it without that being a 
 });
 
 test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     await page.setContent(`<style>body { margin:0 } #wrap { position:relative; left:0; width:300px; background:#eee } #panel { height:50px; background:#ccc }</style><div id="wrap"><div id="panel"></div></div>`);
@@ -485,7 +584,7 @@ test("a panel's wrapper counts as a jump when it shifts sideways as well as grow
 });
 
 test("a scroll moves content without being a panel-toggle jump, while a real reflow in the same phase still is", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     await page.setContent(`<style>body { margin:0 } #scroller { height:100px; width:200px; overflow:auto } #tall { height:1000px; background:#ccc } #other { position:absolute; top:300px; left:300px; width:50px; height:20px; background:#ccc }</style><div id="scroller"><div id="tall"></div></div><div id="other"></div>`);
@@ -507,6 +606,40 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
     const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
     assert.ok(!jumps.some((e) => e.includes("#tall")), "scrolled content is not a jump");
     assert.ok(jumps.some((e) => e.includes("#other")), "a reflow still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a clip-path reveal excuses only what lies wholly in the region it cuts away, and not for long when it is held", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    const run = async (change, state = "running", settle = 2) => {
+      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(99px 0 0 0) } } #before { height:20px; background:#ddd } #frame { position:relative; width:300px; height:300px; background:#eee; animation: reveal 100s linear both ${state} } #hid, #vis { position:absolute; left:0; width:50px; background:#ccc } #hid { top:0; height:40px } #vis { top:150px; height:40px }</style><div id="before"></div><div id="frame"><div id="hid"></div><div id="vis"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      return page.evaluate(async ({ change, settle }) => {
+        const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        watch.phase("panel-toggle");
+        for (let i = 0; i < settle; i += 1) await step();
+        const [id, prop, value] = change;
+        document.getElementById(id).style[prop] = value;
+        await step();
+        await step();
+        return watch.stop();
+      }, { change, settle });
+    };
+    const named = async (change, state, settle) => (await run(change, state, settle)).details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element.split(">").pop());
+    const hide = ["hid", "height", "60px"];
+    const show = ["vis", "top", "170px"];
+    const outside = ["before", "height", "60px"];
+    assert.deepEqual(await named(hide), [], "a change wholly in the cut-away band is hidden");
+    assert.ok((await named(show)).length > 0, "a change in the visible part of a partial clip is a jump");
+    assert.ok((await named(outside)).length > 0, "a box outside the clipped element that shifts is a jump");
+    assert.ok((await named(hide, "paused", 12)).length > 0, "a clip held in place indefinitely excuses nothing");
     await page.close();
   } finally {
     await browser.close();
@@ -566,7 +699,7 @@ const moveClip = `
 
 test("focus ring drops: a clip that cuts the focused field's ring or field cue is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       for (const [mode, shape, measurement, valuePx] of [
@@ -595,7 +728,7 @@ test("focus ring drops: a clip that cuts the focused field's ring or field cue i
 
 test("focus ring drops: a frame whose box moves between the reads of one frame is not judged cut, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       await page.setContent(focusField);
@@ -619,7 +752,7 @@ test("focus ring drops: a frame whose box moves between the reads of one frame i
 
 test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps the indicator whole, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       for (const [mode, shape] of [["keyboard", "inset"], ["cue", "inset"], ["keyboard", "polygon"], ["cue", "polygon"]]) {
@@ -678,7 +811,7 @@ const handOff = `
 
 test("focus ring drops: a ring handed to another element that draws it whole is kept, and one handed to nothing is a drop, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       for (const [mode, arg, expected] of [
@@ -705,7 +838,7 @@ test("focus ring drops: a ring handed to another element that draws it whole is 
 
 test("focus ring drops: an ancestor's overflow cuts a ring past its padding box, unless the ring sits inside or escapes it by position", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       const ring = (layout) => `<style>body { margin:0 } .box { width:200px; height:60px; margin:40px; border:3px solid #ccc } button { display:block; margin:0; width:100px; height:30px; border:0; outline:2px solid rgb(0, 0, 255); outline-offset:2px }</style>${layout}`;
@@ -743,7 +876,7 @@ test("focus ring drops: an ancestor's overflow cuts a ring past its padding box,
 
 test("focus ring drops: a ring that vanishes while focus stays is a drop, unless a press took it away, and focus with no ring is unmeasured", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       const buttons = `<style>body { margin:0 } button { margin:40px; outline:none } .ring { outline:2px solid rgb(0, 0, 255) } #thumb { position:relative; display:inline-block; width:20px; height:20px; outline:2px solid rgb(0, 0, 255) } #thumb input { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); outline:auto }</style>
@@ -785,7 +918,7 @@ test("focus ring drops: a ring that vanishes while focus stays is a drop, unless
 test("scroll affordance: an Ouro element that scrolls with no scrollbar taking room and no drawn affordance is a finding, in Chromium and WebKit", async () => {
   // Playwright's headless Chromium hides scrollbars unless asked not to; the last case below is the sweep's default launch.
   for (const [engine, options, hiddenBars] of [[chromium, { ignoreDefaultArgs: ["--hide-scrollbars"] }, false], [webkit, {}, false], [chromium, {}, true]]) {
-    const browser = await engine.launch(options);
+    const browser = await launchBrowser(engine, options);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       // A styled ::-webkit-scrollbar takes room in both engines, so the classic case does not depend on the host's overlay setting.
@@ -802,6 +935,10 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
         ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
         ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a dialog's own controls that step it, marked for the dialog", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog")}</div>`, undefined],
+        ["a dialog's controls that are hidden", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog hidden")}</div>`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a dialog's controls not marked for the dialog", `<div role="dialog">${surface("overflow-y:auto; scrollbar-width:none")}${thumb("")}</div>`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a marked control outside any dialog", `${surface("overflow-y:auto; scrollbar-width:none")}${thumb("data-ouro-scroll-affordance-in-dialog")}`, { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
       ]) {
         await page.setContent(html);
@@ -834,7 +971,7 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
 
 test("boot jumps are judged only until the boot ends: a block that moves after endBoot is no boot jump, while one that moves before it is", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       for (const [label, endFirst, expected] of [["before the end", false, 1], ["after the end", true, 0]]) {
@@ -860,7 +997,7 @@ test("boot jumps are judged only until the boot ends: a block that moves after e
 });
 
 test("scroll affordance: content clipped without scrolling, a scroller outside Ouro's components, or one that only overflows mid-animation is unmeasured", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     for (const [label, html, script] of [
@@ -934,15 +1071,17 @@ const frames = (page, count) => page.evaluate(async (count) => {
   for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done));
 }, count);
 
-async function dragAndRelease(page, mode, { interrupt = false } = {}) {
-  await page.evaluate((mode) => {
+async function dragAndRelease(page, mode, { interrupt = false, cut = false } = {}) {
+  await page.evaluate(({ mode, cut }) => {
     window.mode = mode;
     window.handle?.stop();
     window.handle = undefined;
     window.offset = 0;
     document.getElementById("item").style.transform = "";
     ouroFeel.watchMotion({ case: mode, gesture: "#item" });
-  }, mode);
+    // The sweep moving the page when no settle is under way cuts nothing.
+    if (cut) ouroFeel.cutMotion();
+  }, { mode, cut });
   await frames(page, 2);
   await page.mouse.move(150, 120);
   await page.mouse.down();
@@ -965,7 +1104,7 @@ async function dragAndRelease(page, mode, { interrupt = false } = {}) {
 
 test("settle jumps: Ouro's spring moves under a fifth of a settle in any one frame, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       for (const distance of [4, 15, 30, 200]) {
@@ -1009,7 +1148,7 @@ test("settle jumps: Ouro's spring moves under a fifth of a settle in any one fra
 
 test("settle jumps: a spring back after a drag is clean, and one that jumps back on the release is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const sprung = await dragAndRelease(page, "spring");
@@ -1035,7 +1174,7 @@ test("settle jumps: a spring back after a drag is clean, and one that jumps back
 
 test("settle jumps: a snap back in two frames and a 100 ms linear ease back are findings, and Ouro's spring is not, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const snapped = await dragAndRelease(page, "snap");
@@ -1044,7 +1183,7 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(snapped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /with 15\.0px \(50%\) in one|jumped 15\.0px on the release/, engine.name());
       const eased = await dragAndRelease(page, "linear");
       assert.equal(eased.measures.motionSettleJumps, 1, `${engine.name()} linear: ${JSON.stringify(eased.motionDetails)}`);
-      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
+      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes \(steps, as px\/ms\/px scrolled: (\d+\.\d\/\d+\/0\.0(, )?)+\)$/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
       await page.close();
@@ -1054,9 +1193,50 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
   }
 });
 
-test("settle jumps: with reduced motion a settle that lands at once is not judged, in Chromium and WebKit", async () => {
+// A spring under way, as a list's message springs after a scroll, which the sweep cuts short by scrolling to its next control
+// (`cut`) or not, five frames in; then it comes home at once, as a list rests a message that scroll carried out of sight.
+const cutShort = (page, cut) => page.evaluate(async (cut) => {
+  const item = document.getElementById("item");
+  const place = (value) => void (item.style.transform = `translateX(${value}px)`);
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  item.style.transform = "";
+  ouroFeel.watchMotion({ case: "cut" });
+  await frame();
+  const handle = spring({ from: 30, to: 0, element: item, onUpdate: place });
+  for (let i = 0; i < 5; i++) await frame();
+  if (cut) ouroFeel.cutMotion();
+  handle.stop();
+  item.removeAttribute("data-ouro-settling");
+  place(0);
+  for (let i = 0; i < 6; i++) await frame();
+  return ouroFeel.stopMotion(true);
+}, cut);
+
+test("settle jumps: a settle the sweep's own scroll cuts short is not judged as a whole one, and one it leaves alone is, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const whole = await cutShort(page, false);
+      assert.equal(whole.measures.motionSettleJumps, 1, `${engine.name()} not cut: ${JSON.stringify(whole.motionDetails)}`);
+      const cut = await cutShort(page, true);
+      assert.equal(cut.measures.motionSettleJumps, 0, `${engine.name()} cut: ${JSON.stringify(cut.motionDetails)}`);
+      assert.equal(cut.unmeasured.motionSettleJumps, undefined, engine.name());
+      // A cut with no settle under way leaves the next one whole: a spring is clean, and a snap back is still a jump.
+      const sprung = await dragAndRelease(page, "spring", { cut: true });
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
+      const snapped = await dragAndRelease(page, "snap", { cut: true });
+      assert.equal(snapped.measures.motionSettleJumps, 1, `${engine.name()} snap: ${JSON.stringify(snapped.motionDetails)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: with reduced motion a settle that lands at once is not judged, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1075,7 +1255,7 @@ test("settle jumps: with reduced motion a settle that lands at once is not judge
 
 test("settle jumps: a settle a new press cuts short is not judged, and one still moving when the watch stops is unmeasured", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const pressed = await dragAndRelease(page, "spring", { interrupt: true });
@@ -1099,7 +1279,7 @@ test("settle jumps: a settle a new press cuts short is not judged, and one still
 
 test("settle jumps: an element that carries data-ouro-settling is watched with no drag, and a jump in a long frame is unmeasured", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
@@ -1144,7 +1324,7 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
 
 test("settle jumps: a frame a loaded machine delays is judged by the time it could have taken, so a spring through it is clean and a jump in it is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
@@ -1191,7 +1371,7 @@ test("settle jumps: a frame a loaded machine delays is judged by the time it cou
 
 test("settle jumps: a scroll under a settling row, a row that lags it and a jump out of sight are no finding, while the row's own jump in view is, during the scroll or after it, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
@@ -1265,7 +1445,7 @@ test("settle jumps: a scroll under a settling row, a row that lags it and a jump
 
 test("settle jumps: a row a key moves focus to lands at once with no finding, while another row's jump in the same frame is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = async (mode) => {
@@ -1315,7 +1495,7 @@ test("settle jumps: a row a key moves focus to lands at once with no finding, wh
 
 test("settle jumps: a scroll while a settling row is out of sight does not bleed into an adjacent visible frame, while a real jump on return does, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
@@ -1373,7 +1553,7 @@ test("settle jumps: a scroll while a settling row is out of sight does not bleed
 
 test("settle jumps: an even-length scroll run whose row trails a frame later is no finding, while a jump past the scroll is, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
@@ -1452,8 +1632,71 @@ test("settle jumps: an even-length scroll run whose row trails a frame later is 
   }
 });
 
+test("settle jumps: a mid-spring row cut short by keyboard focus or scrolling out of sight is not judged as a hurried settle, while a real hurried settle is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await settlePageIn(browser);
+      const run = async (mode) => {
+        await page.evaluate(async (mode) => {
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+            change();
+            done();
+          }));
+          document.getElementById("scroller")?.remove();
+          const scroller = document.body.appendChild(document.createElement("div"));
+          scroller.id = "scroller";
+          scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+          const row = scroller.appendChild(document.createElement("div"));
+          row.id = "row";
+          row.tabIndex = 0;
+          row.style.cssText = "height: 40px; margin-top: 20px; margin-bottom: 1600px; transform: translateY(12px);";
+          if (mode === "keyed-cut") {
+            document.addEventListener("keydown", (event) => {
+              event.preventDefault();
+              row.focus();
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            }, { once: true });
+          }
+          await frame();
+          ouroFeel.watchMotion({ case: mode });
+          await frame();
+          row.setAttribute("data-ouro-settling", "");
+          // Six smooth 1.0 px spring frames (~80 ms, >= 4 px moved) before the spring finishes.
+          for (const at of [11.0, 10.0, 9.0, 8.0, 7.0, 6.0]) await inFrame(() => { row.style.transform = `translateY(${at}px)`; });
+          if (mode === "hidden-cut") {
+            await inFrame(() => { scroller.scrollTop = 600; });
+            await inFrame(() => {
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            });
+          } else if (mode === "hurried-control") {
+            await inFrame(() => { row.removeAttribute("data-ouro-settling"); });
+          }
+        }, mode);
+        if (mode === "keyed-cut") await page.keyboard.press("ArrowDown");
+        await frames(page, 8);
+        return page.evaluate(() => ouroFeel.stopMotion(true));
+      };
+      for (const mode of ["keyed-cut", "hidden-cut"]) {
+        const clean = await run(mode);
+        assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(clean.motionDetails)}`);
+        assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      }
+      const hurried = await run("hurried-control");
+      assert.equal(hurried.measures.motionSettleJumps, 1, `${engine.name()} hurried-control: ${JSON.stringify(hurried.motionDetails)}`);
+      assert.match(hurried.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /under the 11\dms a settle as quick as Ouro's stiffest spring takes/, `${engine.name()} hurried-control`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("resting off-pixel judges text at its snapped position: a fractional text box is fine, two lines for one row snapping apart are not", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const found = async (dpr, tops) => {
       const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
@@ -1490,7 +1733,7 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
     await page.close();
     return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort();
   };
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const ring = '<div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div>';
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a ring under a fractional ancestor translate");
@@ -1511,7 +1754,7 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
 
 test("resting off-pixel: a finished transition still listed is animating only while its element's computed value differs from the transition's end, in Chromium and WebKit", async () => {
   const run = async (launcher, settle) => {
-    const browser = await launcher.launch();
+    const browser = await launchBrowser(launcher);
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
       await page.setContent('<body style="margin:0"><div id="wrap" style="position:absolute;top:10px;left:0;transition:transform 10s linear"><div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div></div></body>');

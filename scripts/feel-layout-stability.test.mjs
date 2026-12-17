@@ -4,12 +4,13 @@ import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const probeScript = feelProbeScript(root);
 
 test("Ouro Feel's layout sampler measures boot, toggle, split and capsule changes, skips expected motion, and reports missing targets", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(`<div id="box" style="height:20px"></div>
@@ -131,7 +132,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
 });
 
 test("capsule overflow counts each non-visible computed axis without hiding clipping on the other axis", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(`
@@ -208,7 +209,7 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
 
 test("Ouro Feel counts a scroller that moves its own content after first paint, before any input, and not one that opens there, pays for a change above or answers a person", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
       await page.setContent("<p>ready</p>");
@@ -278,7 +279,7 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
     <div id="bar"><div id="title">Inbox</div><div id="subtitle"><span>Offline</span></div></div><div id="feed"><p id="first" style="margin:0">First</p></div>`;
   const retry = 'document.getElementById("subtitle").insertAdjacentHTML("beforeend", \'<button class="retry">Retry</button>\'); await frames(2);';
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       const nudged = await watchScript(page, bar(""), `document.body.dispatchEvent(new MouseEvent("click", { bubbles: true })); ${retry}`);
@@ -307,7 +308,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
   const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
     for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, change, expected] of [
@@ -339,12 +340,51 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
   }
 });
 
+test("fade-masked jumps: an element whose box jumps while its opacity fades is a finding, and one whose size eases with the fade, that only fades, or whose ancestor's fade it rides is not, in Chromium and WebKit", async () => {
+  const card = (transition, off) => `<style>body { margin:0 } #card { margin:40px; width:120px; height:36px; background:rgb(0 0 0 / 0.6); transition:${transition} }
+    #card.off { ${off} }</style><div id="card">Card</div>`;
+  const toggle = 'document.getElementById("card").classList.add("off"); await frames(6);';
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, expected] of [
+        ["height jumps as it fades", card("opacity 300ms linear", "opacity:0.2; height:80px"), true],
+        ["it fades and holds its box", card("opacity 300ms linear", "opacity:0.2"), false],
+        ["height eases with the fade", card("opacity 300ms linear, height 300ms linear", "opacity:0.2; height:80px"), false],
+      ]) {
+        const result = await watchScript(page, html, toggle);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "fadeMaskedJumps");
+        assert.equal(found.length, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
+        if (expected) {
+          assert.match(found[0].element, /div#card:0$/, name);
+          assert.equal(found[0].measurement, "box-jump-during-fade", name);
+          assert.equal(found[0].valuePx, 44, name);
+        }
+      }
+      const carried = await watchScript(
+        page,
+        `<style>body { margin:0 } #above { height:36px } #above.off { height:80px } #row { width:120px; height:20px } #label { opacity:1; transition:opacity 300ms linear } #row.off #label { opacity:0.2 }</style><div id="above"></div><div id="row"><span id="label">Label</span></div>`,
+        'document.getElementById("above").classList.add("off"); document.getElementById("row").classList.add("off"); await frames(6);',
+      );
+      assert.equal(carried.details.filter((d) => d.measure === "fadeMaskedJumps").length, 0, `${engine.name()} a fading label carried down by its parent`);
+      const quiet = await watchScript(page, card("none", "height:80px"), toggle);
+      assert.equal(quiet.measures.fadeMaskedJumps, undefined, `${engine.name()} a jump with no fade`);
+      assert.match(quiet.unmeasured.fadeMaskedJumps, /opacity was transitioning/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("radius snaps: a surface whose corners jump while its background or opacity fades is a finding, and one whose corners hold, animate with the fade or only follow a capsule's height is not, in Chromium and WebKit", async () => {
   const chip = (transition, off, radius = "18px") => `<style>body { margin:0 } #chip { margin:40px; width:120px; height:36px; border:0; border-radius:${radius}; background:rgb(0 0 0 / 0.6); transition:${transition} }
     #chip.off { ${off} }</style><button id="chip">Chip</button>`;
   const toggle = 'document.getElementById("chip").classList.add("off"); await frames(6);';
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, expected] of [
@@ -384,10 +424,45 @@ test("transient disappearances: an element that vanishes mid-transition and reap
   </style>
   <div id="frame"><div id="cap">Out of office until Monday</div><div id="editor">Draft</div></div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
+        [
+          "label of a loading control fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           document.getElementById("frame").setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          false,
+          "vanished-opacity",
+        ],
+        [
+          "child of a control that is not loading fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "loading control itself fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.setAttribute("data-ouro", "button");
+           cap.setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
         [
           "status cap clipped away mid-transition then restored",
           frameHtml(),
@@ -459,6 +534,54 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           null,
         ],
         [
+          "vanish read on a transition's own final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = cap.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           await frames(4);
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish mid-transition, with the transition's clock far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = cap.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "vanish under an ancestor's transition on its final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
@@ -473,7 +596,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
         assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
         if (expected) {
           assert.equal(found.length, 1, name);
-          assert.match(found[0].element, /#cap:/, name);
+          assert.match(found[0].element, /#cap[:[]/, name);
           assert.equal(found[0].measurement, measurement, name);
           assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
         }
@@ -498,7 +621,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
 test("text-control collisions: visible text overlapping sibling interactive controls at rest or mid-animation is a finding, and clean spacing, scroll clipping, truncation, allow-overlap, own labels and overlays are not, in Chromium and WebKit", async () => {
   const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, matchElement] of [
@@ -707,6 +830,8 @@ test("text over a skeleton: words on a loading skeleton's bone, or a status line
         ["a status line on a bone", pane(`<span id="status" style="position:absolute; top:0; left:24px">Waiting for the app to start</span>`), "text-overlaps-skeleton"],
         ["a status line floating in the gap between bones", pane(`<p id="status" style="position:absolute; top:56px; left:24px; margin:0">Waiting for the app to start</p>`), "text-floats-over-skeleton-pane"],
         ["shadcn's skeleton by its slot", `${baseStyle}<div style="position:relative; width:320px"><div data-slot="skeleton" style="height:40px; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a status line on a bone that breathes without end, as Skeleton's shimmer does", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><div style="position:relative; width:320px"><div data-ouro="skeleton" style="height:40px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div><span id="status" style="position:absolute; top:10px; left:24px">Loading</span></div>`, "text-overlaps-skeleton"],
+        ["a heading above a bone that breathes", `${baseStyle}<style>@keyframes breathe { 50% { opacity: 0.5 } }</style><h2 style="margin:0">Recipes</h2><div data-ouro="skeleton" style="height:40px; width:320px; animation:breathe 1.2s ease-in-out infinite; background:#e4e4e7; border-radius:6px"></div>`, null],
         ["an error over the bones", pane(`<p role="alert" style="position:absolute; top:56px; left:24px; margin:0">Couldn't load. Try again.</p>`), null],
         ["text allowed to overlap", pane(`<p data-ouro-allow="skeleton-overlay" data-ouro-allow-why="a progress caption the design asks for" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
         ["text hidden from assistive technology", pane(`<p aria-hidden="true" style="position:absolute; top:56px; left:24px; margin:0">Syncing</p>`), null],
@@ -738,7 +863,7 @@ test("control overlaps: two visible sibling controls drawn over each other is a 
   const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff; white-space:nowrap } .pill { width:90px; overflow:hidden }</style>`;
   const pages = overlapPages();
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, matchElement] of [
@@ -811,7 +936,7 @@ const sidecar = ({ dir = "ltr", clip = "", allow = "", chip = "Everyone-in-the-o
 test("container edge escapes: a control or text line running past the edge its container draws is a finding, either side, out of its own control and past a fixed height, and a clipping box, room to wrap, a hung badge, allow-escape, an edgeless box, hidden or transformed content are not, in Chromium and WebKit", async () => {
   const baseStyle = `<style>body { margin:8px; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, matchElement, side] of [
@@ -863,7 +988,7 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
   </style>
   <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div>${extraBody}</div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement, targetRe] of [
@@ -1067,6 +1192,43 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           null,
         ],
         [
+          "a box that announces its own move with data-ouro-moving is not snapping after settle",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           await frames(3);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "a box that jumps after its data-ouro-moving clears is still a post-settle snap",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(1);
+           box.removeAttribute("data-ouro-moving");
+           box.style.height = "112px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
@@ -1081,6 +1243,63 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           false,
           null,
           null,
+        ],
+        [
+          "registered custom-property collapse animation paused before play or flat mid-curve is not a post-settle snap on its frame or sibling",
+          `<style>
+           @property --test-inset { syntax: "<length>"; inherits: false; initial-value: 0px; }
+           @keyframes test-conceal {
+             0% { --test-inset: 0px; }
+             25% { --test-inset: 138px; }
+             55% { --test-inset: 138px; }
+             100% { --test-inset: 149px; }
+           }
+           body { margin:0 }
+           #wrap { padding:20px; display:flex; flex-direction:column; gap:8px }
+           #box { width:260px; height:239px; box-sizing:border-box; border:1px solid #a1a1aa; background:#fff; margin-block-start:calc(0px - var(--test-inset)); clip-path:inset(var(--test-inset) 0 0 0) }
+           #sib { width:260px; height:16px; background:#f4f4f5 }
+           </style>
+           <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div></div>`,
+          `const box = document.getElementById("box");
+           box.style.animation = "test-conceal 320ms linear both";
+           box.style.animationPlayState = "paused";
+           await frames(2);
+           box.style.animationPlayState = "";
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(1);
+           box.style.animation = "none";
+           box.style.marginBlockStart = "0px";
+           box.style.clipPath = "none";
+           box.style.height = "90px";
+           await frames(8);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "teardown 4px box jump after registered custom-property collapse animation finishes is still a snap",
+          `<style>
+           @property --test-inset { syntax: "<length>"; inherits: false; initial-value: 0px; }
+           @keyframes test-conceal { from { --test-inset: 0px; } to { --test-inset: 149px; } }
+           body { margin:0 }
+           #wrap { padding:20px; display:flex; flex-direction:column; gap:8px }
+           #box { width:260px; height:239px; box-sizing:border-box; border:1px solid #a1a1aa; background:#fff; margin-block-start:calc(0px - var(--test-inset)); clip-path:inset(var(--test-inset) 0 0 0) }
+           #sib { width:260px; height:16px; background:#f4f4f5 }
+           </style>
+           <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div></div>`,
+          `const box = document.getElementById("box");
+           box.style.animation = "test-conceal 160ms linear both";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(1);
+           box.style.animation = "none";
+           box.style.marginBlockStart = "0px";
+           box.style.clipPath = "none";
+           box.style.height = "94px";
+           await frames(4);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
         ],
       ]) {
         const result = await watchScript(page, html, script);
@@ -1115,7 +1334,7 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
   </style>
   <div id="header">Header</div><div id="scroller">${extraInside}<div>${lines}</div></div><div id="footer">Footer</div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
@@ -1199,6 +1418,186 @@ test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against 
       const shortPage = await watchScript(page, `<p>No overflowing scroll viewport here</p>`, `await frames(2);`);
       assert.equal(shortPage.measures.unframedScrollClips, undefined, engine.name());
       assert.match(shortPage.unmeasured.unframedScrollClips, /overflowing vertical scroll viewport/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("toggle relabels: a pressed toggle that changes width only because its own words changed is the panel answering, and a width change with the same words, an unrelated element changing width or a sibling pushed sideways is a finding, in Chromium and WebKit", async () => {
+  const page = (label, extra = "") => `<style>body { margin:0; font:14px/20px sans-serif } #panel { height:20px; overflow:hidden } #panel.open { height:80px }
+    #toggle { display:block; padding:0; border:0; background:none; font:inherit; height:20px; ${label} } #row { display:flex } #aside { width:40px; height:20px; background:#ccc } ${extra}</style>
+    <div id="panel">Panel</div><div id="row"><button id="toggle" aria-controls="panel"><span id="word">Show more</span></button></div><div id="aside">Aside</div><div id="beside" style="display:none">Beside</div>`;
+  const press = (change) => `document.getElementById("panel").classList.add("open"); ${change} await frames(4);`;
+  const phase = 'watch.phase("panel-toggle", document.getElementById("panel"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const count = (result) => result.details.filter((d) => d.measure === "panelToggleGeometryJumps").length;
+      const name = (label) => `${engine.name()} ${label}`;
+      const relabelled = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.equal(count(relabelled), 0, name(`the relabelled toggle ${JSON.stringify(relabelled.details)}`));
+      const same = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("toggle").style.width = "150px";')}`);
+      assert.ok(count(same) > 0, name("a width change with the same words"));
+      const other = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("aside").style.width = "90px"; document.getElementById("aside").textContent = "Aside, wider";')}`);
+      assert.ok(count(other) > 0, name("an unrelated element changing width, even with new words"));
+      const pushed = await watchScript(tab, page(""), `${phase} ${press('document.getElementById("word").textContent = "Show less, and more"; document.getElementById("toggle").style.marginLeft = "12px";')}`);
+      assert.ok(count(pushed) > 0, name("a toggle whose start edge shifts"));
+      const beside = await watchScript(tab, page(""), `document.getElementById("row").insertAdjacentHTML("beforeend", '<span id="next">Next</span>'); await frames(2); ${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
+      assert.ok(beside.details.some((d) => d.measure === "panelToggleGeometryJumps" && /span#next/.test(d.element)), name("a sibling beside the relabelled toggle shifts sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("split composer: its own resize edge sets the height of the box and its text, while its width changing or its text sliding sideways is a finding, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .box { width:200px; height:60px }</style>
+    <div data-ouro="composer" id="composer" class="box" style="background:#eee"><div id="text" data-ouro-part="editor" style="width:180px;height:40px;background:#ccc"></div><div data-ouro-part="resize-edge"></div></div>
+`;
+  const split = 'watch.phase("split", document.getElementById("composer"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const name = (label) => `${engine.name()} ${label}`;
+      const grown = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.height = "80px"; await frames(4);`);
+      assert.equal(grown.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(grown.details)));
+      const slid = await watchScript(tab, page, `${split} document.getElementById("composer").style.width = "260px"; document.getElementById("text").style.width = "240px"; await frames(4);`);
+      assert.ok(slid.details.some((d) => d.measure === "splitContentMotion"), name(JSON.stringify(slid.details)));
+      const slide = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.marginLeft = "30px"; await frames(4);`);
+      assert.ok(slide.details.some((d) => d.measure === "splitContentMotion"), name("the text sliding sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("split panels: the panels either side of a separator trade length along its axis as intended, while another panel, a cross-axis change or a container that moves without a scroll are findings, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .group { display:flex; width:300px; height:40px } .panel { height:40px; flex:none }</style>
+    <div id="scroller" style="height:100px;overflow:auto"><div style="height:60px"></div>
+      <div class="group" data-ouro="resizable" id="group"><div class="panel" data-ouro="resizable-panel" id="a" style="width:100px"></div><div role="separator" style="width:4px"></div><div class="panel" data-ouro="resizable-panel" id="b" style="width:196px"></div></div>
+      <div style="height:300px"></div></div>
+    <div class="group" data-ouro="resizable" id="other"><div class="panel" data-ouro="resizable-panel" id="c" style="width:100px"></div></div>`;
+  const split = 'watch.phase("split", document.getElementById("a"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const found = (result, measure, id) => result.details.some((d) => d.measure === measure && d.element.includes(`#${id}`));
+      const name = (label) => `${engine.name()} ${label}`;
+      const traded = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.width = "146px"; await frames(4);`);
+      assert.equal(traded.details.filter((d) => d.measure === "splitContentMotion").length, 0, name(JSON.stringify(traded.details)));
+      const another = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("c").style.width = "150px"; await frames(4);`);
+      assert.ok(found(another, "splitContentMotion", "c"), name("a panel of another group moving"));
+      const across = await watchScript(tab, page, `${split} document.getElementById("a").style.width = "150px"; document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(across, "splitContentMotion", "b"), name("a panel changing across the split's axis"));
+      const alone = await watchScript(tab, page, `${split} document.getElementById("b").style.height = "30px"; await frames(4);`);
+      assert.ok(found(alone, "splitContentMotion", "b"), name("a panel changing only across the split's axis"));
+      const moved = await watchScript(tab, page, `${split} document.getElementById("group").style.marginTop = "20px"; await frames(4);`);
+      assert.ok(found(moved, "splitContainerMotion", "group"), name("a container that moves with no scroll"));
+      const scrolled = await watchScript(tab, page, `${split} document.getElementById("scroller").scrollTop = 20; await frames(4);`);
+      assert.equal(scrolled.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(scrolled.details)));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("painted() waits for a frame started after it was called, never resolving on a stale afterPaint message", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await page.setContent("<p>ready</p>");
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const rafs = await page.evaluate(async () => {
+        const first = window.ouroFeel.painted();
+        let rafsAfterSecondCall = 0;
+        await new Promise((done) => {
+          requestAnimationFrame(() => {
+            // The probe's rAF callback just posted its afterPaint message; a new painted()
+            // call now (like a next story's boot) must wait for the following frame.
+            const second = window.ouroFeel.painted();
+            requestAnimationFrame(() => {
+              rafsAfterSecondCall += 1;
+            });
+            second.then(done);
+          });
+        });
+        await first;
+        return rafsAfterSecondCall;
+      });
+      assert.ok(rafs >= 1, `${engine.name()}: painted() resolved after ${rafs} rAFs instead of waiting for the next frame`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("control overlaps under a running transform: a pair whose boxes keep moving between back-to-back reads is not judged, and the same pair at a steady offset is a finding, in Chromium and WebKit", async () => {
+  const html = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; width:80px; border:1px solid #d4d4d8; background:#fff } @keyframes slide { from { transform:translateX(0) } to { transform:translateX(40px) } } #wrap { display:flex; animation:slide 3s linear 1 forwards }</style><div id="wrap"><button id="a">One</button><button id="b" style="margin-inline-start:-20px">Two</button></div>`;
+  const drift = `<script>const a = document.getElementById("a"); const read = a.getBoundingClientRect.bind(a); let n = 0; a.getBoundingClientRect = () => { const r = read(); n += 1; return new DOMRect(r.x + n * 3, r.y, r.width, r.height); };</script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const steady = await watchScript(page, html, "await frames(4);");
+      assert.ok(steady.measures.controlOverlaps > 0, `${engine.name()} steady ${JSON.stringify([steady.measures, steady.unmeasured, steady.details])}`);
+      const moving = await watchScript(page, `${html}${drift}`, "await frames(4);");
+      assert.equal(moving.measures.controlOverlaps ?? 0, 0, `${engine.name()} ${JSON.stringify(moving.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("overlaps under a running scale transform: moving a sampled box to its re-read rect scales width and height too, so separated siblings are not a finding while overlapping ones still are (#6252, #6245)", async () => {
+  // Mirrors WebKit's Lightbox/Popover scale transition: during snapshot(), #a is read at scale 1.0 (wider)
+  // while #b and together()'s back-to-back re-reads are at scale 0.92, where both are separated by a gap.
+  const controlHtml = (extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.92) } to { transform:scale(0.92) } } #wrap { display:flex; gap:8px; transform-origin:0 0; animation:grow 3s linear 1 forwards }</style><div id="wrap"><button id="a" style="width:124px">Original</button><button id="b" style="width:32px;${extra}">Z</button></div>`;
+  const textHtml =
+    `<style>body { margin:0; font:14px/20px sans-serif } span { display:inline-block; width:124px; line-height:32px; flex:none } button { height:32px; width:32px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.92) } to { transform:scale(0.92) } } #wrap { display:flex; gap:8px; transform-origin:0 0; animation:grow 3s linear 1 forwards }</style><div id="wrap"><span id="a">Original label</span><button id="b">Z</button></div>`;
+  // First snapshot read of #a (and any Range inside #a) returns scale 1.0; subsequent reads return the real 0.92 rect.
+  const staleFirstScale = `<script>
+    const a = document.getElementById("a");
+    const readA = a.getBoundingClientRect.bind(a);
+    let callsA = 0;
+    const unscale = (r) => new DOMRect(r.x, r.y, r.width / 0.92, r.height / 0.92);
+    a.getBoundingClientRect = () => {
+      const r = readA();
+      callsA += 1;
+      return callsA === 1 ? unscale(r) : r;
+    };
+    const origRangeRects = Range.prototype.getClientRects;
+    let rangeCalls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && a.contains(this.startContainer)) {
+        rangeCalls += 1;
+        if (rangeCalls === 1) return [...list].map(unscale);
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const controlsSeparated = await watchScript(page, `${controlHtml()}${staleFirstScale}`, "await frames(3);");
+      assert.equal(controlsSeparated.measures.controlOverlaps ?? 0, 0, `${engine.name()} separated controls ${JSON.stringify(controlsSeparated.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      const textSeparated = await watchScript(page, `${textHtml}${staleFirstScale}`, "await frames(3);");
+      assert.equal(textSeparated.measures.textControlCollisions ?? 0, 0, `${engine.name()} separated text ${JSON.stringify(textSeparated.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const controlsOverlapping = await watchScript(page, controlHtml("margin-inline-start:-20px"), "await frames(3);");
+      assert.ok(controlsOverlapping.measures.controlOverlaps > 0, `${engine.name()} real overlap ${JSON.stringify(controlsOverlapping.details)}`);
       await page.close();
     } finally {
       await browser.close();

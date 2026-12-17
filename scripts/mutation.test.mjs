@@ -989,6 +989,84 @@ test("spanningNodeUnits and nodeUnits' own unitMutateRanges and unitNodeExclusio
     }
     await assertNoneDroppedOrDoubled(file, text, units);
   }
+
+  // Non-contiguous node units in the same shard (e.g. @0 and @2 together, @1 in another shard) must
+  // never exclude an ancestor between two owned units, or Stryker's ignorer blanks the deeper one.
+  {
+    const file = "registry/ouro/components/ouro/heavy/same-line.tsx";
+    const text = "export function pick(a, b, c, d, e) {\n  return a ? (b ? (c ? d : e) : a && b) : (c || d) && (a ? b : c);\n}\n";
+    const range = [1, text.split("\n").length];
+    const parts = nodeUnits(text, file, range, 1);
+    const units = Object.fromEntries(parts.map((part, index) => [`${file}:${range[0]}-${range[1]}@${index}`, { path: file, range, nodes: part.nodes, nodeParts: parts, mutants: part.mutants }]));
+    const ids = Object.keys(units);
+    const baseline = (await instrumentWith(file, text, true, {})).map(mutantKey);
+    const seen = new Set();
+    for (const group of [ids.filter((_, index) => index % 2 === 0), ids.filter((_, index) => index % 2 === 1)]) {
+      const mutate = unitMutateRanges(group, units).map((pattern) => parseMutateRange(pattern, file));
+      const mutants = await instrumentWith(file, text, mutate, unitNodeExclusions(group, units));
+      for (const mutant of mutants) if (mutant.status !== "Ignored") seen.add(mutantKey(mutant));
+    }
+    assert.deepEqual(baseline.filter((key) => !seen.has(key)), [], "even/odd shard grouping dropped mutants");
+  }
+
+  // Multi-line heavy range with a dense line (message-list-styles.ts's rawKey in #6241): line-based
+  // splitting cannot cut inside line 4, so shardUnits falls back to AST-node units capped at
+  // HANG_UNIT_MUTANTS and leaves every real Stryker mutant covered across single and merged shards.
+  {
+    const file = "registry/ouro/components/ouro/message/message-list-styles.ts";
+    const text = [
+      "/** Strips React's prefix. */",
+      "export function rawKey(childKey: string): string {",
+      '  const at = childKey.indexOf("$");',
+      '  return at !== -1 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;',
+      "}",
+    ].join("\n");
+    const seconds = { "message-list.test.tsx": 566 };
+    const units = shardUnits({ [file]: [[1, 5]] }, { read: () => text, testsFor: () => ({ own: ["message-list.test.tsx"], wider: [] }), seconds });
+    const ids = Object.keys(units);
+    assert.ok(ids.length >= 4, `expected dense heavy range to split into >=4 units, got ${ids.length}`);
+    for (const [id, unit] of Object.entries(units)) {
+      assert.ok(unit.mutants <= HANG_UNIT_MUTANTS, `${id} holds ${unit.mutants} mutants, over HANG_UNIT_MUTANTS`);
+    }
+    await assertNoneDroppedOrDoubled(file, text, units);
+    const baseline = (await instrumentWith(file, text, true, {})).map(mutantKey);
+    const seen = new Set();
+    for (const group of [ids.filter((_, index) => index % 2 === 0), ids.filter((_, index) => index % 2 === 1)]) {
+      const mutate = unitMutateRanges(group, units).map((pattern) => parseMutateRange(pattern, file));
+      const mutants = await instrumentWith(file, text, mutate, unitNodeExclusions(group, units));
+      for (const mutant of mutants) {
+        if (mutant.status === "Ignored") continue;
+        const key = mutantKey(mutant);
+        assert.ok(baseline.includes(key), `spurious mutant in merged shard: ${key}`);
+        seen.add(key);
+      }
+    }
+    assert.deepEqual(baseline.filter((key) => !seen.has(key)), [], "merged shards dropped rawKey mutants");
+  }
+
+  // Regex, method, array, loop, switch and leaf call/throw statements all land in exactly one unit,
+  // and a call statement whose inner arguments move to another unit never emits a spurious empty-call mutant.
+  {
+    const file = "registry/ouro/components/ouro/message/all-mutators.ts";
+    const text = [
+      "export const RE = /=([02])/g;",
+      'export const topTrim = "abc".trim();',
+      "export const arr = Array(1, 2);",
+      "export const arrNew = new Array(1, 2);",
+      "export function run(flag: boolean, x: number, a: number, b: number, fn: (v?: boolean) => void) {",
+      "  const y = a > 1 && b > 2;",
+      "  fn(a > 3 && b > 4);",
+      "  while (flag) { fn(); break; }",
+      "  do { fn(); } while (flag);",
+      "  for (;;) { break; }",
+      "  switch (x) { case 1: fn(); break; default: throw new Error(); }",
+      '  if (y) throw new Error("bad");',
+      "}",
+    ].join("\n");
+    const units = shardUnits({ [file]: [[1, 13]] }, { read: () => text, testsFor: () => ({ own: ["big.test.tsx"], wider: [] }), seconds: { "big.test.tsx": 500 } });
+    assert.ok(Object.keys(units).length >= 6);
+    await assertNoneDroppedOrDoubled(file, text, units);
+  }
 });
 
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {

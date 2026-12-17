@@ -164,7 +164,7 @@ it("stays in pointer modality for Escape, Enter, Space, a command shortcut and t
   expect(modality()).toBe("pointer");
 });
 
-it("keeps the modality value and the input-seen mark as they were when the modality has not changed", () => {
+it("keeps the modality value and the input-seen mark as they were when the modality has not changed", async () => {
   key("Tab");
   const seen: string[] = [];
   const observer = new MutationObserver((records) =>
@@ -172,11 +172,17 @@ it("keeps the modality value and the input-seen mark as they were when the modal
   );
   observer.observe(document.documentElement, { attributes: true, attributeOldValue: true });
   key("ArrowDown");
-  return Promise.resolve().then(() => {
-    observer.disconnect();
-    expect(seen.filter((entry) => !entry.startsWith("data-ouro-modality:keyboard"))).toEqual([]);
-    expect(document.documentElement.dataset.ouroModality).toBe("keyboard");
-  });
+  await Promise.resolve();
+  expect(seen).toEqual([]);
+  expect(document.documentElement.dataset.ouroModality).toBe("keyboard");
+  press("mouse");
+  await Promise.resolve();
+  seen.length = 0;
+  press("mouse");
+  await Promise.resolve();
+  observer.disconnect();
+  expect(seen).toEqual([]);
+  expect(document.documentElement.dataset.ouroModality).toBe("pointer");
 });
 
 it("sees a press or key that a handler below stops, because it listens in the capture phase", () => {
@@ -284,6 +290,26 @@ it("marks only the field wrappers around pressed focus, not the page's chrome ar
     bare.focus();
     expect([document.body, document.documentElement].map((element) => element.hasAttribute("data-ouro-pressed-within"))).toEqual([false, false]);
     bare.remove();
+  } finally {
+    shell.remove();
+  }
+});
+
+it("leaves an element's wrappers alone when a focus event finds it already marked as wanted", () => {
+  const shell = document.body.appendChild(document.createElement("div"));
+  shell.innerHTML = '<div class="ouro-field-cue"><input></div>';
+  const input = shell.querySelector("input")!;
+  const cue = shell.firstElementChild!;
+  try {
+    press("mouse");
+    input.focus();
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(true);
+    cue.removeAttribute("data-ouro-pressed-within");
+    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    input.blur();
+    input.focus();
+    expect(cue.hasAttribute("data-ouro-pressed-within")).toBe(true);
   } finally {
     shell.remove();
   }

@@ -1,7 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList, canDeferWheelMarks, createWheelPlaceGate } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { canDeferWheelMarks, createWheelPlaceGate } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
