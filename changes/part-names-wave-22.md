@@ -1,0 +1,1 @@
+- Added `data-slot` part names across `Attachment`, `CssPanel`, `ShowMore`, `ThreadSummary` and `TouchTarget`.

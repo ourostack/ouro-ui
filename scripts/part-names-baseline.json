@@ -1,11 +1,13 @@
 {
   "named": [
     "alert",
+    "attachment",
     "badge",
     "button",
     "card",
     "chart",
     "checkbox",
+    "css-panel",
     "dialog",
     "field",
     "lightbox",
@@ -14,19 +16,21 @@
     "select",
     "separator",
     "sheet",
+    "show-more",
     "sidebar",
     "switch",
     "tabs",
     "text-field",
+    "thread-summary",
     "time-grid",
-    "tooltip"
+    "tooltip",
+    "touch-target"
   ],
   "unnamed": {
     "a2ui-surface": 1,
     "agent-handoff": 1,
     "agent-presence": 11,
     "app-window": 4,
-    "attachment": 11,
     "auth-layout": 6,
     "avatar": 22,
     "button-group": 1,
@@ -44,7 +48,6 @@
     "conversation-find": 1,
     "conversation-list": 37,
     "copy-button": 1,
-    "css-panel": 3,
     "date-picker": 6,
     "edit-sheet": 2,
     "emoji": 5,
@@ -84,7 +87,6 @@
     "row": 1,
     "section-header": 3,
     "segmented-control": 4,
-    "show-more": 8,
     "sidebar-layout": 3,
     "skip-link": 1,
     "snap-pip": 5,
@@ -94,12 +96,10 @@
     "sync-status": 6,
     "table": 13,
     "thread-layout": 4,
-    "thread-summary": 2,
     "timer": 14,
     "toaster": 11,
     "toggle": 1,
     "toolbar": 5,
-    "touch-target": 1,
     "unread-dot": 4
   }
 }
