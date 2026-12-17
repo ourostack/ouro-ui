@@ -1,1 +1,1 @@
-- Fixed: a Tooltip with no content, such as the one around a control whose `disabledReason` is `undefined`, no longer loads its popup on hover or keyboard focus; the popup loads once the tooltip has something to show.
+- Fixed: a Tooltip without content, such as the one around a control whose `disabledReason` is `undefined`, loads its popup only once it has something to show, not on hover or keyboard focus.
