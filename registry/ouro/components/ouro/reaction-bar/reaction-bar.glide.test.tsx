@@ -83,6 +83,25 @@ describe("ReactionBar glide", () => {
     for (const animation of moved) expect(animation.effect!.getTiming().easing).toBe("linear");
   });
 
+  it("starts no animation on a button whose size and place held", async () => {
+    const buttons = await mount(false);
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    expect(buttons()[0]!.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+  });
+
+  it("carries a button that wraps to another row across the row's height, from where it was", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    const before = buttons().map((button) => [button.offsetLeft, button.offsetTop]);
+    host!.style.width = "100px";
+    await act(async () => root!.render(<Bar />));
+    const moved = buttons().flatMap((button, index) => ({ dx: before[index]![0]! - button.offsetLeft, dy: before[index]![1]! - button.offsetTop, button })).filter(({ dy }) => Math.abs(dy) >= 0.5);
+    expect(moved.length).toBeGreaterThan(0);
+    for (const { dx, dy, button } of moved) {
+      const keyframes = button.getAnimations().flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes()).filter((frame) => "translate" in frame);
+      expect(keyframes.map((frame) => frame["translate"])).toEqual([`${dx}px ${dy}px`, "0px"]);
+    }
+  });
+
   it("falls back to ease-out when the page defines no easing token", async () => {
     const buttons = await mount(false, { "--ouro-ease-out": " " });
     await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());

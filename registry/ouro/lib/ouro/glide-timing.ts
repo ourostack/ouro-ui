@@ -5,6 +5,7 @@ function glideTiming(style: CSSStyleDeclaration): { duration: number; easing: st
   const text = style.getPropertyValue("--ouro-duration-base").trim();
   const time = Number.parseFloat(text);
   const duration = text.endsWith("ms") ? time : text.endsWith("s") ? time * 1000 : 0;
+  // Stryker disable next-line EqualityOperator: a duration of exactly 0 reads 0 either way
   return { duration: duration > 0 ? duration : 0, easing: style.getPropertyValue("--ouro-ease-out").trim() || "ease-out" };
 }
 
