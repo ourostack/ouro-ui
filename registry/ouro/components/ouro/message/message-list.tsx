@@ -2456,8 +2456,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       setFloor(px);
       end += farthest() - range;
     };
-    // Forgets the wheel's turn, once the list scrolls itself to the end, so a turn that has stopped counting cannot read as going on.
-    let clearWheel = () => {};
     const followEnd = () => {
       // As in keepAnchor: hidden, the scroller's height and scroll range both read zero, so scrolling it "to the end" now
       // would scroll it to the top instead, and it would stay there once shown again.
@@ -2594,7 +2592,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const edge = () => scroller.clientHeight / 4;
     // The end the wheel last turned toward: -1 the top, 1 the bottom, 0 either, before it turns.
     let heading = 0;
-    clearWheel = () => {
+    // Forgets the wheel's turn, once the list scrolls itself to the end, so a turn that has stopped counting cannot read as going on.
+    const clearWheel = () => {
       heading = 0;
       // Stryker disable next-line BooleanLiteral: a wheel scroll that is still marked is ended by the next scroll event and does not change where the list goes.
       wheelScrolling = false;
