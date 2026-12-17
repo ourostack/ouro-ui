@@ -426,7 +426,8 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
     const bar = barOf(host!);
     // Stryker disable next-line OptionalChaining,ArrayDeclaration: the bar is in the host while it ends (it was shown), and an element always answers getAnimations, so the fallback list is never read.
     /* istanbul ignore next @preserve -- same invariant: the bar is in the host while it ends, so the optional chain and the fallback list are never read */
-    const running = bar?.getAnimations() ?? [];
+    // A bar behind a modal (aria-hidden or inert) has no fade to wait for, and asking would force a style recalculation as the modal opens.
+    const running = host!.closest('[aria-hidden="true"], [inert]') === null ? (bar?.getAnimations() ?? []) : [];
     void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
       if (!current) return;
       // The next showing fades in again: the bar stays in the host while it ends, so bar is never null here.

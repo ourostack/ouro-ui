@@ -412,6 +412,19 @@ function scanMarks(text: string): Marks {
       at++;
       continue;
     }
+    if (char === "`") {
+      // A code span binds tighter than links and emphasis, so what is inside it pairs with nothing outside it.
+      const length = runAt(text, at);
+      const closer = "`".repeat(length);
+      let end = text.indexOf(closer, at + length);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,UnaryOperator: with no closer, the search starts over and stops at the opening run, which skips the same text.
+      while (end !== -1) {
+        if (runAt(text, end) === length) break;
+        end = text.indexOf(closer, end + runAt(text, end));
+      }
+      at = end === -1 ? at + length - 1 : end + length - 1;
+      continue;
+    }
     if (char === "[") open.push(at);
     // Stryker disable next-line ConditionalExpression,EqualityOperator: a `]` with no `[` sets a key nothing looks up.
     if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);

@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
@@ -12,13 +13,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function render(invalid?: boolean | "true", autoFocus = false) {
+async function render(invalid?: boolean | "true", autoFocus = false, format: "plain" | "rich" = "plain") {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(<Composer label="Message" aria-invalid={invalid} autoFocus={autoFocus} onSend={() => {}} />));
+  await act(async () => root.render(<Composer label="Message" format={format} aria-invalid={invalid} autoFocus={autoFocus} onSend={() => {}} />));
   return {
     frame: host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!,
     box: host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!,
@@ -61,6 +62,71 @@ describe("Composer frame focus", () => {
     // The string form too, as an app passing a form library's aria-invalid does.
     const written = await render("true");
     expect(written.frame.hasAttribute("data-ouro-composer-invalid")).toBe(true);
+  });
+});
+
+describe("Composer frame focus ring", () => {
+  it("draws the frame's ring from its focus mark for either box, with no :has() on the focused box", async () => {
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      for (const format of ["plain", "rich"] as const) {
+        const { frame, box } = await render(undefined, false, format);
+        expect(getComputedStyle(frame).outlineStyle, `${format} at rest`).toBe("none");
+        await act(async () => box.focus());
+        expect(getComputedStyle(frame).outlineStyle, `${format} with focus`).toBe("solid");
+        // The box keeps its focus: only the frame's mark goes, and the ring goes with it.
+        const mark = frame.getAttribute("data-ouro-composer-focused")!;
+        frame.removeAttribute("data-ouro-composer-focused");
+        expect(document.activeElement).toBe(box);
+        expect(getComputedStyle(frame).outlineStyle, `${format} without the mark`).toBe("none");
+        frame.setAttribute("data-ouro-composer-focused", mark);
+        expect(frame.className).not.toContain("has-[");
+      }
+    } finally {
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
+    }
+    expect(pageCss()).not.toMatch(/:has\([^{]*(?:textarea|\[data-ouro-composer-editor\]):focus-visible/);
+  });
+
+  it("names the focused box on its frame, and hides the rich frame's ring after a press by that name, with no :has() on the editor", async () => {
+    const plain = await render();
+    await act(async () => plain.box.focus());
+    expect(plain.frame.getAttribute("data-ouro-composer-focused")).toBe("text");
+    const rich = await render(undefined, false, "rich");
+    expect(rich.box.hasAttribute("data-ouro-composer-editor")).toBe(true);
+    await act(async () => rich.box.focus());
+    expect(rich.frame.getAttribute("data-ouro-composer-focused")).toBe("editor");
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      expect(getComputedStyle(rich.frame).outlineStyle, "the keyboard's ring").toBe("solid");
+      rich.frame.setAttribute("data-ouro-pressed-within", "");
+      expect(getComputedStyle(rich.frame).outlineStyle, "after a press").toBe("none");
+      // The editor keeps its focus: only the frame's name for the box changes, and the ring follows the name.
+      rich.frame.setAttribute("data-ouro-composer-focused", "text");
+      expect(getComputedStyle(rich.frame).outlineStyle, "the rule reads the frame's mark").toBe("solid");
+    } finally {
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
+    }
+    // A button in the frame is neither box, so focus there takes the mark off.
+    const button = rich.frame.querySelector<HTMLButtonElement>("button:not(:disabled)")!;
+    await act(async () => button.focus());
+    expect(document.activeElement).toBe(button);
+    expect(rich.frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
+    expect(pageCss()).not.toMatch(/\[data-ouro-composer-frame\][^{},]*:has\(\[data-ouro-composer-editor\]/);
+  });
+});
+
+describe("Composer frame focus rules", () => {
+  it("leaves the frame out of the rules that look for a focused input as its child or grandchild, which its text box never is", async () => {
+    for (const format of ["plain", "rich"] as const) {
+      const { frame } = await render(undefined, false, format);
+      expect(frame.querySelector(":scope > :is(input, textarea), :scope > * > :is(input, textarea)"), format).toBeNull();
+    }
+    expect(pageCss()).not.toMatch(/:is\([^)]*\[data-ouro-composer-frame\][^)]*\)[^,{]*:has\(> (?:\* > )?:is\(input, textarea\):focus-visible\)/);
   });
 });
 

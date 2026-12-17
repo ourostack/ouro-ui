@@ -1,0 +1,222 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { webkit } from "playwright";
+import {
+  judgeSlidingIndicator,
+  probeSlidingIndicatorOnPage,
+} from "../feel/checks/sliding-indicator.ts";
+
+const VIEWPORT = { width: 420, height: 180 };
+const SCALES = [1, 2];
+const proofDir = process.env.OURO_MICRO_PROOF_DIR || null;
+
+let browser;
+
+before(async () => {
+  assert.ok(existsSync(webkit.executablePath()), `Playwright WebKit is not installed at ${webkit.executablePath()}`);
+  browser = await webkit.launch();
+  if (proofDir) mkdirSync(proofDir, { recursive: true });
+});
+
+after(async () => {
+  await browser?.close();
+});
+
+function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
+  return `
+    <style>
+      .track { position: relative; display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #e4e4e7; margin: 64px 28px; }
+      .tab { position: relative; z-index: 1; padding: 6px 14px; border: 0; background: transparent; font: 500 14px/20px sans-serif; color: #18181b; cursor: pointer; }
+      #indicator {
+        position: absolute; top: 4px; left: 0; height: 32px; border-radius: 8px; background: #ffffff;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+        ${transitionCss}
+      }
+    </style>
+    <div class="track" role="tablist">
+      <div id="indicator"></div>
+      <button class="tab" id="tab-0" role="tab" type="button">All</button>
+      <button class="tab" id="tab-1" role="tab" type="button">Mentions</button>
+      <button class="tab" id="tab-2" role="tab" type="button">Notifications</button>
+    </div>
+    <script>
+      const ind = document.getElementById("indicator");
+      const tabs = [...document.querySelectorAll(".tab")];
+      function place(tab, animate) {
+        const prev = ind.style.transition;
+        if (!animate) ind.style.transition = "none";
+        ind.style.transform = "translateX(" + tab.offsetLeft + "px)";
+        ind.style.width = tab.offsetWidth + "px";
+        if (!animate) { ind.getBoundingClientRect(); ind.style.transition = prev; }
+      }
+      place(tabs[${initialIndex}], false);
+      tabs.forEach((tab) => tab.addEventListener("click", () => { ${onClickJs} }));
+    </script>`;
+}
+
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false } = {}) {
+  const page = await browser.newPage({
+    viewport: VIEWPORT,
+    deviceScaleFactor: scale,
+    reducedMotion: reducedMotion ? "reduce" : "no-preference",
+  });
+  try {
+    await page.setContent(`<!doctype html><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#f4f4f6}</style>${html}`);
+    await page.evaluate(
+      () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
+    );
+    const obs = await probeSlidingIndicatorOnPage(page, {
+      id: `fixture#${name}`,
+      fromItemSelector: from,
+      toItemSelector: to,
+      indicatorSelector: "#indicator",
+    });
+    const result = judgeSlidingIndicator([obs]);
+    if (proofDir) {
+      writeFileSync(join(proofDir, `sliding-indicator-${name}-${scale}x.png`), await page.screenshot({ animations: "disabled", caret: "hide" }));
+    }
+    return { obs, result };
+  } finally {
+    await page.close();
+  }
+}
+
+describe("Ouro Feel sliding indicator: missing-data controls", () => {
+  test("reports unmeasured instead of clean zero for empty, missing elements, zero travel, and insufficient frames", () => {
+    const empty = judgeSlidingIndicator([]);
+    assert.deepEqual(empty.measures, {});
+    assert.match(empty.unmeasured.slidingIndicatorJumps, /no sliding-indicator/);
+
+    const missingBaseline = judgeSlidingIndicator([
+      {
+        id: "no-base",
+        fromItemBox: { x: 0, y: 0, width: 50, height: 32 },
+        toItemBox: { x: 100, y: 0, width: 80, height: 32 },
+        baselineIndicatorBox: null,
+        frames: [],
+      },
+    ]);
+    assert.deepEqual(missingBaseline.measures, {});
+    assert.match(missingBaseline.unmeasured.slidingIndicatorJumps, /baseline indicator is missing/);
+
+    const sameSpot = judgeSlidingIndicator([
+      {
+        id: "same",
+        fromItemBox: { x: 10, y: 10, width: 60, height: 32 },
+        toItemBox: { x: 10, y: 10, width: 60, height: 32 },
+        baselineIndicatorBox: { x: 10, y: 10, width: 60, height: 32 },
+        frames: [
+          { frame: 0, atMs: 0, box: { x: 10, y: 10, width: 60, height: 32 }, opacity: 1, visible: true },
+          { frame: 1, atMs: 16, box: { x: 10, y: 10, width: 60, height: 32 }, opacity: 1, visible: true },
+        ],
+      },
+    ]);
+    assert.deepEqual(sameSpot.measures, {});
+    assert.match(sameSpot.unmeasured.slidingIndicatorJumps, /below minimum/);
+  });
+});
+
+for (const scale of SCALES) {
+  describe(`Ouro Feel sliding indicator in WebKit at ${scale}x`, () => {
+    test(`smooth slide across different-width tabs passes start, non-collapse, and settle at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "good-smooth",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 220ms cubic-bezier(0.2,0,0,1), width 220ms cubic-bezier(0.2,0,0,1);",
+          onClickJs: "place(tab, true);",
+        }),
+      );
+      assert.equal(result.measures.slidingIndicatorJumps, 0, JSON.stringify(result.findings));
+      assert.equal(result.measuredTransitions, 1);
+    });
+
+    test(`reduced-motion immediate landing passes start, non-collapse, and settle without teleport fault at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "good-reduced-motion",
+        scale,
+        tabsShell({
+          transitionCss: "@media (prefers-reduced-motion: no-preference) { #indicator { transition: transform 220ms ease-out, width 220ms ease-out; } }",
+          onClickJs: "place(tab, true);",
+        }),
+        { reducedMotion: true },
+      );
+      assert.equal(result.measures.slidingIndicatorJumps, 0, JSON.stringify(result.findings));
+    });
+
+    test(`indicator that resets to origin before sliding from tab 1 to tab 2 flags slidingIndicatorJumps start wrong-origin at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-wrong-origin",
+        scale,
+        tabsShell({
+          initialIndex: 1,
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: `
+            ind.style.transition = "none";
+            ind.style.transform = "translateX(0px)";
+            ind.getBoundingClientRect();
+            requestAnimationFrame(() => {
+              ind.style.transition = "transform 200ms ease-out, width 200ms ease-out";
+              place(tab, true);
+            });`,
+        }),
+        { from: "#tab-1", to: "#tab-2" },
+      );
+      assert.equal(result.measures.slidingIndicatorJumps, 1, JSON.stringify(result));
+      assert.equal(result.findings[0].phase, "start");
+      assert.equal(result.findings[0].kind, "wrong-origin");
+    });
+
+    test(`indicator with no transition under normal motion flags slidingIndicatorJumps start teleport at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-teleport",
+        scale,
+        tabsShell({
+          transitionCss: "transition: none;",
+          onClickJs: "place(tab, false);",
+        }),
+      );
+      assert.equal(result.measures.slidingIndicatorJumps, 1, JSON.stringify(result));
+      assert.equal(result.findings[0].phase, "start");
+      assert.equal(result.findings[0].kind, "teleport");
+    });
+
+    test(`indicator that collapses width to zero mid-transition flags slidingIndicatorJumps collapse at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-width-collapse",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 180ms ease-out, width 180ms ease-out;",
+          onClickJs: `
+            ind.style.transition = "none";
+            ind.style.width = "0px";
+            ind.getBoundingClientRect();
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              ind.style.transition = "transform 180ms ease-out, width 180ms ease-out";
+              place(tab, true);
+            }));`,
+        }),
+      );
+      assert.ok((result.measures.slidingIndicatorJumps ?? 0) >= 1, JSON.stringify(result));
+      assert.ok(result.findings.some((f) => f.phase === "collapse" && f.kind === "width-collapse"), JSON.stringify(result.findings));
+    });
+
+    test(`indicator that slides smoothly but settles misaligned short of target flags slidingIndicatorJumps settle at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-settle-misaligned",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 180ms ease-out, width 180ms ease-out;",
+          onClickJs: `
+            ind.style.transform = "translateX(" + (tab.offsetLeft - 18) + "px)";
+            ind.style.width = (tab.offsetWidth - 14) + "px";`,
+        }),
+      );
+      assert.equal(result.measures.slidingIndicatorJumps, 1, JSON.stringify(result));
+      assert.equal(result.findings[0].phase, "settle");
+      assert.equal(result.findings[0].kind, "misaligned");
+    });
+  });
+}

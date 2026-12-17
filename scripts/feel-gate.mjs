@@ -28,9 +28,10 @@ const componentsDir = "registry/ouro/components/ouro";
  * textControlCollisions, controlOverlaps and containerEdgeEscapes joined once #6114, #6117, #6125 and #6132 cleared their
  * last findings, which left main's sweep at 0 for each in both engines (run 49153976610).
  * textNudges joined once #6215 cleared its last findings.
+ * splitContainerMotion and splitContentMotion joined once #6426 cleared the composer resize edge, which left main's sweep at 0 for both in both engines (run 49868324318).
  * textOverSkeleton joined as it landed, reading 0 in both engines on main's sweep (run 49177615173).
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
@@ -46,7 +47,7 @@ export const gatedMotion = {
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
-    "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
+    "file-field", "fluid-surface", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
     "message-list", "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
@@ -79,7 +80,7 @@ export const gatedStability = {
     "checkbox-group", "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle",
     "combobox", "command", "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty",
-    "family-bar", "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero",
+    "family-bar", "family-footer", "field", "fieldset", "file-field", "fluid-surface", "form", "freshness", "heading", "hero",
     "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
@@ -100,7 +101,7 @@ export const gatedStability = {
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar",
-    "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero", "hover-card",
+    "family-footer", "field", "fieldset", "file-field", "fluid-surface", "form", "freshness", "heading", "hero", "hover-card",
     "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd", "level-meter", "lightbox",
     "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field", "otp-field",
@@ -131,7 +132,7 @@ export const fullShards = 12;
  * scripts/test-impact.mjs maps it to (it leaves feel/ to Feel's own workflows).
  */
 export const sharedPaths = [
-  [/^registry\/ouro\/lib\//, "a shared helper every component imports"],
+  [/^registry\/ouro\/lib\/(?!ouro\/[^/]+\.tsx?$)/, "the test kit or a shared helper"],
   [/^registry\/ouro\/theme\//, "the theme every story reads"],
   [/^feel\//, "Ouro Feel, which measures the stories"],
   [/^scripts\/(feel-gate|test-impact|ci-paths|motion-actions)(\.test)?\.mjs$/, "the gate's own selection"],
@@ -170,20 +171,39 @@ export function shardsForPlan(count, components, seconds) {
 }
 
 /**
+ * Node-only claim-checking files that no browser story ever loads, filtered out before sharedPaths
+ * and test-impact so a claims-only change does not sweep every story.
+ */
+const noStoryPaths = [
+  [/^claims\.config\.json$/, "the claims configuration, which no story reads"],
+  [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which no story reads"],
+];
+
+/**
  * What the gate sweeps for `changedFiles`: `full` (every story, in `fullShards` jobs per engine), or the story file stems
  * of the components whose stories can render differently, in as many jobs per engine as they need; `run` is false when
  * no story can render differently. `reasons` says why.
  */
 export async function feelGatePlan(changedFiles, root = repoRoot) {
   const full = (reasons) => ({ run: true, full: true, stories: [], shards: fullShards, reasons });
-  const shared = changedFiles.flatMap((path) => sharedPaths.filter(([pattern]) => pattern.test(path)).map(([, why]) => `${path}: ${why}, so every story is swept`));
-  if (shared.length > 0) return full(shared);
+  const skippedReasons = [];
+  const relevant = [];
+  for (const path of changedFiles) {
+    const skipped = noStoryPaths.find(([pattern]) => pattern.test(path));
+    if (skipped) skippedReasons.push(`${path}: ${skipped[1]}`);
+    else relevant.push(path);
+  }
+  if (changedFiles.length > 0 && relevant.length === 0) {
+    return { run: false, full: false, stories: [], shards: 0, reasons: [...skippedReasons, "no component's stories can render differently"] };
+  }
+  const shared = relevant.flatMap((path) => sharedPaths.filter(([pattern]) => pattern.test(path)).map(([, why]) => `${path}: ${why}, so every story is swept`));
+  if (shared.length > 0) return full([...skippedReasons, ...shared]);
   const { storyFolders, testImpact } = await import("./test-impact.mjs");
-  const impact = testImpact(changedFiles, root);
-  if (impact.full) return full(impact.reasons);
+  const impact = testImpact(relevant, root);
+  if (impact.full) return full([...skippedReasons, ...impact.reasons]);
   const folders = storyFolders(impact.rendered, root).split(",").filter(Boolean);
   const files = folders.flatMap((folder) => storyFiles(root, folder).map((stem) => ({ folder, stem })));
-  if (files.length === 0) return { run: false, full: false, stories: [], shards: 0, reasons: [...impact.reasons, "no component's stories can render differently"] };
+  if (files.length === 0) return { run: false, full: false, stories: [], shards: 0, reasons: [...skippedReasons, ...impact.reasons, "no component's stories can render differently"] };
   const count = files.reduce((sum, { folder, stem }) => sum + storyCount(root, folder, stem), 0);
   const seconds = JSON.parse(readFileSync(join(root, "feel/motion-actions.json"), "utf8")).seconds ?? {};
   const { shards, motion, perJob } = shardsForPlan(count, files.map(({ stem }) => stem), seconds);
@@ -192,7 +212,7 @@ export async function feelGatePlan(changedFiles, root = repoRoot) {
     full: false,
     stories: files.map(({ stem }) => stem),
     shards,
-    reasons: [...impact.reasons, `${count} stories in ${files.length} story files, and ${Math.round(motion)} s of motion sweep at ${Math.round(perJob)} s a job`],
+    reasons: [...skippedReasons, ...impact.reasons, `${count} stories in ${files.length} story files, and ${Math.round(motion)} s of motion sweep at ${Math.round(perJob)} s a job`],
   };
 }
 
@@ -290,13 +310,18 @@ function changedBetween(base, head, root) {
  */
 export const stabilityWorkers = 3;
 
+/** Whether the commits are a docs pin (scripts/pin-only.mjs): only the release tag the docs name moved. */
+const isDocsPin = (base, head, root) => spawnSync(process.execPath, [join(root, "scripts", "pin-only.mjs"), base, head], { cwd: root, stdio: "ignore" }).status === 0;
+
 /* istanbul ignore next @preserve -- the command line, which the workflow runs */
 async function main(args) {
   const output = (lines) => appendFileSync(process.env["GITHUB_OUTPUT"] ?? "/dev/null", `${lines.join("\n")}\n`);
   if (args[0] === "plan") {
     const plan = args[1] === "--full"
       ? { run: true, full: true, stories: [], shards: fullShards, reasons: ["every story is swept outside a pull request into main"] }
-      : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
+      : isDocsPin(args[1], args[2], repoRoot)
+        ? { run: false, full: false, stories: [], shards: 0, reasons: ["only the release tag the docs name moved (scripts/pin-only.mjs), which no story reads"] }
+        : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
     console.log(plan.run ? `Feel gate (${[...gatedMeasures, ...Object.keys(gatedStability), ...Object.keys(gatedMotion)].join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
     for (const reason of plan.reasons) console.log(`  ${reason}`);
     output(outputsFor(plan));

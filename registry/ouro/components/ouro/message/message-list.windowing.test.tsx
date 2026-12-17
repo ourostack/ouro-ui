@@ -105,7 +105,7 @@ async function render(node: ReactNode) {
       await act(async () => root.render(next));
       await settle(scroller);
     },
-    live: host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
+    live: document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
   };
 }
 
@@ -1458,6 +1458,7 @@ describe("MessageList windowing", () => {
     const clock = { now: 1_000_000 };
     vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     let worst = 0;
+    let seen = "";
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
       const row = firstVisible(scroller).message;
       const before = row.getBoundingClientRect().top;
@@ -1466,10 +1467,14 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
-      worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
+      const off = Math.abs(row.getBoundingClientRect().top - (before + reader));
+      if (off > worst) {
+        worst = off;
+        seen = `step ${step}: ${row.id} ${row.isConnected ? "attached" : "detached"}, top before ${before}, moved ${reader}, scrollTop ${scroller.scrollTop}, scrollHeight ${scroller.scrollHeight}`;
+      }
     }
     expect(scroller.scrollTop).toBe(0);
-    expect(worst).toBeLessThanOrEqual(1);
+    expect(worst, seen).toBeLessThanOrEqual(1);
     // Nothing was carried to the top, so nothing is kept above the first message.
     expect(content.offsetTop).toBe(0);
   });
@@ -4521,9 +4526,9 @@ describe("MessageList windowing", () => {
       if (actions) commits++;
     };
     const list = (items: Item[]) => <Chat items={items} windowing={false} actionsRef={trackCommits} />;
-    const { host, scroller, rerender } = await render(list(base));
+    const { scroller, rerender } = await render(list(base));
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     expect(live.children.length).toBe(0);
     // Append a new assistant message (odd id) synchronously, then record commits before the post-paint speech flush runs.
     flushSync(() => roots.at(-1)!.render(list([...base, { id: 21, text: "Fresh spoken reply" }])));

@@ -1,7 +1,7 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 
-export { clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
-export type { ComposerEdit, PictureSize, RichModule };
+export { bindRichControl, clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
+export type { RichControl, ComposerEdit, PictureSize, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
 // exports only components and types (React Fast Refresh).
@@ -263,4 +263,62 @@ function readPictureSource(written: string): { src: string; size?: PictureSize }
  */
 function writePictureSource(src: string, size: PictureSize | undefined): string {
   return size && !src.includes("#") ? `${src}#ouro=${size.width}x${size.height}` : src;
+}
+
+/**
+ * What a rich box answers to its `value`, its selection and the calls that change them, as a textarea does.
+ *
+ * @internal
+ */
+interface RichControl {
+  readValue: (root: HTMLElement) => string;
+  readSelection: (root: HTMLElement) => { start: number; end: number };
+  setSelectionRange: (root: HTMLElement, start: number, end: number) => void;
+  setRangeText: (root: HTMLElement, text: string, start: number, end: number) => void;
+}
+
+// One set of accessors and methods serves every box, looking each one's answers up here. Closures made for each box and
+// put on it would grow the engine's shared description of a div with each mount, and keep a box that has gone alive.
+const richControls = new WeakMap<HTMLElement, RichControl[]>();
+const activeControl = (root: HTMLElement) => richControls.get(root)?.at(-1);
+const richControlNames = ["value", "selectionStart", "selectionEnd", "setSelectionRange", "setRangeText"] as const;
+const richControlAccessors: PropertyDescriptorMap = {
+  value: { configurable: true, get(this: HTMLElement) { return activeControl(this)?.readValue(this) ?? ""; } },
+  selectionStart: { configurable: true, get(this: HTMLElement) { return activeControl(this)?.readSelection(this).start ?? 0; } },
+  selectionEnd: { configurable: true, get(this: HTMLElement) { return activeControl(this)?.readSelection(this).end ?? 0; } },
+};
+const richControlMethods = {
+  setSelectionRange(this: HTMLElement, start: number, end: number) {
+    activeControl(this)?.setSelectionRange(this, start, end);
+  },
+  setRangeText(this: HTMLElement, text: string, start: number, end: number) {
+    activeControl(this)?.setRangeText(this, text, start, end);
+  },
+};
+
+/**
+ * Gives a rich box its `value`, selection and the calls that change them, from `control`; the last one bound answers, as
+ * the editor's does over the plain box it binds to. Returns what takes it off again, which leaves the box without them once
+ * the last is gone.
+ *
+ * @internal
+ */
+function bindRichControl(root: HTMLElement, control: RichControl): () => void {
+  const bound = richControls.get(root);
+  if (bound) bound.push(control);
+  else {
+    richControls.set(root, [control]);
+    Object.defineProperties(root, richControlAccessors);
+    Object.assign(root, richControlMethods);
+  }
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const left = richControls.get(root)!;
+    left.splice(left.lastIndexOf(control), 1);
+    if (left.length > 0) return;
+    richControls.delete(root);
+    for (const name of richControlNames) Reflect.deleteProperty(root, name);
+  };
 }
