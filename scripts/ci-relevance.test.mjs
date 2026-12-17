@@ -145,6 +145,7 @@ const namedButUnread = {
     "scripts/check/check-rules.test.mts docs/index.html": "a page the test writes into its own scratch site",
   },
   installs: {},
+  "install-current": {},
   heavy: {},
   browser: {
     "registry/ouro/lib/ouro/claims.test.ts scripts/agent-usability/runs/2026-10-15/results.md": "a claim source the test parses as text",
@@ -217,16 +218,15 @@ test("the command writes run=false only when it read the diff and every file is 
   const unknown = run(["storybook", "HEAD^", "HEAD"]);
   assert.equal(unknown.status, 1);
   assert.equal(unknown.output, "run=true\n");
-  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|heavy\|browser\|screens\|check> <base> <head>\.$/m);
+  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|install-current\|heavy\|browser\|screens\|check> <base> <head>\.$/m);
 });
 
 test("the install test and the heavy tier run for every risky path, and skip only prose, fragments and script tests", () => {
-  const risky = [
+  const sharedRisky = [
     "registry/ouro/components/ouro/button/button.tsx",
     "registry/ouro/theme/ouro-base.css",
     "package.json",
     "pnpm-lock.yaml",
-    "site/src/styles.css",
     "scripts/install-test.sh",
     "scripts/registry.mts",
     ".github/workflows/ci.yml",
@@ -238,16 +238,25 @@ test("the install test and the heavy tier run for every risky path, and skip onl
     "tsconfig.json",
     "app.css",
     ".github/ouro-check.json",
-    "site/e2e/looks.ts",
     "registry/ouro/e2e/ouro/button.spec.ts",
+    "site/llms.txt",
+    "site/public/css/ouro-base.css",
   ];
-  for (const target of ["installs", "heavy"]) {
-    for (const file of risky) assert.equal(runs(target, [file]), true, `${target} must run for ${file}`);
-    assert.equal(runs(target, ["changes/x.md", risky[0]]), true, `${target} runs when any file is risky`);
+  const siteOnly = ["site/src/styles.css", "site/src/voyage/hero.tsx", "site/e2e/looks.ts", "site/vite.config.ts"];
+  for (const target of ["installs", "install-current", "heavy"]) {
+    for (const file of sharedRisky) assert.equal(runs(target, [file]), true, `${target} must run for ${file}`);
+    assert.equal(runs(target, ["changes/x.md", sharedRisky[0]]), true, `${target} runs when any file is risky`);
     assert.equal(runs(target, []), true, `${target} runs on an empty diff`);
     assert.equal(runs(target, ["changes/x.md", "AGENTS.md", "scripts/ci-budget.test.mjs", ".github/workflows/pages.yml"]), false, `${target} skips a quiet change`);
     assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md", "scripts/layout-animation-allowed.json"]), false, `${target} skips a ceiling raise and the layout-animation allowances`);
   }
+  for (const file of siteOnly) {
+    assert.equal(runs("heavy", [file]), true, `heavy must run for ${file}`);
+    assert.equal(runs("installs", [file]), false, `installs skips site file ${file}`);
+    assert.equal(runs("install-current", [file]), false, `install-current skips site file ${file}`);
+  }
+  assert.equal(runs("install-current", [".agents/skills/ouro-hx/SKILL.md"]), true, "install-current runs for agent skills that Ouro Current copies");
+  assert.equal(runs("installs", [".agents/skills/ouro-hx/SKILL.md"]), false);
 });
 
 test("every file under scripts/, test/ and .github/ is scoped to the tiers it reaches or explicitly runs everything", () => {
@@ -279,7 +288,12 @@ test("the Feel motion timeout script test reaches the script browser shard, not 
 test("Ouro Current reaches the install test and no browser, design or heavy tier", () => {
   for (const path of ["scripts/current/pins.mjs", "scripts/current/stylesheet.mjs", "scripts/current/current.mjs", "scripts/current/README.md", "scripts/current/fixtures/ouro-base-v1.3.244.json"]) {
     assert.equal(runs("installs", [path]), true, path);
+    assert.equal(runs("install-current", [path]), true, path);
     for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
+  }
+  for (const path of ["scripts/run-jobs.mjs", "scripts/retry.sh"]) {
+    assert.equal(runs("install-current", [path]), true, path);
+    for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
   }
 });
 
