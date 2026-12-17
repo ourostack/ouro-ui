@@ -582,6 +582,33 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "vanish on the very sample an ancestor's transition finishes",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition that finished several samples earlier",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           await frames(4);
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
@@ -1447,6 +1474,29 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
       assert.ok(count(pushed) > 0, name("a toggle whose start edge shifts"));
       const beside = await watchScript(tab, page(""), `document.getElementById("row").insertAdjacentHTML("beforeend", '<span id="next">Next</span>'); await frames(2); ${phase} ${press('document.getElementById("word").textContent = "Show less";')}`);
       assert.ok(beside.details.some((d) => d.measure === "panelToggleGeometryJumps" && /span#next/.test(d.element)), name("a sibling beside the relabelled toggle shifts sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("split composer: its own resize edge sets the height of the box and its text, while its width changing or its text sliding sideways is a finding, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .box { width:200px; height:60px }</style>
+    <div data-ouro="composer" id="composer" class="box" style="background:#eee"><div id="text" data-ouro-part="editor" style="width:180px;height:40px;background:#ccc"></div><div data-ouro-part="resize-edge"></div></div>
+`;
+  const split = 'watch.phase("split", document.getElementById("composer"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const name = (label) => `${engine.name()} ${label}`;
+      const grown = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.height = "80px"; await frames(4);`);
+      assert.equal(grown.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(grown.details)));
+      const slid = await watchScript(tab, page, `${split} document.getElementById("composer").style.width = "260px"; document.getElementById("text").style.width = "240px"; await frames(4);`);
+      assert.ok(slid.details.some((d) => d.measure === "splitContentMotion"), name(JSON.stringify(slid.details)));
+      const slide = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.marginLeft = "30px"; await frames(4);`);
+      assert.ok(slide.details.some((d) => d.measure === "splitContentMotion"), name("the text sliding sideways"));
       await tab.close();
     } finally {
       await browser.close();

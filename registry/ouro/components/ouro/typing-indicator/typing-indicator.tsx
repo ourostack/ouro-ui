@@ -89,6 +89,7 @@ export function TypingIndicator(props: TypingIndicatorProps): JSX.Element {
   const words = people.length > 0 ? label(people.map((person) => person.name)) : "";
   return (
     <div
+      data-slot="typing-indicator"
       {...rest}
       role="status"
       data-ouro="typing-indicator"
@@ -97,19 +98,19 @@ export function TypingIndicator(props: TypingIndicatorProps): JSX.Element {
     >
       {people.length > 0 && (
         <>
-          <span aria-hidden="true" className="flex shrink-0 items-center *:shadow-[0_0_0_2px_var(--ouro-avatar-ring,var(--background))] *:not-first:-ms-ouro-1_5">
+          <span aria-hidden="true" data-slot="typing-indicator-avatars" className="flex shrink-0 items-center *:shadow-[0_0_0_2px_var(--ouro-avatar-ring,var(--background))] *:not-first:-ms-ouro-1_5">
             {people.slice(0, 3).map((person, index) => (
               <Avatar key={`${person.name}-${index}`} name={person.name} src={person.src} idForColor={person.idForColor} initials={[...(person.initials ?? person.name.trim().toUpperCase())][0]} size="xs" alt="" />
             ))}
           </span>
-          <span aria-hidden="true" data-ouro-typing-dots="" className="inline-flex shrink-0 items-center gap-0.5">
-            <span className={dot} />
-            <span className={dot} style={{ animationDelay: "0.2s" }} />
-            <span className={dot} style={{ animationDelay: "0.4s" }} />
+          <span aria-hidden="true" data-slot="typing-indicator-dots" data-ouro-typing-dots="" className="inline-flex shrink-0 items-center gap-0.5">
+            <span data-slot="typing-indicator-dot" className={dot} />
+            <span data-slot="typing-indicator-dot" className={dot} style={{ animationDelay: "0.2s" }} />
+            <span data-slot="typing-indicator-dot" className={dot} style={{ animationDelay: "0.4s" }} />
           </span>
         </>
       )}
-      <span data-ouro-typing-words="" className="min-w-0 truncate">
+      <span data-slot="typing-indicator-words" data-ouro-typing-words="" className="min-w-0 truncate">
         {words}
       </span>
     </div>
