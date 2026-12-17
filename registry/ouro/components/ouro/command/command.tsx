@@ -1449,12 +1449,12 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         }
         const resolvedBoxWidth = boxWidth ?? box.clientWidth;
         // A list that fits whole with room to spare needs no cut, and reading its height would lay the page out again.
-        if (!node.style.maxHeight && boxContentH !== undefined) {
+        if (!node.style.maxHeight) {
           const nodeStyle = getComputedStyle(node);
           const nodeMax = nodeStyle.maxHeight.endsWith("px") ? parseFloat(nodeStyle.maxHeight) : Infinity;
           if (canSkipOverflowFit(boxContentH, "", room, nodeMax, hasSibling)) {
             selfCut.current = boxEntry === undefined ? { cut: "", winH: innerHeight, boxWidth: resolvedBoxWidth } : null;
-            settled.current = Math.round(boxContentH);
+            settled.current = Math.round(boxContentH!);
             return;
           }
         }

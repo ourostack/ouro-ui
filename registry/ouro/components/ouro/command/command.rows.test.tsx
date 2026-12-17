@@ -194,6 +194,24 @@ describe("Command rows", () => {
     }
   });
 
+  it("refits a box whose size stays the same when new rows put the last whole edge elsewhere", async () => {
+    await page.viewport(1280, 600);
+    const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const tall = document.createElement("style");
+    tall.textContent = "[data-ouro-command-value] { height: 110px !important; }";
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const first = box.style.maxHeight;
+    document.head.append(tall);
+    try {
+      await act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={rows.map((row) => ({ ...row, label: `Tall ${row.label}` }))} />));
+      await expect.poll(() => box.style.maxHeight).not.toBe(first);
+    } finally {
+      tall.remove();
+    }
+  });
+
   it("fits a window resize after the page has laid out, not inside the listener", async () => {
     await page.viewport(1280, 520);
     await show(40, true);

@@ -336,8 +336,8 @@ function shouldSkipSelfCutFit(
  *
  * @internal
  */
-function canSkipOverflowFit(boxContentH: number, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
-  return !currentCut && !hasSibling && boxContentH > 0 && Number.isFinite(room) && boxContentH + 1 < Math.min(room, nodeMax);
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && (boxContentH ?? 0) > 0 && Number.isFinite(room) && boxContentH! + 1 < Math.min(room, nodeMax);
 }
 
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
