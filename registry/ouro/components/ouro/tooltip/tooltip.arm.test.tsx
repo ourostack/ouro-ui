@@ -47,6 +47,9 @@ it("loads no popup for a tooltip with no content, and keeps the trigger as conte
       <Button>Paste</Button>
     </Tooltip>
   );
+  // Warm the module, so a load that follows is a few microtasks and the frames below outwait it.
+  await import("./tooltip-lazy");
+  chunk.loads = 0;
   const root = await render(view(undefined));
   const button = document.querySelector<HTMLElement>('[data-ouro="button"]')!;
 
@@ -60,7 +63,7 @@ it("loads no popup for a tooltip with no content, and keeps the trigger as conte
   expect(document.activeElement).toBe(button);
 
   await act(async () => button.blur());
-  await pressTab();
+  await act(async () => button.focus());
   await expect.poll(() => chunk.loads).toBe(1);
   expect(document.activeElement).toBe(button);
 
@@ -73,6 +76,8 @@ it("loads no tooltip popup for a menu item with disabledReason undefined, keepin
   const menu = (reason?: string) => (
     <Menu trigger={<Button>Edit</Button>} open onOpenChange={() => {}} items={[{ label: "Cut", onClick: vi.fn() }, { label: "Paste", onClick: vi.fn(), disabledReason: reason }]} />
   );
+  await import("./tooltip-lazy");
+  chunk.loads = 0;
   const root = await render(menu(undefined));
   await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull();
   const paste = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent?.includes("Paste"))!;
