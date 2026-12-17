@@ -1498,6 +1498,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   let previous: Snapshot | undefined;
   let prevPrev: Snapshot | undefined;
   let previousAtMs = 0;
+  let prevPrevAtMs = 0;
   let active = true;
   let inputSinceSample = false;
   let discreteInputSinceSample = false;
@@ -2197,7 +2198,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
-      const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS;
+      const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
       const alreadyStable = !inTransform && !stalled && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
@@ -2413,6 +2414,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     discreteInputSinceSample = false;
     prevPrev = previous;
     previous = sample;
+    prevPrevAtMs = previousAtMs;
     previousAtMs = atMs;
   }
 
