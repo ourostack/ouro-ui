@@ -95,6 +95,8 @@ export function createMotionProbe(options: MotionOptions) {
   const selection = '[aria-selected="true"], [data-highlighted], [aria-current]:not([aria-current="false"])';
   // An overlay that takes focus itself (a sheet, a toast, a menu or a listbox): its entrance is the overlay's own motion.
   const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover]';
+  // Controls that turned disabled or enabled since the last key: their dim or brighten is their state, not focus drawn late.
+  let toggledDisabled = new Set<Element>();
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
   // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
   const keyedFocus = new Map<Element, number>();
@@ -353,7 +355,9 @@ export function createMotionProbe(options: MotionOptions) {
   };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
     for (const record of records) {
-      if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
+      if (record.attributeName !== "data-ouro-settling") {
+        if (record.target instanceof Element) toggledDisabled.add(record.target);
+      } else if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
     }
   }) : undefined;
   const animations = () => supportsAnimations ? document.getAnimations() : [];
@@ -472,9 +476,12 @@ export function createMotionProbe(options: MotionOptions) {
         const acknowledges = moving.every((key) => key === "--ouro-state") || (!!pressedKey?.contains(el) &&
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         const typedIn = pressedKey?.closest(textEntry);
-        const delays = focusedByKey.has(el) && !el.matches(overlay) ? "the element focus moved to"
+        const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
+        // A chart's point that grows where it is as the arrows reach it: its place and its tooltip are there at once.
+        const pointGrows = el instanceof SVGElement && moving.every((key) => key === "scale");
+        const delays = focusedByKey.has(el) && !el.matches(overlay) && !dims ? "the element focus moved to"
           : typedIn?.contains(el) ? "the text being typed"
-          : el.matches(selection) && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
+          : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
         if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of keyboard input`);
       }
     }
@@ -495,6 +502,7 @@ export function createMotionProbe(options: MotionOptions) {
     keyboardTargets.clear();
     pressedKey = event.target instanceof Element ? event.target : null;
     focusedByKey.clear();
+    toggledDisabled = new Set();
     if (event.target instanceof Element) {
       keyboardTargets.add(event.target);
       for (const id of (event.target.getAttribute("aria-controls") ?? "").split(/\s+/)) {
@@ -586,7 +594,7 @@ export function createMotionProbe(options: MotionOptions) {
   document.addEventListener("click", click, true);
   document.addEventListener("animationstart", scan, true);
   document.addEventListener("transitionrun", scan, true);
-  marks?.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
+  marks?.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ouro-settling", "disabled", "aria-disabled", "data-ouro-off"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
     // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
