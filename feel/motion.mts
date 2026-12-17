@@ -24,7 +24,7 @@ type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
-type Step = { target: string; selected?: string | null };
+type Step = { target: string; selected?: string | null; key?: string };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -787,6 +787,15 @@ for (const engine of engines) {
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
+                if (step.key) {
+                  // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
+                  const keyed = await call<Located | undefined>(service, "locate", step.target, true);
+                  if (!keyed || keyed.absent) break;
+                  await page.keyboard.press(step.key);
+                  await paint(page);
+                  await drawnOut();
+                  continue;
+                }
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
@@ -1048,6 +1057,8 @@ for (const engine of engines) {
                       if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
                     }
                   }
+                  const beforeKeys = new Set((await look()).map((item) => item.target));
+                  const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
@@ -1085,6 +1096,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
@@ -1102,6 +1114,12 @@ for (const engine of engines) {
                   const moved = (await look())
                     .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
+                  // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
+                  // a press revealed is, instead of being left for the last look to name as never visited.
+                  for (const key of new Set([...keyRevealed.values()].map((entry) => entry.key))) {
+                    const keyed = [...keyRevealed.values()].filter((entry) => entry.key === key && !seen.has(entry.item.target) && !queued.has(entry.item.target)).map((entry) => entry.item);
+                    if (keyed.length > 0) await visit(keyed, [...ancestors, { target: target.target, key }]);
+                  }
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
