@@ -108,8 +108,10 @@ function MessageMenuItems({ M, reactions, entries, label }: { M: MenuModule; rea
 }
 
 /**
- * One action button of the bar. It is drawn again only when what it shows changes, not each time the bar is:
- * a click goes through `handlers`, which holds the committed handlers.
+ * One action button of the bar. It is drawn again only when what it shows changes, not each time the bar is
+ * ([test](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > draws an action's button again only when it changes, and a click reaches the action's latest handler)")):
+ * a click goes through `handlers`, which holds the committed handlers
+ * ([test](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > a click reaches the displayed action while an update suspends, and the new handler once it commits)")).
  */
 const ActionButton = memo(function ActionButton({
   actionKey,
