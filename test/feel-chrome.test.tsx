@@ -519,6 +519,26 @@ describe("chrome check fixtures", () => {
     expect(trimTakesEffect(style, cap + 3)).toBe(false);
   });
 
+  it.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("measures a face once, not once per control, so it adds no layout to the frames being timed", () => {
+    const host = document.createElement("div");
+    host.style.font = "13.5px/19px system-ui";
+    document.body.append(host);
+    hosts.push(host);
+    const cap = 9.7;
+    const style = getComputedStyle(host);
+    const answer = trimTakesEffect(style, cap);
+    const append = vi.spyOn(document.body, "append");
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    for (let control = 0; control < 50; control += 1) expect(trimTakesEffect(style, cap)).toBe(answer);
+    expect(append).not.toHaveBeenCalled();
+    expect(rects).not.toHaveBeenCalled();
+    host.style.fontSize = "17px";
+    trimTakesEffect(getComputedStyle(host), cap);
+    expect(append).toHaveBeenCalledTimes(1);
+    append.mockRestore();
+    rects.mockRestore();
+  });
+
   it("keeps a label that left its item on any frame, though it is back by the last", async () => {
     const host = await fixture("label-inside-active-item");
     const label = host.querySelector<HTMLElement>("#place-name")!;
