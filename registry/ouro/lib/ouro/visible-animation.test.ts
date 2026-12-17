@@ -362,6 +362,15 @@ describe("visibleAnimation", () => {
       expect(counts).toEqual([0, 0]);
     });
 
+    it("reads when only one of two icons is held by what changed", async () => {
+      const [, second] = render('<section><div id="one"><svg></svg></div></section><section><div id="two"><svg></svg></div></section>');
+      await frames();
+      const read = vi.spyOn(second!, "checkVisibility");
+      host.querySelector("#two")!.setAttribute("data-x", "");
+      await frames();
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
     it("asks for no frame on an input or a finished animation while every icon is inert", async () => {
       const [icon] = render("<div><svg></svg></div>");
       await frames();

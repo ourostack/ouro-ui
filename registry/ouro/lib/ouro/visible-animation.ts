@@ -53,7 +53,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     // A change can only alter an icon's visibility from the icon, its ancestors or the elements beside it.
     const affectsLiveIcon = (element: Element | null) => {
       const icons = liveIcons();
-      if (!element || element === document.documentElement || element === document.body) return icons.length > 0;
+      if (!element) return icons.length > 0;
       const parent = beside(element);
       return icons.some((icon) => element.contains(icon) || icon.contains(element) || parent?.contains(icon));
     };
@@ -61,12 +61,11 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const hoverOrFocusAffectsLiveIcon = (target: Node | null, related: Node | null) =>
       liveIcons().some((icon) => {
         const parent = beside(icon);
-        if (related === null || parent?.contains(target)) return true;
+        if (parent?.contains(target)) return true;
         for (let ancestor: Element | null = icon; ancestor; ancestor = ancestor.parentElement) {
           const hasTarget = ancestor.contains(target);
           const hasRelated = ancestor.contains(related);
           if (hasTarget !== hasRelated) return true;
-          if (hasTarget) break;
         }
         return false;
       });
