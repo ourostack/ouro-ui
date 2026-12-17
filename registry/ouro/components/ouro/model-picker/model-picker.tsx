@@ -411,7 +411,8 @@ function Surface({ sheet, label, sub, side, anchor, className, finalFocus, child
           positionMethod={floatingPositionMethod}
           // The first opens above the button, as a Composer sits at the bottom of a chat; the others beside their rows, their first row level with it.
           // Stryker disable next-line ObjectLiteral,UnaryOperator: the pixel gap and shift of a submenu beside its row are visual.
-          {...(sub ? { side, sideOffset: 4, alignOffset: -4 } : { side: "top", align: "start", sideOffset: 6, anchor })}
+          {...(sub ? { side, sideOffset: 4, alignOffset: -4 } : { side: "top", align: "start", sideOffset: 6 })}
+          anchor={anchor}
           collisionPadding={8}
           data-ouro-presentation={presentation}
         >
