@@ -1066,7 +1066,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
-    document.execCommand("insertText", false, text);
+    document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
@@ -1371,7 +1371,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration: `kept` is the module's one store, so the dependency never changes.
     [kept],
   );
-  if (conversation !== ownConversation) {
+  // A controlled box holds its own text, so a switch leaves the drafts alone and sets nothing: no second render.
+  if (value === undefined && conversation !== ownConversation) {
     // The draft left behind waits for its conversation; the oldest of more than `draftLimit` are dropped.
     // A box with no conversation has no draft to keep, and the store is shared with every other box.
     if (ownConversation !== undefined) {
@@ -1379,8 +1380,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (own !== "") kept.set(ownConversation, own);
       if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
     }
-    setOwnConversation(conversation);
     setOwn(kept.get(conversation) ?? defaultValue ?? "");
+    setOwnConversation(conversation);
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1903,6 +1904,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               Editor={rich?.Editor}
               onNeedEditor={needRich}
               handleRef={richRef}
+              conversation={conversation}
               catalogue={catalogue}
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}

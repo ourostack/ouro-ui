@@ -852,6 +852,65 @@ it("keeps an independent pill and a hairline inside an unpainted squircle", asyn
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+function nestedLayers(layer: string, radius = "9.6px"): string {
+  return `<style>
+    .nest-stage { position: relative; width: 220px; height: 80px; background: rgb(245, 239, 224); }
+    .nest-stage button { position: absolute; left: 40px; top: 20px; width: 133.55px; height: 40px; margin: 0; padding: 0; border: 0;
+      background: transparent; border-radius: ${radius}; corner-shape: squircle; isolation: isolate; }
+    .nest-stage button::before { content: ""; position: absolute; inset: -2px; z-index: -10; border-radius: 11.6px; corner-shape: squircle;
+      background: rgb(245, 239, 224); }
+    .nest-stage .layer { position: absolute; pointer-events: none; border: 2px solid rgb(31, 36, 28); corner-shape: squircle; }
+    .nest-stage .tile { position: relative; box-sizing: border-box; display: block; width: 100%; height: 100%; border: 1px solid rgb(203, 214, 196);
+      border-radius: ${radius}; corner-shape: squircle; background: rgb(245, 239, 224); }
+  </style><div class="nest-stage"><button>${layer}<span class="tile"><span>Ouroboros</span></span>
+    <span style="display:none"></span><svg width="1" height="1"></svg></button></div>`;
+}
+
+it.each([
+  ["a ring that nests outside", '<span class="layer" style="inset:-4px;border-radius:13.6px"></span>', "9.6px", ["layer", "tile"]],
+  ["no ring", "", "9.6px", ["tile"]],
+  ["a ring with square corners on a partly square surface", '<span class="layer" style="inset:-4px;border-radius:13.6px 13.6px 0 0"></span>', "9.6px 9.6px 0 0", ["layer", "tile"]],
+  ["a ring rounder than the surface's corners allow", '<span class="layer" style="inset:-4px;border-radius:20px"></span>', "9.6px", ["tile"]],
+  ["a ring whose vertical radius does not nest", '<span class="layer" style="inset:-4px;border-radius:13.6px / 20px"></span>', "9.6px", ["tile"]],
+  ["a ring that rounds the surface's square corners", '<span class="layer" style="inset:-4px;border-radius:13.6px"></span>', "9.6px 9.6px 0 0", ["tile"]],
+  ["a ring inside the surface", '<span class="layer" style="inset:4px;border-radius:5.6px"></span>', "9.6px", ["tile"]],
+] as const)("judges a native squircle's nested layers as their own surfaces: %s", async (_name, layer, radius, own) => {
+  const root = render(nestedLayers(layer, radius));
+  const seen = new Set<string>();
+  state.__ouroPaintCapture = (clip) => {
+    if (root.querySelector("button")!.matches(":has([data-ouro-paint-own])")) {
+      for (const el of root.querySelectorAll("[data-ouro-paint-own]")) seen.add(el.className);
+    }
+    return commands.squircleCapture(clip);
+  };
+  await findSquirclePaint();
+  expect([...seen].sort()).toEqual(own);
+  expect(root.querySelector("[data-ouro-paint-own]")).toBeNull();
+  expect(document.adoptedStyleSheets.some((sheet) => [...sheet.cssRules].some((rule) => rule.cssText.includes("data-ouro-paint-own")))).toBe(false);
+}, paintTimeout);
+
+it("keeps native squircles with nested layers out of shared batches so each clears its nested surfaces", async () => {
+  const root = render(`<style>
+    .nest-pair { position: relative; width: 320px; height: 80px; background: rgb(245, 239, 224); }
+    .nest-pair button { position: absolute; top: 20px; width: 120px; height: 40px; margin: 0; padding: 0; border: 0;
+      background: transparent; border-radius: 9.6px; corner-shape: squircle; }
+    .nest-pair .tile { position: relative; box-sizing: border-box; display: block; width: 100%; height: 100%;
+      border: 1px solid rgb(203, 214, 196); border-radius: 9.6px; corner-shape: squircle; background: rgb(245, 239, 224); }
+    .nest-pair .fill { display: block; width: 100%; height: 100%; background: rgb(220, 210, 190); }
+  </style><div class="nest-pair">
+    <button style="left:16px"><span class="tile"><span class="fill"></span></span></button>
+    <button style="left:164px"><span class="tile"><span class="fill"></span></span></button>
+  </div>`);
+  let markedCaptures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    if (root.querySelectorAll("[data-ouro-paint-own]").length === 1) markedCaptures++;
+    return commands.squircleCapture(clip);
+  };
+  await findSquirclePaint();
+  expect(markedCaptures).toBeGreaterThanOrEqual(2);
+  expect(root.querySelector("[data-ouro-paint-own]")).toBeNull();
+}, paintTimeout);
+
 it.each([
   ["light", "clipped", false], ["dark", "clipped", false],
   ["light", "fill", true], ["dark", "fill", true],
@@ -2287,6 +2346,118 @@ it.each([
   },
   paintTimeout,
 );
+
+it("batches disjoint plain surfaces in one viewport and isolates any leaking peer", async () => {
+  const card = (id: string, extra = "") =>
+    `<div id="${id}" style="position:relative;width:80px;height:60px;background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px;transition:opacity 1s">${extra}</div>`;
+  const root = render(`<div style="display:flex;gap:12px;padding:12px">${card("a")}${card("b")}${card("c")}${card("d")}</div>`);
+  const originals = [...root.querySelectorAll<HTMLElement>("[id]")].map((el) => [el, el.getAttribute("style")] as const);
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    // Four disjoint clean surfaces certify in one 3-frame batch (actual, masked, restored).
+    expect(captures).toBe(3);
+    for (const [el, style] of originals) expect(el.getAttribute("style")).toBe(style);
+
+    // Leaking first or later surfaces in a batch fall back to lone isolation while clean peers stay certified.
+    for (const id of ["a", "b"] as const) {
+      captures = 0;
+      const target = root.querySelector<HTMLElement>(`#${id}`)!;
+      target.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      const issues = await findSquirclePaint();
+      expect(issues.map((issue) => issue.element)).toEqual([`div#${id}`]);
+      // 3 batch frames + lone isolation for the one leaking surface; the 3 clean peers stay certified.
+      expect(captures).toBeLessThan(11);
+      target.innerHTML = "";
+    }
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("falls back to lone verification when a batched surface changes between frames", async () => {
+  const card = (id: string) =>
+    `<div id="${id}" style="position:relative;width:80px;height:60px;background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px"></div>`;
+  const root = render(`<div style="display:flex;gap:12px;padding:12px">${card("first")}${card("second")}</div>`);
+  const second = root.querySelector<HTMLElement>("#second")!;
+  const capture = state.__ouroPaintCapture!;
+  let calls = 0;
+  state.__ouroPaintCapture = async (clip) => {
+    calls++;
+    if (calls === 3) second.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#f40"></div>');
+    return capture(clip);
+  };
+  try {
+    const issues = await findSquirclePaint();
+    expect(issues.map((issue) => issue.element)).toEqual(["div#second"]);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("keeps batching out of nested, partially clipped, overflowing, pseudo and outward-effect surfaces", async () => {
+  const plain = "background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  render(`<style>.has-pseudo::before{content:"x";position:absolute;left:-4px;top:-4px;width:6px;height:6px;background:#c30}.clipped-pseudo{overflow:hidden}.clipped-pseudo::after{content:"x";color:#246}</style>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;padding:12px">
+      <div id="clean-1" style="width:70px;height:50px;${plain}"></div>
+      <div id="unpainted" style="width:70px;height:50px;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px"></div>
+      <div id="parent" style="padding:8px;width:90px;height:70px;${plain}"><div id="child" style="width:40px;height:30px;background:#d8e6f5;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px"></div></div>
+      <div id="filtered" style="width:70px;height:50px;${plain}"><span style="display:block;width:20px;height:10px;text-shadow:1px 1px 2px #000">a</span></div>
+      <div id="list-box" style="width:70px;height:50px;${plain}"><span style="display:list-item">b</span></div>
+      <div id="unclipped-pseudo" class="has-pseudo" style="position:relative;width:70px;height:50px;${plain}"></div>
+      <div id="clipped-pseudo" class="clipped-pseudo" style="position:relative;width:70px;height:50px;${plain}"></div>
+      <div id="wide-child" style="position:relative;width:70px;height:50px;${plain}"><span style="position:absolute;left:-14px;top:20px;width:16px;height:10px;background:#246"></span></div>
+      <div style="width:80px;height:30px;overflow:hidden"><div id="clipped-by-parent" style="width:70px;height:60px;${plain}"></div></div>
+      <div id="clean-2" style="width:70px;height:50px;${plain}"></div>
+    </div>`);
+  const issues = await findSquirclePaint();
+  expect(issues.map((issue) => issue.element)).toEqual(["div#list-box", "div#unclipped-pseudo.has-pseudo"]);
+}, paintTimeout);
+
+it("scans off-screen surfaces in a scroll container without resetting scroll between them and restores it once at the end", async () => {
+  const card = (id: string) =>
+    `<div id="${id}" style="width:80px;height:48px;margin-bottom:12px;background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px"></div>`;
+  const root = render(`<div id="scroller" style="height:140px;width:220px;overflow:auto;padding:8px">
+    ${card("on-0")}
+    <div style="height:800px"></div>
+    ${card("off-1")}${card("off-2")}${card("off-3")}
+  </div>`);
+  const scroller = root.querySelector<HTMLElement>("#scroller")!;
+  scroller.scrollTop = 10;
+  const capture = state.__ouroPaintCapture!;
+  const seenScrollTops: number[] = [];
+  state.__ouroPaintCapture = (clip) => {
+    seenScrollTops.push(scroller.scrollTop);
+    return capture(clip);
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    const offscreenScrolls = seenScrollTops.filter((top) => top > 100);
+    expect(offscreenScrolls.length).toBeGreaterThan(0);
+    // Once scrolled down to the off-screen cards, stays there rather than bouncing back to 10 between them.
+    const firstOffscreen = seenScrollTops.findIndex((top) => top > 100);
+    expect(seenScrollTops.slice(firstOffscreen).every((top) => top > 100)).toBe(true);
+    // Restored cleanly once the scan finished.
+    expect(scroller.scrollTop).toBe(10);
+
+    // Also restores scroll when a capture rejects mid-scan after scrolling.
+    let calls = 0;
+    state.__ouroPaintCapture = (clip) => {
+      calls++;
+      if (scroller.scrollTop > 100 && calls > 3) return Promise.reject(new Error("boom"));
+      return capture(clip);
+    };
+    await expect(findSquirclePaint()).rejects.toThrow(/boom/);
+    expect(scroller.scrollTop).toBe(10);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
 
 it("ignores an antialiased pixel on a wrapped native corner but detects a flat square fill", async () => {
   if (!CSS.supports("corner-shape", "squircle")) return;

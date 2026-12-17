@@ -240,11 +240,11 @@ export function VoyageHeader({
     void loadDocsPanel().catch(() => {});
     void loadNavPanels().catch(() => {});
   }, []);
-  // They also load once the page is idle, so a panel opened at the first touch is already drawn whole, never placed
-  // against its short loading head and then moved.
+  // Load both panel modules on the frame after mount rather than waiting up to 1000ms for requestIdleCallback, so a
+  // panel opened right after hydration is already drawn whole instead of placing its narrow loading head and moving (#5428).
   useEffect(() => {
-    const idle = typeof requestIdleCallback === "function" ? requestIdleCallback(wantPanels, { timeout: 1000 }) : window.setTimeout(wantPanels, 200);
-    return () => (typeof requestIdleCallback === "function" ? cancelIdleCallback(idle) : clearTimeout(idle));
+    const frame = requestAnimationFrame(wantPanels);
+    return () => cancelAnimationFrame(frame);
   }, [wantPanels]);
   const current = normalizePath(page);
   const section = sectionOf(current);

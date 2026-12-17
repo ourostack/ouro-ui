@@ -59,7 +59,7 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 const components = readComponents();
 
 /** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
+const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
 
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
@@ -107,7 +107,7 @@ export const testingSetup: Record<string, string> = {
     "export default mergeConfig(",
     "  viteConfig,",
     "  defineConfig({",
-    '    optimizeDeps: { include: ["class-variance-authority", "cn"] },',
+    '    optimizeDeps: { include: ["class-variance-authority", "cn", "@base-ui/react/button"] },',
     '    test: { projects: ouroTestProjects({ css: "./src/index.css" }) },',
     "  }),",
     ");",
@@ -122,7 +122,7 @@ export const testingSetup: Record<string, string> = {
     "export default defineConfig({",
     '  testDir: "e2e",',
     "  projects: [",
-    '    { name: "chromium", use: { ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" } },',
+    '    { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, trace: "retain-on-failure", screenshot: "only-on-failure" } },',
     '    { name: "webkit", use: { ...devices["Desktop Safari"], trace: "retain-on-failure", screenshot: "only-on-failure" } },',
     "  ],",
     "  webServer: {",
@@ -430,11 +430,15 @@ const feelDir = "registry/ouro/feel/";
 const FEEL_PROBE = `${feelDir}ouro-feel-probe.js`;
 const FEEL_LAYOUT_SOURCE = "feel/layout-stability.ts";
 const FEEL_TRANSITION_SOURCE = "feel/transition-check.ts";
+/** What the layout sampler and inspect() share to judge overlap, inlined into both. */
+const FEEL_OVERLAPS_SOURCE = "feel/overlaps.ts";
 const FEEL_SOURCES = [
   "feel/probe/inspection.ts",
   "feel/probe/chrome/common.ts",
   "feel/probe/chrome/agent-presence.ts",
   "feel/probe/chrome/elevation-mismatch.ts",
+  "feel/probe/chrome/ghost-avatar-gutter.ts",
+  "feel/probe/chrome/floating-plane-tangent.ts",
   "feel/probe/chrome/label-grouping.ts",
   "feel/probe/chrome/nested-surface.ts",
   "feel/probe/chrome/opaque-scroll-shelf.ts",
@@ -1052,7 +1056,9 @@ export function withLlmsItems(llms: string, registry: Registry): string {
  * in a function of its own so its names stay out of the page's. This script writes it, and --check fails when it differs.
  */
 export function feelProbeScript(root: string): string {
-  const inspection = ts.transpile(readFileSync(join(root, FEEL_SOURCES[0]!), "utf8"), { module: 1, removeComments: false });
+  const overlaps = readFileSync(join(root, FEEL_OVERLAPS_SOURCE), "utf8").replace(/^export (?=(?:interface|type|const|function)\b)/gm, "");
+  const withoutOverlapsImport = (text: string) => text.replace(/^import \{[^}]*\} from "\.\.?\/(?:\.\.\/)?overlaps\.ts";\s*/m, "");
+  const inspection = ts.transpile(`${overlaps}\n${withoutOverlapsImport(readFileSync(join(root, FEEL_SOURCES[0]!), "utf8"))}`, { module: 1, removeComments: false });
   const source = FEEL_SOURCES.slice(1).map((path) => readFileSync(join(root, path), "utf8"))
     .join("\n")
     .replace(/^import .*;\s*$/gm, "")
@@ -1061,8 +1067,8 @@ export function feelProbeScript(root: string): string {
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();
   const transition = readFileSync(join(root, FEEL_TRANSITION_SOURCE), "utf8").replace(/^export (?=(?:interface|type|const|function)\b)/gm, "");
-  const layout = readFileSync(join(root, FEEL_LAYOUT_SOURCE), "utf8").replace(/^import \{ moves, type Box \} from "\.\/transition-check\.ts";\s*/m, "");
-  const layoutBody = [transition, layout].map((part) => ts.transpile(part, { removeComments: false }).replace(/^export \{\};\n?/m, "").trimEnd()).join("\n");
+  const layout = withoutOverlapsImport(readFileSync(join(root, FEEL_LAYOUT_SOURCE), "utf8").replace(/^import \{ moves, type Box \} from "\.\/transition-check\.ts";\s*/m, ""));
+  const layoutBody = [transition, overlaps, layout].map((part) => ts.transpile(part, { removeComments: false }).replace(/^export \{\};\n?/m, "").trimEnd()).join("\n");
   return `(() => {\n// Generated by scripts/registry.mts from feel/probe/ and the layout helpers. Edit those files and run pnpm registry.\n{\n${layoutBody}\n}\n{\nconst inspection = {};\n((exports) => {\n${inspection}\n})(inspection);\nconst { inspect } = inspection;\n${body}\n}\n})();\n`;
 }
 

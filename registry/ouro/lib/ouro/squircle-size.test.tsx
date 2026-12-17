@@ -186,8 +186,35 @@ describe("watchSquircleHosts", () => {
       document.body.append(node);
       return node;
     };
-    const load = () => document.head.dispatchEvent(new Event("load"));
+    const sheet = document.createElement("link");
+    const load = () => {
+      document.head.append(sheet);
+      sheet.dispatchEvent(new Event("load"));
+      sheet.remove();
+    };
     afterEach(() => root.style.removeProperty("--sq-hosts"));
+
+    it("reads the host list on a stylesheet link's load, not on an image's or the page's", async () => {
+      cleanups.push(watchSquircleHosts());
+      const node = host("sq-loaded");
+      root.style.setProperty("--sq-hosts", ".sq-loaded");
+      const readStyle = vi.spyOn(window, "getComputedStyle");
+      const image = document.createElement("img");
+      document.body.append(image);
+      try {
+        image.dispatchEvent(new Event("load"));
+        document.dispatchEvent(new Event("load"));
+        expect(readStyle).not.toHaveBeenCalled();
+      } finally {
+        image.remove();
+        readStyle.mockRestore();
+      }
+      await frame();
+      expect(node.style.getPropertyValue("--sq-m")).toBe("");
+      load();
+      await frame();
+      expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
+    });
 
     it("reads the host list again, until a list is read", async () => {
       cleanups.push(watchSquircleHosts());
@@ -229,5 +256,96 @@ describe("watchSquircleHosts", () => {
     } finally {
       unobserve.mockRestore();
     }
+  });
+
+  it("skips getComputedStyle on non-stylesheet head mutations while the host list is unset", async () => {
+    cleanups.push(watchSquircleHosts());
+    const readStyle = vi.spyOn(window, "getComputedStyle");
+    const meta = document.createElement("meta");
+    const preload = document.createElement("link");
+    preload.rel = "preload";
+    preload.as = "script";
+    const text = document.createTextNode("");
+    const style = document.createElement("style");
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    cleanups.push(() => {
+      meta.remove();
+      preload.remove();
+      text.remove();
+      style.remove();
+      link.remove();
+    });
+    try {
+      document.head.append(text, meta, preload);
+      await Promise.resolve();
+      expect(readStyle).not.toHaveBeenCalled();
+      style.textContent = ":root { --sq-hosts: }";
+      document.head.append(style);
+      await Promise.resolve();
+      expect(readStyle).toHaveBeenCalled();
+      readStyle.mockClear();
+      // A stylesheet link without href fires no load event, so only the head MutationObserver can pick it up.
+      document.head.append(link);
+      await Promise.resolve();
+      expect(readStyle).toHaveBeenCalled();
+    } finally {
+      readStyle.mockRestore();
+    }
+  });
+
+  it("trims the host list and ignores a whitespace-only value", async () => {
+    let raw = "   ";
+    const original = CSSStyleDeclaration.prototype.getPropertyValue;
+    const readProp = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "--sq-hosts" ? raw : original.call(this, name);
+    });
+    const query = vi.spyOn(document, "querySelectorAll");
+    try {
+      expect(() => cleanups.push(watchSquircleHosts())).not.toThrow();
+      expect(query).not.toHaveBeenCalled();
+      const node = document.createElement("div");
+      node.className = "sq-trimmed";
+      node.style.cssText = "width:60px;height:30px";
+      document.body.append(node);
+      raw = "  .sq-trimmed  ";
+      const s1 = document.createElement("style");
+      const s2 = document.createElement("style");
+      cleanups.push(() => {
+        s1.remove();
+        s2.remove();
+      });
+      document.head.append(s1, s2);
+      await frame();
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(query).toHaveBeenCalledWith(".sq-trimmed");
+      expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
+    } finally {
+      readProp.mockRestore();
+      query.mockRestore();
+    }
+  });
+
+  it("watches the root element's children when document.head is absent, and picks up a stylesheet added there", async () => {
+    const root = document.documentElement;
+    const head = vi.spyOn(document, "head", "get").mockReturnValue(null as unknown as HTMLHeadElement);
+    const observe = vi.spyOn(MutationObserver.prototype, "observe");
+    try {
+      cleanups.push(watchSquircleHosts());
+      expect(observe.mock.calls).toEqual([[root, { childList: true }]]);
+    } finally {
+      head.mockRestore();
+      observe.mockRestore();
+    }
+    const node = document.createElement("div");
+    node.className = "sq-no-head";
+    node.style.cssText = "width:60px;height:30px";
+    document.body.append(node);
+    const style = document.createElement("style");
+    style.textContent = ":root { --sq-hosts: .sq-no-head }";
+    root.append(style);
+    cleanups.push(() => style.remove());
+    await frame();
+    expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
   });
 });
