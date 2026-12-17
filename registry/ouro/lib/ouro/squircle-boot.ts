@@ -9,7 +9,7 @@ export { bootSquircle };
  * bootSquircle();
  */
 function bootSquircle(): void {
-  if (typeof CSS !== "undefined" && !CSS.supports("corner-shape", "squircle")) {
+  if (typeof CSS !== "undefined" && CSS.supports?.("corner-shape", "squircle") === false) {
     void import("@/registry/ouro/lib/ouro/squircle-size").then((module) => module.watchSquircleHosts());
   }
 }
