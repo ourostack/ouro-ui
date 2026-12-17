@@ -8,6 +8,15 @@ import { docsPanelLoaded, NavLink, navPanelsLoaded } from "./site-nav";
 const roots: Root[] = [];
 let hosts: Element[] = [];
 
+// The header loads its panels when a pointer reaches it (onPointerOver), and the test browser's mouse can rest where the
+// header mounts, so the browser sends it a pointerover as it appears (#6663). These cases are about the load on the frame
+// after mount, so the header takes no pointer events.
+function pointerlessHost(): HTMLDivElement {
+  const host = document.createElement("div");
+  host.style.pointerEvents = "none";
+  return host;
+}
+
 afterEach(async () => {
   vi.unstubAllGlobals();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
@@ -53,7 +62,7 @@ describe("NavLink", () => {
     await page.viewport(390, 844);
     try {
       vi.stubGlobal("requestIdleCallback", () => 0);
-      const host = document.createElement("div");
+      const host = pointerlessHost();
       document.body.append(host);
       hosts.push(host);
       const root = createRoot(host);
@@ -75,7 +84,7 @@ describe("NavLink", () => {
     try {
       const idle = vi.fn(() => 0);
       vi.stubGlobal("requestIdleCallback", idle);
-      const host = document.createElement("div");
+      const host = pointerlessHost();
       document.body.append(host);
       hosts.push(host);
       const root = createRoot(host);
