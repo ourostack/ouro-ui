@@ -1206,9 +1206,9 @@ describe("Message chat", () => {
     const style = getComputedStyle(block);
     expect(style.borderTopColor).toBe("rgba(0, 0, 0, 0)");
     expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(block.querySelector('[data-slot="rule"]')!).display).toBe("none");
+    expect(getComputedStyle(block.querySelector('[data-slot="code-block-rule"]')!).display).toBe("none");
     // The language stays for screen readers, but takes no room.
-    const caption = block.querySelector<HTMLElement>('[data-slot="caption"]')!;
+    const caption = block.querySelector<HTMLElement>('[data-slot="code-block-caption"]')!;
     expect(caption.textContent).toBe("bash");
     expect(caption.getBoundingClientRect().width).toBeLessThanOrEqual(1);
     const code = block.querySelector<HTMLElement>('[data-ouro-part="code"]')!;
