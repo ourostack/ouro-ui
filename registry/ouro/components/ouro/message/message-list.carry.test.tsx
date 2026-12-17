@@ -610,8 +610,8 @@ describe("MessageList carry and reach", () => {
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
     await frame();
     const anchor = firstVisible(scroller);
-    clock.now += 10_000;
-    await expect.poll(() => content.style.translate).toBe("");
+    // A scroll event that lands after the jump stamps the frozen clock as the last scroll, which then never reads as past the wheel's gap: the clock runs on with each read, as a real one does.
+    await expect.poll(() => ((clock.now += 10_000), content.style.translate)).toBe("");
     expect(Math.abs(anchor.message.getBoundingClientRect().top - anchor.top)).toBeLessThanOrEqual(ROUNDING);
     expect(scroller.scrollTop).toBeGreaterThan(50);
   });
