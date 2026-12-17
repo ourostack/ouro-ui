@@ -380,10 +380,10 @@ type Anchor = { getBoundingClientRect: () => DOMRect; readonly contextElement: E
  * centre, and the computed width and height (the button is `box-border`) are its laid-out size. `ref` goes on the button.
  */
 function layoutAnchor(): { anchor: Anchor; ref: RefCallback<HTMLElement> } {
-  let button: HTMLElement | null = null;
+  let button: HTMLElement | undefined;
   const anchor: Anchor = {
     get contextElement() {
-      return button ?? undefined;
+      return button;
     },
     getBoundingClientRect() {
       const drawn = button!.getBoundingClientRect();
@@ -393,7 +393,8 @@ function layoutAnchor(): { anchor: Anchor; ref: RefCallback<HTMLElement> } {
       return new DOMRect(drawn.x + (drawn.width - width) / 2, drawn.y + (drawn.height - height) / 2, width, height);
     },
   };
-  return { anchor, ref: (element) => void (button = element) };
+  // React calls the ref with null as the button goes.
+  return { anchor, ref: (element) => void (button = element ?? undefined) };
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */

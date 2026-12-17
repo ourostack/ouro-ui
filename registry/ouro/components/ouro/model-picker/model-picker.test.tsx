@@ -506,6 +506,15 @@ describe("ModelPicker", () => {
     expect(ref.current).toBe(trigger());
     expect(picker().className).toContain("w-40");
   });
+
+  it("lets go of its button as it goes, emptying the app's ref", async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const { trigger } = await render(<ModelPicker ref={ref} label="Model" models={models} defaultValue="haiku-5" />);
+    await open(trigger());
+    await act(async () => roots.pop()!.unmount());
+    expect(ref.current).toBeNull();
+    expect(popup()).toBeNull();
+  });
 });
 
 describe("ModelPicker search", () => {
