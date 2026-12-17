@@ -669,16 +669,23 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     }
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
+    let frame = 0;
     const measure = new ResizeObserver(() => {
       if (undisplayed(root)) return;
       measure.disconnect();
       measured.current = true;
       const fits = plan();
-      flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+      // Apply the fit in the next frame, never synchronously inside the ResizeObserver delivery: flushSync here
+      // flushes pending passive effects on the page (such as an ancestor ResizeObserver on body) mid-delivery and
+      // raises "ResizeObserver loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
+      frame = requestAnimationFrame(() => flushSync(() => (fits ? settle(widths.current!.length) : toProbe())));
     });
     measure.observe(root);
     // Stryker disable next-line ArrowFunction: equivalent; an observer left on reports once, and a newer one made after it reports after it in the same delivery and sets the row it measures, while React drops a state set after unmount.
-    return () => measure.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      measure.disconnect();
+    };
   }, [inputs, size, epoch, probe, measuring]);
 
   // A shown entry that is wider or narrower than measured means its text changed without the root resizing.
@@ -773,12 +780,11 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     refit();
   }, [menuOpen]);
 
-  // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
-  // frame's first resize delivery (the measure's flushSync runs pending passive effects), after the row's depth was
-  // delivered, and the browser would report a "ResizeObserver loop" error.
+  // Made in the mounting commit, as the first measure's is, so no ResizeObserver starts during another's delivery.
   useLayoutEffect(
     () => {
       const root = rootRef.current!;
+      let frame = 0;
       const observer = new ResizeObserver(() => {
         // Until the first measure has read the entries there is nothing to fit; it fits them itself. A hidden row keeps its fit.
         if (pending.current || undisplayed(root)) return;
@@ -790,12 +796,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
         const room = roomFor(root);
         if (lastRoom.current === room) return;
         lastRoom.current = room;
-        // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
-        flushSync(refit);
+        // Too narrow: draw More to read its width and fit the row to it in the next frame, outside ResizeObserver delivery.
+        frame = requestAnimationFrame(() => flushSync(refit));
       });
       observer.observe(root);
-      // Stryker disable next-line ArrowFunction: React ignores a state set after unmount, so disconnecting only tidies.
-      return () => observer.disconnect();
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
     },
     // The observer reads refs only, so the one set up once stays current.
     // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.

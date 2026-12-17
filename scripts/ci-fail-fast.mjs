@@ -1,40 +1,45 @@
-// Fail fast for a pull request's CI (.github/workflows/ci-fail-fast.yml). GitHub has no switch
-// that stops a run's other jobs when one fails, and each matrix keeps its own off so every shard
-// reports, so one watcher job reads every open pull_request CI run every SWEEP_MS and, once a run
-// has a job that failed and finished, cancels that run, so a red job frees the runners
-// of the rest rather than when the slowest of them ends. One watcher serves every run: a watcher
-// job per run held a runner for as long as that run lasted, queueing included.
+// Fail fast for pull request and merge group CI runs (.github/workflows/ci-fail-fast.yml). GitHub has
+// no switch that stops a run's other jobs when one fails, and each matrix keeps its own off so every
+// shard reports, so one watcher job reads every open pull_request and merge_group CI run every
+// SWEEP_MS and, once a run has a job that failed and finished, cancels that run, so a red job frees
+// the runners of the rest rather than when the slowest of them ends. For a merge_group run, it first
+// checks main's .github/quarantine.json and cancels only when no live unexpired entry is active, so
+// ci's own quarantine judge still runs whenever a quarantine entry could forgive the failure. One
+// watcher serves every run: a watcher job per run held a runner for as long as that run lasted,
+// queueing included.
 //
 // It waits for the failed job to finish, so that job keeps its failure conclusion, its log and its
 // artifacts: a cancel that reaches a job before its last step ends marks it cancelled (the runner's
 // StepsRunner), which is also why no job cancels its own run. The jobs the run had not finished
 // report cancelled, and ci-budget, a required check, does not run in a cancelled run, so the pull
-// request stays blocked until a push or a re-run passes.
+// request or merge group stays blocked until a push, re-run or eviction clears it.
 //
 // Only a run's latest attempt's jobs count (a check run that finished after the attempt started),
-// so a re-run is not cancelled by the jobs its earlier attempt failed or had cancelled. Nor do the jobs whose failure the run tolerates (TOLERATED), or
-// latency's (RERUN_ALONE): its gate reads runner speed, so a slow runner can fail it with the
-// change sound, and a re-run of it alone is cheaper than a run cancelled for it. A run whose LAST
-// job has finished is left alone: nothing is left to free. It never fails: a failed call is a
-// warning and the next read tries again, and it gives up at SWEEP_DEADLINE_MS, under its job's time
-// limit. It calls gh with fixed arguments, never through a shell.
+// so a re-run is not cancelled by the jobs its earlier attempt failed or had cancelled. Nor do the
+// jobs whose failure the run tolerates (TOLERATED), or on pull requests latency's (RERUN_ALONE):
+// its gate reads runner speed, so a slow runner can fail it with the change sound, and a re-run of
+// it alone is cheaper than a pull request run cancelled for it. A run whose LAST job has finished
+// is left alone: nothing is left to free. It never fails: a failed call is a warning and the next
+// read tries again, and it gives up at SWEEP_DEADLINE_MS, under its job's time limit. It calls gh
+// with fixed arguments, never through a shell.
 //
 // Its request budget: the repository's GITHUB_TOKEN requests share 1,000 an hour (the Team plan)
 // with every other run, ci-budget's required check among them. Each sweep is one REST request for
 // the open runs and one GraphQL request (1 point of its own 1,000 an hour, however many runs are
-// open) for every open run's failed, finished check runs, plus a cancel. Reading each run's jobs
+// open) for every open run's failed, finished check runs, plus a cancel (and one contents read of
+// .github/quarantine.json only when a merge_group run has a failing job). Reading each run's jobs
 // a page of 30 at a time took over 100 requests a sweep, one after another, so a sweep took
 // minutes and a cancel came minutes after the failure (ourostack/ouro-ui#4646). When the API
 // answers 403 or 429, or says fewer than RESERVE requests or points are left, it stops watching.
 // Every SELF_EVERY_MS it also reads main's copy of this file (one more request): once main's differs,
 // it dispatches a fresh watcher from main and stops, and that one takes its place in the
-// concurrency group. A watcher runs for hours while pull request runs keep coming, and each
+// concurrency group. A watcher runs for hours while CI runs keep coming, and each
 // watcher waiting behind it is replaced by the next, so without this a fix to the watcher waited
 // hours to run: #4646's fix merged at 22:24 and the watcher started at 20:48 swept the old way until
 // it was cancelled at 23:14 (ourostack/ouro-ui#4668).
 //
 //   node scripts/ci-fail-fast.mjs   in GitHub Actions: GITHUB_REPOSITORY, and GH_TOKEN with
-//                                   actions: write; watches every open pull request CI run
+//                                   actions: write; watches every open pull request and merge group CI run
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,11 +47,15 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+/** The CI trigger events fail-fast watches; pushes to main and dispatched runs always finish whole. */
+export const WATCHED_EVENTS = ["pull_request", "merge_group"];
+/** The quarantine list read on main before cancelling a merge_group run. */
+export const QUARANTINE = ".github/quarantine.json";
 /** The job that waits on every other job: once it has finished, nothing is left to free. */
 export const LAST = "ci-budget";
 /** Jobs whose failure the run tolerates: when the plan fails, every job that reads it runs everything. */
 export const TOLERATED = ["plan", "fresh-main"];
-/** Jobs that a slow runner can fail with the change sound: their failure is left to a re-run of that job, not a cancelled run. */
+/** Jobs that a slow runner can fail with the change sound on a pull request: their failure is left to a re-run of that job, not a cancelled run. */
 export const RERUN_ALONE = ["latency"];
 /** Failure-level annotation messages GitHub emits only when an external runner shutdown or lost connection aborts a job (#6131). */
 export const RUNNER_SHUTDOWN = /^(?:The operation was canceled\.|The runner has received a shutdown signal\.|The runner has lost communication with the server\.)/;
@@ -66,18 +75,33 @@ export const FAILED = ["failure", "timed_out", "cancelled"];
 /** It stops watching when the API says fewer requests than this are left this hour, for the required checks. */
 export const RESERVE = 200;
 /**
+ * Whether a parsed `.github/quarantine.json` holds any live (unexpired) entry at `nowMs`.
+ * Fails safe (true) on non-array input or an unparseable expiry, so a malformed list never
+ * causes a premature merge_group cancel.
+ */
+export function hasLiveQuarantine(entries, nowMs = Date.now()) {
+  if (!Array.isArray(entries)) return true;
+  return entries.some((entry) => {
+    const expiry = Date.parse(entry?.expiry);
+    return !Number.isFinite(expiry) || expiry > nowMs;
+  });
+}
+/**
  * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt, annotations }`
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
- * cancel the run (a counted job failed and finished), or wait.
+ * cancel the run (a counted job failed and finished), or wait. On `pull_request`, RERUN_ALONE jobs
+ * (`latency`) are left for a single-job rerun; on `merge_group`, a failed latency check evicts the
+ * queue entry anyway, so it cancels too.
  * @returns {{ kind: "done" } | { kind: "cancel", failed: string[] } | { kind: "wait" }}
  */
-export function decide(jobs, attempt) {
+export function decide(jobs, attempt, { event = "pull_request" } = {}) {
   const current = jobs.filter((job) => (job.run_attempt === undefined || Number(job.run_attempt) === Number(attempt)));
   if (current.some((job) => job.name === LAST && job.status === "completed")) return { kind: "done" };
+  const rerunAlone = event === "pull_request" ? RERUN_ALONE : [];
   const failed = current.filter(
     (job) =>
       !TOLERATED.includes(job.name) &&
-      !RERUN_ALONE.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
+      !rerunAlone.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
       !isRunnerShutdown(job) &&
       job.status === "completed" &&
       FAILED.includes(job.conclusion ?? ""),
@@ -88,7 +112,7 @@ export function decide(jobs, attempt) {
 
 /** How often the shared watcher reads the open runs: every 30 seconds. */
 export const SWEEP_MS = 30_000;
-/** The shared watcher's own limit: it gives up (and the next pull request run starts another) under its job's time limit. */
+/** The shared watcher's own limit: it gives up (and the next watched CI run starts another) under its job's time limit. */
 export const SWEEP_DEADLINE_MS = 320 * 60_000;
 
 /** This file, as main's copy of it is read. */
@@ -99,7 +123,8 @@ export const SELF_EVERY_MS = 5 * 60_000;
 export const blobId = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
 
 /** The notice and step summary line: which job failed, so the cancelled ones read as what followed. */
-export const cancelNote = (failed) => `${failed.join(", ")} failed, so fail-fast cancelled the rest of this pull request's run to free its runners. The failed job's own log says why.`;
+export const cancelNote = (failed, event = "pull_request") =>
+  `${failed.join(", ")} failed, so fail-fast cancelled the rest of ${event === "merge_group" ? "this merge group's run" : "this pull request's run"} to free its runners. The failed job's own log says why.`;
 
 /** The first line of an error's message, for a warning. */
 const firstLine = (error) => String(error?.message ?? error).split("\n")[0];
@@ -164,38 +189,55 @@ function readChecks(gh, runs) {
   return new Map((data?.nodes ?? []).filter(Boolean).map((node) => [node.databaseId, node]));
 }
 
-/** The open pull request CI runs, `{ id, attempt, node, started }` each, through `gh api --include`. */
+/** The open watched CI runs (`pull_request` and `merge_group`), `{ id, attempt, node, started, event }` each, through `gh api --include`. */
 function openRuns(gh, repo) {
-  const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&status=in_progress&per_page=100`]);
+  const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?status=in_progress&per_page=100`]);
   const at = output.search(/\r?\n\r?\n/);
   const left = requestsLeft(output.slice(0, at));
   if (left !== null && left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
-  return JSON.parse(output.slice(at).trim()).workflow_runs.map((run) => ({ id: run.id, attempt: run.run_attempt, node: run.node_id, started: run.run_started_at }));
+  return JSON.parse(output.slice(at).trim())
+    .workflow_runs.filter((run) => WATCHED_EVENTS.includes(run.event ?? "pull_request"))
+    .map((run) => ({ id: run.id, attempt: run.run_attempt, node: run.node_id, started: run.run_started_at, event: run.event ?? "pull_request" }));
 }
 
-/** How many pull request CI runs wait for a runner: they have nothing to read yet, but they will. */
+/** How many watched CI runs wait for a runner: they have nothing to read yet, but they will. */
 function queuedRuns(gh, repo) {
-  const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&status=queued&per_page=1`]);
+  const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?status=queued&per_page=100`]);
   const at = output.search(/\r?\n\r?\n/);
-  return JSON.parse(output.slice(at).trim()).total_count;
+  const body = JSON.parse(output.slice(at).trim());
+  if (Array.isArray(body.workflow_runs)) return body.workflow_runs.filter((run) => WATCHED_EVENTS.includes(run.event ?? "pull_request")).length;
+  return body.total_count ?? 0;
+}
+
+/** Whether main's `.github/quarantine.json` currently has any live unexpired entry (fails safe: true on error). */
+function readLiveQuarantine(gh, repo, nowMs, log) {
+  try {
+    const raw = gh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${QUARANTINE}?ref=main`]);
+    return hasLiveQuarantine(JSON.parse(raw), nowMs);
+  } catch (error) {
+    if (error instanceof RateLimit || rateLimited(said(error))) throw error;
+    log(`::warning::Could not read ${QUARANTINE} on main (${firstLine(error)}); leaving failed merge_group runs for ci's quarantine judge.`);
+    return true;
+  }
 }
 
 /**
- * Watches every open pull request CI run until none is in progress or waiting for a runner, the API rate limits it,
- * main carries another copy of this file than `self` (its blob ID; none, never), or the deadline passes: once a run
- * has a counted job that failed and finished, cancels that run. Never throws. `gh` is as for `watch`.
+ * Watches every open pull request and merge group CI run until none is in progress or waiting for a runner,
+ * the API rate limits it, main carries another copy of this file than `self` (its blob ID; none, never), or
+ * the deadline passes: once a run has a counted job that failed and finished, cancels that run (for a
+ * merge_group run, only when main's `.github/quarantine.json` has no live unexpired entry). Never throws.
  * @returns {Promise<"idle" | "rate-limited" | "superseded" | "deadline">}
  */
 export async function sweep({ gh, repo, self = null, wait = sleep, now = Date.now, log = console.log, summary = () => {} }) {
   const end = now() + SWEEP_DEADLINE_MS;
   let selfAt = now() + SELF_EVERY_MS;
-  // Run attempts already cancelled or finished: until the API stops listing them as in progress, they are not asked for again.
+  // Run attempts already cancelled, finished, or left for ci's quarantine judge: until the API stops listing them as in progress, they are not asked for again.
   const settled = new Set();
   while (now() < end) {
     try {
       const runs = openRuns(gh, repo);
       if (runs.length === 0 && queuedRuns(gh, repo) === 0) {
-        log("No pull request CI run is in progress or waiting for a runner, so there is nothing to watch.");
+        log("No pull request or merge group CI run is in progress or waiting for a runner, so there is nothing to watch.");
         return "idle";
       }
       const watched = runs.filter((run) => !settled.has(`${run.id}/${run.attempt}`));
@@ -208,13 +250,22 @@ export async function sweep({ gh, repo, self = null, wait = sleep, now = Date.no
           log(`::warning::Could not read the open runs' checks (${firstLine(error)}); trying again.`);
         }
       }
-      for (const { id, attempt, started } of watched) {
+      let liveQuarantine = null;
+      for (const { id, attempt, started, event } of watched) {
         if (!checks.has(id)) continue;
-        const verdict = decide(checksOf(checks.get(id), started), attempt);
+        const verdict = decide(checksOf(checks.get(id), started), attempt, { event });
         if (verdict.kind === "done") settled.add(`${id}/${attempt}`);
         if (verdict.kind !== "cancel") continue;
+        if (event === "merge_group") {
+          liveQuarantine ??= readLiveQuarantine(gh, repo, now(), log);
+          if (liveQuarantine) {
+            settled.add(`${id}/${attempt}`);
+            log(`::notice::Run ${id}: ${verdict.failed.join(", ")} failed in merge_group, but ${QUARANTINE} has a live entry (or could not be read), so fail-fast leaves it for ci's quarantine judge.`);
+            continue;
+          }
+        }
         const run = `repos/${repo}/actions/runs/${id}`;
-        const note = cancelNote(verdict.failed);
+        const note = cancelNote(verdict.failed, event);
         try {
           gh(["api", "-X", "POST", `${run}/cancel`]);
           settled.add(`${id}/${attempt}`);
@@ -247,7 +298,7 @@ export async function sweep({ gh, repo, self = null, wait = sleep, now = Date.no
     }
     await wait(SWEEP_MS);
   }
-  log(`::warning::Stopped watching: pull request runs are still going after ${SWEEP_DEADLINE_MS / 60_000} minutes.`);
+  log(`::warning::Stopped watching: watched CI runs are still going after ${SWEEP_DEADLINE_MS / 60_000} minutes.`);
   return "deadline";
 }
 

@@ -314,7 +314,7 @@ function atLeastOne(value: number | undefined): number {
 }
 
 function Bar({ className, shimmer }: { className: string | undefined; shimmer: boolean }): JSX.Element {
-  return <span className={cn(fill, !shimmer && still, bar, className)} />;
+  return <span data-slot="skeleton-bar" className={cn(fill, !shimmer && still, bar, className)} />;
 }
 
 /**
@@ -391,14 +391,14 @@ export function Skeleton(props: SkeletonProps): JSX.Element {
 
   if (shape === "rect" || shape === "circle") {
     const shapeClass = shape === "circle" ? cn(shapes.circle, avatarSizes[(size ?? "md") as SkeletonAvatarSize]) : shapes.rect;
-    return <span {...rest} {...common} ref={mergedRef} style={waveStyle ? { ...rest.style, ...waveStyle } : rest.style} className={cn(fill, !shimmer && still, shapeClass, className)} />;
+    return <span data-slot="skeleton" {...rest} {...common} ref={mergedRef} style={waveStyle ? { ...rest.style, ...waveStyle } : rest.style} className={cn(fill, !shimmer && still, shapeClass, className)} />;
   }
   if (shape === "text") {
     const lines = atLeastOne(linesProp);
     return (
-      <span {...rest} {...common} ref={mergedRef} style={waveStyle ? { ...rest.style, ...waveStyle } : rest.style} className={cn("block w-full", size && textSizes[size as keyof typeof textSizes], className)}>
+      <span data-slot="skeleton" {...rest} {...common} ref={mergedRef} style={waveStyle ? { ...rest.style, ...waveStyle } : rest.style} className={cn("block w-full", size && textSizes[size as keyof typeof textSizes], className)}>
         {Array.from({ length: lines }, (_, index) => (
-          <span key={index} className={line}>
+          <span key={index} data-slot="skeleton-line" className={line}>
             <Bar shimmer={shimmer} className={lines > 1 && index === lines - 1 ? "w-2/3" : "w-full"} />
           </span>
         ))}
@@ -415,13 +415,13 @@ export function Skeleton(props: SkeletonProps): JSX.Element {
         const detail = detailWidths[index % detailWidths.length];
         if (shape === "row") {
           return (
-            <span key={index} {...own} {...common} style={waveStyle ? { ...own.style, ...waveStyle } : own.style} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4", rowSizes[frame], className)}>
+            <span key={index} data-slot="skeleton" {...own} {...common} style={waveStyle ? { ...own.style, ...waveStyle } : own.style} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4", rowSizes[frame], className)}>
               <Bar shimmer={shimmer} className="mt-0.75 size-ouro-10 self-start rounded-ouro-md" />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className={cn(line, "text-base")}>
+              <span data-slot="skeleton-row-body" className="flex min-w-0 flex-col gap-0.5">
+                <span data-slot="skeleton-line" className={cn(line, "text-base")}>
                   <Bar shimmer={shimmer} className={title} />
                 </span>
-                <span className={cn(line, "text-sm")}>
+                <span data-slot="skeleton-line" className={cn(line, "text-sm")}>
                   <Bar shimmer={shimmer} className={detail} />
                 </span>
               </span>
@@ -432,24 +432,25 @@ export function Skeleton(props: SkeletonProps): JSX.Element {
         return (
           <span
             key={index}
+            data-slot="skeleton"
             {...own}
             {...common}
             style={waveStyle ? { ...own.style, ...waveStyle } : own.style}
             className={cn("flex min-w-0 flex-col overflow-hidden rounded-ouro-xl border border-border bg-card", card.root, className)}
           >
-            <span className={cn("flex min-w-0 flex-col gap-1", card.pad)}>
-              <span className={cn(line, card.title)}>
+            <span data-slot="skeleton-card-header" className={cn("flex min-w-0 flex-col gap-1", card.pad)}>
+              <span data-slot="skeleton-line" className={cn(line, card.title)}>
                 <Bar shimmer={shimmer} className={title} />
               </span>
-              <span className={cn(line, "text-sm")}>
+              <span data-slot="skeleton-line" className={cn(line, "text-sm")}>
                 <Bar shimmer={shimmer} className={detail} />
               </span>
             </span>
-            <span className={cn("block min-w-0 text-sm", card.pad)}>
-              <span className={line}>
+            <span data-slot="skeleton-card-body" className={cn("block min-w-0 text-sm", card.pad)}>
+              <span data-slot="skeleton-line" className={line}>
                 <Bar shimmer={shimmer} className="w-full" />
               </span>
-              <span className={line}>
+              <span data-slot="skeleton-line" className={line}>
                 <Bar shimmer={shimmer} className="w-2/3" />
               </span>
             </span>

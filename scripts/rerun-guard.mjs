@@ -18,6 +18,34 @@ import { fileURLToPath } from "node:url";
 
 /** The issue this guard reads and comments on: the infra flake log. */
 export const ISSUE_NUMBER = 2469;
+/** Calls kept in reserve for Release out of GITHUB_TOKEN's 1,000 req/hr pool (kept inline: rerun-guard.yml curls this file alone). */
+export const RELEASE_RESERVE = 250;
+/** Five minutes of clock-skew cushion before the triggering run's created_at when narrowing #2469's comments with `since=`. */
+const SINCE_CUSHION_MS = 5 * 60_000;
+
+/** ISO timestamp to pass as `since=` for `#2469` comments (5 minutes before `createdAt`), or undefined when missing/invalid. */
+export function sinceFor(createdAt) {
+  if (!createdAt) return undefined;
+  const parsed = Date.parse(createdAt);
+  if (!Number.isFinite(parsed)) return undefined;
+  return new Date(parsed - SINCE_CUSHION_MS).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Thrown when GitHub's remaining core quota is inside the Release reserve so rerun-guard yields cleanly. */
+export class ReserveYieldError extends Error {
+  constructor(remaining, reserve) {
+    super(`core rate limit remaining (${remaining}) is below the Release reserve (${reserve})`);
+    this.remaining = remaining;
+    this.reserve = reserve;
+  }
+}
+
+function headerRemaining(headers) {
+  const raw = typeof headers?.get === "function" ? headers.get("x-ratelimit-remaining") : headers?.["x-ratelimit-remaining"];
+  if (raw === null || raw === undefined || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
 
 /** A line that files a signature, as #2469's existing comments already do: "Signature:", bold or not, case-insensitive. */
 const SIGNATURE_LINE_RE = /^\s*\**signature:\**/im;
@@ -53,15 +81,22 @@ export function guardComment({ runId, attempt, runUrl, actor }) {
   ].join("\n");
 }
 
-/** Every comment's body on `issue` (paginated, 100 at a time, GitHub's own order). Throws when a page cannot be read. */
-export async function readComments({ fetch = globalThis.fetch, repository, token, issue }) {
+/**
+ * Comments on `issue` (paginated, 100 at a time), optionally narrowed with `since=` so #2469's full
+ * history is not paginated on every rerun (#5189). Throws `ReserveYieldError` if remaining core
+ * quota falls below `reserve` so polling never starves Release, and throws when a page cannot be read.
+ */
+export async function readComments({ fetch = globalThis.fetch, repository, token, issue, since, reserve = RELEASE_RESERVE }) {
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const bodies = [];
+  const sinceQuery = since ? `&since=${encodeURIComponent(since)}` : "";
   for (let page = 1; ; page += 1) {
-    const response = await fetch(`https://api.github.com/repos/${repository}/issues/${issue}/comments?per_page=100&page=${page}`, { headers });
+    const response = await fetch(`https://api.github.com/repos/${repository}/issues/${issue}/comments?per_page=100&page=${page}${sinceQuery}`, { headers });
     if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+    const remaining = headerRemaining(response.headers);
     const batch = await response.json();
     bodies.push(...batch.map((comment) => comment.body ?? ""));
+    if (remaining !== null && remaining < reserve) throw new ReserveYieldError(remaining, reserve);
     if (batch.length < 100) return bodies;
   }
 }
@@ -85,7 +120,7 @@ export function verdict({ runId, attempt, runUrl, actor, bodies }) {
 }
 
 async function main() {
-  const { RUN_ID: runId, RUN_ATTEMPT: attempt, RUN_URL: runUrl, RUN_ACTOR: actor, GITHUB_REPOSITORY: repository, GH_TOKEN: token } = process.env;
+  const { RUN_ID: runId, RUN_ATTEMPT: attempt, RUN_URL: runUrl, RUN_ACTOR: actor, RUN_CREATED_AT: createdAt, GITHUB_REPOSITORY: repository, GH_TOKEN: token } = process.env;
   const summary = (line) => {
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
   };
@@ -95,8 +130,13 @@ async function main() {
   }
   let bodies;
   try {
-    bodies = await readComments({ repository, token, issue: ISSUE_NUMBER });
+    bodies = await readComments({ repository, token, issue: ISSUE_NUMBER, since: sinceFor(createdAt) });
   } catch (error) {
+    if (error instanceof ReserveYieldError) {
+      console.log(`::notice title=Yielding to Release API reserve::rerun-guard skipped (${error.message}; #5189).`);
+      summary(`- rerun-guard yielded to the Release API reserve (${error.message}).`);
+      return 0;
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.log(`::notice::rerun-guard: issue #${ISSUE_NUMBER} could not be read (${message}); passing (fail-open).`);
     return 0;
