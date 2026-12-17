@@ -71,8 +71,18 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
         resize.observe(element);
         for (const child of element.children) resize.observe(child, { box: "border-box" });
       };
-      const children = new MutationObserver(() => {
-        frame ||= requestAnimationFrame(observe);
+      // Typing in an editable control below the container changes its text only, and content below a scroller of its own
+      // (a ScrollArea's or a MessageList's) scrolls there: the boxes they grow are children's, which the resize observer
+      // already reports, so those mutations need no fresh observation.
+      const quiet = (record: MutationRecord) => {
+        const text = record.type === "characterData";
+        const inner = (text ? record.target.parentElement : (record.target as Element))?.closest(
+          text ? "textarea,[contenteditable]:not([contenteditable=false]),[data-scroll-viewport],[data-ouro-message-list-scroller]" : "[data-scroll-viewport],[data-ouro-message-list-scroller]",
+        ) ?? element;
+        return inner !== element && element.contains(inner);
+      };
+      const children = new MutationObserver((records) => {
+        if (records.some((record) => !quiet(record))) frame ||= requestAnimationFrame(observe);
       });
       observe();
       children.observe(element, { childList: true, subtree: true, characterData: true });
