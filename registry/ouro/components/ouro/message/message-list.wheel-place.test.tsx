@@ -92,6 +92,12 @@ describe("MessageList wheel marks", () => {
     expect(guard.getAttribute("tabindex")).toBe("0");
     await wait(450);
     expect(guard.getAttribute("tabindex")).toBe("-1");
+    // Once flushed, a later scroll-only wheel rest does not re-run sync() when no new messages arrived.
+    guard.setAttribute("tabindex", "0");
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    await scrollTo(scroller, 100);
+    await wait(450);
+    expect(guard.getAttribute("tabindex")).toBe("0");
   });
 
   it("takes an arrived focus guard out of the Tab order at once on a Tab, in the middle of a wheel scroll", async () => {
