@@ -269,7 +269,7 @@ export function ResizableGroupFrame({
   const usesLength = panelElements.some(({ props }) => Boolean(props.minPx) || props.yieldBelow !== undefined);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, usesLength, anchor: null as { size: number; px: number } | null });
-  useEffect(() => {
+  useLayoutEffect(() => {
     held.current.usesLength = usesLength;
     held.current.sizes = sizes;
     held.current.panels = panels;
