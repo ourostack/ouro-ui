@@ -752,11 +752,12 @@ export function Command(props: CommandProps): JSX.Element {
 
   // The search text: emptied when the palette opens (not when it closes, so a closing
   // palette keeps showing what it showed), and kept across the swap between dialog and sheet.
-  const [searchState, setSearchState] = useState<{ value: string; wasClosed: boolean }>({ value: "", wasClosed: false });
-  if (!isOpenNow && searchState.value !== "" && !searchState.wasClosed) setSearchState({ value: searchState.value, wasClosed: true });
-  if (isOpenNow && searchState.wasClosed) setSearchState({ value: "", wasClosed: false });
-  const query = isOpenNow && searchState.wasClosed ? "" : searchState.value;
-  const setQuery = (value: string) => setSearchState({ value, wasClosed: false });
+  const [query, setQuery] = useState("");
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpenNow !== wasOpen) {
+    setWasOpen(isOpenNow);
+    if (isOpenNow) setQuery("");
+  }
   // Within each group, the commands whose label starts with the search come first, then those that hold it, then those a
   // slip away (queryMatch). A server search ranks its own results.
   const ranked = useMemo(() => {
