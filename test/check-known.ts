@@ -72,27 +72,6 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 export const knownFindings: KnownFinding[] = [
   {
-    story: "BuildChip/InContext",
-    rule: "accessible-name",
-    issue: 5444,
-    reason:
-      "BuildChip's trigger names the running build with its branch and short commit hash (a1b2c3d); it stays until #5444 decides how BuildChip keeps machine ids out of its accessible name.",
-  },
-  {
-    story: "BuildChip/Playground",
-    rule: "accessible-name",
-    issue: 5444,
-    reason:
-      "BuildChip's trigger names the running build with its branch and short commit hash (a1b2c3d); it stays until #5444 decides how BuildChip keeps machine ids out of its accessible name.",
-  },
-  {
-    story: "BuildChip/Skew",
-    rule: "accessible-name",
-    issue: 5444,
-    reason:
-      "BuildChip's trigger names the running build with its branch and short commit hash (a1b2c3d); it stays until #5444 decides how BuildChip keeps machine ids out of its accessible name.",
-  },
-  {
     story: "EditSheet/DiscardPrompt",
     rule: "unbidden-ring",
     issue: 5008,

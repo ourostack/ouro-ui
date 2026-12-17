@@ -429,6 +429,41 @@ test("transient disappearances: an element that vanishes mid-transition and reap
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, script, expected, measurement] of [
         [
+          "label of a loading control fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           document.getElementById("frame").setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          false,
+          "vanished-opacity",
+        ],
+        [
+          "child of a control that is not loading fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.getElementById("frame").setAttribute("data-ouro", "button");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "loading control itself fades out and back",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.setAttribute("data-ouro", "button");
+           cap.setAttribute("data-loading", "");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "status cap clipped away mid-transition then restored",
           frameHtml(),
           `const frame = document.getElementById("frame");
@@ -521,6 +556,59 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "vanish under an ancestor's transition on its final frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 499;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500 });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "vanish on the very sample an ancestor's transition finishes",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition that finished several samples earlier",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           await frames(4);
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
@@ -535,7 +623,7 @@ test("transient disappearances: an element that vanishes mid-transition and reap
         assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
         if (expected) {
           assert.equal(found.length, 1, name);
-          assert.match(found[0].element, /#cap:/, name);
+          assert.match(found[0].element, /#cap[:[]/, name);
           assert.equal(found[0].measurement, measurement, name);
           assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
         }
@@ -1393,6 +1481,29 @@ test("toggle relabels: a pressed toggle that changes width only because its own 
   }
 });
 
+test("split composer: its own resize edge sets the height of the box and its text, while its width changing or its text sliding sideways is a finding, in Chromium and WebKit", async () => {
+  const page = `<style>body { margin:0 } .box { width:200px; height:60px }</style>
+    <div data-ouro="composer" id="composer" class="box" style="background:#eee"><div id="text" data-ouro-part="editor" style="width:180px;height:40px;background:#ccc"></div><div data-ouro-part="resize-edge"></div></div>
+`;
+  const split = 'watch.phase("split", document.getElementById("composer"));';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const name = (label) => `${engine.name()} ${label}`;
+      const grown = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.height = "80px"; await frames(4);`);
+      assert.equal(grown.details.filter((d) => d.measure.startsWith("split")).length, 0, name(JSON.stringify(grown.details)));
+      const slid = await watchScript(tab, page, `${split} document.getElementById("composer").style.width = "260px"; document.getElementById("text").style.width = "240px"; await frames(4);`);
+      assert.ok(slid.details.some((d) => d.measure === "splitContentMotion"), name(JSON.stringify(slid.details)));
+      const slide = await watchScript(tab, page, `${split} document.getElementById("composer").style.height = "100px"; document.getElementById("text").style.marginLeft = "30px"; await frames(4);`);
+      assert.ok(slide.details.some((d) => d.measure === "splitContentMotion"), name("the text sliding sideways"));
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("split panels: the panels either side of a separator trade length along its axis as intended, while another panel, a cross-axis change or a container that moves without a scroll are findings, in Chromium and WebKit", async () => {
   const page = `<style>body { margin:0 } .group { display:flex; width:300px; height:40px } .panel { height:40px; flex:none }</style>
     <div id="scroller" style="height:100px;overflow:auto"><div style="height:60px"></div>
@@ -1468,6 +1579,87 @@ test("control overlaps under a running transform: a pair whose boxes keep moving
       assert.ok(steady.measures.controlOverlaps > 0, `${engine.name()} steady ${JSON.stringify([steady.measures, steady.unmeasured, steady.details])}`);
       const moving = await watchScript(page, `${html}${drift}`, "await frames(4);");
       assert.equal(moving.measures.controlOverlaps ?? 0, 0, `${engine.name()} ${JSON.stringify(moving.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("overlaps under a running scale transform: moving a sampled box to its re-read rect scales width and height too, so separated siblings are not a finding while overlapping ones still are (#6252, #6245)", async () => {
+  // Mirrors WebKit's Lightbox/Popover scale transition: during snapshot(), #a is read at scale 1.0 (wider)
+  // while #b and together()'s back-to-back re-reads are at scale 0.92, where both are separated by a gap.
+  const controlHtml = (extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.92) } to { transform:scale(0.92) } } #wrap { display:flex; gap:8px; transform-origin:0 0; animation:grow 3s linear 1 forwards }</style><div id="wrap"><button id="a" style="width:124px">Original</button><button id="b" style="width:32px;${extra}">Z</button></div>`;
+  const textHtml =
+    `<style>body { margin:0; font:14px/20px sans-serif } span { display:inline-block; width:124px; line-height:32px; flex:none } button { height:32px; width:32px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.92) } to { transform:scale(0.92) } } #wrap { display:flex; gap:8px; transform-origin:0 0; animation:grow 3s linear 1 forwards }</style><div id="wrap"><span id="a">Original label</span><button id="b">Z</button></div>`;
+  // First snapshot read of #a (and any Range inside #a) returns scale 1.0; subsequent reads return the real 0.92 rect.
+  const staleFirstScale = `<script>
+    const a = document.getElementById("a");
+    const readA = a.getBoundingClientRect.bind(a);
+    let callsA = 0;
+    const unscale = (r) => new DOMRect(r.x, r.y, r.width / 0.92, r.height / 0.92);
+    a.getBoundingClientRect = () => {
+      const r = readA();
+      callsA += 1;
+      return callsA === 1 ? unscale(r) : r;
+    };
+    const origRangeRects = Range.prototype.getClientRects;
+    let rangeCalls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && a.contains(this.startContainer)) {
+        rangeCalls += 1;
+        if (rangeCalls === 1) return [...list].map(unscale);
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const controlsSeparated = await watchScript(page, `${controlHtml()}${staleFirstScale}`, "await frames(3);");
+      assert.equal(controlsSeparated.measures.controlOverlaps ?? 0, 0, `${engine.name()} separated controls ${JSON.stringify(controlsSeparated.details.filter((d) => d.measure === "controlOverlaps"))}`);
+      const textSeparated = await watchScript(page, `${textHtml}${staleFirstScale}`, "await frames(3);");
+      assert.equal(textSeparated.measures.textControlCollisions ?? 0, 0, `${engine.name()} separated text ${JSON.stringify(textSeparated.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const controlsOverlapping = await watchScript(page, controlHtml("margin-inline-start:-20px"), "await frames(3);");
+      assert.ok(controlsOverlapping.measures.controlOverlaps > 0, `${engine.name()} real overlap ${JSON.stringify(controlsOverlapping.details)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("text-control overlaps: re-reads the text range and control back to back when range drifted from its parent or a transition just ended (#6604)", async () => {
+  const html = (running, extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } .row { display:flex; gap:8px; align-items:center } #label { display:inline-block; line-height:24px } button { height:32px; width:48px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.95) } to { transform:scale(0.95) } } #wrap { transform-origin:0 0; ${running ? "animation:grow 3s linear 1 forwards" : ""} }</style><div id="wrap"><div class="row"><div id="label">Fernwood</div><button id="b" style="${extra}">Z</button></div></div>`;
+  // Simulates WebKit advancing a transform between element.getBoundingClientRect() and range.getClientRects(),
+  // or across a finishing transition right after document.getAnimations() already cleared sample.transforming.
+  const staleRange = `<script>
+    const label = document.getElementById("label");
+    const origRangeRects = Range.prototype.getClientRects;
+    let calls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && label.contains(this.startContainer)) {
+        calls += 1;
+        if (calls === 2) return [...list].map((r) => new DOMRect(r.x + 25, r.y, r.width, r.height));
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const runningSkew = await watchScript(page, `${html(true)}${staleRange}`, "await frames(3);");
+      assert.equal(runningSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} running range skew ${JSON.stringify(runningSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const endedSkew = await watchScript(page, `${html(false)}${staleRange}`, "await frames(3);");
+      assert.equal(endedSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} transition-end range skew ${JSON.stringify(endedSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const realOverlap = await watchScript(page, html(false, "margin-inline-start:-40px"), "await frames(3);");
+      assert.ok(realOverlap.measures.textControlCollisions > 0, `${engine.name()} real overlap ${JSON.stringify(realOverlap.details)}`);
       await page.close();
     } finally {
       await browser.close();

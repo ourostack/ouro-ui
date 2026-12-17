@@ -73,12 +73,31 @@ export async function buildTemplate(): Promise<string> {
   const sources = (await registrySources()).map((id) => `@source "./${relative(entryDir, id)}";\n`).join("");
   const outDir = mkdtempSync(join(tmpdir(), "ouro-mcp-app-"));
   try {
-    await build({
+    const built = (await build({
       ...options([withStylesheet(`\n${sources}`), ...tailwindcss()]),
-      build: { outDir, emptyOutDir: true, assetsInlineLimit: Number.MAX_SAFE_INTEGER, cssCodeSplit: false, modulePreload: false, reportCompressedSize: false },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        assetsInlineLimit: Number.MAX_SAFE_INTEGER,
+        cssCodeSplit: false,
+        modulePreload: false,
+        reportCompressedSize: false,
+        // Inline every dynamic import (such as page-scroll-hold-impl and squircle-size) into the single entry script
+        // so the self-contained HTML file never fetches a chunk that no MCP host serves.
+        rolldownOptions: { output: { codeSplitting: false } },
+      },
+    })) as Rolldown.RolldownOutput;
+    const inlined = new Set<string>();
+    const html = inline(readFileSync(join(outDir, "index.html"), "utf8"), (path) => {
+      inlined.add(resolve(outDir, path));
+      return readFileSync(join(outDir, path), "utf8");
     });
-    const html = inline(readFileSync(join(outDir, "index.html"), "utf8"), (path) => readFileSync(join(outDir, path), "utf8"));
-    if (/<script[^>]+src=|<link[^>]+stylesheet/.test(html)) throw new Error("The built view still loads a file of its own; it must be one file.");
+    const leftover = built.output
+      .map((item) => item.fileName)
+      .filter((name) => /\.(?:js|mjs|css)$/.test(name) && !inlined.has(resolve(outDir, name)));
+    if (/<script[^>]+src=|<link[^>]+stylesheet/.test(html) || leftover.length > 0) {
+      throw new Error(`The built view still loads a file of its own (${leftover.join(", ") || "html tag"}); it must be one file.`);
+    }
     return html;
   } finally {
     rmSync(outDir, { recursive: true, force: true });

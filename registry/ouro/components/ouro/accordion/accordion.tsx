@@ -140,6 +140,7 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
   const headerFor = (shown: boolean) => {
     const trigger = (
       <BaseAccordion.Trigger
+      data-slot="accordion-trigger"
       ref={triggerRef}
       id={triggerId}
       aria-controls={shown ? panelId : undefined}
@@ -155,7 +156,7 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
     </BaseAccordion.Trigger>
     );
     return (
-      <BaseAccordion.Header key={2} render={<Heading />} className={headerClass}>
+      <BaseAccordion.Header key={2} data-slot="accordion-header" render={<Heading data-slot="accordion-header" />} className={headerClass}>
         {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
       </BaseAccordion.Header>
     );
@@ -182,6 +183,7 @@ function Chevron(): JSX.Element {
   return (
     <svg
       aria-hidden="true"
+      data-slot="accordion-icon"
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
@@ -285,6 +287,7 @@ export function Accordion(props: AccordionProps): JSX.Element {
   const Heading = `h${level}` as const;
   return (
     <BaseAccordion.Root
+      data-slot="accordion"
       ref={ref}
       multiple={multiple === true}
       value={toList(value)}
@@ -304,6 +307,7 @@ export function Accordion(props: AccordionProps): JSX.Element {
       {items.map((item, index) => (
         <BaseAccordion.Item
           key={values[index]}
+          data-slot="accordion-item"
           value={values[index]}
           // Stryker disable next-line BooleanLiteral: a Base UI item that is disabled still opens nothing and the reason's trigger sets its own aria-disabled, so the two read the same.
           disabled={item.disabledReason ? false : item.disabled === true}

@@ -72,6 +72,7 @@ describe("Item", () => {
       />,
     );
     expect(item.tagName).toBe("DIV");
+    expect(item.getAttribute("data-slot")).toBe("item");
     const media = item.querySelector("[data-media]")!.getBoundingClientRect();
     const title = page.getByText("Braised short ribs").element().getBoundingClientRect();
     const description = page.getByText("Four hours, mostly hands-off.").element().getBoundingClientRect();

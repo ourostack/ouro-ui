@@ -14,7 +14,7 @@
       {"part": "hidden-input", "role": "textbox", "portal": false},
       {"part": "dismiss", "role": "button", "portal": false},
       {"part": "popup-dismiss", "role": "button", "portal": true},
-      {"part": "trigger", "role": "combobox", "portal": false, "touch": true},
+      {"part": "trigger", "role": "button", "portal": false, "touch": true},
       {"part": "done", "role": "button", "portal": true, "touch": true}
     ]
   }

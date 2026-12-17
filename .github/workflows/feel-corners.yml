@@ -5,12 +5,12 @@ name: Feel corners
 # pixels than its budget in feel/corners-known.json fails it; the report and the crops are in the job summary and the
 # `feel-corners-<scale>x` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
 # measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
-# show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`. The real engine, the system's
+# show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`, and it runs on merge_group again. Until
+# then the queue doesn't wait for it, so a merge group's run was cancelled when the group merged and marked main's commit red. The real engine, the system's
 # WKWebView, runs nightly in feel.yml. On a push to main a failure opens or comments on one "Feel corners failed on main"
 # issue (scripts/scheduled-failure.sh), so a regression that landed between pull requests shows.
 on:
   pull_request:
-  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,10 +32,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request's merge commit and the base it merges into, a merge group's commit and the queue's base, or a push and the commit before it.
+          # A pull request's merge commit and the base it merges into, or a push and the commit before it.
           fetch-depth: 2
-      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A merge
-      # group is judged like a pull request, on the tree the queue will merge; a dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
+      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
       - id: reach
         name: Can the change reach a corner?
         env:
