@@ -175,3 +175,20 @@ test("each gated motion component is a story file, named once and in order, and 
   }
   assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
 });
+
+test("the Feel gate scopes a narrow lib/ouro/ helper to its importing components and skips its unit test", async () => {
+  const plan = await feelGatePlan(["registry/ouro/lib/ouro/row-hover.ts"]);
+  assert.equal(plan.run, true);
+  assert.equal(plan.full, false);
+  assert.ok(plan.stories.includes("message"));
+  assert.ok(!plan.stories.includes("slider"));
+  assert.ok(plan.shards < fullShards, String(plan.shards));
+
+  const unit = await feelGatePlan(["registry/ouro/lib/ouro/row-hover.test.tsx"]);
+  assert.deepEqual([unit.run, unit.shards], [false, 0]);
+
+  for (const shared of ["registry/ouro/lib/ouro/cn.ts", "registry/ouro/lib/ouro/testing/act.ts", "registry/ouro/lib/ouro/env.d.ts"]) {
+    const full = await feelGatePlan([shared]);
+    assert.deepEqual([full.run, full.full, full.shards], [true, true, fullShards], shared);
+  }
+});

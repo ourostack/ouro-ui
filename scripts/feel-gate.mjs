@@ -131,7 +131,7 @@ export const fullShards = 12;
  * scripts/test-impact.mjs maps it to (it leaves feel/ to Feel's own workflows).
  */
 export const sharedPaths = [
-  [/^registry\/ouro\/lib\//, "a shared helper every component imports"],
+  [/^registry\/ouro\/lib\/(?!ouro\/[^/]+\.tsx?$)/, "the test kit or a shared helper"],
   [/^registry\/ouro\/theme\//, "the theme every story reads"],
   [/^feel\//, "Ouro Feel, which measures the stories"],
   [/^scripts\/(feel-gate|test-impact|ci-paths|motion-actions)(\.test)?\.mjs$/, "the gate's own selection"],
