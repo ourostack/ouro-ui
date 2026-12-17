@@ -813,6 +813,61 @@ describe("MessageList windowing", () => {
     expect(Math.abs(reading.message.getBoundingClientRect().top - (reading.top + 300)), log.join(" | ")).toBeLessThanOrEqual(ROUNDING);
   });
 
+  it("clears a prior scroll's pending scrollend timer when a new wheel turn starts, so a slow frame mid-scroll never pays early (#6536)", async () => {
+    const items = conversation(500);
+    const { scroller, root } = await render(<Chat items={items} />);
+    await scrollTo(scroller, 3000);
+    await settle(scroller);
+    const reading = firstVisible(scroller);
+    const viewTop = scroller.getBoundingClientRect().top;
+    let above = Number(reading.message.id.slice(1)) - 1;
+    while (document.getElementById(`m${above}`)!.getBoundingClientRect().bottom > viewTop - 340) above--;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let writes = 0;
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => own.get!.call(scroller),
+      set: (value: number) => (writes++, own.set!.call(scroller, value)),
+    });
+    onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
+    // A previous scroll just fired scrollend, leaving its WHEEL_REST grace timer armed as the next wheel turn starts.
+    scroller.dispatchEvent(new Event("scrollend"));
+    const grow = () => {
+      now += 200;
+      flushSync(() =>
+        root.render(
+          <Chat items={items.map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(40) } : item))} />,
+        ),
+      );
+      // A frame gap at WHEEL_REST mid-scroll must not fire the superseded scrollend timer (whether uncancelled or re-armed by onScroll).
+      vi.advanceTimersByTime(80);
+    };
+    scroller.addEventListener("scroll", grow, { once: true });
+    const ended = new Promise<{ writes: number; translate: string }>((resolve) =>
+      scroller.addEventListener("scrollend", () => resolve({ writes, translate: content.style.translate }), { once: true }),
+    );
+    let atEnd = { writes: -1, translate: "" };
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+      now += 200;
+      scroller.scrollBy({ top: -300, behavior: "smooth" });
+      atEnd = await ended;
+    });
+    expect(atEnd.writes).toBe(0);
+    expect(atEnd.translate).not.toBe("");
+    now += 100;
+    vi.advanceTimersByTime(80);
+    await expect.poll(() => content.style.translate).toBe("");
+    await settle(scroller);
+    delete (scroller as { scrollTop?: number }).scrollTop;
+    expect(Math.abs(reading.message.getBoundingClientRect().top - (reading.top + 300))).toBeLessThanOrEqual(ROUNDING);
+  });
+
   it.each([
     { when: "near the bottom, turning up, the end it turns toward being the top", from: -50, by: -50, initial: 60, tall: 39, pays: false },
     { when: "near the bottom, turning down toward it", from: -50, by: 50, initial: 60, tall: 39, pays: true },
@@ -1940,11 +1995,16 @@ describe("MessageList windowing", () => {
   it("lets the far messages go as the reader turns the wheel up through them", async () => {
     const { scroller } = await render(<Chat items={conversation(1000, 0, true)} />);
     const start = messages(scroller).filter((message) => message.id !== "m999");
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     for (let step = 0; step < 8; step++) {
+      const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
       await act(async () => {
         scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -400 }));
         scroller.scrollTop -= 400;
+        await scrolled;
       });
+      now += 400;
       await settle(scroller);
     }
     await expect.poll(() => start.filter((message) => message.isConnected)).toEqual([]);
