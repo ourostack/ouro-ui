@@ -123,6 +123,34 @@ describe("useRowHover", () => {
     expect(await listened(1000)).toBe(await listened(1));
   });
 
+  it("holds the element the pointer moved onto weakly, so a row removed while hovered can be collected", async () => {
+    await render(<List count={2} />);
+    const made: Element[] = [];
+    const Real = globalThis.WeakRef;
+    vi.stubGlobal(
+      "WeakRef",
+      class<T extends WeakKey> extends Real<T> {
+        constructor(target: T) {
+          super(target);
+          if (target instanceof Element) made.push(target);
+        }
+      },
+    );
+    try {
+      const target = row("r1").querySelector("[data-text]")!;
+      await act(async () => void pointer(target, "pointermove", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(target, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(document as unknown as Element, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("follows the pointer from row to row, on one row at a time, and hides when it leaves a row or the list", async () => {
     await render(<List count={4} />);
     await userEvent.hover(row("r1").querySelector("[data-text]")!);
@@ -1207,7 +1235,10 @@ describe("useRowHover", () => {
     expect(probe.hover.via).toBe("pointer");
   });
 
-  it("shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", async () => {
+  it.each([
+    ["shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", false],
+    ["shows nothing on a row drawn under a pointer whose last press landed on the document, until it moves", true],
+  ])("%s", async (_name, pressedOnDocument) => {
     const layer = createRowLayer<string>();
     // A row the pointer went to, then another drawn in its place under the pointer, which stays still (a thread opened by a
     // press, drawn where the pointer pressed), then the layer's code arriving.
@@ -1240,6 +1271,7 @@ describe("useRowHover", () => {
     }
     const swapped = await render(<Swapped id="r0" ready={false} />);
     await userEvent.hover(row("r0"));
+    if (pressedOnDocument) await act(async () => void document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
     await swapped.rerender(<Swapped id="r1" ready={false} />);
     // The browser hit-tests the still pointer again: the new row is under it, and :hover says so.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1604,6 +1636,91 @@ describe("useRowHover", () => {
     }
     await render(<Harness />);
     expect(probe.hover.row).toBeNull();
+  });
+
+  it("skips elementFromPoint on mount when the pointer is outside the list or keyboard focus already owns a row", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Sidebar";
+    outside.style.cssText = "position:fixed;top:0;left:0;width:80px;height:40px";
+    document.body.append(outside);
+    try {
+      await userEvent.hover(outside);
+      const hitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await render(
+          <div style={{ marginLeft: 120 }}>
+            <List count={2} />
+          </div>,
+        );
+        expect(hitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        hitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // Keyboard focus on a row as the layer arrives skips elementFromPoint even while the pointer rests over the list.
+      const layer = createRowLayer<string>();
+      function FocusedWithPointer({ ready }: { ready: boolean }) {
+        const listRef = useRef<HTMLDivElement>(null);
+        const rowRef = useRef<HTMLDivElement>(null);
+        useLayoutEffect(() => {
+          layer.set(rowRef.current!, "r0");
+        }, []);
+        return (
+          <div ref={listRef} style={{ marginTop: 60 }}>
+            <div ref={rowRef} id="r0" tabIndex={-1} style={{ height: 40 }}>
+              Row
+            </div>
+            {ready ? <Layer list={listRef} /> : null}
+          </div>
+        );
+      }
+      function Layer({ list: listRef }: { list: RefObject<HTMLDivElement | null> }) {
+        const hover = useRowHover(listRef, layer);
+        useLayoutEffect(() => {
+          probe.hover = hover;
+        });
+        return null;
+      }
+      const view = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      await userEvent.keyboard("{Shift}");
+      await act(async () => row("r0").focus());
+      const keyboardHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await view.rerender(<FocusedWithPointer ready />);
+        expect(keyboardHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBe(row("r0"));
+        expect(probe.hover.via).toBe("focus");
+      } finally {
+        keyboardHitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // When root is physically hovered but pointerAt is off-screen, elementFromPoint returns null cleanly without throwing.
+      const offscreen = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: -1000, clientY: -1000 }));
+      await offscreen.rerender(<FocusedWithPointer ready />);
+      expect(probe.hover.row).toBeNull();
+      await act(async () => roots.pop()!.unmount());
+
+      // When root matches :hover but pointerAt was cleared to null (e.g. after touch), mount skips elementFromPoint instead of dereferencing null.
+      const touchCleared = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 1, clientY: 1 }));
+      const touchHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await touchCleared.rerender(<FocusedWithPointer ready />);
+        expect(touchHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        touchHitTest.mockRestore();
+      }
+    } finally {
+      outside.remove();
+    }
   });
 
   it("keeps and restores the layer while the pointer rests on a portaled tooltip owned by a row, and hides it once the pointer leaves the tooltip", async () => {

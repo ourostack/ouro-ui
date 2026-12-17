@@ -427,21 +427,23 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   const root = createRoot(host);
   roots.push(root);
   let insertedDrawn = false;
+  let drawnAt = "";
   const list = (ids: number[]) => (
     <MessageList label="Conversation" style={{ height: 300 }}>
       {ids.map((id) => (
-        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) insertedDrawn = true; } : undefined}>
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) { insertedDrawn = true; drawnAt = `${new Error().stack}`; } } : undefined}>
           {`Message ${id}: ${"step ".repeat(12)}`}
         </Message>
       ))}
     </MessageList>
   );
   const settle = async (scroller: HTMLElement) => {
-    let last = -1;
+    let last = "";
     await expect.poll(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+      const same = now === last;
+      last = now;
       return same;
     }, { interval: 0 }).toBe(true);
     await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 16 }).toBeNull();
@@ -452,11 +454,21 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   await settle(scroller);
   scroller.scrollTop -= 1200;
   scroller.dispatchEvent(new Event("scroll"));
-  // A far scroll draws the view first and the rows above it a frame and a task later, which a loaded runner can hold past
-  // settle's frames: wait for the first drawn row to leave the view.
+  // A far scroll widens overscan across frames: wait until at least four drawn rows sit above the view so
+  // inserting -1 after first + 1 stays well above viewTop even on a loaded runner.
   const viewTop = scroller.getBoundingClientRect().top;
-  await expect.poll(() => scroller.querySelector('[data-ouro="message"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
+  await expect
+    .poll(() => scroller.querySelectorAll('[data-ouro="message"]')[3]?.getBoundingClientRect().bottom ?? Infinity)
+    .toBeLessThanOrEqual(viewTop);
   await settle(scroller);
+  if (edge === "oldest with an insertion") {
+    // A draw the list asked for in its last frame runs in the task after it, which the held frames do not reach: let it finish, so only the held frames can draw the insertion, and so the oldest row read next is the band's own edge, not one a later draw has put above it.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    await settle(scroller);
+    // The far scroll's band has committed once the rows it left far below the view, past what stays drawn, have unmounted: a list still waiting for its band would draw the insertion with its first commit.
+    const below = scroller.getBoundingClientRect().bottom + 2200;
+    await expect.poll(() => [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter((message) => message.id !== "m199" && message.getBoundingClientRect().top > below).length).toBe(0);
+  }
   const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
   const first = drawn[0]!;
   expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
@@ -472,7 +484,7 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   }
   flushSync(() => root.render(list(remaining)));
   if (frames !== null) {
-    expect(insertedDrawn).toBe(false);
+    expect(insertedDrawn, `the inserted row drew inside the commit, at:${drawnAt}`).toBe(false);
     frames.release();
     await expect.poll(() => insertedDrawn).toBe(true);
   }
