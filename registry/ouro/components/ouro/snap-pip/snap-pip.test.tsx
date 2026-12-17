@@ -265,13 +265,13 @@ describe("SnapPiP", () => {
     expect(show.element().getAttribute("data-variant")).toBe("soft");
     expect(pip().getAttribute("data-collapsed")).toBe("");
     expect(stage.querySelector('[data-testid="video"]')).not.toBeNull();
-    expect(pip().getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
-    expect(pip().getBoundingClientRect().width).toBeLessThan(60);
+    expect(pip().offsetWidth).toBeGreaterThanOrEqual(44);
+    expect(pip().offsetWidth).toBeLessThan(60);
     expect(document.activeElement).toBe(show.element());
     await userEvent.click(show);
     expect(changes).toEqual([true, false]);
     expect(pip().hasAttribute("data-collapsed")).toBe(false);
-    expect(pip().getBoundingClientRect().width).toBe(160);
+    expect(pip().offsetWidth).toBe(160);
     // Escape, with the hint not showing, hides it too.
     pip().focus();
     await userEvent.keyboard("{Escape}");
@@ -316,6 +316,21 @@ describe("SnapPiP", () => {
     } finally {
       document.removeEventListener("keydown", onKey);
     }
+  });
+
+  it("glides from the picture's box to its chip and back, moving only a transform", async () => {
+    const element = await render(self({ collapsed: false, onCollapsedChange: () => undefined }));
+    const picture = element.getBoundingClientRect();
+    await render(self({ collapsed: true, onCollapsedChange: () => undefined }));
+    const running = element.getAnimations().filter((animation) => animation.effect instanceof KeyframeEffect);
+    expect(running).toHaveLength(1);
+    const keyframes = (running[0]!.effect as KeyframeEffect).getKeyframes();
+    const [sx, sy] = String(keyframes[0]!["scale"]).split(" ").map(Number);
+    expect(sx).toBeCloseTo(picture.width / 44, 3);
+    expect(sy).toBeCloseTo(picture.height / 44, 3);
+    expect(String(keyframes[1]!["scale"]).split(" ").map(Number).every((n) => n === 1)).toBe(true);
+    expect(Object.keys(keyframes[0]!)).not.toContain("width");
+    running[0]!.finish();
   });
 
   it("follows a controlled collapsed prop", async () => {
