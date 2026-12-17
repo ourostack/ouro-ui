@@ -72,6 +72,63 @@ describe("Command rows", () => {
     return render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
   };
 
+  it("does not read the list's own height to fit a short list that has room to spare", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(3, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBe(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("reads the list's own height to fit when something else beside it holds content", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 3 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("fits a window resize after the page has laid out, not inside the listener", async () => {
     await page.viewport(1280, 520);
     await show(40, true);
@@ -399,7 +456,7 @@ describe("Command fit shortcuts", () => {
     expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
     expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
-    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(Number.NaN, "", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
     expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
