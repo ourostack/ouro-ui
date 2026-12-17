@@ -87,7 +87,7 @@ function EndSlot({ show, children }: { show: boolean; children: ReactNode }): JS
         (entering ? "data-open:starting:ms-[-0.5rem] data-open:starting:grid-cols-[0fr] data-open:starting:opacity-0" : "")
       }
     >
-      <span data-slot="conversation-list-end-slot-content" className="flex min-w-0 items-center overflow-hidden">{show ? children : held}</span>
+      <span data-slot="conversation-list-end-slot-content" className="flex min-w-0 items-center overflow-x-clip overflow-y-visible">{show ? children : held}</span>
     </span>
   );
 }
