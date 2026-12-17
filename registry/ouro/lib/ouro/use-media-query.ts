@@ -22,7 +22,7 @@ let bound = false;
 
 const dropLists = () => (lists = null);
 
-/** Node's ports and timers keep a process alive; a browser's have no `unref`. */
+/** Node's ports and timers keep a process alive until unref'd; a browser's lack the method. */
 function unref(handle: unknown) {
   (handle as { unref?: () => void }).unref?.();
 }
@@ -37,8 +37,10 @@ function endTaskSoon() {
       unref(taskEnd.port1);
       unref(taskEnd.port2);
     }
+    /* istanbul ignore next -- a browser always has a window and a document; a Node test with a matchMedia stub may not @preserve */
     if (typeof window !== "undefined") window.addEventListener("resize", dropLists, { passive: true });
     // A page that was hidden may have its media changed unseen, so the lists made before go.
+    /* istanbul ignore next -- as above @preserve */
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", dropLists, { passive: true });
   }
   if (taskEnd !== null) taskEnd.port2.postMessage(null);
