@@ -83,6 +83,30 @@ test("Ouro Feel's synthetic focus pictures the keyboard outline in both corner m
   }
 });
 
+test("Ouro Feel's corner page sizes the fallback's hosts as an app does, so a wide short box gets circular corners, and stops sizing when the mode changes", { timeout: 300_000 }, async () => {
+  const probe = await buildAll();
+  const service = await serveWithProbe(join(work, "page"), probe);
+  const browser = await webkit.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${service.url}corners.html?fixtures`);
+    await page.waitForFunction(() => globalThis.ouroFeelCalls);
+    await page.evaluate(() => globalThis.ouroFeelCalls.mount("fixture/DashedRight"));
+    const cap = () => page.evaluate(() => globalThis.document.querySelector('[data-ouro="fixture"]').style.getPropertyValue("--sq-m"));
+    await page.evaluate(() => globalThis.ouroFeelCalls.set("rest", "light", "fallback"));
+    await page.waitForFunction(() => globalThis.document.querySelector('[data-ouro="fixture"]').style.getPropertyValue("--sq-m") !== "");
+    assert.equal(await cap(), "36px");
+    await page.evaluate(() => globalThis.ouroFeelCalls.set("rest", "light", "own"));
+    await page.evaluate(() => globalThis.document.querySelector('[data-ouro="fixture"]').style.removeProperty("--sq-m"));
+    await page.evaluate(() => (globalThis.document.querySelector('[data-ouro="fixture"]').style.width = "100px"));
+    await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
+    assert.equal(await cap(), "");
+  } finally {
+    await browser.close();
+    service.close();
+  }
+});
+
 test("Ouro Feel's corner page draws a dashed or dotted border solid in both corner modes, in the same width and colour, so a dash offset is not a gap", { timeout: 300_000 }, async () => {
   const probe = await buildAll();
   const service = await serveWithProbe(join(work, "page"), probe);
