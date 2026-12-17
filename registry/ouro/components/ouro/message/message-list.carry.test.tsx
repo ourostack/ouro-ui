@@ -611,7 +611,6 @@ describe("MessageList carry and reach", () => {
     await frame();
     const anchor = firstVisible(scroller);
     clock.now += 10_000;
-    scroller.dispatchEvent(new Event("scroll"));
     await expect.poll(() => content.style.translate).toBe("");
     expect(Math.abs(anchor.message.getBoundingClientRect().top - anchor.top)).toBeLessThanOrEqual(ROUNDING);
     expect(scroller.scrollTop).toBeGreaterThan(50);
