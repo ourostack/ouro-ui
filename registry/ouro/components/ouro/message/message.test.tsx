@@ -11,7 +11,7 @@ import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
-import type { MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
+import { MessageActionBar, type MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
 import { ThreadSummary } from "@/registry/ouro/components/ouro/message/thread-summary";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/registry/ouro/components/ouro/table/table-parts";
@@ -2934,6 +2934,51 @@ describe("Message actions", () => {
       await expect.poll(stops).toEqual([0, -1, -1]);
       style.textContent = '[data-ouro-message-action="like"] { display: none; }';
       await expect.poll(stops).toEqual([-1, -1, 0]);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("keeps exactly one shown Tab stop as a shared bar moves to another row with the same keys, and as the menu's trigger replaces the button", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+    document.head.append(style);
+    try {
+      const rows = [document.createElement("div"), document.createElement("div")];
+      const bar = (row: Element) => (
+        <MessageActionBar
+          row={row}
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+          ]}
+          menu={[{ label: "Copy link", onClick: () => {} }]}
+          label="Actions"
+          menuLabel="More"
+          start={false}
+          post={false}
+        />
+      );
+      const observed = new Set<Element>();
+      const observe = ResizeObserver.prototype.observe;
+      const spy = vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
+        observed.add(target);
+        return observe.call(this, target, options);
+      });
+      const { host, rerender } = await render(bar(rows[0]!));
+      const shown = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-action]")].filter((button) => getComputedStyle(button).display !== "none");
+      const stops = () => shown().filter((button) => button.tabIndex === 0).map((button) => button.getAttribute("data-ouro-message-action"));
+      await expect.poll(stops).toEqual(["reply"]);
+      await act(async () => shown()[0]!.focus());
+      await rerender(bar(rows[1]!));
+      await expect.poll(stops).toEqual(["reply"]);
+      const trigger = () => host.querySelector<HTMLElement>('[data-ouro-message-action=" menu"]')!;
+      const plain = trigger();
+      await act(async () => plain.click());
+      await expect.poll(() => trigger() !== plain && observed.has(trigger())).toBe(true);
+      style.textContent = '[data-ouro-message-action="like"], [data-ouro-message-action="reply"] { display: none; }';
+      await expect.poll(stops).toEqual([" menu"]);
+      spy.mockRestore();
     } finally {
       style.remove();
     }

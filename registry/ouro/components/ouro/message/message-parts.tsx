@@ -189,7 +189,7 @@ export function MessageActionBar({
   };
   // One observer for the bar's life, on the bar and each of its buttons: a button's size drops to nothing when an app
   // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
-  // Observing again after the buttons, the row or the stop change makes it report once, with no layout read in a render.
+  // Observing again after the buttons, the menu's trigger, the row or the stop change makes it report once, with no layout read in a render.
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef({ tabStop, row });
   const observerRef = useRef<ResizeObserver | undefined>(undefined);
@@ -212,7 +212,7 @@ export function MessageActionBar({
     observer.disconnect();
     observer.observe(bar);
     for (const button of bar.querySelectorAll("[data-ouro-message-action]:not(:disabled)")) observer.observe(button);
-  }, [watched, row, tabStop]);
+  }, [watched, M, row, tabStop]);
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     const key = (event.target as HTMLElement).getAttribute("data-ouro-message-action");
     // Stryker disable next-line ConditionalExpression: only the bar's buttons take focus, and a key of null falls back to the first button anyway.
