@@ -29,7 +29,7 @@ test("two shards that each reach part of a file reach all of it together", async
 test("a line no shard reached is named, with the metrics it lowers", async () => {
   const merged = await mergeCoverage([map("/a.ts", { s: [1, 0], f: [1], b: [1, 1] }), map("/b.ts", { s: [1, 1], f: [1], b: [1, 1] })]);
   assert.equal(merged.files, 2);
-  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50 }, lines: ["2"] }]);
+  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50 }, lines: ["2"], places: ["statement 2:0"] }]);
   assert.equal(merged.totals.statements, 75);
 });
 
@@ -38,19 +38,19 @@ test("with labels, a short file names the labelled shards behind a short share o
     [map("/a.ts", { s: [1, 0], f: [1], b: [1, 1] }), map("/a.ts", { s: [1, 0], f: [1], b: [1, 1] }), map("/b.ts", { s: [1, 1], f: [1], b: [1, 1] })],
     ["browser-6", "browser-21", "browser-9"],
   );
-  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50 }, lines: ["2"], by: [{ shard: "browser-6", metrics: { lines: 50, statements: 50 } }, { shard: "browser-21", metrics: { lines: 50, statements: 50 } }] }]);
+  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50 }, lines: ["2"], places: ["statement 2:0"], by: [{ shard: "browser-6", metrics: { lines: 50, statements: 50 } }, { shard: "browser-21", metrics: { lines: 50, statements: 50 } }] }]);
 });
 
 test("with labels, a shard whose map lacks a short file is left out of its by-shard list", async () => {
   const merged = await mergeCoverage([map("/a.ts", { s: [1, 0], f: [1], b: [1, 0] }), map("/other.ts", { s: [1, 1], f: [1], b: [1, 1] })], ["touches-a", "untouched"]);
-  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50, branches: 50 }, lines: ["2"], by: [{ shard: "touches-a", metrics: { lines: 50, statements: 50, branches: 50 } }] }]);
+  assert.deepEqual(merged.short, [{ file: "/a.ts", metrics: { lines: 50, statements: 50, branches: 50 }, lines: ["2"], places: ["statement 2:0", "if arm 1 2:5"], by: [{ shard: "touches-a", metrics: { lines: 50, statements: 50, branches: 50 } }] }]);
 });
 
 /** Issue #3082's actual recurrence on main at bc4201c: a shard reporting 0% of its own share of a file was named as 62% short alongside the genuinely doubled shard, because merging had mutated the clean shard's own map in place. */
 test("merging a shard that covers a statement into one that doesn't must not change the other's own share", async () => {
   const merged = await mergeCoverage([map("/a.ts", { s: [0, 0] }), map("/a.ts", { s: [0, 1] })], ["clean", "covers-one"]);
   assert.deepEqual(merged.short, [
-    { file: "/a.ts", metrics: { lines: 50, branches: 0, functions: 0, statements: 50 }, lines: ["1"], by: [
+    { file: "/a.ts", metrics: { lines: 50, branches: 0, functions: 0, statements: 50 }, lines: ["1"], places: ["statement 1:0", "if arm 0 2:0", "if arm 1 2:5"], by: [
       { shard: "clean", metrics: { lines: 0, branches: 0, functions: 0, statements: 0 } },
       { shard: "covers-one", metrics: { lines: 50, branches: 0, functions: 0, statements: 50 } },
     ] },
@@ -208,7 +208,7 @@ test("the command fails when a shard's coverage is missing, and when the merge i
   write(3, map("/c.ts", { s: [1, 0], f: [1], b: [1, 1] }));
   const short = run("--shards", "3");
   assert.equal(short.status, 1);
-  assert.match(short.stdout, /^\/c\.ts: lines 50%, statements 50%; lines no test reached: 2; by shard: coverage-browser-3 \(lines 50%, statements 50%\)$/m);
+  assert.match(short.stdout, /^\/c\.ts: lines 50%, statements 50%; lines no test reached: 2; unhit: statement 2:0; by shard: coverage-browser-3 \(lines 50%, statements 50%\)$/m);
   assert.match(short.stdout, /::error::Coverage is short of 100% in 1 file/);
   assert.equal(run().status, 2);
 });
