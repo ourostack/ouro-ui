@@ -2777,7 +2777,7 @@ describe("TimeGrid", () => {
     await near(hour() * 9.5 - 8);
   });
 
-  it("draws its day header as glass over the hours scrolled beneath it, with its shadow on a layer that fades, and no mask on the scroller", async () => {
+  it("draws its day header as glass over the hours scrolled beneath it, with no mask on the scroller", async () => {
     await render();
     await expect.poll(() => viewport().hasAttribute("data-overflow-y-start")).toBe(true);
     expect(getComputedStyle(viewport()).maskImage).toBe("none");
