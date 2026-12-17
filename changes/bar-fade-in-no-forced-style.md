@@ -1,0 +1,1 @@
+- Changed: [A message's hover bar](registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx::MessageList bar fade > holds a new bar transparent past its commit, then clears it so the fade runs)") fades in without making the browser style the page early as it appears.

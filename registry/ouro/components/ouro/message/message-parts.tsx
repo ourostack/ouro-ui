@@ -327,8 +327,8 @@ const entered = new WeakSet<Element>();
 const barOf = (host: HTMLElement) => host.querySelector("[data-ouro-message-actions]");
 const layerClass =
   "z-10 flex items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
-  // Fades in as it first shows (the layer marks it data-starting-style for its first frame) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
-  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
+  // Fades in as it first shows (the layer marks it data-entering for its first frame, an attribute of its own: the starting style is gone before the transition begins) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
+  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-entering:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
 
 /**
  * A MessageList's shared action bar and menu: the bar on the message the pointer is over (or that
@@ -411,11 +411,11 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
       const bar = barOf(host)!;
       if (!entered.has(bar)) {
         entered.add(bar);
-        // Styled transparent once, then cleared, so the opacity runs as a transition.
+        // Styled transparent for one painted frame, then cleared, so the opacity runs as a transition without
+        // the commit forcing the browser to style the page early to read it.
         // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
-        bar.setAttribute("data-starting-style", "");
-        void getComputedStyle(bar).opacity;
-        bar.removeAttribute("data-starting-style");
+        bar.setAttribute("data-entering", "");
+        requestAnimationFrame(() => requestAnimationFrame(() => bar.removeAttribute("data-entering")));
       }
     }
     contain(contained, active !== null && active.data.beside !== undefined ? active.row : null);
