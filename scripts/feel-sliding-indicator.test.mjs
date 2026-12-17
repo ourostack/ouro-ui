@@ -56,7 +56,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0 } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -67,7 +67,14 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
     await page.evaluate(
       () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
     );
-    const obs = await probeSlidingIndicatorOnPage(page, {
+    const slowClick = {
+      evaluate: (...args) => page.evaluate(...args),
+      click: async (selector) => {
+        await new Promise((done) => setTimeout(done, clickDelayMs));
+        return page.click(selector);
+      },
+    };
+    const obs = await probeSlidingIndicatorOnPage(slowClick, {
       id: `fixture#${name}`,
       fromItemSelector: from,
       toItemSelector: to,
@@ -217,6 +224,46 @@ for (const scale of SCALES) {
       assert.equal(result.measures.slidingIndicatorJumps, 1, JSON.stringify(result));
       assert.equal(result.findings[0].phase, "settle");
       assert.equal(result.findings[0].kind, "misaligned");
+    });
+    test(`a slow click does not use up the observation window: a clean slide still reads clean at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "good-slow-click",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: "place(tab, true);",
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.deepEqual(result.findings, [], JSON.stringify(result));
+    });
+
+    test(`a slow click still reports a misaligned settle at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-slow-click-misaligned",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: `
+            ind.style.transform = "translateX(" + (tab.offsetLeft - 18) + "px)";
+            ind.style.width = (tab.offsetWidth - 14) + "px";`,
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    });
+
+    test(`motion still running when the window after the input ends reads unsettled at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-never-settles",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 4000ms linear, width 4000ms linear;",
+          onClickJs: "place(tab, true);",
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
     });
   });
 }

@@ -499,6 +499,18 @@ export async function probeSlidingIndicatorOnPage(
         let movedOnce = false;
         let stillCount = 0;
         let prevBox: Box | null = null;
+        // The window is counted from the input, not from when recording began: a slow click must not eat it.
+        let inputAt: number | null = null;
+        const onInput = () => {
+          if (inputAt === null) inputAt = globalThis.performance.now() - start;
+        };
+        globalThis.document.addEventListener("pointerdown", onInput, true);
+        globalThis.document.addEventListener("click", onInput, true);
+        const finish = () => {
+          globalThis.document.removeEventListener("pointerdown", onInput, true);
+          globalThis.document.removeEventListener("click", onInput, true);
+          resolve(frames);
+        };
         const step = () => {
           const now = globalThis.performance.now() - start;
           const el = globalThis.document.querySelector(indSel);
@@ -521,7 +533,9 @@ export async function probeSlidingIndicatorOnPage(
             visible = !hidden && opacity > 0;
             box = { x: r.x, y: r.y, width: r.width, height: r.height };
           }
-          frames.push({ frame: frame++, atMs: now, box, opacity, visible });
+          const frameSample = { frame: frame++, atMs: now, box, opacity, visible };
+          if (inputAt === null && frames.length > 1) frames.pop();
+          frames.push(frameSample);
           if (prevBox && box) {
             const delta = Math.max(
               Math.abs(box.x - prevBox.x),
@@ -541,8 +555,8 @@ export async function probeSlidingIndicatorOnPage(
             el && typeof el.getAnimations === "function"
               ? el.getAnimations().some((anim) => anim.playState === "running")
               : false;
-          if ((movedOnce && !running && stillCount >= 3 && now >= 80) || now >= maxMs) {
-            resolve(frames);
+          if ((movedOnce && !running && stillCount >= 3 && now >= 80) || (inputAt !== null && now - inputAt >= maxMs)) {
+            finish();
             return;
           }
           globalThis.requestAnimationFrame(step);
@@ -552,6 +566,7 @@ export async function probeSlidingIndicatorOnPage(
     { indSel: spec.indicatorSelector, maxMs: maxSampleMs },
   );
 
+  samplingPromise.catch(() => undefined);
   await page.click(spec.toItemSelector);
   const frames = await samplingPromise;
 
