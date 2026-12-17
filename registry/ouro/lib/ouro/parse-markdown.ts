@@ -417,7 +417,11 @@ function scanMarks(text: string): Marks {
       const length = runAt(text, at);
       const closer = "`".repeat(length);
       let end = text.indexOf(closer, at + length);
-      while (end !== -1 && runAt(text, end) !== length) end = text.indexOf(closer, end + runAt(text, end));
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,UnaryOperator: with no closer, the search starts over and stops at the opening run, which skips the same text.
+      while (end !== -1) {
+        if (runAt(text, end) === length) break;
+        end = text.indexOf(closer, end + runAt(text, end));
+      }
       at = end === -1 ? at + length - 1 : end + length - 1;
       continue;
     }

@@ -379,6 +379,10 @@ describe("parseMarkdown", () => {
     ]);
     // A longer run inside a span is not its closer, so the brackets after it stay inside the span.
     expect(runs("`a``[b](https://x.example)`")).toEqual([{ type: "code", text: "a``[b](https://x.example)" }]);
+    // A longer run inside a span ends no sooner than its own closer, so what follows it stays inside the span.
+    expect(runs("[a `x```[y` b](https://x.example)")).toEqual([
+      { type: "link", href: "https://x.example/", children: [text("a "), { type: "code", text: "x```[y" }, text(" b")] },
+    ]);
     // A span whose run never comes again holds nothing, however many backticks lie before it.
     expect(runs("``a`[b](https://x.example)")).toEqual([text("``a`"), { type: "link", href: "https://x.example/", children: [text("b")] }]);
     expect(runs("`` a ` [b](https://x.example)")).toEqual([text("`` a ` "), { type: "link", href: "https://x.example/", children: [text("b")] }]);
