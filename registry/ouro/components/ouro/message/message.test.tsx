@@ -2102,9 +2102,13 @@ describe("Message rows", () => {
     expect(box(bubbleOf(omitted!)).width).toBeCloseTo(measure, 0);
     expect(passedTrue!.querySelector("[data-ouro-message-content]")!.className).not.toContain("has-[[data-ouro=code-block]");
     expect(omitted!.querySelector("[data-ouro-message-content]")!.className).toContain("has-[[data-ouro=code-block]");
-    const edges = (message: HTMLElement) => message.querySelector("[data-ouro-message-content]")!.className.includes("first-child]:pt-3");
-    expect(edges(passedTrue!)).toBe(true);
-    expect(edges(omitted!)).toBe(true);
+    const edgeGap = (message: HTMLElement) => {
+      const block = message.querySelector<HTMLElement>("[data-ouro=code-block]")!;
+      const bubble = bubbleOf(message);
+      return [box(block).top - box(bubble).top, box(bubble).bottom - box(block).bottom];
+    };
+    for (const gaps of [edgeGap(passedFalse!), edgeGap(omitted!)]) expect(gaps[0]).toBeCloseTo(gaps[1]!, 0);
+    expect(edgeGap(omitted!)[0]).toBeGreaterThan(edgeGap(passedFalse!)[0]! - 0.5);
     expect(passedFalse!.querySelector("[data-ouro-message-content]")!.className).not.toMatch(/(^| )has-\[/);
  
     const post = await render(

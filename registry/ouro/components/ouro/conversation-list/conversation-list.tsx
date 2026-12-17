@@ -1147,12 +1147,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     overscanFrame.current = 0;
     if (immediate !== null) setRange(immediate);
     if (deferred !== null) {
-      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once. Each step is a few rows, so
-      // it renders as an ordinary update: in a transition, the syncs a scroll or a resize runs each frame would interrupt it.
-      let drawn: readonly [number, number] = immediate ?? was;
+      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once. Each step reads the
+      // range already committed, so two animation frames firing before React commits the first step never coalesce
+      // into one double-sized commit, and renders as an ordinary update so syncs a scroll or resize runs cannot interrupt it.
       const step = () => {
         overscanFrame.current = 0;
-        drawn = stepConversationOverscan(drawn, deferred);
+        const drawn = stepConversationOverscan(latest.current!.range, deferred);
         setRange(drawn);
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
         if (drawn[0] !== deferred[0] || drawn[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);

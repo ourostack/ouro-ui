@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -666,7 +666,9 @@ describe("Reorderable", () => {
         let resetOrder!: () => void;
         function Controlled() {
           const [items, setItems] = useState(steps());
-          resetOrder = () => setItems(steps());
+          useEffect(() => {
+            resetOrder = () => setItems(steps());
+          });
           return (
             <Reorderable
               label="Steps"
@@ -735,7 +737,9 @@ describe("Reorderable", () => {
         let flipOrder!: () => void;
         function Flippable() {
           const [items, setItems] = useState(steps());
-          flipOrder = () => setItems((prev) => [...prev].reverse());
+          useEffect(() => {
+            flipOrder = () => setItems((prev) => [...prev].reverse());
+          });
           return <Reorderable label="Steps" items={items} />;
         }
         await render(<Flippable />);
@@ -873,7 +877,7 @@ describe("Reorderable", () => {
       const far = Math.round(height * 2.2);
       const near = Math.round(height * 1.1);
       await pointer(window, "pointermove", x, y + far);
-      expect(element.hasAttribute("data-dragging")).toBe(true);
+      expect(element.getAttribute("data-dragging")).toBe("");
       expect(first.hasAttribute("data-dragging")).toBe(true);
       expect(first.style.transform).toBe(`translateY(${far}px)`);
       expect(second.style.transform).toBe(`translateY(${-height}px)`);

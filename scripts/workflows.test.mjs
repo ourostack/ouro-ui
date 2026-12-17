@@ -545,6 +545,7 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
   assert.deepEqual(Object.entries(jobs).filter(([, job]) => job.includes("uses: ./.github/actions/playwright-browsers")).map(([id]) => id), ["visual"]);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
+  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4\]$/m);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
   assert.match(jobs.ci, /needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
   assert.match(jobs.ci, /"design=\$DESIGN"/);
@@ -1200,10 +1201,10 @@ test("the WKWebView sweep's corners step reports gaps without failing on them an
   assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
 });
 
-test("Feel corners gates a pull request and a merge group by impact, and on a push to main a failure opens or comments on one issue", () => {
+test("Feel corners gates a pull request by impact, stays off the merge queue that does not wait for it, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
   assert.doesNotMatch(corners, /continue-on-error/);
   assert.doesNotMatch(corners, /Checked on the pull request/);
@@ -1422,11 +1423,14 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
-test("CI cancels only a pull request's superseded run: never a merge-queue, main or dispatched run", () => {
+test("CI cancels only a pull request's superseded run: never a merge-queue, main, dispatched, or rerun (#3937)", () => {
   const text = workflow("ci.yml");
   const block = text.split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];
-  assert.equal(block, ["  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"].join("\n"));
+  assert.equal(block, ["  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", "  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}"].join("\n"));
   assert.doesNotMatch(text.split("\njobs:\n")[1], /^\s+concurrency:/m, "no job has a group of its own that could cancel it");
+  // A fresh push (attempt 1) cancels an older in-progress run; a rerun (attempt 2+) does not cancel the current head's run.
+  assert.equal(concurrencyFor(text, pullRequest(12, 1, 1)).cancel, "true");
+  assert.equal(concurrencyFor(text, pullRequest(12, 1, 2)).cancel, "false");
 });
 
 test("Release takes main's CI from main's runs on its commit: a push, a dispatch on main, the merge queue's run, and the pull request run that proved its tree", () => {
@@ -1603,6 +1607,31 @@ test("required-ci.sh waits for the runs, then passes them when each check main's
   const neither = run(push, queue.map(([name, conclusion]) => [name, name === "e2e" ? "failure" : conclusion]), ["5", "6"]);
   assert.equal(neither.status, 1);
   assert.match(neither.stdout, /e2e: skipped\/failure/);
+  // A scoped merge-group run (#6556) skips the optional-tier required checks (heavy/installs == 'skip')
+  // while ci and every other non-budget job pass: those planned skips pass required-ci.sh.
+  const scoped = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["ci-budget", "failure"]];
+  assert.equal(run(scoped).status, 0, "a clean scoped CI run passes planned skips on optional-tier checks");
+  // When another non-budget job in the same run failed (e.g. a shard upstream of a skipped check),
+  // a skip on an optional-tier check is NOT a planned skip and must fail.
+  const brokenSkip = [...passing.filter(([name]) => name !== "lighthouse"), ["lighthouse", "skipped"], ["latency (1/6)", "failure"]];
+  const brokenResult = run(brokenSkip);
+  assert.equal(brokenResult.status, 1, "a skip in a run with a failing non-budget job fails");
+  assert.match(brokenResult.stdout, /lighthouse: skipped/);
+  // The list of scoped-optional checks in required-ci.sh stays in sync with ci.yml's plan-skipped required jobs.
+  const requiredCi = readFileSync(join(root, "scripts/required-ci.sh"), "utf8");
+  const skippedInScript = requiredCi.match(/install-current \| install-upgrade \| latency \| lighthouse \| theme-install \| visual/);
+  assert.ok(skippedInScript, "required-ci.sh lists the six plan-skipped required checks");
+  const ciJobs = Object.fromEntries(
+    workflow("ci.yml")
+      .split("\njobs:\n")[1]
+      .split(/\n(?= {2}[\w-]+:\n)/)
+      .map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]),
+  );
+  const planSkippedRequired = requiredChecks.filter((name) => {
+    const block = ciJobs[name];
+    return block && /needs\.plan\.outputs\.(?:heavy|installs) != 'skip'/.test(block.split("\n    steps:\n")[0]);
+  });
+  assert.deepEqual(planSkippedRequired.sort(), ["install-current", "install-upgrade", "latency", "lighthouse", "theme-install", "visual"]);
   // --also adds a gate the rules do not require (the release commit's install-latest job): it must pass too, and a skip does not.
   const gate = "install (shadcn@latest, nova)";
   const also = (conclusion) => spawnSync("bash", [join(root, "scripts/required-ci.sh"), "--also", gate, "5", "6"], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", JOBS: lines(conclusion ? [...passing, [gate, conclusion]] : passing), EXEMPT: lines([["conformance exemptions", "success"]]), POLL_SECONDS: "0", BUSY: "0", UNREADABLE: "" }, [bin]) });
@@ -1805,7 +1834,7 @@ const stepScript = (block, name) => {
 };
 
 /** Runs a step's script under bash -e with stand-ins for pnpm and node, returning what it called and wrote. */
-function runStep(script, env, { nodeStatus = 0 } = {}) {
+function runStep(script, env, { nodeStatus = 0, bins = [] } = {}) {
   const scratch = join(root, ".tmp");
   mkdirSync(scratch, { recursive: true });
   const dir = mkdtempSync(join(scratch, "ci-step-"));
@@ -1827,7 +1856,7 @@ function runStep(script, env, { nodeStatus = 0 } = {}) {
       return "$NODE_STATUS"
     }
     ${script}
-  `], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, GITHUB_OUTPUT: output, NODE_STATUS: String(nodeStatus) }) });
+  `], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, GITHUB_OUTPUT: output, NODE_STATUS: String(nodeStatus) }, bins) });
   return { status: result.status, stdout: result.stdout, calls: result.stderr, output: Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map((line) => line.split(/=(.*)/).slice(0, 2))) };
 }
 
@@ -1859,25 +1888,67 @@ test("the coverage job downloads the shards' coverage and motion while pnpm inst
   }
 });
 
-// A pull request runs the tests its change can affect (scripts/test-impact.mjs); everything else
-// runs every test, and every required check reports either way.
-for (const [event, ref, baseRef, headRef, expected] of [
-  ["pull_request", "refs/pull/9/merge", "main", "feature", "planned"],
-  ["pull_request", "refs/pull/9/merge", "main", "release/v1.1.0", "full"],
-  ["pull_request", "refs/pull/9/merge", "release/v1.1.0", "fix", "full"],
-  ["push", "refs/heads/main", "", "", "full"],
-  ["merge_group", "refs/heads/gh-readonly-queue/main/pr-9-abc", "", "", "full"],
-  ["workflow_dispatch", "refs/heads/main", "", "", "full"],
-  ["workflow_dispatch", "refs/heads/release/v1.1.0", "", "", "full"],
+// A pull request or merge group into main resolves its base commit (HEAD^1 or merge_group.base_sha);
+// everything else, and any unresolved merge_group base, leaves ref empty so every planning step fails
+// closed to the full suite.
+test("CI's plan resolves a diff base only for pull requests and merge groups into main, failing closed when a merge_group base cannot be fetched", () => {
+  const baseStep = stepScript(ciJobs().plan, "Base commit for planning");
+  const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const otherSha = "1234567890abcdef1234567890abcdef12345678";
+  assert.deepEqual(runStep(baseStep, { EVENT: "pull_request", BASE_REF: "main", HEAD_REF: "feature" }).output, { ref: "HEAD^1" });
+  assert.deepEqual(runStep(baseStep, { EVENT: "merge_group", QUEUE_BASE: headSha, QUEUE_BASE_REF: "refs/heads/main" }).output, { ref: headSha });
+  for (const env of [
+    { EVENT: "pull_request", BASE_REF: "main", HEAD_REF: "release/v1.1.0" },
+    { EVENT: "pull_request", BASE_REF: "release/v1.1.0", HEAD_REF: "fix" },
+    { EVENT: "push", BASE_REF: "", HEAD_REF: "" },
+    { EVENT: "workflow_dispatch", BASE_REF: "", HEAD_REF: "" },
+    { EVENT: "merge_group", QUEUE_BASE: "", QUEUE_BASE_REF: "refs/heads/main" },
+    { EVENT: "merge_group", QUEUE_BASE: "not-a-sha", QUEUE_BASE_REF: "refs/heads/main" },
+    { EVENT: "merge_group", QUEUE_BASE: headSha, QUEUE_BASE_REF: "refs/heads/release/v1.1.0" },
+  ]) {
+    assert.deepEqual(runStep(baseStep, env).output, {}, JSON.stringify(env));
+  }
+  // A multi-PR merge group whose base_sha is outside fetch-depth: 2 fetches it shallowly; a failed fetch fails closed.
+  const scratch = scratchDir("ouro-base-step-");
+  const stub = (fetchExit) => {
+    const bin = join(scratch, `bin-${fetchExit}`);
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "git"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${bin}/git.log"\nif [ "$1" = cat-file ]; then exit 1; fi\nexit ${fetchExit}\n`, { mode: 0o755 });
+    return bin;
+  };
+  const okBin = stub(0);
+  const fetched = runStep(baseStep, { EVENT: "merge_group", QUEUE_BASE: otherSha, QUEUE_BASE_REF: "refs/heads/main" }, { bins: [okBin] });
+  assert.equal(fetched.status, 0);
+  assert.deepEqual(fetched.output, { ref: otherSha });
+  assert.match(readFileSync(join(okBin, "git.log"), "utf8"), new RegExp(`^fetch --no-tags --depth=1 origin ${otherSha}$`, "m"));
+  const failBin = stub(1);
+  const failed = runStep(baseStep, { EVENT: "merge_group", QUEUE_BASE: otherSha, QUEUE_BASE_REF: "refs/heads/main" }, { bins: [failBin] });
+  assert.equal(failed.status, 0);
+  assert.deepEqual(failed.output, {});
+  assert.match(failed.stdout, /::warning title=Merge queue planning::/);
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+// A pull request or merge group into main with a resolved BASE runs the tests its change can affect
+// (scripts/test-impact.mjs); everything else runs every test, and every required check reports either way.
+for (const [event, ref, baseRef, headRef, base, expected] of [
+  ["pull_request", "refs/pull/9/merge", "main", "feature", "HEAD^1", "planned"],
+  ["merge_group", "refs/heads/gh-readonly-queue/main/pr-9-abc", "", "", "abc123", "planned"],
+  ["pull_request", "refs/pull/9/merge", "main", "release/v1.1.0", "", "full"],
+  ["pull_request", "refs/pull/9/merge", "release/v1.1.0", "fix", "", "full"],
+  ["push", "refs/heads/main", "", "", "", "full"],
+  ["merge_group", "refs/heads/gh-readonly-queue/main/pr-9-abc", "", "", "", "full"],
+  ["workflow_dispatch", "refs/heads/main", "", "", "", "full"],
+  ["workflow_dispatch", "refs/heads/release/v1.1.0", "", "", "", "full"],
 ]) {
-  test(`CI's plan: ${event} ${headRef || ref}${baseRef ? ` into ${baseRef}` : ""} runs ${expected === "full" ? "everything" : "what the change can affect"}`, () => {
-    const { status, calls, output } = runStep(stepScript(ciJobs().plan, "Plan the tests"), { EVENT: event, REF: ref, BASE_REF: baseRef, HEAD_REF: headRef });
+  test(`CI's plan: ${event} ${headRef || ref}${baseRef ? ` into ${baseRef}` : ""}${base ? ` (${base})` : ""} runs ${expected === "full" ? "everything" : "what the change can affect"}`, () => {
+    const { status, calls, output } = runStep(stepScript(ciJobs().plan, "Plan the tests"), { EVENT: event, REF: ref, BASE_REF: baseRef, BASE: base });
     assert.equal(status, 0, calls);
     if (expected === "full") {
       assert.deepEqual(output, { full: "true" });
       assert.doesNotMatch(calls, /CALL node/);
     } else {
-      assert.match(calls, /^CALL node scripts\/test-impact\.mjs plan HEAD\^1 HEAD$/m);
+      assert.match(calls, new RegExp(`^CALL node scripts/test-impact\\.mjs plan ${base.replace(/\^/g, "\\^")} HEAD$`, "m"));
       assert.deepEqual(output, { full: "false", components: "checkbox" });
     }
   });
@@ -1885,20 +1956,19 @@ for (const [event, ref, baseRef, headRef, expected] of [
 
 test("a pull request into main skips the install test or the heavy tier only when the plan proves the change cannot reach it", () => {
   const tiers = stepScript(ciJobs().plan, "Can the change reach the install test or the heavy tier?");
-  const pr = { EVENT: "pull_request", BASE_REF: "main", HEAD_REF: "feature" };
-  // The relevance script says run=false for both: only then does a tier skip.
-  assert.deepEqual(runStep(tiers, { ...pr, TIER_RUN: "false" }).output, { installs: "skip", heavy: "skip" });
-  assert.match(runStep(tiers, { ...pr, TIER_RUN: "false" }).calls, /^CALL node scripts\/ci-relevance\.mjs installs HEAD\^1 HEAD$/m);
-  assert.match(runStep(tiers, { ...pr, TIER_RUN: "false" }).calls, /^CALL node scripts\/ci-relevance\.mjs heavy HEAD\^1 HEAD$/m);
+  const scoped = { BASE: "HEAD^1" };
+  // The relevance script says run=false for both: only then does a tier skip (pull_request or merge_group).
+  assert.deepEqual(runStep(tiers, { ...scoped, TIER_RUN: "false" }).output, { installs: "skip", heavy: "skip" });
+  assert.match(runStep(tiers, { ...scoped, TIER_RUN: "false" }).calls, /^CALL node scripts\/ci-relevance\.mjs installs HEAD\^1 HEAD$/m);
+  assert.match(runStep(tiers, { ...scoped, TIER_RUN: "false" }).calls, /^CALL node scripts\/ci-relevance\.mjs heavy HEAD\^1 HEAD$/m);
+  assert.match(runStep(tiers, { BASE: "deadbeef", TIER_RUN: "false" }).calls, /^CALL node scripts\/ci-relevance\.mjs installs deadbeef HEAD$/m);
   // A run=true, no answer, or a script that fails all run the tier.
-  for (const env of [{ TIER_RUN: "true" }, {}]) assert.deepEqual(runStep(tiers, { ...pr, ...env }).output, { installs: "here", heavy: "here" });
-  assert.deepEqual(runStep(tiers, { ...pr, TIER_RUN: "false" }, { nodeStatus: 1 }).output, { installs: "here", heavy: "here" });
-  // Every other event, a release branch and a pull request into another branch run both tiers.
-  for (const env of [{ EVENT: "push" }, { EVENT: "merge_group" }, { EVENT: "workflow_dispatch" }, { ...pr, HEAD_REF: "release/v1.1.0" }, { ...pr, BASE_REF: "release/v1.1.0" }]) {
-    const run = runStep(tiers, { TIER_RUN: "false", ...env });
-    assert.deepEqual(run.output, { installs: "here", heavy: "here" }, JSON.stringify(env));
-    assert.doesNotMatch(run.calls, /CALL node/);
-  }
+  for (const env of [{ TIER_RUN: "true" }, {}]) assert.deepEqual(runStep(tiers, { ...scoped, ...env }).output, { installs: "here", heavy: "here" });
+  assert.deepEqual(runStep(tiers, { ...scoped, TIER_RUN: "false" }, { nodeStatus: 1 }).output, { installs: "here", heavy: "here" });
+  // Without a resolved BASE (push, workflow_dispatch, release branch, or unresolved merge_group base), both tiers run.
+  const unscoped = runStep(tiers, { BASE: "", TIER_RUN: "false" });
+  assert.deepEqual(unscoped.output, { installs: "here", heavy: "here" });
+  assert.doesNotMatch(unscoped.calls, /CALL node/);
   // No job waits on a queue, and nothing skips by a workflow-level paths filter.
   const text = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   assert.doesNotMatch(text, /outputs\.(installs|heavy) [!=]= 'queue'/);
@@ -1907,7 +1977,7 @@ test("a pull request into main skips the install test or the heavy tier only whe
 });
 
 test("CI's plan runs everything when planning fails", () => {
-  const { status, stdout, output } = runStep(stepScript(ciJobs().plan, "Plan the tests"), { EVENT: "pull_request", REF: "refs/pull/9/merge", BASE_REF: "main", HEAD_REF: "feature" }, { nodeStatus: 1 });
+  const { status, stdout, output } = runStep(stepScript(ciJobs().plan, "Plan the tests"), { EVENT: "pull_request", REF: "refs/pull/9/merge", BASE_REF: "main", BASE: "HEAD^1" }, { nodeStatus: 1 });
   assert.equal(status, 0);
   assert.equal(output.full, "true");
   assert.match(stdout, /::warning::Could not plan the tests, so everything runs/);
@@ -1933,7 +2003,7 @@ test("a push to main whose tree already passed runs only install-github", () => 
   // requests only) and tree-proof skips on it, gates included; browser-fallback waits on
   // the coverage job. Nothing else reads it.
   const condition = (block) => block.match(/^ {4}if: (.+)$/m)?.[1];
-  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns, themesRuns].includes(condition(jobs[id])));
+  const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, quarantinedFilesRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns, themesRuns].includes(condition(jobs[id])));
   assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
   assert.match(jobs["browser-fallback"], /^ {4}needs: \[plan, coverage\]$/m);
   assert.doesNotMatch(jobs["install-github"], /tested/);
@@ -1961,12 +2031,15 @@ test("a pull request's run reports tree-proof, named for its tree, only when its
       expression
         .replace("!cancelled()", "true")
         .replace("github.event_name", "event")
-        .replace(/needs\.([\w-]+)\.result == 'success'/g, "(results['$1'] ?? 'success') === 'success'")
+        .replace(/needs\.([\w-]+)\.result == '(\w+)'/g, "(results['$1'] ?? 'success') === '$2'")
         .replace(/needs\.plan\.outputs\.(\w+)/g, "plan.$1")
         .replace("needs.ci.outputs.fallback", "fallback"),
-      { event, results, plan: { tree: "t", full: "true", browser: "true", design: "true", installs: "here", heavy: "here", ...plan }, fallback },
+      { event, results, plan: { tree: "t", full: "true", browser: "true", design: "true", installs: "here", heavy: "here", quarantined_files: "true", ...plan }, fallback },
     );
   assert.equal(reports(), true);
+  // When no live whole-file quarantine entry exists, plan skips quarantined-files and tree-proof still reports.
+  assert.equal(reports({ results: { "quarantined-files": "skipped" }, plan: { quarantined_files: "false" } }), true);
+  assert.equal(reports({ results: { "quarantined-files": "skipped" }, plan: { quarantined_files: "true" } }), false);
   // A plan that failed leaves its outputs empty: no tree, no proof.
   assert.equal(reports({ plan: { tree: "" } }), false);
   for (const plan of [{ full: "false" }, { browser: "false" }, { design: "false" }, { installs: "skip" }, { heavy: "skip" }, { installs: "" }, { heavy: "" }]) assert.equal(reports({ plan }), false, JSON.stringify(plan));
@@ -1998,7 +2071,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
 
 /** The values of a matrix key in a job's block, or undefined. */
 const matrixValues = (block, key) =>
-  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
+  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
     .split(",")
     .map((value) => value.trim().replace(/^"(.*)"$/, "$1"));
 
@@ -2022,6 +2095,7 @@ const queuedInstalls = "${{ !cancelled() && needs.plan.outputs.tested != 'true' 
 
 /** The browser shards': they also skip on a pull request that changes nothing they read (the plan's `browser`). */
 const browserRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}";
+const quarantinedFilesRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}";
 
 /** The heavy tier's jobs: on a pull request that changes nothing they read (the plan's heavy=skip) they skip, and a job without a matrix reports skipped, which a required check accepts; they run everywhere else. */
 const heavyJobs = ["themes", "visual", "theme-install", "latency", "lighthouse"];
@@ -2068,7 +2142,7 @@ test("every required check is still a job that reports, under the name the rules
     const condition = block.match(/^ {4}if: (.+)$/m)?.[1];
     // browser-fallback is no required check: it runs only when the coverage job asks, and the ci check fails when it then did not pass.
     // browser is no required check either: the ci check holds it, and passes its skip only when the plan asked for it.
-    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
+    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" ? browserRuns : id === "quarantined-files" ? quarantinedFilesRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
   }
   // The heavy tier: every check its jobs report is required. On a pull request that leaves them to
   // the merge queue, a job without a matrix reports skipped under its own name, which a required
@@ -2088,7 +2162,7 @@ test("every required check is still a job that reports, under the name the rules
   // ruleset 24881709 requires these; required-checks.yml holds the file to the live rules.
   for (const check of ["ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
   const installShards = shardCount(jobs["install-shard"]);
-  const installs = ["shadcn, nova", "shadcn, vega", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
+  const installs = ["shadcn, nova", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
   assert.deepEqual(checkNames(jobs["install-shard"], "install-shard"), installs);
   // conformance and mutation report under the names the ruleset will require once this workflow is on main.
   for (const check of ["conformance", "mutation"]) assert.ok(names.has(check), `${check} is not among ${[...names.keys()].join(", ")}`);
@@ -2257,7 +2331,7 @@ test("the design shards check the dist the site-build job builds from the same t
   assert.match(jobs["site-build"], treeName);
   assert.match(jobs.design, treeName);
   assert.match(jobs["site-build"], /- run: pnpm site:build\n {6}- id: tree\n/);
-  assert.match(jobs["site-build"], /upload-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
+  assert.match(jobs["site-build"], /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
   assert.match(jobs.design, /^ {4}needs: \[plan, yield, site-build\]$/m);
@@ -2280,11 +2354,12 @@ test("the Feel gate sweeps the stories in Chromium and WebKit, fails only on its
   for (const output of ["feel_gate: ${{ steps.feel-gate.outputs.run }}", "feel_gate_stories: ${{ steps.feel-gate.outputs.stories }}", "feel_gate_shards: ${{ steps.feel-gate.outputs.shards }}", "feel_gate_matrix: ${{ steps.feel-gate.outputs.matrix }}"]) {
     assert.ok(jobs.plan.includes(`\n      ${output}\n`), output);
   }
-  // Every story off a pull request into main (the merge queue, main, a dispatch, a release branch), and whenever the selection fails.
+  // Every story without a resolved BASE (main, a dispatch, a release branch, or an unresolved merge_group base), and whenever the selection fails.
   const decide = stepScript(jobs.plan, "Which stories can the change reach for the Feel gate?");
-  for (const event of ["merge_group", "push", "workflow_dispatch"]) assert.match(runStep(decide, { EVENT: event }).calls, /^CALL node scripts\/feel-gate\.mjs plan --full$/m, event);
-  assert.match(runStep(decide, { EVENT: "pull_request", BASE_REF: "main", HEAD_REF: "release/v1.0.0" }).calls, /^CALL node scripts\/feel-gate\.mjs plan --full$/m);
-  assert.match(decide, /^ +node scripts\/feel-gate\.mjs plan HEAD\^1 HEAD \|\| node scripts\/feel-gate\.mjs plan --full$/m);
+  assert.match(runStep(decide, { BASE: "" }).calls, /^CALL node scripts\/feel-gate\.mjs plan --full$/m);
+  assert.match(runStep(decide, { BASE: "HEAD^1" }).calls, /^CALL node scripts\/feel-gate\.mjs plan HEAD\^1 HEAD$/m);
+  assert.match(runStep(decide, { BASE: "deadbeef" }).calls, /^CALL node scripts\/feel-gate\.mjs plan deadbeef HEAD$/m);
+  assert.match(decide, /^ +node scripts\/feel-gate\.mjs plan "\$BASE" HEAD \|\| node scripts\/feel-gate\.mjs plan --full$/m);
   // The ci check holds it, and counts its skip as a pass only when the plan skipped it.
   assert.match(jobs.ci, /^ {6}FEEL_GATE_RUN: \$\{\{ needs\.plan\.outputs\.feel_gate != 'false' \}\}$/m);
   assert.match(jobs.ci, /"feel-gate=\$FEEL_GATE"/);
@@ -2306,17 +2381,16 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
   assert.doesNotMatch(block, /continue-on-error/);
   assert.doesNotMatch(block, /pnpm site:build/);
-  // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): off a pull request (the
-  // merge queue, main, a dispatch) and on a change to ci.yml it always runs.
+  // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): without a
+  // resolved BASE (main, a dispatch, an unresolved merge_group base) and on a change to ci.yml it always runs.
   assert.equal(block.match(/^ {4}if: (.+)$/m)?.[1], designRuns);
   assert.doesNotMatch(block, /steps\.relevance|id: relevance/);
   assert.match(jobs.plan, /^ {6}design: \$\{\{ steps\.design\.outputs\.run \}\}$/m);
   const decide = stepScript(jobs.plan, "Can the change reach the site?");
-  for (const event of ["merge_group", "push", "workflow_dispatch"]) assert.deepEqual(runStep(decide, { EVENT: event }).output, { run: "true" }, event);
-  assert.deepEqual(runStep(decide, { EVENT: "pull_request", BASE_REF: "main", HEAD_REF: "release/v1.0.0" }).output, { run: "true" });
-  // On a pull request into main, ci.yml's own change runs it, and so does a relevance check that fails.
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"/);
-  assert.match(decide, /^ +node scripts\/ci-relevance\.mjs screens HEAD\^1 HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"$/m);
+  for (const event of ["merge_group", "push", "workflow_dispatch"]) assert.deepEqual(runStep(decide, { EVENT: event, BASE: "" }).output, { run: "true" }, event);
+  // With a resolved BASE (pull_request or merge_group into main), ci.yml's own change runs it, and so does a relevance check that fails.
+  assert.match(decide, /git diff --name-only "\$BASE" HEAD \| grep -qx "\.github\/workflows\/ci\.yml"/);
+  assert.match(decide, /^ +node scripts\/ci-relevance\.mjs screens "\$BASE" HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"$/m);
   const runs = (design) => runInNewContext(designRuns.slice(4, -3).replace("!cancelled()", "true").replace("needs.plan.outputs.tested", "''").replace("needs.plan.outputs.design", "value"), { value: design });
   assert.deepEqual(["", "true", "false"].map(runs), [true, true, false]);
   // The ci check counts their skip as a pass only when the plan asked for it.
@@ -2540,8 +2614,8 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.doesNotMatch(block, /actions\/cache@/);
   assert.equal(block.match(/actions\/cache\/save@/g).length, 1);
   assert.match(block, /actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}path: \.tmp\/stryker-dry-run\.json\n {10}key: stryker-dry-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ github\.sha \}\}\n/);
-  assert.match(block, /uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
-  assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
+  assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
 });
 
@@ -2741,13 +2815,20 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const markers = scratchDir("ouro-install-gate-");
   mkdirSync(join(markers, "passed"));
   for (let shard = 1; shard < count; shard++) writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${shard}`), "");
-  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "success" };
+  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "success", RUN_SHARDS: "true" };
   assert.match(gate, /^ {10}SHARDS: \$\{\{ needs\.install-shard\.result \}\}$/m);
   const missing = runStep(counting, passed);
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, new RegExp(`^::error::install \\(shadcn, vega, ${count}/${count}\\) did not pass`, "m"));
   writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${count}`), "");
   assert.equal(runStep(counting, passed).status, 0);
+  // On pull requests and merge_group (outside release/*), vega gates install-prep and install-checks without waiting on skipped vega shards.
+  const vegaChecksOnly = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "false" });
+  assert.equal(vegaChecksOnly.status, 0);
+  assert.match(vegaChecksOnly.stdout, /::notice::install \(shadcn, vega\) verified install-prep and install-checks/);
+  const vegaChecksFailed = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "false" });
+  assert.equal(vegaChecksFailed.status, 1);
+  assert.match(vegaChecksFailed.stdout, /^::error::the type check, build or install check of the prepared app did not pass \(failure\)/m);
   // Every marker, but from an earlier attempt: this attempt's failed shard still fails the check.
   const rerun = runStep(counting, { ...passed, SHARDS: "failure" });
   assert.equal(rerun.status, 1);
@@ -2771,12 +2852,24 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const judging = stepScript(gate, "Quarantined failures alone are forgiven; anything else still fails");
   // Only the id whose own result is not success is named: judgeOwnRun treats a listed id with no
   // failing instance of its own as a problem, not as nothing to explain.
-  assert.match(judging, /if \[ "\$SHARDS" != success \]; then ids\+=\(install-shard\); fi/);
+  assert.match(judging, /if \[ "\$RUN_SHARDS" != false \] && \[ "\$SHARDS" != success \]; then ids\+=\(install-shard\); fi/);
   assert.match(judging, /if \[ "\$CHECKS" != success \]; then ids\+=\(install-checks\); fi/);
   assert.match(judging, /node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" "\$\{ids\[@\]\}"$/m);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "success", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
-  assert.match(runStep(judging, { SHARDS: "success", CHECKS: "failure", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "false", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  assert.match(runStep(judging, { SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  // shadcn/vega runs install-prep + single install-checks on PRs and merge_group (skipping duplicate Node-only AX shard 2 and 10 duplicate Vitest/Playwright shards),
+  // while keeping full vega shards on release/*, main pushes, workflow_dispatch and scheduled-install.yml.
+  assert.match(block, /preset: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && !startsWith\(github\.head_ref, 'release\/'\) && '\["nova"\]' \|\| '\["nova","vega"\]'\) \}\}/);
+  assert.deepEqual(checkNames(jobs["install-checks"], "install-checks"), [
+    "install checks (shadcn, nova, 1)",
+    "install checks (shadcn, nova, 2)",
+    "install checks (shadcn, vega, 1)",
+    "install checks (ouro, nova, 1)",
+  ]);
+  assert.match(workflow("scheduled-install.yml"), /preset: vega/);
+  assert.match(workflow("scheduled-install.yml"), /OURO_PRESET: \$\{\{ matrix\.preset \|\| 'nova' \}\}/);
   const forgiveness = stepBlock(gate, "Every shard passed, or was forgiven as quarantined");
   assert.match(forgiveness, /^ {8}if: always\(\)$/m);
   assert.match(forgiveness, /steps\.parts\.outcome.*success/);
@@ -3001,7 +3094,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.deepEqual(browserJobs, ["browser", "browser-fallback"]);
   assert.match(
     jobs.browser,
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the browser shards upload .tmp/motion/ as a motion-browser-* artifact right after their browser tests",
   );
   assert.equal(jobs["motion-coverage"], undefined, "the motion check is a step of the ci job");
@@ -3022,7 +3115,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.match(coverage, /^ {10}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {10}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}$/m);
   assert.match(
     jobs["browser-fallback"],
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the fallback shards upload .tmp/motion/ as a motion-fallback-* artifact right after their browser tests",
   );
   // The expected partitions: each project vitest.config.ts runs (CI_VISUAL unset, as in the
@@ -3068,8 +3161,8 @@ test("the budget job waits on every other job, reads the run's jobs and nothing 
   // It runs whatever the other jobs did, but not on a cancelled run, which would hold a runner for
   // nothing, nor on a push whose tree already passed, which runs nothing to measure.
   assert.equal(block.match(/^ {4}if: (.+)$/m)?.[1], untested);
-  // Whether the run was full, which its ci-timings record says.
-  assert.match(block, /^ {10}FULL: \$\{\{ needs\.plan\.outputs\.full != 'false' \}\}$/m);
+  // Whether the run ran every tier in full, which its ci-timings record says (baseline() skips full: false).
+  assert.match(block, /^ {10}FULL: \$\{\{ needs\.plan\.outputs\.full != 'false' && needs\.plan\.outputs\.browser != 'false' && needs\.plan\.outputs\.design != 'false' && needs\.plan\.outputs\.design_pages == '' && needs\.plan\.outputs\.feel_gate != 'false' && needs\.plan\.outputs\.feel_gate_stories == '' && needs\.plan\.outputs\.installs != 'skip' && needs\.plan\.outputs\.heavy != 'skip' && needs\.plan\.outputs\.check_node != 'false' \}\}$/m);
   // Whether ci ran the full suite as a fallback, which is not judged, and the branch whose previous full run confirms a regression.
   assert.match(block, /^ {10}FALLBACK: \$\{\{ needs\.ci\.outputs\.fallback == 'true' \}\}$/m);
   assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
@@ -3514,7 +3607,7 @@ const concurrencyFor = (text, github) => {
   const group = block.match(/^ {2}group: (.+)$/m)[1].replace(/\$\{\{ (.+?) \}\}/g, (whole) => String(evaluate(whole, { github })));
   return { group, cancel: String(evaluate(block.match(/^ {2}cancel-in-progress: (.+)$/m)[1], { github })) };
 };
-const pullRequest = (number, run) => ({ event_name: "pull_request", ref: `refs/pull/${number}/merge`, run_id: run, event: { pull_request: { number } } });
+const pullRequest = (number, run, attempt = 1) => ({ event_name: "pull_request", ref: `refs/pull/${number}/merge`, run_id: run, run_attempt: String(attempt), event: { pull_request: { number } } });
 
 test("every workflow a pull request starts cancels that pull request's superseded run of it, and only that: its group is per pull request and per workflow", () => {
   const prWorkflows = workflows.filter(({ text }) => /^ {2}pull_request:/m.test(text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0]));
@@ -3546,12 +3639,13 @@ test("a pull request that changes nothing the browser tests read skips the brows
   const jobs = ciJobs();
   assert.match(jobs.plan, /^ {6}browser: \$\{\{ steps\.browser\.outputs\.run \}\}$/m);
   const decide = stepScript(jobs.plan, "Can the change reach the browser shards?");
-  const pr = { EVENT: "pull_request", REF: "refs/pull/12/merge", HEAD_REF: "fix", BASE_REF: "main" };
+  const pr = { EVENT: "pull_request", REF: "refs/pull/12/merge", BASE_REF: "main", BASE: "HEAD^1" };
   const asked = runStep(decide, pr);
   assert.match(asked.calls, /^CALL node scripts\/ci-relevance\.mjs browser HEAD\^1 HEAD$/m);
+  assert.match(runStep(decide, { EVENT: "merge_group", REF: "refs/heads/gh-readonly-queue/main/pr-12-abc", BASE: "deadbeef" }).calls, /^CALL node scripts\/ci-relevance\.mjs browser deadbeef HEAD$/m);
   // The stand-in node writes nothing: the decision is the script's. When it fails, the shards run.
   assert.deepEqual(runStep(decide, pr, { nodeStatus: 1 }).output, { run: "true" });
-  for (const env of [{ EVENT: "merge_group", REF: "refs/heads/gh-readonly-queue/main/pr-12-abc" }, { EVENT: "push", REF: "refs/heads/main" }, { EVENT: "workflow_dispatch", REF: "refs/heads/release/v1.0.0" }, { ...pr, HEAD_REF: "release/v1.0.0" }, { ...pr, BASE_REF: "next" }]) {
+  for (const env of [{ EVENT: "merge_group", REF: "refs/heads/gh-readonly-queue/main/pr-12-abc", BASE: "" }, { EVENT: "push", REF: "refs/heads/main", BASE: "" }, { EVENT: "workflow_dispatch", REF: "refs/heads/release/v1.0.0", BASE: "" }]) {
     const result = runStep(decide, env);
     assert.doesNotMatch(result.calls, /ci-relevance/, JSON.stringify(env));
     assert.deepEqual(result.output, { run: "true" }, JSON.stringify(env));
@@ -3589,8 +3683,8 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
   assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 28\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 28/);
+  assert.match(decide, /git diff --name-only "\$BASE" HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);
+  assert.match(decide, /node scripts\/design-pages\.mjs "\$BASE" HEAD \|\| node scripts\/design-pages\.mjs --full 28/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -4129,6 +4223,24 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const extra = judge("OPEN", ["install", "checks"]);
   assert.equal(extra.status, 1);
   assert.match(extra.stdout, /checks has no job instance in run 5/);
+  // Empty or expired-only quarantine short-circuits immediately with zero gh calls instead of burning log-read retries.
+  for (const [label, entries] of [
+    ["empty", []],
+    ["expired", [{ project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2020-01-01T00:00:00Z" }]],
+  ]) {
+    const emptyList = join(bin, `${label}.json`);
+    writeFileSync(emptyList, JSON.stringify(entries));
+    writeFileSync(calls, "");
+    const skipped = spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "judge", "5", "browser"], {
+      cwd: root,
+      encoding: "utf8",
+      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_STEP_SUMMARY: summary, OURO_QUARANTINE_FILE: emptyList }, [bin]),
+    });
+    assert.equal(skipped.status, 1, label);
+    assert.match(skipped.stdout, /Not forgiven: \.github\/quarantine\.json has no live unexpired entry\./, label);
+    assert.equal(readFileSync(calls, "utf8"), "", `${label}: must not invoke gh when nothing can be forgiven`);
+    if (label === "expired") assert.match(skipped.stdout, /::warning title=Expired quarantine entry::/);
+  }
 });
 
 test("Release tags a commit of main whose push CI passed, names the screen-reader lane that runs after, and runs no rehearsal", () => {
@@ -4225,12 +4337,16 @@ test("Docs pin points main's docs at the newest release through one pull request
   const pin = docsPin.split("\n  pin:\n")[1];
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
-  const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
+  const pushToken = "${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}";
   assert.ok(
     pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
     "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
   );
-  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token");
+  assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token, so the person opens it: the queue's squash commit takes the opener as its author, and the attribution job fails a bot's (#5998)");
+  for (const file of ["core-pin.yml", "kit-pin.yml"]) {
+    const env = workflow(file).split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
+    assert.match(env, /GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \|\| steps\.app\.outputs\.token \|\| github\.token \}\}/, `${file} opens its pull request as the person`);
+  }
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-release\n/);
   assert.deepEqual(
     stepScript(pin, "Point the docs at the release").split("\n").filter((line) => /^(node|pnpm) /.test(line)),
@@ -4913,7 +5029,7 @@ test("browser and fallback shards upload a failed test's screenshots, so a timeo
   for (const [id, kind] of [["browser", "browser"], ["browser-fallback", "fallback"]]) {
     assert.match(
       jobs[id],
-      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
+      new RegExp(`- if: failure\\(\\)\\n {8}uses: \\./\\.github/actions/upload-artifact\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
       id,
     );
   }
@@ -4933,10 +5049,11 @@ test("the browser shards hold each test to half its timeout: vitest.config.ts ad
   // in a file the pull request never touched failed the fallback run alone (ourostack/ouro-ui#2928).
   assert.match(ciJobs()["browser-fallback"], /HEADROOM_CHANGED: \$\{\{ needs\.plan\.outputs\.changed \}\}/);
   // Off a pull request a breach is reported, not failed: the shards upload the list and headroom-report.yml files it in one issue.
-  assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
+  assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: \.\/\.github\/actions\/upload-artifact\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
   const report = workflow("headroom-report.yml");
   assert.match(report, /workflows: \[CI\]\n\s+types: \[completed\]/);
-  assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' \}\}/);
+  assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' && github\.event\.workflow_run\.conclusion != 'cancelled' \}\}/);
+  assert.match(report, /node scripts\/api-reserve\.mjs --label "Headroom report"/);
   assert.match(report, /permissions:\n\s+contents: read\n\s+actions: read[^\n]*\n\s+issues: write/);
   assert.match(report, /scripts\/scheduled-failure\.sh "\$RUN" "Headroom breaches on main"/);
   // ci.yml itself writes no issues: rerun-guard.yml is the only caller of issues: write (checked on its own, above).
@@ -4972,6 +5089,22 @@ test("rerun-guard.yml starts on CI going in_progress (requested never fires for 
   assert.match(guard, /RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}/);
   assert.match(guard, /RUN_URL: \$\{\{ github\.event\.workflow_run\.html_url \}\}/);
   assert.match(guard, /RUN_ACTOR: \$\{\{ github\.event\.workflow_run\.triggering_actor\.login \}\}/);
+  assert.match(guard, /RUN_CREATED_AT: \$\{\{ github\.event\.workflow_run\.created_at \}\}/);
+});
+
+test("every Release and Release auto job guards gh through scripts/release-gh and non-release polling workflows yield to the Release API reserve (#5189)", () => {
+  const jobs = releaseJobs();
+  for (const [id, block] of Object.entries(jobs)) {
+    assert.match(block, /echo "\$GITHUB_WORKSPACE\/scripts\/release-gh" >> "\$GITHUB_PATH"/, `release.yml ${id}`);
+  }
+  const auto = workflow("release-auto.yml");
+  assert.match(auto, /echo "\$GITHUB_WORKSPACE\/scripts\/release-gh" >> "\$GITHUB_PATH"/, "release-auto.yml");
+
+  const retry = workflow("quarantine-retry.yml");
+  assert.match(retry, /scripts\/api-reserve\.mjs/);
+  assert.match(retry, /if: github\.event\.workflow_run\.event != 'push' \|\| github\.event\.workflow_run\.head_branch != 'main'/);
+  assert.match(retry, /node scripts\/api-reserve\.mjs --label "Quarantine retry"/);
+  assert.match(retry, /if: steps\.reserve\.outputs\.ok != 'false'\n\s+run: node scripts\/quarantine\.mjs retry "\$RUN_ID"/);
 });
 
 test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {
@@ -5048,8 +5181,9 @@ test("the judge reads a failed job's log again when the first read is unreadable
   assert.equal(await readJobLog({ id: 8, name: "coverage" }, () => "no test lines", opts), "no test lines");
 
   messages.length = 0;
-  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => undefined, opts), "");
-  assert.match(messages.at(-1), /stayed unreadable, so its failures cannot be judged/);
+  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => ({ text: undefined, error: "gh: HTTP 404 Not Found" }), opts), "");
+  assert.match(messages[0], /unreadable on try 1 of 3 \(gh: HTTP 404 Not Found\)/);
+  assert.match(messages.at(-1), /stayed unreadable \(gh: HTTP 404 Not Found\), so its failures cannot be judged/);
 });
 
 test("each pin workflow leaves a branch that already pins its release or a newer one alone, never pushing over it", () => {
@@ -5177,4 +5311,26 @@ test("no workflow file repeats a YAML mapping key in the same block (#5760)", ()
     for (const hit of duplicates(readFileSync(join(dir, file), "utf8"))) problems.push(`${file}: duplicate key ${hit}`);
   }
   assert.deepEqual(problems, []);
+});
+
+test("CI artifact uploads retry transient transfer errors through ./.github/actions/upload-artifact and inline in .github/actions/check (#3338)", () => {
+  const ci = workflow("ci.yml");
+  assert.doesNotMatch(ci, /uses: actions\/upload-artifact@/, "ci.yml routes every artifact upload through ./.github/actions/upload-artifact");
+  assert.ok((ci.match(/uses: \.\/\.github\/actions\/upload-artifact/g)?.length ?? 0) >= 40);
+  // ci-budget uses sparse-checkout, so every checkout attempt must include the composite upload action.
+  const rawCi = readFileSync(join(dir, "ci.yml"), "utf8");
+  const rawBudget = rawCi.slice(rawCi.indexOf("\n  ci-budget:\n"), rawCi.indexOf("\n  tree-proof:\n"));
+  assert.equal((rawBudget.match(/\.github\/actions\/upload-artifact\/action\.yml/g)?.length ?? 0), 3);
+
+  const upload = readFileSync(join(actionsDir, "upload-artifact", "action.yml"), "utf8");
+  assert.equal((upload.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 3);
+  assert.match(upload, /if: \$\{\{ !cancelled\(\) && steps\.first\.outcome == 'failure' \}\}\n {6}shell: bash\n {6}run: sleep 5/);
+  assert.match(upload, /if: \$\{\{ !cancelled\(\) && steps\.second\.outcome == 'failure' \}\}\n {6}shell: bash\n {6}run: sleep 15/);
+  assert.equal((upload.match(/^ {8}overwrite: true$/gm)?.length ?? 0), 2);
+
+  // .github/actions/check may be called from external consumer repos, so its retries stay inline (never ./.github/actions/...).
+  const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
+  assert.doesNotMatch(check, /uses: \.\/\.github\/actions\//);
+  assert.equal((check.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 4);
+  assert.equal((check.match(/^ {8}overwrite: true$/gm)?.length ?? 0), 2);
 });

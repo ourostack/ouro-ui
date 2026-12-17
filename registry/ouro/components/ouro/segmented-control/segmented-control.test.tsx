@@ -830,6 +830,33 @@ describe("SegmentedControl development messages", () => {
   });
 
   it.each([
+    ["enough room", 640, false],
+    ["too little room", 150, true],
+  ])("waits out a root that is 0px wide, then judges the room it gets: %s", async (_name, width, spills) => {
+    const theme = [{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }];
+    const ui = (room: number) => (
+      <div style={{ width: room }}>
+        <SegmentedControl label="Theme" hideLabel fullWidth items={theme} />
+      </div>
+    );
+    const r = await render(ui(0));
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // The root has no width yet, though its labels do: nothing spills from a control that has not been laid out.
+    expect(r.root.clientWidth).toBe(0);
+    expect(group.offsetWidth).toBeGreaterThan(0);
+    expect(warn).not.toHaveBeenCalled();
+    await r.rerender(ui(width));
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (spills) {
+      await expect.poll(() => warn.mock.calls.length).toBe(1);
+      expect(warn.mock.calls[0]![0]).toBe(
+        `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
+      );
+    } else expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["options", { options: items }, "options is not a prop", "<SegmentedControl items={[{ value, label }]}>"],
     ["onChange", { onChange: () => {} }, "onChange is not a prop", "<SegmentedControl onValueChange={(value) => …}>"],
     ["unknown value", { value: "table" }, 'value="table" matches no item', '<SegmentedControl value="list">'],
@@ -921,5 +948,47 @@ describe("SegmentedControl revealOnHover", () => {
       </>,
     );
     for (const root of screen.host.querySelectorAll('[data-ouro="segmented-control"]')) expect(getComputedStyle(root).opacity).toBe("1");
+  });
+
+  it("reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click", async () => {
+    const menu = vi.fn();
+    const twice = vi.fn();
+    const icon = <svg width="16" height="16" />;
+    const screen = await render(
+      <SegmentedControl
+        label="Places"
+        hideLabel
+        glass
+        defaultValue="a"
+        items={[
+          { value: "a", label: "A", icon },
+          { value: "b", label: "B", icon, onContextMenu: menu, onDoubleClick: twice },
+          { value: "c", label: "C", icon },
+        ]}
+      />,
+    );
+    const [a, b] = screen.segments;
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 11, clientY: 12 });
+    await act(async () => void b!.dispatchEvent(right));
+    expect(right.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenLastCalledWith({ x: 11, y: 12 });
+    await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
+    expect(menu).toHaveBeenLastCalledWith(b);
+    const key = new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true });
+    await act(async () => void b!.dispatchEvent(key));
+    expect(key.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenCalledTimes(3);
+    // Neither F10 alone, nor Shift with another key, nor any other key opens the menu or keeps its default.
+    for (const init of [{ key: "F10" }, { key: "x", shiftKey: true }, { key: "x" }]) {
+      const other = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      await act(async () => void b!.dispatchEvent(other));
+      expect(other.defaultPrevented, init.key).toBe(false);
+    }
+    expect(menu).toHaveBeenCalledTimes(3);
+    await act(async () => void b!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(twice).toHaveBeenCalledTimes(1);
+    const plain = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => void a!.dispatchEvent(plain));
+    expect(plain.defaultPrevented).toBe(false);
   });
 });

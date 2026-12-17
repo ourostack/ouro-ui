@@ -12,9 +12,9 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 Components: Web has 151 of 155, Apple has 34 of 155, Android has 27 of 155, Windows has 30 of 155.[^matrix]
 
-Claims covered: Web 7 of 14, Apple 14 of 14, Android 7 of 14, Windows 7 of 14.[^matrix]
+Claims covered: Web 7 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
 
-Gap cells: 399.[^matrix]
+Gap cells: 417.[^matrix]
 
 ### Components
 
@@ -181,14 +181,19 @@ Gap cells: 399.[^matrix]
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
 | `target.touch` | must | component | Partly | Covered | Covered | Covered |
+| `keyboard.operable` | must | component | Partly | Partly | Not yet | Partly |
+| `focus.order` | must | component | Partly | Partly | Not yet | Not yet |
+| `focus.returns` | must | component | Partly | Partly | Not yet | Partly |
 | `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
 | `name.spoken` | must | component | Partly | Covered | Covered | Covered |
+| `name.well-formed` | must | component | Partly | Covered | Partly | Partly |
 | `text.reflows` | must | component | Not yet | Covered | Covered | Covered |
 | `contrast.text` | must | component | Partly | Covered | Covered | Covered |
 | `announce.urgency` | should | component | Partly | Covered | Covered | Covered |
 | `toast.action-stays` | must | component | Covered | Covered | Not yet | Not yet |
 | `dismiss.reachable` | must | component | Covered | Covered | Covered | Covered |
 | `content.holds-still` | must | component | Not yet | Covered | Not yet | Not yet |
+| `theme.same-tree` | must | component | Partly | Covered | Partly | Partly |
 | `action.one-declaration` | should | action | Covered | Covered | Not yet | Not yet |
 | `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |

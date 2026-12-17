@@ -1,4 +1,4 @@
-import { createRef, useLayoutEffect, useState, type ReactNode, type SVGProps } from "react";
+import { createRef, useEffect, useLayoutEffect, useState, type ReactNode, type SVGProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -26,18 +26,18 @@ async function render(node: ReactNode, width?: number) {
   roots.push(root);
   await act(async () => root.render(node));
   await frame();
-  // A frame can pass before the row's first resize report (WebKit under load), and the component draws More only after
-  // it. Its observer was made first, so one made now reports after it in the same delivery.
-  await act(
-    () =>
-      new Promise<void>((done) => {
-        const after = new ResizeObserver(() => {
-          after.disconnect();
-          done();
-        });
-        after.observe(host.querySelector('[data-ouro="toolbar"]')!);
-      }),
-  );
+  // A frame can pass before the row's first resize report (WebKit under load), and the component applies
+  // the fit in the frame after that report so it never mutates layout inside a ResizeObserver delivery.
+  await act(async () => {
+    await new Promise<void>((done) => {
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        done();
+      });
+      after.observe(host.querySelector('[data-ouro="toolbar"]')!);
+    });
+    await frame();
+  });
   return {
     host,
     // Only the first measure waits for a frame: later ones are in the commit that asks for them.
@@ -586,8 +586,10 @@ describe("Toolbar overflow", () => {
     // A resize fits the row to the widths already measured: it reads no entry's width again.
     view.host.style.width = "900px";
     await frames();
+    await frames();
     const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
     view.host.style.width = "800px";
+    await frames();
     await frames();
     const entryReads = reads.mock.contexts.filter((element) => (element as Element).hasAttribute("data-ouro-toolbar-entry")).length;
     reads.mockRestore();
@@ -647,7 +649,25 @@ describe("Toolbar overflow", () => {
     expect(atCommit).toBe(2);
   });
 
-  it("lays nothing out as it mounts, and shows the row it settles on before the first paint", async () => {
+  it("cancels the frame that would watch its entries when it unmounts before the frame", async () => {
+    const asked = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      await act(async () => root.render(<Toolbar label="Formatting" items={formatting} />));
+      const ids = asked.mock.results.map((result) => result.value as number);
+      await act(async () => root.unmount());
+      expect(ids.some((id) => cancelled.mock.calls.some(([cancel]) => cancel === id))).toBe(true);
+    } finally {
+      asked.mockRestore();
+      cancelled.mockRestore();
+    }
+  });
+
+  it("lays nothing out as it mounts, and settles the row in the frame after its first resize report", async () => {
     // Development's once-a-page theme check reads the page's style; let it run first.
     await render(<Toolbar label="Warm-up" items={formatting} />);
     const host = document.createElement("div");
@@ -660,16 +680,16 @@ describe("Toolbar overflow", () => {
     flushSync(() => root.render(<Toolbar label="Formatting" size="sm" items={formatting} />));
     reads.stop();
     expect(reads.names()).toEqual([]);
-    // The row's observer reports before the frame paints and settles the row. An observer made after
-    // it reports after it in the same delivery, so it sees the row the first frame paints.
-    const firstFrame = await new Promise<number>((done) => {
+    // The row measures in the observer's first report without mutating layout mid-delivery, then settles in the next frame.
+    await new Promise<void>((done) => {
       const after = new ResizeObserver(() => {
         after.disconnect();
-        done(host.querySelectorAll("[data-ouro-toolbar-entry]").length);
+        done();
       });
       after.observe(host);
     });
-    expect(firstFrame).toBeLessThan(formatting.length);
+    await frame();
+    expect(host.querySelectorAll("[data-ouro-toolbar-entry]").length).toBeLessThan(formatting.length);
     expect(host.querySelector('[data-ouro-part="more"]')).not.toBeNull();
   });
 
@@ -861,6 +881,61 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("does not fit the row again when only its height changes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 260);
+    await frames();
+    const taller = await measuredWhile(() => void (view.toolbar.style.minHeight = "80px"));
+    // The observer reads the room once to see it is the same; a refit reads the row's style again.
+    expect(taller).toBe(1);
+  });
+
+  it("keeps its fit while an ancestor is undisplayed, and shows every entry again when it is shown", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 600);
+    await frames();
+    expect(view.more).toBeNull();
+    view.host.style.display = "none";
+    await frames();
+    view.host.style.display = "";
+    // A frame's animation callbacks run before its resize observers, so they see the row as it was left while hidden.
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(view.buttons.length)));
+    expect(first).toBe(items.length);
+    expect(view.more).toBeNull();
+  });
+
+  it("measures a row that mounts undisplayed once it is shown, and does not collapse it first", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const host = document.createElement("div");
+    host.style.width = "600px";
+    host.style.display = "none";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={items} />));
+    await frames();
+    host.style.display = "";
+    const first = await new Promise<number>((done) => requestAnimationFrame(() => done(host.querySelectorAll('[data-ouro="toolbar"] button').length)));
+    expect(first).toBe(items.length);
+    await frames();
+    expect(host.querySelector('[data-ouro-part="more"]')).toBeNull();
+  });
+
+  it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
+    const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const entries = () => observe.mock.calls.filter(([target]) => (target as Element).hasAttribute("data-ouro-toolbar-entry")).length;
+    try {
+      view.commit(<Toolbar label="Formatting" items={[{ label: "Bold" }, { label: "Italic" }]} />);
+      expect(entries()).toBe(0);
+      await frames();
+      expect(entries()).toBeGreaterThan(0);
+    } finally {
+      observe.mockRestore();
+    }
+  });
+
   it("measures again for each face that changes the widths of labels no button shows, so a menu entry's room follows the font", async () => {
     const wide = fontFace("OuroToolbarLabelWide", "300%");
     const narrow = fontFace("OuroToolbarLabelNarrow", "50%");
@@ -916,13 +991,89 @@ describe("Toolbar overflow", () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
+  it("reports no ResizeObserver loop error on first layout when an ancestor passive effect observes body, and cancels pending resize frames on unmount", async () => {
+    const errors: string[] = [];
+    const record = (event: ErrorEvent) => void errors.push(String(event.message || event.error));
+    window.addEventListener("error", record);
+    function AncestorObserver({ children }: { children: ReactNode }) {
+      useEffect(() => {
+        const ro = new ResizeObserver(() => {});
+        ro.observe(document.body);
+        return () => ro.disconnect();
+      }, []);
+      return <>{children}</>;
+    }
+    const host = document.createElement("div");
+    host.style.width = "160px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    try {
+      await new Promise<void>((done) =>
+        requestAnimationFrame(() => {
+          root.render(
+            <AncestorObserver>
+              <Toolbar label="Formatting" size="sm" items={formatting} />
+            </AncestorObserver>,
+          );
+          done();
+        }),
+      );
+      await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).not.toBeNull();
+      await frames();
+
+      // Resizing and unmounting before the deferred refit frame runs cancels that frame instead of reading a null root.
+      host.style.width = "400px";
+      await new Promise<void>((done) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          done();
+        });
+        after.observe(host.querySelector('[data-ouro="toolbar"]')!);
+      });
+      roots.splice(roots.indexOf(root), 1);
+      await act(async () => root.unmount());
+      await frames();
+
+      // Unmounting right after the first ResizeObserver delivery cancels measure's pending fit frame.
+      const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
+      const rafSpy = vi.spyOn(window, "requestAnimationFrame");
+      const secondHost = document.createElement("div");
+      secondHost.style.width = "160px";
+      document.body.append(secondHost);
+      mounted.push(secondHost);
+      const secondRoot = createRoot(secondHost);
+      try {
+        flushSync(() => secondRoot.render(<Toolbar label="Formatting" size="sm" items={formatting} />));
+        await new Promise<void>((done) => {
+          const after = new ResizeObserver(() => {
+            after.disconnect();
+            done();
+          });
+          after.observe(secondHost.querySelector('[data-ouro="toolbar"]')!);
+        });
+        const fitFrame = rafSpy.mock.results.at(-1)!.value as number;
+        await act(async () => secondRoot.unmount());
+        expect(cancelSpy).toHaveBeenCalledWith(fitFrame);
+      } finally {
+        cancelSpy.mockRestore();
+        rafSpy.mockRestore();
+      }
+    } finally {
+      window.removeEventListener("error", record);
+    }
+    expect(errors).toEqual([]);
+  });
+
   it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
     const view = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 390);
     await frames();
     const errors: unknown[] = [];
     const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
     window.addEventListener("error", record);
-    // A frame's callbacks run before it lays out and paints, so a sample sees the row as the last frame painted it, except in the first frame after a width change, which is skipped.
+    // A frame's callbacks run before it lays out and paints: the resize observer measures on the first frame after a
+    // width change and applies the fit in the next frame, so the first two samples after a change are skipped.
     let skip = 0;
     const overflowed: number[] = [];
     let sampling = true;
@@ -936,7 +1087,7 @@ describe("Toolbar overflow", () => {
     try {
       for (const width of [200, 390, 150, 390]) {
         view.host.style.width = `${width}px`;
-        skip = 1;
+        skip = 2;
         await frames();
         await frames();
       }
@@ -956,8 +1107,7 @@ describe("Toolbar overflow", () => {
     const root = createRoot(host);
     roots.push(root);
     const errors: unknown[] = [];
-    // The browser's notice that a resize observer changed layout is not an error the row threw.
-    const record = (event: ErrorEvent) => void (/^ResizeObserver loop/.test(event.message) || errors.push(event.error ?? event.message));
+    const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
     window.addEventListener("error", record);
     try {
       // The font's measure starts again before any observer has reported, so the observers made at mount report first.

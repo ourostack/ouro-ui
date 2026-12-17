@@ -95,7 +95,7 @@ function GroupItem(props: {
     >
       <TouchTarget />
       {Icon && <Icon aria-hidden="true" className={cn(iconClass, "relative", !iconOnlyItem && "-ms-0.5")} />}
-      {!iconOnly && <span className={cn("relative", iconOnlyItem && "sr-only")}>{label}</span>}
+      {!iconOnly && <span data-slot="toggle-group-item-label" className={cn("relative", iconOnlyItem && "sr-only")}>{label}</span>}
       {reason.note}
     </NativeToggle>
   );
@@ -413,9 +413,9 @@ export function ToggleGroup(props: ToggleGroupProps): JSX.Element {
   ));
 
   return (
-    <div data-ouro="toggle-group" className={cn("box-border grid min-w-0 content-start justify-items-start gap-2", className)}>
+    <div data-slot="toggle-group" data-ouro="toggle-group" className={cn("box-border grid min-w-0 content-start justify-items-start gap-2", className)}>
       {/* aria-hidden drops hideLabel's sr-only text from reading order; aria-labelledby still reads a hidden element, so the group keeps its name. */}
-      <span id={labelId} aria-hidden={hideLabel || undefined} className={cn("m-0 text-sm leading-5 font-medium text-foreground select-none", hideLabel && "sr-only")}>
+      <span id={labelId} data-slot="toggle-group-label" aria-hidden={hideLabel || undefined} className={cn("m-0 text-sm leading-5 font-medium text-foreground select-none", hideLabel && "sr-only")}>
         {label}
       </span>
       {overflow === "scroll" ? (
@@ -426,6 +426,7 @@ export function ToggleGroup(props: ToggleGroupProps): JSX.Element {
         <div
           ref={ref}
           role="group"
+          data-slot="toggle-group-items"
           aria-labelledby={labelId}
           onKeyDown={move}
           className="m-0 box-border inline-flex max-w-full flex-wrap items-center gap-2"
