@@ -196,8 +196,8 @@ describe.each(specs)("behaviour %s", (specName, spec) => {
         if (when.dismiss) await userEvent.keyboard("{Escape}");
         else if (when.press === "outside") await userEvent.click(document.body, { position: { x: 5, y: 5 } });
         else if (when.key) await userEvent.keyboard(when.key === "Space" ? " " : when.key.replace(/^Shift\+(.+)$/, "{Shift>}{$1}{/Shift}").replace(/^(\w+)$/, "{$1}"));
-        else if (when.origin === "pointer") await userEvent.click(find(when.press!));
-        else await act(async () => find(when.press!).click());
+        else if (when.origin === "pointer") await userEvent.click(find(asTarget(when.press)));
+        else await act(async () => find(asTarget(when.press)).click());
         await settle();
         observed.push(observe(specName, [...fires], before));
       }
