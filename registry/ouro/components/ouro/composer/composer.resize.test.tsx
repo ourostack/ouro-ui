@@ -105,6 +105,15 @@ describe("Composer resizable edge", () => {
     expect(edge.getAttribute("data-ouro-edge")).toBe("focus");
   });
 
+  it("states the text box's real size and floor from the start, before it takes focus", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={2} maxRows={6} onSend={() => {}} />);
+    const edge = view.edge;
+    expect(Number(edge.getAttribute("aria-valuenow"))).toBeCloseTo(height(view.textarea), 0);
+    expect(Number(edge.getAttribute("aria-valuemin"))).toBeCloseTo(2 * line(view.textarea) + offset(view.textarea), 0);
+    // Two rows is the floor, so a screen reader hears the box at its least.
+    expect(edge.getAttribute("aria-valuenow")).toBe(edge.getAttribute("aria-valuemin"));
+  });
+
   it("draws no edge unless resizable", async () => {
     const view = await render(<Composer label="Reply" onSend={() => {}} />);
     expect(view.edge).toBeNull();
@@ -209,7 +218,7 @@ describe("Composer resizable edge", () => {
 
   it("takes its ceiling from tallest, the most the frame may be, and counts a context line in the frame", async () => {
     const frameHeight = (view: Awaited<ReturnType<typeof render>>) => view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect().height;
-    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} context={<span>Out until Monday</span>} tallest={(frame) => frame.getBoundingClientRect().height + 3 * line(view.textarea)} onSend={() => {}} />);
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} context={<span>Out until Monday</span>} tallest={(frame) => frame.getBoundingClientRect().height + 3 * line(frame.querySelector("textarea")!)} onSend={() => {}} />);
     const frame = view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!;
     expect(frame.querySelector("[data-ouro-composer-context]")?.textContent).toBe("Out until Monday");
     const before = frameHeight(view);
