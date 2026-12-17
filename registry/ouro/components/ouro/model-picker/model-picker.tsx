@@ -82,7 +82,7 @@ export interface ModelPickerProps {
    * Called when the person chooses a model, with its `value`, the effort it will run at and its context window: each
    * the one chosen so far when the new model offers it, else the new model's default (or its first), or `null` for a
    * model without `efforts` or `contextWindows`. Save them at once.
-   * @claim "Called when the person chooses a model" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort and context window the new model runs at: the one chosen when it offers it, else its default, else its first)
+   * @claim "Called when the person chooses a model" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort and context window chosen so far when the new model offers them) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange no effort for a new model without efforts, and the context window chosen so far when it offers it) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the new model's first effort and context window when it offers neither chosen one and has no default) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange no effort and no context window for a new model without either)
    */
   onValueChange?: ((value: string, effort: string | null, contextWindow: string | null) => void) | undefined;
   /**

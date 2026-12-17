@@ -332,40 +332,39 @@ describe("ModelPicker", () => {
     expect(picked).toHaveBeenCalledWith("gpt-6-mini", null, null);
   });
 
-  it("gives onValueChange the effort and context window the new model runs at: the one chosen when it offers it, else its default, else its first", async () => {
+  /** Models whose efforts and context windows differ, for what onValueChange gives as each is chosen with low and 64K kept. */
+  const runsAt: ModelPickerModels = [
+    { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
+    { value: "b", name: "B", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"], defaultContextWindow: "64K" },
+    { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
+    { value: "d", name: "D" },
+    { value: "e", name: "E", contextWindows: ["8K", "64K"] },
+  ];
+  /** Chooses `next` from the model `from`, with low and 64K kept, and returns what onValueChange was given. */
+  const chooseKeepingLow64K = async (from: string, next: RegExp) => {
     const picked = vi.fn();
-    const both: ModelPickerModels = [
-      { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
-      { value: "b", name: "B", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"], defaultContextWindow: "64K" },
-      { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
-      { value: "d", name: "D" },
-      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
-    ];
-    const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
+    const { trigger } = await render(<Kept models={runsAt} start={from} effort="low" contextWindow="64K" onPick={picked} />);
     await open(trigger());
     await openRow("model");
-    await userEvent.click(option(/^B/).element());
+    await userEvent.click(option(next).element());
     await closed();
-    expect(picked).toHaveBeenLastCalledWith("b", "low", "64K");
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^E/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("e", null, "64K");
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^B/).element());
-    await closed();
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^C/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^D/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("d", null, null);
+    return picked.mock.lastCall;
+  };
+
+  it("gives onValueChange the effort and context window chosen so far when the new model offers them", async () => {
+    expect(await chooseKeepingLow64K("a", /^B/)).toEqual(["b", "low", "64K"]);
+  });
+
+  it("gives onValueChange no effort for a new model without efforts, and the context window chosen so far when it offers it", async () => {
+    expect(await chooseKeepingLow64K("b", /^E/)).toEqual(["e", null, "64K"]);
+  });
+
+  it("gives onValueChange the new model's first effort and context window when it offers neither chosen one and has no default", async () => {
+    expect(await chooseKeepingLow64K("b", /^C/)).toEqual(["c", "medium", "1M"]);
+  });
+
+  it("gives onValueChange no effort and no context window for a new model without either", async () => {
+    expect(await chooseKeepingLow64K("c", /^D/)).toEqual(["d", null, null]);
   });
 
   it("starts a model's effort and context window at its defaults, else its first", async () => {
