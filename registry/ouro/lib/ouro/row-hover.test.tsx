@@ -210,6 +210,8 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
     // A key press makes the next focus a keyboard one.
     await userEvent.keyboard("{Shift}");
+    expect(layers()).toHaveLength(0);
+    await act(async () => row("r1").blur());
     await act(async () => row("r1").focus());
     expect(layerIn("r1")).not.toBeNull();
     expect(probe.hover.via).toBe("focus");
@@ -563,6 +565,41 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
     await key(row("r0").querySelector("input")!, { key: "ArrowRight" });
     expect(layers()).toHaveLength(0);
+  });
+
+  it("a modifier key or a shortcut on a focused row shows nothing, and a plain key still does", async () => {
+    await render(<List count={2} />);
+    await act(async () => row("r0").focus());
+    for (const init of [{ key: "Meta" }, { key: "Control" }, { key: "Alt" }, { key: "Shift" }, { key: "e", metaKey: true }, { key: "e", ctrlKey: true }, { key: "e", altKey: true }]) {
+      await key(row("r0"), init);
+      expect(layers()).toHaveLength(0);
+    }
+    const taken = new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true });
+    row("r0").addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+    await act(async () => void row("r0").dispatchEvent(taken));
+    expect(layers()).toHaveLength(0);
+    await key(row("r0"), { key: "ArrowRight" });
+    expect(layerIn("r0")).not.toBeNull();
+    // A layer shown by a key is owned by focus, so leaving the list hides it.
+    await act(async () => row("r0").blur());
+    expect(layers()).toHaveLength(0);
+  });
+
+  it("hides on focus leaving the list in a later update, not inside the focus event", async () => {
+    await render(<List count={2} />);
+    await userEvent.keyboard("{Shift}");
+    await act(async () => row("r0").focus());
+    expect(layerIn("r0")).not.toBeNull();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    let during = -1;
+    await act(async () => {
+      list().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
+      during = layers().length;
+    });
+    expect(during).toBe(1);
+    expect(layers()).toHaveLength(0);
+    outside.remove();
   });
 
   it("an Escape landing directly on a row that is not yet shown does not summon it", async () => {

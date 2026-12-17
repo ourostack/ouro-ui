@@ -1,4 +1,4 @@
-export { audit, axeExclude, describeFindings, gateRunOptions, measureTextContrast };
+export { audit, axeExclude, describeFindings, gateRunOptions, keptPassMiss, measureTextContrast };
 export type { GateFinding, Verdict };
 
 import axe from "axe-core";
@@ -208,6 +208,7 @@ async function keepingScroll<T>(work: () => Promise<T>): Promise<T> {
     if (settling.length > 0) {
       await Promise.all(settling);
       await painted();
+      await settleTransitions();
     }
   }
 }
@@ -292,6 +293,35 @@ interface Keeping {
 }
 
 const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot }>();
+const keptPassMisses = new WeakMap<Element, string>();
+
+/**
+ * Why a kept pass was not stored or did not hold for `element` on the latest audit, or undefined when it held.
+ *
+ * @internal
+ */
+function keptPassMiss(element: Element): string | undefined {
+  return keptPassMisses.get(element);
+}
+
+// A compact summary of what differed between two paint snapshots, for diagnostics when a kept pass misses.
+function describeSnapshotDiff(before: PaintSnapshot, after: PaintSnapshot): string {
+  if (before.page !== after.page) return `page (${before.page} -> ${after.page})`;
+  const notes: string[] = [];
+  for (const element of new Set([...before.elements.keys(), ...after.elements.keys()])) {
+    const was = before.elements.get(element);
+    const is = after.elements.get(element);
+    if (!was || !is) notes.push(`${describe(element)}: ${!was ? "added" : "removed"}`);
+    else if (was.boxed !== is.boxed) notes.push(`${describe(element)}: boxed ${was.boxed}->${is.boxed}`);
+    else if (was.pseudo !== is.pseudo) notes.push(`${describe(element)}: pseudo`);
+    else {
+      const parts = changedParts(was, is);
+      if (parts.length > 0) notes.push(`${describe(element)}: ${parts.slice(0, 4).join(", ")}`);
+    }
+    if (notes.length >= 4) break;
+  }
+  return notes.length > 0 ? notes.join("; ") : "unknown";
+}
 
 // The computed properties that paint nothing, so the snapshot leaves them out. Every other computed property is read, so
 // a property the browser adds later is read too.
@@ -734,10 +764,26 @@ function reaches(reach: Reached[], element: Element, snapshot: PaintSnapshot): b
 // Whether a pass kept for this text still holds on the page now: see the note above Paint.
 function stillPasses(element: Element, required: number, kept: Keeping): boolean {
   const pass = keptPasses.get(element);
-  if (!pass || pass.required !== required || closestAcross(element, "[data-base-ui-portal]") !== null) return false;
+  if (!pass) {
+    if (!keptPassMisses.has(element)) keptPassMisses.set(element, "stillPasses: no kept pass stored");
+    return false;
+  }
+  if (pass.required !== required || closestAcross(element, "[data-base-ui-portal]") !== null) {
+    keptPassMisses.set(element, pass.required !== required ? `stillPasses: required ${pass.required}->${required}` : "stillPasses: inside portal");
+    return false;
+  }
   if (!kept.changes.has(pass.paint)) kept.changes.set(pass.paint, changedReach(pass.paint, kept.before!));
   const reach = kept.changes.get(pass.paint)!;
-  return reach !== null && !reaches(reach, element, kept.before!);
+  if (reach === null) {
+    keptPassMisses.set(element, `stillPasses: whole-page change (${describeSnapshotDiff(pass.paint, kept.before!)})`);
+    return false;
+  }
+  if (reaches(reach, element, kept.before!)) {
+    keptPassMisses.set(element, `stillPasses: change reached ${describe(element)} (${describeSnapshotDiff(pass.paint, kept.before!)})`);
+    return false;
+  }
+  keptPassMisses.delete(element);
+  return true;
 }
 
 // Keeps an audit's passes whose texts nothing changed around while they were measured.
@@ -745,8 +791,20 @@ function keepPasses(kept: Keeping): void {
   if (!kept.before || kept.passed.length === 0) return;
   const after = paintSnapshot(kept.passed.map(({ element }) => element));
   const reach = changedReach(kept.before, after);
-  if (reach === null) return;
-  for (const { element, required } of kept.passed) if (element.isConnected && !reaches(reach, element, after)) keptPasses.set(element, { required, paint: after });
+  if (reach === null) {
+    const reason = `keepPasses: whole-page change (${describeSnapshotDiff(kept.before, after)})`;
+    for (const { element } of kept.passed) keptPassMisses.set(element, reason);
+    return;
+  }
+  for (const { element, required } of kept.passed) {
+    if (!element.isConnected) continue;
+    if (reaches(reach, element, after)) {
+      keptPassMisses.set(element, `keepPasses: change reached ${describe(element)} (${describeSnapshotDiff(kept.before, after)})`);
+      continue;
+    }
+    keptPassMisses.delete(element);
+    keptPasses.set(element, { required, paint: after });
+  }
 }
 
 // Whether an open popup's layer (a Base UI portal exposed to assistive technology) shows anything.
@@ -1317,6 +1375,21 @@ function paintedOpacity(element: Element): number {
 // and a test that scans as soon as its render returns would otherwise see the page before it. The
 // reports come after the frame's animation callbacks, so the second frame is the first after them.
 async function painted(): Promise<void> {
+  // Pending web fonts move text and bump the loaded-font count in paintSnapshot once they settle.
+  const ready = document.fonts?.ready;
+  if (ready) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        ready.catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 2000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 

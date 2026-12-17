@@ -120,6 +120,16 @@ describe("Composer frame focus ring", () => {
   });
 });
 
+describe("Composer frame focus rules", () => {
+  it("leaves the frame out of the rules that look for a focused input as its child or grandchild, which its text box never is", async () => {
+    for (const format of ["plain", "rich"] as const) {
+      const { frame } = await render(undefined, false, format);
+      expect(frame.querySelector(":scope > :is(input, textarea), :scope > * > :is(input, textarea)"), format).toBeNull();
+    }
+    expect(pageCss()).not.toMatch(/:is\([^)]*\[data-ouro-composer-frame\][^)]*\)[^,{]*:has\(> (?:\* > )?:is\(input, textarea\):focus-visible\)/);
+  });
+});
+
 describe("Composer shortcuts", () => {
   it("do not look up the platform while a plain key is typed, only for a key held with Meta or Control", async () => {
     const { box } = await render();

@@ -18,6 +18,7 @@ expectTypeOf<{
   showSendLabel: true;
   sending: true;
   sendingLabel: "Posting";
+  sendWhileSending: true;
   sendDisabledReason: "Sending is off";
   disabled: false;
   attachments: null;

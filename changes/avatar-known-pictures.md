@@ -1,0 +1,1 @@
+- Fixed: `Avatar` keeps mounted and recently known-loaded image URLs settled past `READY_PICTURES` LRU eviction (with `<img>` `onError` fallback and `trimReadyPictures` cleanup), avoiding initials flashes and detached `Image` probe thrash while keeping detached image retention bounded.

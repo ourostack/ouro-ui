@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { Profiler, useState, type ReactElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1776,6 +1776,84 @@ describe("Command opened by a key", () => {
     await userEvent.keyboard("k");
     await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(document.activeElement).toBe(page);
+  });
+});
+
+describe("Command opened as it mounts", () => {
+  const mount = (open: boolean, recents?: CommandProps["recents"]) => (
+    <Command title="Command palette" items={entries()} open={open} onOpenChange={() => {}} keepMounted {...(recents ? { recents } : {})} />
+  );
+
+  it("keeps a palette that mounted open mounted as it closes in the same task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(mount(true)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+  });
+
+  it("keeps a palette that mounted closed and opened before its transition committed mounted as it closes in the same task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBe(0);
+    flushSync(() => root.render(mount(true)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+  });
+
+  it("opens with recents while its first transition is pending, without rendering again and again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const recents = [{ label: "Pie", onSelect: () => {} }];
+    let renders = 0;
+    const counted = (open: boolean) => (
+      <Profiler id="command" onRender={() => void renders++}>
+        {mount(open, recents)}
+      </Profiler>
+    );
+    root.render(counted(false));
+    flushSync(() => root.render(counted(true)));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelectorAll('[data-ouro-part="recent"]').length).toBe(1);
+    // Each ref that detached and attached again each render drew the palette a further time.
+    expect(renders).toBeLessThan(8);
+  });
+
+  it.each(["dialog", "sheet"])("does not throw if the %s palette unmounts before Base UI's focus microtask runs", async (presentation) => {
+    await loadSheet();
+    await page.viewport(presentation === "sheet" ? 390 : 1280, 800);
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const failures: unknown[] = [];
+    const catcher = (event: PromiseRejectionEvent | ErrorEvent) => void failures.push(event);
+    window.addEventListener("error", catcher);
+    window.addEventListener("unhandledrejection", catcher);
+    try {
+      flushSync(() => root.render(mount(false)));
+      flushSync(() => root.render(mount(true)));
+      flushSync(() => root.unmount());
+      roots.pop();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      window.removeEventListener("error", catcher);
+      window.removeEventListener("unhandledrejection", catcher);
+    }
+    expect(failures).toEqual([]);
   });
 });
 
