@@ -940,6 +940,8 @@ describe("Toolbar overflow", () => {
     let delivering = false;
     const opens = new ResizeObserver(() => void (delivering = host.offsetHeight > 0));
     opens.observe(host);
+    // No font event measures the row again: only the observer's report of the row shown can fit it.
+    const fonts = vi.spyOn(document.fonts, "addEventListener").mockImplementation(() => {});
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />));
@@ -957,6 +959,7 @@ describe("Toolbar overflow", () => {
       await expect.poll(() => bar.querySelector(":scope > [data-ouro-toolbar-more]")).not.toBeNull();
       expect(drawnInReport, "More drawn inside the observer's delivery").not.toContain(true);
     } finally {
+      fonts.mockRestore();
       watch.disconnect();
       opens.disconnect();
       closes.disconnect();
