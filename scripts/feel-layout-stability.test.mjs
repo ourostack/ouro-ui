@@ -609,6 +609,50 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "fade read as gone mid-way, then read back on that same fade's own last frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 497;
+           await frames(3);
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "fade read as gone mid-way, then back under a new fade that was not the one running",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.cancel();
+           const b = cap.animate(kf, { duration: 500, fill: "both" });
+           b.playbackRate = 0.001; b.currentTime = 497;
+           await frames(3);
+           b.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "fade read as gone mid-way, then back while that fade is still far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 300;
+           await frames(3);
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
