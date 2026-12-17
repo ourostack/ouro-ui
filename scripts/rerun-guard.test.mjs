@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { alreadyFiled, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, verdict } from "./rerun-guard.mjs";
+import { alreadyFiled, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, RELEASE_RESERVE, ReserveYieldError, sinceFor, verdict } from "./rerun-guard.mjs";
 
 test("mentionsRun finds the bare run id word-bounded, and inside its run URL, but not a longer number that contains it", () => {
   assert.ok(mentionsRun("run 45207607524 on b43be0ac8", "45207607524"));
@@ -81,4 +81,44 @@ test("readComments pages through every comment, and postComment sends the body a
   assert.deepEqual(JSON.parse(sent.body), { body: "hello" });
 
   await assert.rejects(postComment({ fetch: async () => ({ ok: false, status: 403, text: async () => "no" }), repository: "o/r", token: "t", issue: ISSUE_NUMBER, body: "x" }), /403/);
+});
+
+test("readComments narrows to the run's lifetime with since= and yields before exhausting the Release API reserve (#5189)", async () => {
+  assert.equal(sinceFor("2026-12-16T12:00:00Z"), "2026-12-16T11:55:00Z");
+  assert.equal(sinceFor(""), undefined);
+  assert.equal(sinceFor("not-a-date"), undefined);
+
+  const seen = [];
+  const bodies = await readComments({
+    fetch: async (url) => {
+      seen.push(url);
+      return { ok: true, headers: new Map([["x-ratelimit-remaining", "800"]]), json: async () => [{ body: "recent" }] };
+    },
+    repository: "o/r",
+    token: "t",
+    issue: ISSUE_NUMBER,
+    since: sinceFor("2026-12-16T12:00:00Z"),
+  });
+  assert.deepEqual(bodies, ["recent"]);
+  assert.equal(new URL(seen[0]).searchParams.get("since"), "2026-12-16T11:55:00Z");
+
+  // Stops before fetching page 2 when remaining core calls drop below RELEASE_RESERVE.
+  let pages = 0;
+  await assert.rejects(
+    readComments({
+      fetch: async () => {
+        pages += 1;
+        return {
+          ok: true,
+          headers: new Map([["x-ratelimit-remaining", String(RELEASE_RESERVE - 1)]]),
+          json: async () => Array.from({ length: 100 }, (_, i) => ({ body: `c${i}` })),
+        };
+      },
+      repository: "o/r",
+      token: "t",
+      issue: ISSUE_NUMBER,
+    }),
+    ReserveYieldError,
+  );
+  assert.equal(pages, 1);
 });

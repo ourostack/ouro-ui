@@ -696,6 +696,18 @@ export function slowRunnerMessage(label: string, reads: readonly number[], found
   return `infrastructure: runner too slow to judge: ${probe}; ${foundBy === undefined ? missed : `found on "${foundBy}"; ${missed}`}`;
 }
 
+/**
+ * The infrastructure message for a one-off timing (a page's first open, which has no presses of its own to judge or
+ * re-measure) that misses its fixed ceiling on a runner the probe read past the cap (pastCap), or undefined when the
+ * timing is within its ceiling or the runner was not past the cap. The ceiling is the same on every runner: a miss on a
+ * runner within the cap fails as it always has, and only a miss the runner's slowness can explain becomes the verdict
+ * that the latency retry measures again (scripts/latency-retry.mjs, ourostack/ouro-ui#6607).
+ */
+export function oneOffSlowRunner(label: string, ms: number, ceiling: number, probe: readonly number[]): string | undefined {
+  if (ms <= ceiling || probe.length === 0 || !pastCap(probe)) return undefined;
+  return `${slowRunnerMessage(label, [median(probe)])} (${ms} ms against ${ceiling} ms)`;
+}
+
 /** Whether a control's samples meet its bounds at a factor, as expectWithinBudget holds them. */
 function withinBudget(samples: readonly number[], baseline: number, factor: number): boolean {
   const { p95, median } = summarise(samples, baseline, factor);

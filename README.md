@@ -546,6 +546,7 @@ Components:
 `field`,
 `fieldset`,
 `file-field`,
+`fluid-surface`,
 `form`,
 `freshness`,
 `heading`,
@@ -683,7 +684,7 @@ Page patterns, whole pages an app installs into its own components folder and ch
 `list-detail-page`,
 `settings-page`.
 
-Guardrails, optional: `ouro-census`, which holds the pages and states your journeys list to a baseline of their visible controls, `ouro-source-rules`, which finds the controls your source still builds by hand, `ouro-check`, which finds what looks broken in your built pages, from a phone to a wide desktop, `ouro-images`, which writes your pictures at the widths a srcset needs, and `ouro-feel-probe`, Ouro Feel's probe, which measures how a list feels under real input ([Guardrails guide](https://ui.ouroboros.bot/docs/guardrails/)).
+Guardrails, optional: `ouro-census`, which holds the pages and states your journeys list to a baseline of their visible controls, `ouro-source-rules`, which finds the controls your source still builds by hand, `ouro-check`, which finds what looks broken in your built pages, from a phone to a wide desktop, `ouro-images`, which writes your pictures at the widths a srcset needs, `ouro-feel-probe`, Ouro Feel's probe, which measures how a list feels under real input, and `ouro-feel-judge` and `ouro-feel-limits`, which hold those measures to Ouro Feel's limits ([Guardrails guide](https://ui.ouroboros.bot/docs/guardrails/)).
 
 Helpers, one item per file in `lib/ouro`, each installed with the components that import it (you don't add them by name; `ouro-lib` is all of them, and a helper with tests has a `<name>-tests` item):
 `lib-a2ui-core`,
@@ -713,6 +714,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-fold-posture`,
 `lib-form-answer`,
 `lib-fragment-focus-script`,
+`lib-glide-timing`,
 `lib-halve`,
 `lib-hero-preload-script`,
 `lib-insert-text`,
@@ -903,7 +905,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 - **AgentPresence** — The person's always-visible sign of which of their agents are listening to something on their behalf, such as a meeting, with Stop one click away. [Docs](docs/AgentPresence.md)
 - **announceUpdated** — Confirms an app update after restart with a small, self-dismissing toast. [Docs](docs/announceUpdated.md)
-- **BuildChip** — A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the build the window runs ("Official 1.2.3", or "branch · sha" with "+ edits" for local changes not yet in any build), and opens a picker of the official build plus the builds serving now so a person can switch to the official build from the trigger. [Docs](docs/BuildChip.md)
+- **BuildChip** — A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the build the window runs ("Official 1.2.3", or a branch name with "+ edits" for local changes not yet in any build), and opens a picker of the official build plus the builds serving now so a person can switch to the official build from the trigger. [Docs](docs/BuildChip.md)
 - **buzz** — Vibrates the device in a short alert pattern, where it can (most Android phones; not iOS or desktops). [Docs](docs/buzz.md)
 - **Celebrate** — A small moment of celebration for something the person finished: confetti bursts from a badge with the message ("List cleared") and screen readers hear the message once. [Docs](docs/Celebrate.md)
 - **chime** — Plays a short alert, three soft tones, for something that just finished: a timer at zero. [Docs](docs/chime.md)
@@ -951,6 +953,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Cover** — A thing's cover: its picture, or, without one, the first letter of its title in the theme's heading font on a solid tint of the muted color toward the primary. [Docs](docs/Cover.md)
 - **DescriptionList** — One thing's details as pairs of a term and its value: a recipe's prep time and servings, an order's date and total, an account's email. [Docs](docs/DescriptionList.md)
 - **Empty** — What a list, search or page shows when it has nothing in it: an icon, a title that says what is empty, a sentence on what to do, and the action that does it. [Docs](docs/Empty.md)
+- **FluidSurface** — Runs an Ouro Fluid program, a surface's behaviour as data, and draws it with Ouro HX: its views, the state it keeps, and its own controls (the next step, a peek at another view and back, filtering, picking and drilling in) come from the program, which core checks against your catalog and lowers to the composed tree, so a new program or a patch to one takes effect at once, without a release. [Docs](docs/FluidSurface.md)
 - **Lightbox** — Thumbnails that open a full-screen image viewer. [Docs](docs/Lightbox.md)
 - **LiveCaptions** — A caption band for a live call or video: what people are saying, as they say it. [Docs](docs/LiveCaptions.md)
 - **markPicturesReady** — Marks pictures the app has already loaded and decoded as ready, so an `Avatar` with the same `src` draws the picture on its first frame instead of its initials. [Docs](docs/markPicturesReady.md)

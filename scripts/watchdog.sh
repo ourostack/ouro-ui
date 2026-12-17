@@ -5,6 +5,7 @@
 # test names the run last printed. Then it kills the command's process group and exits 124.
 set -u -o pipefail
 limit="$1"; report="$2"; shift 2
+export OURO_WATCHDOG_SECONDS="$limit"
 mkdir -p "$(dirname "$report")"
 log="$(mktemp)"
 set -m
@@ -42,7 +43,7 @@ job=$!
       echo "pid $pid ticks +$((ticks - ${before:-$ticks})): $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-120)"
     done
     echo "== last test started (the stalled one is the last name below) =="
-    grep -aE '(✓|✗|×|stderr \|) .*test' "$log" | tail -n 3
+    awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); print }' "$log" | grep -aE '((✓|✗|×|stderr \|).*test|\.(test|spec)\.(tsx?|mts|mjs))' | tail -n 3
     echo "== last 60 lines of the run's output (the running test names) =="
     tail -n 60 "$log"
   } > "$report" 2>&1

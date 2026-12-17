@@ -668,6 +668,58 @@ describe("TimeGrid", () => {
     }
   });
 
+  it("reads the text size and the shortest hour once while the grid is resized, and again when the text size changes", async () => {
+    const { host, grid } = await render({ events: [standup], className: "h-full" });
+    host.style.height = "400px";
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const stacks: string[] = [];
+    const original = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if ((element === grid || element === document.documentElement) && !new Error().stack!.includes("scroll-thumb")) stacks.push("read");
+      return original(element, pseudo);
+    });
+    const roots = () => stacks.length;
+    const settle = async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    };
+    host.style.height = "500px";
+    await settle();
+    const first = roots();
+    host.style.height = "600px";
+    await settle();
+    host.style.height = "700px";
+    await settle();
+    expect(roots()).toBe(first);
+    const hour = () => grid.style.getPropertyValue("--ouro-time-grid-fill");
+    const before = hour();
+    document.documentElement.style.fontSize = "24px";
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("font-size");
+      document.documentElement.removeAttribute("data-density");
+      document.documentElement.classList.remove("ouro-test-density");
+      grid.style.removeProperty("--ouro-time-grid-min-hour");
+    });
+    host.style.height = "800px";
+    await settle();
+    const afterFont = roots();
+    expect(afterFont).toBeGreaterThan(first);
+    expect(hour()).not.toBe(before);
+    document.documentElement.setAttribute("data-density", "compact");
+    host.style.height = "820px";
+    await settle();
+    const afterDensity = roots();
+    expect(afterDensity).toBeGreaterThan(afterFont);
+    document.documentElement.classList.add("ouro-test-density");
+    host.style.height = "840px";
+    await settle();
+    const afterClass = roots();
+    expect(afterClass).toBeGreaterThan(afterDensity);
+    grid.style.setProperty("--ouro-time-grid-min-hour", "5rem");
+    host.style.height = "860px";
+    await settle();
+    expect(roots()).toBeGreaterThan(afterClass);
+  });
+
   async function placedBoxes(events: TimeGridEvent[], width: string) {
     await render({ view: "day", events }, (grid) => <div style={{ width }}>{grid}</div>);
     const items = () => events.map((event) => titled(event.title).closest("li")!);
@@ -2619,6 +2671,23 @@ describe("TimeGrid", () => {
     expect(hours).toContain("10 AM");
   });
 
+  it("hides an hour only where the now label would cover it at the hour drawn", async () => {
+    const read = (grid: HTMLElement) => [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    // At 5 rem/hour, 1 rem is 12 minutes: 8:41 (19 min before 9 AM) keeps 9 AM, while 8:48 (12 min) hides it.
+    const { grid, rerender } = await render({ view: "day", now: at(12, "08:41"), hourHeight: 5 });
+    expect(read(grid)).toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:48"), hourHeight: 5 });
+    expect(read(grid)).not.toContain("9 AM");
+    // A non-positive hourHeight falls back to the default 3 rem/hour (20 min window), hiding 9 AM at 8:41 while keeping 8 AM.
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: 0 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: -1 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+  });
+
   it("lays its header, row of whole days and body out in one column per day after the hours", async () => {
     const { grid } = await render({ events: everyDay });
     const tracks = (element: Element) => getComputedStyle(element).gridTemplateColumns.split(" ").length;
@@ -2760,7 +2829,7 @@ describe("TimeGrid", () => {
     }
   });
 
-  it("opens scrolled in the commit that mounts it, so no painted frame shows the top first", () => {
+  it("opens scrolled in the commit's microtask, before any frame paints", async () => {
     const host = document.createElement("div");
     host.style.cssText = "width: 1000px; height: 400px";
     document.body.append(host);
@@ -2771,7 +2840,120 @@ describe("TimeGrid", () => {
     });
     // The resize observer's report has not run yet: a frame drawn now is the first frame.
     flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" workingHours={{ start: 9, end: 17 }} events={[{ id: "a", title: "Standup", start: at(12, "10:00"), end: at(12, "10:30") }]} />));
+    await Promise.resolve();
     expect(host.querySelector<HTMLElement>("[data-scroll-viewport]")!.scrollTop).toBeGreaterThan(100);
+  });
+
+  const writesOf = (viewport: HTMLElement) => {
+    const writes: number[] = [];
+    let value = viewport.scrollTop;
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => value,
+      set: (next: number) => {
+        writes.push(next);
+        value = next;
+      },
+    });
+    return writes;
+  };
+
+  it("makes no scroll write when it unmounts before the commit's microtask runs", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 1000px; height: 400px";
+    document.body.append(host);
+    onTestFinished(() => host.remove());
+    const root = createRoot(host);
+    flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" workingHours={{ start: 9, end: 17 }} events={[]} />));
+    const viewport = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const writes = writesOf(viewport);
+    flushSync(() => root.unmount());
+    await Promise.resolve();
+    expect(writes).toEqual([]);
+  });
+
+  // The resize observer is held, so only the commit can open the grid; scrollTop writes are counted.
+  const holdObserver = (onTestFinished_: typeof onTestFinished) => {
+    const Real = globalThis.ResizeObserver;
+    class Held implements ResizeObserver {
+      static all: Held[] = [];
+      constructor(private callback: ResizeObserverCallback) {
+        Held.all.push(this);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      fire() {
+        this.callback([], this);
+      }
+    }
+    globalThis.ResizeObserver = Held;
+    onTestFinished_(() => {
+      globalThis.ResizeObserver = Real;
+    });
+    return Held;
+  };
+
+  it("opens an empty day scrolled in its commit, with the resize observer held past painted frames", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 1000px; height: 400px";
+    document.body.append(host);
+    const root = createRoot(host);
+    holdObserver(onTestFinished);
+    onTestFinished(() => {
+      root.unmount();
+      host.remove();
+    });
+    flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="day" workingHours={{ start: 9, end: 17 }} events={[]} />));
+    for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(host.querySelector<HTMLElement>("[data-scroll-viewport]")!.scrollTop).toBeGreaterThan(100);
+  });
+
+  it("writes no scroll under an inert ancestor, and exactly one once it is shown", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 1000px; height: 400px";
+    host.inert = true;
+    document.body.append(host);
+    const root = createRoot(host);
+    onTestFinished(() => {
+      root.unmount();
+      host.remove();
+    });
+    flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="day" workingHours={{ start: 9, end: 17 }} events={[]} />));
+    const viewport = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const writes = writesOf(viewport);
+    for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(writes).toEqual([]);
+    host.inert = false;
+    await expect.poll(() => writes.length).toBe(1);
+    // Once opened, both the inert observer and the resize observer are disconnected, so later inert toggles and resizes write nothing.
+    host.inert = true;
+    await Promise.resolve();
+    host.inert = false;
+    await Promise.resolve();
+    host.style.width = "800px";
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(writes).toHaveLength(1);
+    expect(viewport.scrollTop).toBeGreaterThan(100);
+  });
+
+  it("writes no scroll while its body has no height, and one once it is sized", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 1000px; height: 400px; display: none";
+    document.body.append(host);
+    const root = createRoot(host);
+    onTestFinished(() => {
+      root.unmount();
+      host.remove();
+    });
+    flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="day" workingHours={{ start: 9, end: 17 }} events={[]} />));
+    const viewport = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const writes = writesOf(viewport);
+    for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(writes).toEqual([]);
+    host.style.display = "";
+    await expect.poll(() => writes.length).toBe(1);
+    expect(viewport.scrollTop).toBeGreaterThan(100);
   });
 
   it("opens before the earlier of the working day's start and the week's first event, not at now", async () => {
@@ -3324,6 +3506,35 @@ describe("TimeGrid plain event hover", () => {
   });
 });
 
+describe("TimeGrid plain event press", () => {
+  it("fills a pressed free or tentative event with --ouro-time-grid-event-active-bg, and with the accent colour where the theme sets none", async () => {
+    const { host, grid } = await render({
+      view: "day",
+      events: [
+        { id: "lunch", title: "Lunch", start: at(12, "12:00"), end: at(12, "13:00"), status: "free" },
+        { id: "pairing", title: "Pairing", start: at(12, "14:00"), end: at(12, "15:00"), status: "tentative" },
+      ],
+    });
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--accent)";
+    grid.append(probe);
+    const accent = getComputedStyle(probe).backgroundColor;
+    const expectPressed = async (title: string, color: string) => {
+      await commands.pointerPress({ selector: `[aria-label^="${title}, "]`, action: "down" });
+      try {
+        await expect.poll(() => titled(title).matches(":active")).toBe(true);
+        await expect.poll(() => getComputedStyle(titled(title)).backgroundColor).toBe(color);
+      } finally {
+        await commands.pointerPress({ action: "up" });
+      }
+    };
+    for (const title of ["Lunch", "Pairing"]) await expectPressed(title, accent);
+
+    host.style.setProperty("--ouro-time-grid-event-active-bg", "rgb(12, 34, 56)");
+    for (const title of ["Lunch", "Pairing"]) await expectPressed(title, "rgb(12, 34, 56)");
+  });
+});
+
 describe("TimeGrid background events", () => {
   const hands: TimeGridEvent = { id: "hands", title: "All hands", start: at(12, "10:00"), end: at(12, "11:00"), tone: "success", description: "412 people" };
   const review: TimeGridEvent = { id: "review", title: "Budget review", start: at(12, "10:30"), end: at(12, "11:30") };
@@ -3799,7 +4010,7 @@ describe("TimeGrid mount reads", () => {
     expect(host.querySelector<HTMLElement>("[data-ouro-event-key] > span > span[style]")?.style.getPropertyValue("--ouro-lines")).toBe("2");
   });
 
-  it("forces no layout while it mounts, then scrolls and fills its room", async () => {
+  it("fills its room after it mounts", async () => {
     const host = document.createElement("div");
     host.style.cssText = "height: 400px; display: flex; flex-direction: column";
     document.body.append(host);
@@ -3808,11 +4019,7 @@ describe("TimeGrid mount reads", () => {
       root.unmount();
       host.remove();
     });
-    const watch = watchLayoutReads();
     flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" events={[]} />));
-    watch.stop();
-    // the development theme check reads the root once per page; it is not the grid's
-    expect(watch.reads.filter((read) => read.target !== document.documentElement)).toEqual([]);
     const grid = host.querySelector<HTMLElement>("[data-ouro='time-grid']")!;
     await expect.poll(() => grid.style.getPropertyValue("--ouro-time-grid-fill")).not.toBe("");
   });
@@ -4095,6 +4302,31 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(during).toHaveLength(2);
     expect(during[1]! - during[0]!).toBe(0);
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
+  });
+
+  it("skips the synchronous day layout read while mounted inside an inert ancestor, leaving only the observer's", async () => {
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    const readsOf = async (inert: boolean) => {
+      let dayReads = 0;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        if (this.hasAttribute("data-ouro-time-grid-day")) dayReads++;
+        return origRect.call(this);
+      };
+      try {
+        await render(
+          { view: "week", events: [{ id: "a", title: "Standup", start: at(12, "09:00"), end: at(12, "10:00") }], className: "h-[24rem]" },
+          (grid) => <div {...(inert ? { inert: true } : {})} style={{ height: "384px" }}>{grid}</div>,
+        );
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return dayReads;
+      } finally {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      }
+    };
+    const visible = await readsOf(false);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    const hidden = await readsOf(true);
+    expect(hidden).toBeLessThan(visible);
   });
 });
 

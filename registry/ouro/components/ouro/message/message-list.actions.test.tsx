@@ -378,8 +378,8 @@ describe("MessageList actions", () => {
     await render(<Channel count={3} />);
     const buttons = (id: string) => [...barIn(id)!.querySelectorAll<HTMLElement>("button")];
     // From the keyboard: onto the newest message, into its bar and along it, then back out and up to the one before.
-    await act(async () => message("m2").focus());
     await userEvent.keyboard("{Shift>}{Shift}{/Shift}");
+    await act(async () => message("m2").focus());
     await expect.poll(() => barIn("m2")).not.toBeNull();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(buttons("m2")[1]);
