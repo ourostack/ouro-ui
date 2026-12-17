@@ -199,7 +199,7 @@ describe("EmojiPicker on a phone", () => {
       if (index > 0) expect(box.left).toBeGreaterThanOrEqual(controls[index - 1]!.right);
     }
     const selected = panel()!.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!;
-    const selectedRing = selected.querySelector<HTMLElement>('[data-slot="emoji-tone-ring"]') ?? selected;
+    const selectedRing = selected.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-ring"]') ?? selected;
     expect(parseFloat(getComputedStyle(selectedRing).borderLeftWidth)).toBeGreaterThan(0);
     expect(selectedRing.getBoundingClientRect().left - sheet.getBoundingClientRect().left).toBeGreaterThanOrEqual(8);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);

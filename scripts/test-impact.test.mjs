@@ -430,3 +430,91 @@ test("installShards plans one shard for no components and never more than ten", 
   const all = installShards(readdirSync(join(root, components)));
   assert.equal(all.count, 10);
 });
+
+test("a narrow lib/ouro/ helper selects only the components that import it directly or through another lib helper, and its unit test renders no story", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  write("registry/ouro/lib/ouro/narrow-leaf.ts", "export const leaf = 1;\n");
+  write("registry/ouro/lib/ouro/narrow-leaf.test.ts", 'import { leaf } from "./narrow-leaf";\nexport const tested = leaf;\n');
+  write("registry/ouro/lib/ouro/narrow-mid.ts", 'import { leaf } from "./narrow-leaf";\nexport const mid = leaf;\n');
+  write(`${components}/slider/slider.tsx`, 'import { mid } from "@/registry/ouro/lib/ouro/narrow-mid";\nexport const Slider = mid;\n');
+
+  const runtime = testImpact(["registry/ouro/lib/ouro/narrow-leaf.ts"], dir);
+  assert.equal(runtime.full, false, runtime.reasons.join("\n"));
+  assert.deepEqual(runtime.components, ["slider"]);
+  assert.deepEqual(runtime.rendered, ["slider"]);
+  // vitestArgs runs narrow-leaf's own test and measures its coverage through slider.
+  const args = vitestArgs(runtime.components, dir);
+  assert.ok(args.includes("--coverage.include=registry/ouro/lib/ouro/narrow-leaf.ts"), args.join(" "));
+  assert.ok(args.includes("registry/ouro/lib/ouro/narrow-leaf."), args.join(" "));
+
+  const unit = testImpact(["registry/ouro/lib/ouro/narrow-leaf.test.ts"], dir);
+  assert.equal(unit.full, false, unit.reasons.join("\n"));
+  assert.deepEqual(unit.components, ["slider"]);
+  assert.deepEqual(unit.rendered, []);
+
+  const typeOnly = testImpact(["registry/ouro/lib/ouro/narrow-leaf.test-d.ts"], dir);
+  assert.equal(typeOnly.full, false);
+  assert.deepEqual(typeOnly.components, []);
+  assert.deepEqual(typeOnly.rendered, []);
+});
+
+test("universal, broadly imported, unreferenced, test-harness, removed or non-source lib/ouro/ files fail closed to a full run", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  write("registry/ouro/lib/ouro/shared-harness.ts", "export const h = 1;\n");
+  write("test/shared-harness.test.ts", 'import { h } from "@/registry/ouro/lib/ouro/shared-harness";\nexport const u = h;\n');
+  write(`${components}/slider/slider.tsx`, 'import { h } from "@/registry/ouro/lib/ouro/shared-harness";\nexport const Slider = h;\n');
+  write("registry/ouro/lib/ouro/broad.ts", "export const b = 1;\n");
+  // checkbox reaches 5 of 7 folders through checklist/form/radio/toggle (>= 50% fan-out).
+  write(`${components}/checkbox/checkbox.tsx`, 'import { b } from "@/registry/ouro/lib/ouro/broad";\nexport const Checkbox = () => b;\n');
+  write("registry/ouro/lib/ouro/type-tested.ts", "export type T = string;\nexport const x = 1;\n");
+  write("registry/ouro/lib/ouro/type-tested.test.ts", 'import { x } from "./type-tested";\nexport const t = x;\n');
+  write(`${components}/field/field.tsx`, 'import type { T } from "@/registry/ouro/lib/ouro/type-tested";\nexport const Field = (v: T) => v;\n');
+
+  for (const path of [
+    "registry/ouro/lib/ouro/cn.ts",
+    "registry/ouro/lib/ouro/cn.test.ts",
+    "registry/ouro/lib/ouro/tones.ts",
+    "registry/ouro/lib/ouro/toast.ts",
+    "registry/ouro/lib/ouro/shared-harness.ts",
+    "registry/ouro/lib/ouro/broad.ts",
+    "registry/ouro/lib/ouro/type-tested.ts",
+    "registry/ouro/lib/ouro/removed.ts",
+    "registry/ouro/lib/ouro/env.d.ts",
+    "registry/ouro/lib/ouro/testing/act.ts",
+  ]) {
+    assert.equal(testImpact([path], dir).full, true, path);
+  }
+});
+
+test("in this repository, narrow lib/ouro/ helpers like row-hover.ts scope tightly while universal or broad helpers fail closed", () => {
+  const rowHover = testImpact(["registry/ouro/lib/ouro/row-hover.ts"]);
+  assert.equal(rowHover.full, false, rowHover.reasons.join("\n"));
+  assert.ok(rowHover.components.includes("message") && rowHover.rendered.includes("message"));
+  assert.ok(!rowHover.components.includes("slider"));
+
+  const rowHoverTest = testImpact(["registry/ouro/lib/ouro/row-hover.test.tsx"]);
+  assert.equal(rowHoverTest.full, false, rowHoverTest.reasons.join("\n"));
+  assert.ok(rowHoverTest.components.includes("message"));
+  assert.deepEqual(rowHoverTest.rendered, []);
+
+  for (const universal of [
+    "registry/ouro/lib/ouro/cn.ts",
+    "registry/ouro/lib/ouro/dev.ts",
+    "registry/ouro/lib/ouro/ouro-provider.tsx",
+    "registry/ouro/lib/ouro/tones.ts",
+    "registry/ouro/lib/ouro/use-dev-messages.ts",
+    "registry/ouro/lib/ouro/class-name-check.ts",
+    "registry/ouro/lib/ouro/use-media-query.ts",
+    "registry/ouro/lib/ouro/touch-target.tsx",
+  ]) {
+    assert.equal(testImpact([universal]).full, true, universal);
+  }
+});

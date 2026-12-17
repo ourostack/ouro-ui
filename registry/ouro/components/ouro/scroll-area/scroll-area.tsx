@@ -361,6 +361,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
   );
   return (
     <div
+      data-slot="scroll-area"
       {...rest}
       data-ouro="scroll-area"
       className={cn(
@@ -370,6 +371,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
     >
       <div
         ref={viewportRef}
+        data-slot="scroll-area-viewport"
         data-scroll-viewport=""
         // Stryker disable next-line UnaryOperator: the observer sets the real value as soon as it starts, before any read
         tabIndex={-1}
@@ -385,7 +387,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
           viewports[orientation], scrollbar, contain && "overscroll-contain",
         )}
       >
-        <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
+        <div data-slot="scroll-area-content" className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
           {held ? (
             <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow={scrolledUnder ? "overlap" : undefined} data-ouro-allow-why={scrolledUnder ? "scrolls under" : undefined} className="sticky top-0 z-10">
               <ScrollHeaderContext.Provider value={scrolledUnder}>{header}</ScrollHeaderContext.Provider>
@@ -398,6 +400,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
           there only while the viewport has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
       <span
         aria-hidden="true"
+        data-slot="scroll-area-focus-ring"
         data-scroll-focus-ring=""
         className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
       />

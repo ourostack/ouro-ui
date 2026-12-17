@@ -516,6 +516,19 @@ describe("Lightbox fit", () => {
     }
   });
 
+  it("keeps the controls on the picture where CSS has no supports method", async () => {
+    const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+    Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      expect(popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!.style.top).not.toBe("");
+    } finally {
+      Object.defineProperty(CSS, "supports", supports);
+    }
+  });
+
   it("keeps the controls on the picture without CSS anchor positioning", async () => {
     const supports = CSS.supports.bind(CSS);
     vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>

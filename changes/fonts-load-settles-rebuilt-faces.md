@@ -1,0 +1,1 @@
+- Fixed: `loadFonts` loads again when the browser rebuilds its font faces after a stylesheet changes, so a replaced face settles too.

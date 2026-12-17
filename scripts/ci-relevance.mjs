@@ -52,8 +52,23 @@ const quiet = [
 export const targets = {
   installs: {
     name: "the install test",
-    unread: [...quiet, ...unreadBy("installs")],
+    unread: [
+      ...quiet,
+      // The install test never builds or serves the site: only generate.mjs reads site/llms.txt
+      // (to write site/public/llms.txt) and Ouro Current reads site/public/css/ for plain-CSS apps.
+      [/^site\/(?!llms\.txt$|public\/css\/)/, "the site, which the install test does not read"],
+      ...unreadBy("installs"),
+    ],
     readers: [/^scripts\/install-[^/]+\.mjs$/],
+  },
+  "install-current": {
+    name: "the Ouro Current install test",
+    unread: [
+      ...quiet.filter(([pattern]) => pattern.source !== "^\\.agents\\/skills\\/"),
+      [/^site\/(?!llms\.txt$|public\/css\/)/, "the site, which the Ouro Current install test does not read"],
+      ...unreadBy("install-current"),
+    ],
+    readers: [/^scripts\/current\/(?!.*\.test\.mjs$).+\.mjs$/],
   },
   heavy: {
     name: "the heavy tier",
