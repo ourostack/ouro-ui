@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEADLINE_MS, ERRORS, POLL_MS, RESERVE } from "./ci-yield.mjs";
-import { laneWaiting, yieldToLane } from "./sr-yield.mjs";
+import { ERRORS, POLL_MS, RESERVE } from "./ci-yield.mjs";
+import { DEADLINE_MS, laneWaiting, yieldToLane } from "./sr-yield.mjs";
 
 // The yield to main's screen-reader lane (scripts/sr-yield.mjs): that a pull request's lane waits
 // while a macOS job of the lane's runs holds or waits for a runner, starts at the deadline, and fails
@@ -70,6 +70,7 @@ test("the yield waits while main's lane holds a macOS runner, reading once a min
 });
 
 test("the yield starts the lane at the deadline, when the lane still holds a macOS runner", async () => {
+  assert.equal(DEADLINE_MS, 10 * 60_000);
   const busy = { runs: [run(7)], jobs: { 7: [job("queued")] } };
   const { gh } = fakeGh([busy]);
   const { result, waits, logs } = await drive(gh);

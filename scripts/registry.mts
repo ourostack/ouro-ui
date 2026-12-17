@@ -59,7 +59,7 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 const components = readComponents();
 
 /** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
+const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
 
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
@@ -135,15 +135,24 @@ export const testingSetup: Record<string, string> = {
     "",
   ].join("\n"),
   "e2e/ouro-fixtures.ts": [
-    "import { expect, test as base } from \"@playwright/test\";",
+    "import { expect, test as base, type Page } from \"@playwright/test\";",
     "",
     "// Ouro UI's specs (e2e/ouro) take test and expect from this file. It is yours: export your",
     "// own fixtures here to run them with your setup. No Ouro UI item ships or overwrites it.",
-    "// This one attaches each page's performance timeline (long tasks and animation frames, slow input",
-    "// events, layout shifts) to a failed test, beside its trace and screenshot.",
+    "// This one fails a test on any uncaught page error and attaches each page's performance timeline",
+    "// (long tasks and animation frames, slow input events, layout shifts) to a failed test, beside",
+    "// its trace and screenshot.",
     "export const test = base.extend<{ timeline: void }>({",
     "  timeline: [",
     "    async ({ context }, use, testInfo) => {",
+    "      const pageErrors: string[] = [];",
+    "      const watch = (page: Page) => {",
+    "        page.on(\"pageerror\", (error) => {",
+    "          pageErrors.push(error.message || String(error));",
+    "        });",
+    "      };",
+    "      context.on(\"page\", watch);",
+    "      for (const page of context.pages()) watch(page);",
     "      await context.addInitScript(() => {",
     "        const entries: Record<string, unknown>[] = [];",
     "        (window as unknown as { __ouroTimeline: unknown }).__ouroTimeline = entries;",
@@ -158,11 +167,13 @@ export const testingSetup: Record<string, string> = {
     "        }",
     "      });",
     "      await use();",
-    "      if (testInfo.status === testInfo.expectedStatus) return;",
+    "      const failed = testInfo.status !== testInfo.expectedStatus || pageErrors.length > 0;",
+    "      if (!failed) return;",
     "      for (const [index, page] of context.pages().entries()) {",
     "        const entries = await page.evaluate(() => (window as unknown as { __ouroTimeline?: unknown }).__ouroTimeline ?? []).catch(() => []);",
     "        await testInfo.attach(`performance-timeline-${index}.json`, { body: JSON.stringify(entries, null, 1), contentType: \"application/json\" });",
     "      }",
+    "      if (pageErrors.length > 0) throw new Error(`Uncaught page error(s):\\n${pageErrors.join(\"\\n\")}`);",
     "    },",
     "    { auto: true },",
     "  ],",
@@ -382,6 +393,18 @@ const kits = [
     })} It installs scripts/ouro/feel/ouro-feel-probe.js.`,
     docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch or window.ouroFeel.layoutStability from your cases. Docs: ${DOCS_URL}/guardrails.md`,
   },
+  {
+    name: "ouro-feel-judge",
+    title: "Ouro Feel judge",
+    description: "Optional: Ouro Feel's judge, a pure Node script that holds a case's measures to its limits (at most, at least or exactly), fails a measure that is missing or unmeasured with its reason, and leaves a limit for another leg out. It installs scripts/ouro/feel/ouro-feel-judge.ts.",
+    docs: `Ouro Feel's judge is scripts/ouro/feel/ouro-feel-judge.ts. Call judgeCase(measures, limits, leg) for a case's checks and casePasses(checks) for its verdict. The limits come from ouro-feel-limits. Docs: ${DOCS_URL}/guardrails.md`,
+  },
+  {
+    name: "ouro-feel-limits",
+    title: "Ouro Feel limits",
+    description: "Optional: Ouro Feel's limits as data: the list meter's, which cases hold which of them, and the budgets of MessageList, Composer and Picture. It installs scripts/ouro/feel/ouro-feel-limits.json.",
+    docs: `Ouro Feel's limits are scripts/ouro/feel/ouro-feel-limits.json. Read meter for the list meter's limits and components for each component's budget, and hold them with ouro-feel-judge. Docs: ${DOCS_URL}/guardrails.md`,
+  },
 ];
 
 type FileType = "registry:ui" | "registry:component" | "registry:lib" | "registry:file";
@@ -518,6 +541,8 @@ export function itemForFile(path: string): string | null {
   } else if (path.startsWith(imagesDir)) {
     return "ouro-images";
   } else if (path.startsWith(feelDir)) {
+    if (file === "ouro-feel-judge.ts") return "ouro-feel-judge";
+    if (file === "ouro-feel-limits.json") return "ouro-feel-limits";
     return "ouro-feel-probe";
   } else if (path.startsWith(testingDir) || path === `${e2eDir}story.ts`) {
     return "ouro-testing";
