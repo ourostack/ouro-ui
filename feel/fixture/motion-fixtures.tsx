@@ -1017,6 +1017,34 @@ function TooltipGroup() {
 }
 
 /**
+ * Two quick slots in one component root, the first of which leaves for a moment after each press, as a reaction bar's
+ * transient slots do: while only the second is left it is still the second, and each slot's tooltip is named by it.
+ */
+function QuickSlots() {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!gone) return undefined;
+    const timer = setTimeout(() => setGone(false), 400);
+    return () => clearTimeout(timer);
+  }, [gone]);
+  return (
+    <div data-ouro="fixture-slots" style={{ display: "flex", gap: 48, padding: 48 }}>
+      {!gone && <Tooltip content="First slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick" onClick={() => setGone(true)}>First</button></Tooltip>}
+      <Tooltip content="Second slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick">Second</button></Tooltip>
+    </div>
+  );
+}
+
+/** The same root with its first slot never drawn: the one slot left, and its tooltip, are the only things to visit. */
+function QuickSlotAlone() {
+  return (
+    <div data-ouro="fixture-slots" style={{ display: "flex", gap: 48, padding: 48 }}>
+      <Tooltip content="Second slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick">Second</button></Tooltip>
+    </div>
+  );
+}
+
+/**
  * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
  * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
  */
@@ -1928,6 +1956,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
   "feel-reach-fixture/ClosingCatalogue": () => <ClosingChoices count={14} />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
+  "feel-reach-fixture/QuickSlots": QuickSlots,
+  "feel-reach-fixture/QuickSlotAlone": QuickSlotAlone,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/SlowModalEscape": () => <SlowModalEscape stuck={false} />,

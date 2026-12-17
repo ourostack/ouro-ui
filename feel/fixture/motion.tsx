@@ -76,7 +76,10 @@ function counted(element: Element): boolean {
  */
 let named = new WeakMap<Element, { name: string; owner?: WeakRef<Element> }>();
 const holdersOf = new Map<string, WeakRef<Element>>();
+/** The parts a component's root has held more than once, which keep their indexed names when only one is left. */
+let repeated = new WeakMap<Element, Set<string>>();
 function forgetNames(): void {
+  repeated = new WeakMap();
   named = new WeakMap();
   holdersOf.clear();
 }
@@ -197,7 +200,9 @@ function place(element: Element): string {
     // A copy in a panel playing its exit beside the new one does not count.
     const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
       .filter((other) => other === element || !other.closest("[data-ending-style]"));
-    if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
+    const key = `${control}:${part}`;
+    if (same.length > 1) repeated.set(root, (repeated.get(root) ?? new Set()).add(key));
+    if (same.length === 1 && !repeated.get(root)?.has(key)) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
   }
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
@@ -205,7 +210,7 @@ function place(element: Element): string {
     if (owner) {
       ownerDepth++;
       try {
-        return `${place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+        return `${named.get(owner)?.name ?? place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
       } finally {
         ownerDepth--;
       }

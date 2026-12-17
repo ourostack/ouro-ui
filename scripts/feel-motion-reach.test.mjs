@@ -4,7 +4,7 @@ import { sweep } from "./feel-reach-sweep.mjs";
 
 test("the motion sweep exercises three of a catalogue, keeps a control's name through moves and fresh renders, presses again only what stays under the pointer, uncovers and waits for what it can reach, and reports a fresh render's failed play", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep([
-    "Catalogue", "ShortList", "PortalBesideLiveRegion", "Exiting", "SlideIn", "ReopenSlide", "TooltipGroup", "TooltipLate",
+    "Catalogue", "ShortList", "PortalBesideLiveRegion", "Exiting", "SlideIn", "ReopenSlide", "TooltipGroup", "TooltipLate", "QuickSlots", "QuickSlotAlone",
     "PanelSwitch", "OwnedPanels", "UntilFound", "UntilFoundPress", "CoveredOnHover", "ClippedOnHover", "HiddenInRow",
     "ClosedUntilFound", "MountsClosed", "SlidingCatalogue", "PointerlessClose", "GoneUnderCover", "NoFocus", "HoverCovers",
     "HoverReveals", "Chips", "FanOut", "CoveredClear", "PlayFailsAfterward",
@@ -52,6 +52,20 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       assert.deepEqual(late.incomplete, [], run.output);
       assert.equal(Object.keys(late.controls).filter((name) => /⇢div>div:0>div:0$/.test(name)).length, 1, JSON.stringify(late.controls));
       assert.equal(Object.entries(late.controls).find(([name]) => name.endsWith("button:0"))?.[1].hover, 3, JSON.stringify(late.controls));
+      // A slot that leaves for a moment leaves the other still named as the second, and each slot's tooltip keeps the name of
+      // its own slot, so both slots and both tooltips are visited and none is taken for the other.
+      const slots = attempt("QuickSlots", "exercise", motion);
+      assert.deepEqual(slots.incomplete, [], run.output);
+      const slotNames = Object.keys(slots.controls).filter((name) => !name.includes("⇢"));
+      assert.equal(slotNames.length, 2, JSON.stringify(slots.controls));
+      assert.ok(slotNames.every((name) => /quick\]:\d/.test(name)), JSON.stringify(slotNames));
+      assert.equal(Object.keys(slots.controls).filter((name) => name.includes("⇢")).length, 2, JSON.stringify(slots.controls));
+      assert.ok(Object.values(slots.controls).every((counts) => counts.hover >= 1), JSON.stringify(slots.controls));
+      // With one slot truly missing, only the other is reported, with one tooltip: no sibling is credited with its visits.
+      const alone = attempt("QuickSlotAlone", "exercise", motion);
+      assert.deepEqual(alone.incomplete, [], run.output);
+      assert.equal(Object.keys(alone.controls).filter((name) => !name.includes("⇢")).length, 1, JSON.stringify(alone.controls));
+      assert.equal(Object.keys(alone.controls).filter((name) => name.includes("⇢")).length, 1, JSON.stringify(alone.controls));
       // The link of a panel switched to beside the leaving one keeps its name when the sweep opens that panel again, fresh,
       // and its keys are pressed.
       const panels = attempt("PanelSwitch", "exercise", motion);
