@@ -990,6 +990,99 @@ describe("keepFocusClear", () => {
       expect(stateOf(bar).moved).toBe("top");
     });
 
+    it("ignores full-screen fixed overlays in clearance so a sheet backdrop mounting mid-fade never moves the stack off screen (#6615)", async () => {
+      const bar = setup();
+      header({ left: 0, top: 0, width: 390, height: 60 });
+      control("covered", COVERED);
+      await tab("covered");
+      expect(stateOf(bar).fading).toBe(true);
+      // A full-screen sheet backdrop and viewport (fixed inset-0) mount during the fade.
+      header({ left: 0, top: 0, width: 390, height: innerHeight });
+      advance(FADE_MS);
+      expect(stateOf(bar)).toEqual({ moved: "top", collapsed: false, fading: false, edge: "top" });
+      expect(movedTop(bar)).toBe("76px");
+    });
+
+    it("cancels a pending top move when the app moves the viewport to the top or a tall header leaves no room mid-fade (#6615)", async () => {
+      // Case 1: app moves the viewport to the top via CSS during the fade (before markEdge updates data-edge).
+      const bar = setup();
+      control("covered", COVERED);
+      await tab("covered");
+      expect(stateOf(bar).fading).toBe(true);
+      bar.style.top = "16px";
+      bar.style.removeProperty("bottom");
+      advance(FADE_MS);
+      expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+      expect(movedTop(bar)).toBe("");
+
+      // Case 2: data-edge changes to top during the fade while the viewport still sits at the bottom.
+      handle!.release();
+      for (const node of added.splice(0)) node.remove();
+      const barEdge = setup();
+      control("covered", COVERED);
+      await tab("covered");
+      expect(stateOf(barEdge).fading).toBe(true);
+      barEdge.setAttribute("data-edge", "top");
+      advance(FADE_MS);
+      expect(stateOf(barEdge)).toEqual({ moved: null, collapsed: false, fading: false, edge: "top" });
+      expect(movedTop(barEdge)).toBe("");
+      expect(padding()).toBe("");
+
+      // Case 3: a real tall header (< innerHeight) mounts mid-fade so top + height > innerHeight; once removed, later moves still work.
+      handle!.release();
+      for (const node of added.splice(0)) node.remove();
+      const barTall = setup();
+      control("covered", COVERED);
+      control("middle", MIDDLE);
+      await tab("covered");
+      expect(stateOf(barTall).fading).toBe(true);
+      const tall = header({ left: 0, top: 0, width: 390, height: 760 });
+      advance(FADE_MS);
+      expect(stateOf(barTall)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+      expect(movedTop(barTall)).toBe("");
+      // Confirm fading cleared cleanly so a subsequent focus move works once the tall header is gone.
+      tall.remove();
+      await tab("middle");
+      await tab("covered");
+      advance(FADE_MS);
+      expect(stateOf(barTall).moved).toBe("top");
+    });
+
+    it("keeps data-edge top when relaxing a moved stack whose own layout now sits at the top, and bottom when lifted by avoid (#6615)", async () => {
+      const bar = setup();
+      control("covered", COVERED);
+      control("middle", MIDDLE);
+      await tab("covered");
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
+      // App switches Toaster's own layout to top-4 bottom-auto while the stack is moved to top.
+      bar.style.top = "16px";
+      bar.style.removeProperty("bottom");
+      await tab("middle");
+      advance(SETTLE_MS);
+      advance(FADE_MS);
+      expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "top" });
+      expect(movedTop(bar)).toBe("");
+
+      // Exact middle (top === innerHeight / 2) is still bottom, and an inline bottom lift above middle stays bottom.
+      handle!.release();
+      for (const node of added.splice(0)) node.remove();
+      for (const style of [`position: fixed; left: 16px; top: ${innerHeight / 2}px; width: 358px; height: 0;`, "position: fixed; left: 16px; bottom: 500px; width: 358px; height: 0;"]) {
+        const lifted = setup();
+        control("covered", COVERED);
+        control("clear", { left: 100, top: 150, width: 100, height: 30 });
+        await tab("covered");
+        advance(FADE_MS);
+        lifted.style.cssText = style;
+        await tab("clear");
+        advance(SETTLE_MS);
+        advance(FADE_MS);
+        expect(stateOf(lifted)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
+        handle!.release();
+        for (const node of added.splice(0)) node.remove();
+      }
+    });
+
     it("lands a move on the next frame when no fade starts, without waiting for the fallback", async () => {
       const bar = setup();
       bar.style.transition = "none";
