@@ -959,16 +959,14 @@ describe("MessageList windowing", () => {
     now += 10_000;
     await scrollTo(scroller, 3000);
     await heldByScrolling();
-    // Back at the end, turning up, the list follows another new message there, then the wheel's scroll begins, late: the
-    // list's own write left the turn's start, so that scroll is the wheel's, and a message above that grows once the turn's
-    // rest has passed is held by drawing, the scroll position unwritten.
+    // Back at the end, turning up, the list leaves another new message where it is, then the wheel's scroll begins, late: that
+    // scroll is the wheel's, and a message above that grows once the turn's rest has passed is held by drawing, the scroll
+    // position unwritten.
     await scrollTo(scroller, scroller.scrollHeight);
     now += 10_000;
     turn(-20);
-    const followedAgain = scrolled();
     items = [...items, { id: 501, text: "Message 501" }];
     await act(async () => root.render(<Chat items={items} springy={false} />));
-    await followedAgain;
     now += 100;
     const late = scrolled();
     scroller.scrollTop -= 600;

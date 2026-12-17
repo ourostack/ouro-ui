@@ -2160,6 +2160,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const holdRef = useRef<(deferEnd?: boolean) => void>(undefined);
   // Follows the list's end after keepWhole rounds a non-windowed list: set by the effect below.
   const followEndRef = useRef<() => void>(undefined);
+  const clearWheelRef = useRef<() => void>(undefined);
   // Stops the list following its end and holds it where it is: set by the effect below.
   const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
@@ -2190,6 +2191,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const toNewest = () => {
     // Stryker disable next-line BooleanLiteral: the list holds where its end was when last measured, which is where this scrolls it, so it follows there anyway; this covers an end that moved since.
     pinned.current = true;
+    // Stryker disable next-line OptionalChaining: the wheel effect sets this before any control can call it.
+    clearWheelRef.current?.();
     toBottom();
     setShowJump(false);
     syncSizeRef.current!();
@@ -2609,6 +2612,22 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const edge = () => scroller.clientHeight / 4;
     // The end the wheel last turned toward: -1 the top, 1 the bottom, 0 either, before it turns.
     let heading = 0;
+    // Forgets the wheel's turn, once the list scrolls itself to the end, so a turn that has stopped counting cannot read as going on.
+    const clearWheel = () => {
+      heading = 0;
+      // Stryker disable next-line BooleanLiteral: a wheel scroll that is still marked is ended by the next scroll event and does not change where the list goes.
+      wheelScrolling = false;
+      // Stryker disable next-line BooleanLiteral: a wheel that is marked as starting is cleared by the next wheel event or scroll.
+      wheelStarts = false;
+      wheelAt = Number.NEGATIVE_INFINITY;
+      wheelGap = 0;
+      wheelFrame = null;
+    };
+    clearWheelRef.current = clearWheel;
+    // Whether the wheel is turning up and the list is not at its top: a reader leaving the bottom, whose scroll the browser may not have reported yet.
+    // Where the list last scrolled to: a scroll down, to the bottom, is not the wheel's turn up leaving it.
+    let seenTop = readTop(scroller);
+    const wheelingUp = () => heading < 0 && turning();
     // Whether what is carried goes into the scroll position now. Near an end where the content, drawn by what is carried, would
     // leave space with nothing in it, whichever way the wheel turns. Near the end the wheel turns toward, so what is past it is
     // in reach. Not near the other: a wheel turned up from the bottom is near the bottom for its first frames, and a scroll
@@ -2892,7 +2911,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (placed !== null && readTop(scroller) !== placed) placed = null;
       // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
       // Stryker disable next-line all: the guard only keeps a pixel or two of overflow from reading as the end; a list scrolled by the reader or by code leaves its place either way.
-      if (placed === null) pinned.current = Math.abs(end - readTop(scroller)) <= AT_BOTTOM || (pinned.current && farthest() < end - AT_BOTTOM);
+      if (placed === null) pinned.current = !wheelingUp() && (Math.abs(end - readTop(scroller)) <= AT_BOTTOM || (pinned.current && farthest() < end - AT_BOTTOM));
       // A scroll of the list's height or more since the anchors were taken that ended at the top set its own place: nothing is above it to hold. Elsewhere, the held anchors move with what changed above the view, and the correction reads that.
       // Stryker disable next-line EqualityOperator: a scroll of exactly the list's height leaves the held message at the view's edge either way.
       const near = readTop(scroller) > 0 || taken < scroller.clientHeight;
@@ -3057,7 +3076,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line all: the guard only keeps a pixel or two of overflow from reading as the end; a list scrolled by the reader or by code leaves its place either way.
       if (placed !== null && readTop(scroller) !== placed) placed = null;
       // Stryker disable next-line all: the guard only keeps a pixel or two of overflow from reading as the end; a list scrolled by the reader or by code leaves its place either way.
-      if (placed === null) pinned.current = atBottom();
+      const falling = readTop(scroller) > seenTop;
+      seenTop = readTop(scroller);
+      if (falling && atBottom()) clearWheel();
+      if (placed === null) pinned.current = !wheelingUp() && atBottom();
       // What is carried goes into the scroll position before the reader reaches an end, so it never stops them there.
       if (nearEnd()) pay();
       release();
