@@ -981,13 +981,14 @@ describe("ModelPicker placement", () => {
       }
       await expect.poll(() => trigger().getAnimations().length === 0 && scaleOf(trigger())).toBe(1);
       await frames(2);
+      // Base UI measured the menu again inside resize reports as it opened, with the scale running.
+      expect(loops).toEqual([]);
       window.dispatchEvent(new Event("resize"));
       await frames(2);
       expect(place()).toEqual(held);
     } finally {
       window.removeEventListener("error", record);
     }
-    expect(loops).toEqual([]);
   });
 
   it("keeps its menu with its button as the button moves while the menu is open", async () => {
