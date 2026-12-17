@@ -320,13 +320,12 @@ interface SelfCutState {
  */
 function shouldSkipSelfCutFit(
   fromObserver: boolean,
-  dirty: boolean,
   selfCut: SelfCutState | null,
   currentCut: string,
   winH: number,
   boxWidth: number | undefined,
 ): boolean {
-  if (!fromObserver || dirty || !selfCut) return false;
+  if (!fromObserver || !selfCut) return false;
   if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
   return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
 }

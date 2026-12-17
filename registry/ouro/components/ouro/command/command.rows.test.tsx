@@ -105,8 +105,8 @@ describe("Command rows", () => {
     style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
     document.head.append(style);
     try {
-      const rows = Array.from({ length: 3 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
-      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      const rows = Array.from({ length: 1 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 20 }} />} />);
       await userEvent.type(page.getByRole("combobox"), "zzz");
       const box = listbox();
       const parent = box.parentElement!;
@@ -209,6 +209,27 @@ describe("Command rows", () => {
       await expect.poll(() => box.style.maxHeight).not.toBe(first);
     } finally {
       tall.remove();
+    }
+  });
+
+  it("cuts the list to the room the box has left beside what else it holds", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      const beside = [...parent.children].filter((other) => other !== box).reduce((sum, other) => sum + (other as HTMLElement).offsetHeight, 0);
+      expect(beside).toBeGreaterThan(100);
+      expect(parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(400 - beside);
+    } finally {
+      style.remove();
     }
   });
 
@@ -523,19 +544,19 @@ describe("Command fit shortcuts", () => {
   const cut = { cut: "200px", winH: 800, boxWidth: 400 };
 
   it("skips a box report that only answers the cut just written, and fits anything else", () => {
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 400)).toBe(true);
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, undefined)).toBe(true);
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 400.4)).toBe(true);
-    expect(shouldSkipSelfCutFit(false, false, cut, "200px", 800, 400)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, true, cut, "200px", 800, 400)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, false, null, "200px", 800, 400)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, false, cut, "180px", 800, 400)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 700, 400)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 401)).toBe(false);
-    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 399)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, undefined)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400.4)).toBe(true);
+    expect(shouldSkipSelfCutFit(false, cut, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, null, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "180px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 700, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 401)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 399)).toBe(false);
   });
 
   it("skips the overflow reads only for an uncut list with nothing beside it that sits well inside its room", () => {
+    expect(shouldSkipSelfCutFit(true, { cut: "", winH: 900, boxWidth: 100 }, "", 900, 100.5)).toBe(false);
     expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
     expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);

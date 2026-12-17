@@ -1397,7 +1397,6 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
-  const fitDirty = useRef(true);
   const selfCut = useRef<SelfCutState | null>(null);
   // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
   useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
@@ -1416,11 +1415,10 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
         const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
         // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
-        if (shouldSkipSelfCutFit(boxEntry !== undefined, fitDirty.current, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+        if (shouldSkipSelfCutFit(boxEntry !== undefined, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
           selfCut.current = null;
           return;
         }
-        fitDirty.current = false;
         selfCut.current = null;
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
         if (node.hidden || (boxContentH ?? box.clientHeight) === 0) {
@@ -1453,7 +1451,6 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
           const nodeStyle = getComputedStyle(node);
           const nodeMax = nodeStyle.maxHeight.endsWith("px") ? parseFloat(nodeStyle.maxHeight) : Infinity;
           if (canSkipOverflowFit(boxContentH, "", room, nodeMax, hasSibling)) {
-            selfCut.current = boxEntry === undefined ? { cut: "", winH: innerHeight, boxWidth: resolvedBoxWidth } : null;
             settled.current = Math.round(boxContentH!);
             return;
           }
@@ -1503,7 +1500,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
       const onResize = () => {
-        fitDirty.current = true;
+        selfCut.current = null;
         if (typeof ResizeObserver === "undefined") return fit();
         if (afterLayout) return;
         const once: ResizeObserver = new ResizeObserver((entries) => {
@@ -1557,7 +1554,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
     const last = fitted.current;
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
-    fitDirty.current = true;
+    selfCut.current = null;
     const node = list.current!;
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: an empty list with no cut to clear has nothing to fit, so watching it anyway changes no layout.
     if (empty && !node.style.maxHeight) return;
