@@ -104,6 +104,22 @@ test("a sweep that makes fewer hovers, presses, reversals or keys on a gated con
   assert.match(describeDrops(dropsAgainst(stories, report([unopened])))[0], /^- chromium menu\/Items normal exercise: `item#\w+` had 2 hover, now 0, with no skipped or incomplete entry naming it; the attempt left incomplete: trigger: its press went elsewhere and took it away, so the popup it opens was not visited$/);
 });
 
+test("a sweep that ran only some motion preferences owes nothing in the others, and an update from it keeps their counts", () => {
+  const both = report([attempt("chromium", { bar: counts({ hover: 2, click: 1 }) }), attempt("chromium", { bar: counts({ hover: 2, click: 1 }) }, { motion: "reduced" })]);
+  const stories = baselineFrom([both], ["menu"]);
+  assert.deepEqual(Object.keys(stories).sort(), ["menu/Items normal exercise", "menu/Items reduced exercise"]);
+  const normalOnly = { ...report([attempt("chromium", { bar: counts({ hover: 2, click: 1 }) })]), modes: ["normal"] };
+  assert.deepEqual(dropsAgainst(stories, normalOnly), []);
+  // A report that says nothing of its preferences swept both, so a missing reduced attempt is a drop, as before.
+  assert.deepEqual(dropsAgainst(stories, { ...normalOnly, modes: undefined }).map(({ motion, action }) => [motion, action]), [["reduced", "hover"], ["reduced", "click"]]);
+  // A normal attempt that fell short still fails under the narrower sweep.
+  const short = { ...report([attempt("chromium", { bar: counts({ hover: 2 }) })]), modes: ["normal"] };
+  assert.deepEqual(dropsAgainst(stories, short).map(({ motion, action }) => [motion, action]), [["normal", "click"]]);
+  // An update from the narrower sweep keeps the reduced counts it never measured.
+  const { stories: next } = baselineAndEngines([normalOnly], ["menu"], { stories });
+  assert.deepEqual(next["menu/Items reduced exercise"], stories["menu/Items reduced exercise"]);
+});
+
 test("a skipped or incomplete entry excuses a control's drop only when another attempt of the run counted it fully; one incomplete or gone in every attempt, or gone from the run, fails", () => {
   const bar = counts({ hover: 2, click: 3, Tab: 1, Enter: 1 });
   const stories = baselineFrom([report([attempt("chromium", { bar }), attempt("chromium", { bar }, { motion: "reduced" })])], ["menu"]);
@@ -351,6 +367,13 @@ test("an incomplete entry protects only the actions it covers in baselineFrom an
     ]),
   ];
   assert.equal(baselineFrom(generic, ["menu"], committed)[key][id], "2.1.0.1");
+});
+
+test("a control the sweep never visited because it appeared after its last step excuses its drop only when another attempt counted it fully", () => {
+  const stories = baselineFrom([report([attempt("chromium", { row: counts({ click: 1 }) }), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])], ["menu"]);
+  const late = { incomplete: ["row: appeared after the sweep's last step and was never visited"] };
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", {}, { ...late, motion: "reduced" })])).map(({ motion, action }) => `${motion} ${action}`), ["normal click", "reduced click"]);
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, late), attempt("chromium", { row: counts({ click: 1 }) }, { motion: "reduced" })])), []);
 });
 
 test("a skipped or incomplete entry in dropsAgainst excuses only the actions it covers, while one naming no action excuses them all", () => {

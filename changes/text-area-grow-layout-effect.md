@@ -1,0 +1,1 @@
+- Fixed: a `TextArea` with `autoGrow` starts watching its width in the layout phase, so a `flushSync` inside another `ResizeObserver` callback no longer starts it mid-delivery and raises WebKit's "ResizeObserver loop" error.

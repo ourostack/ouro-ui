@@ -105,10 +105,10 @@ const characters = (element: HTMLElement) => {
 };
 /** What an element's event draws of its text. */
 const drawnText = (element: HTMLElement) => characters(element).filter((c) => c.drawn).map((c) => c.char).join("");
-/** The events that cut their text: a character partly drawn, or a line ended in "…". */
+/** The events that cut their text: a character partly drawn, or a line ended in "…" (a narrow card, at most 5.25rem wide, may end an overlong word with one). */
 const cutEvents = () =>
   events()
-    .filter((event) => characters(event).some((c) => c.cut) || [...event.querySelectorAll("*")].some((el) => getComputedStyle(el).textOverflow === "ellipsis" || getComputedStyle(el).webkitLineClamp !== "none"))
+    .filter((event) => characters(event).some((c) => c.cut) || [...event.querySelectorAll("*")].some((el) => (getComputedStyle(el).textOverflow === "ellipsis" && el.getBoundingClientRect().width > 84) || getComputedStyle(el).webkitLineClamp !== "none"))
     .map((event) => event.getAttribute("aria-label"));
 const dayLists = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-time-grid-body] ul[role="list"]')];
 const viewport = () => document.querySelector<HTMLElement>('[data-ouro="time-grid"] [data-scroll-viewport]')!;
@@ -491,6 +491,19 @@ describe("TimeGrid date and layout math", () => {
 });
 
 describe("TimeGrid", () => {
+  it("keeps a timed event's words whole, truncating an overlong word with an ellipsis in a narrow card", async () => {
+    await render({ events: [{ id: "long", title: "Supercalifragilisticexpialidocious", start: at(12, "10:00"), end: at(12, "11:00") }] });
+    const chip = named("Supercalifragilisticexpialidocious");
+    const style = getComputedStyle(chip);
+    expect(style.overflowWrap).toBe("normal");
+    expect(style.wordBreak).toBe("normal");
+    const title = [...chip.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent === "Supercalifragilisticexpialidocious")!;
+    for (let box = title.parentElement; box && box !== chip; box = box.parentElement) {
+      if (box.className.includes("@container/text")) box.style.width = "4rem";
+    }
+    expect(getComputedStyle(title).textOverflow).toBe("ellipsis");
+  });
+
   it("draws a week of days from the locale's first day, each a list named by its date, today marked", async () => {
     const { grid } = await render({ events: everyDay });
     expect(grid.dataset.view).toBe("week");
@@ -1143,6 +1156,25 @@ describe("TimeGrid", () => {
     ]);
   });
 
+  it("speaks new status words after a rerender", async () => {
+    const list = [forum];
+    const { rerender } = await render({ view: "day", events: list, statusLabels: { unanswered: "awaiting your reply" } });
+    await rerender({ view: "day", events: list, statusLabels: { unanswered: "please answer" } });
+    expect(plain(titled(forum.title).getAttribute("aria-label"))).toContain("please answer");
+  });
+
+  it("selects through the newest onEventSelect, from the first render on", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = await render({ view: "day", events: [standup, forum], onEventSelect: first });
+    titled(forum.title).click();
+    expect(first).toHaveBeenCalledTimes(1);
+    await rerender({ view: "day", events: [standup, forum], onEventSelect: second });
+    titled(forum.title).click();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("says an away event is out of office in its name, and draws it in the away colour whatever its tone", async () => {
     await render({ view: "day", events: [{ id: "o", title: "Offsite", start: at(12, "15:00"), end: at(12, "16:00"), status: "away", tone: "success" }, { id: "p", title: "Planning", start: at(12, "17:00"), end: at(12, "18:00"), tone: "success" }] });
     expect(plain(titled("Offsite").getAttribute("aria-label"))).toBe("Offsite, 3:00 – 4:00 PM, Thursday, out of office");
@@ -1725,6 +1757,33 @@ describe("TimeGrid", () => {
     expect(events().filter((element) => element.tabIndex === 0)).toEqual([titled("Standup")]);
     await rerender({ events: [], selectedId: null });
     expect(events()).toEqual([]);
+  });
+
+  it("moves the selection without formatting any event's time again, and keeps the other events' own nodes", async () => {
+    const list = [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }, { ...forum, start: at(12, "14:00"), end: at(12, "15:00") }];
+    const { rerender } = await render({ view: "day", events: list, selectedId: "standup" });
+    const before = events();
+    const original = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, "format")!;
+    const formattedAt: number[] = [];
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get(this: Intl.DateTimeFormat) {
+        const bound: (date?: Date | number) => string = original.get!.call(this);
+        return (date?: Date | number) => {
+          formattedAt.push(new Date(date ?? 0).getTime());
+          return bound(date);
+        };
+      },
+    });
+    try {
+      await rerender({ view: "day", events: list, selectedId: "focus" });
+    } finally {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, "format", original);
+    }
+    const starts = list.flatMap((event) => [new Date(event.start).getTime(), new Date(event.end).getTime()]);
+    expect(formattedAt.filter((time) => starts.includes(time))).toEqual([]);
+    events().forEach((element, index) => expect(element).toBe(before[index]));
+    expect(events().map((element) => element.getAttribute("aria-current"))).toEqual(before.map((element) => (element === titled("Focus time") ? "true" : null)));
   });
 
   it("draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill", async () => {
@@ -4036,5 +4095,17 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(during).toHaveLength(2);
     expect(during[1]! - during[0]!).toBe(0);
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("TimeGrid bottom edge", () => {
+  it("draws a hairline under the scroller while hours are hidden below, and none once the end is reached", async () => {
+    await render();
+    const scroller = viewport();
+    await expect.poll(() => scroller.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(getComputedStyle(scroller).boxShadow).toMatch(/0px -1px 0px 0px inset|inset 0px -1px 0px 0px/);
+    scroller.scrollTop = scroller.scrollHeight;
+    await expect.poll(() => scroller.hasAttribute("data-overflow-y-end")).toBe(false);
+    expect(getComputedStyle(scroller).boxShadow).toBe("none");
   });
 });

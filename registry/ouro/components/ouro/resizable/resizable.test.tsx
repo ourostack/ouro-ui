@@ -4,7 +4,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
+import { Resizable, ResizableGroupFrame, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
+import { cachedSavedText, notifySavedText, sameContent, subscribeSavedText } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -659,6 +660,129 @@ describe("Resizable handle (window splitter)", () => {
     expect(first).not.toHaveBeenCalled();
   });
 
+  it("clears a drag's leftover size property when a new size is set", async () => {
+    const screen = await render(<Editor />);
+    screen.group.style.setProperty("--ouro-split-0", "55");
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("moves a drag through a custom property on the group, with the panels' own sizes unchanged until release", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    try {
+      await commands.drag({ from: [x, y], to: [x + 80, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.group.style.getPropertyValue("--ouro-split-0")).not.toBe("");
+      const split = Number(screen.group.style.getPropertyValue("--ouro-split-0"));
+      expect(split).toBeGreaterThan(40);
+      expect(screen.panels[0]!.style.flexGrow).toBe("var(--ouro-split-0, 30)");
+      expect(handle.getAttribute("aria-valuenow")).toBe(String(Math.round(split)));
+      expect(widths(screen.panels)[0]).toBeGreaterThan(160);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+    await expect.poll(() => screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    expect(screen.panels[0]!.style.flexGrow).not.toBe("var(--ouro-split-0, 30)");
+  });
+
+  it("collapses a panel mid-drag through the panels' own sizes, not the custom property", async () => {
+    const screen = await render(<Closing />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    try {
+      // 30% less 22% is 8%, under half of minSize: the panel closes while the pointer is still down.
+      await commands.drag({ from: [x, y], to: [x - 88, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+      expect(screen.panels[0]!.style.flexGrow).toBe("var(--ouro-split-0, 0)");
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it("opens a panel that closed mid-drag through the panels' own sizes when the same drag brings it back", async () => {
+    const screen = await render(<Closing />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x - 88, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+      // Back where it was grabbed, the panel is at 30% again, over its minSize: it opens while the pointer is still down.
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, clientX: x, clientY: y, pointerId }));
+      });
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(false);
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it("leaves no custom property behind when the browser cancels a drag", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x + 40, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.group.style.getPropertyValue("--ouro-split-0")).not.toBe("");
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId }));
+      });
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+      expect(screen.panels[0]!.style.flexGrow).toBe("var(--ouro-split-0, 30)");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it("moves a drag through the panels' own sizes, not the custom property, once a panel joins the group mid-drag", async () => {
+    const tree = (third: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={30}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor" defaultSize={70}>
+          Editor
+        </ResizablePanel>
+        {third && <ResizablePanel label="Preview">Preview</ResizablePanel>}
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 600 });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x + 20, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.group.style.getPropertyValue("--ouro-split-0")).not.toBe("");
+      await screen.rerender(tree(true));
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, clientX: x + 60, clientY: y, pointerId }));
+      });
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
   it("resizes with the arrow keys, Home, End and Enter", async () => {
     const onLayout = vi.fn();
     const screen = await render(<Editor onLayout={onLayout} />);
@@ -1258,6 +1382,49 @@ describe("Resizable autoSaveId", () => {
     expect(JSON.parse(localStorage.getItem("ouro-resizable:editor")!)).toEqual([55, 45]);
   });
 
+  it("follows a default size that changes while nothing is saved", async () => {
+    const group = (size: number) => (
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={size} minSize={10}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(group(30));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+    await screen.rerender(group(50));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("follows another group's saves after its own autoSaveId changes", async () => {
+    const pair = (first: string) => (
+      <>
+        <Editor key="x" autoSaveId={first} />
+        <Editor key="y" autoSaveId="b" />
+      </>
+    );
+    const screen = await render(pair("a"));
+    await screen.rerender(pair("b"));
+    const handles = screen.handles;
+    handles[1]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => handles[0]!.getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("lets go of the old autoSaveId when it changes, so a group that later joins it reads storage afresh", async () => {
+    const screen = await render(<Editor key="x" autoSaveId="old" />);
+    await screen.rerender(<Editor key="x" autoSaveId="new" />);
+    localStorage.setItem("ouro-resizable:old", JSON.stringify([45, 55]));
+    await screen.rerender(
+      <>
+        <Editor key="x" autoSaveId="new" />
+        <Editor key="y" autoSaveId="old" />
+      </>,
+    );
+    await expect.poll(() => screen.handles[1]?.getAttribute("aria-valuenow")).toBe("45");
+  });
+
   it("saves under the autoSaveId of the latest render", async () => {
     const screen = await render(<Editor autoSaveId="first" />);
     await screen.rerender(<Editor autoSaveId="second" />);
@@ -1265,6 +1432,88 @@ describe("Resizable autoSaveId", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(localStorage.getItem("ouro-resizable:second")).not.toBeNull();
     expect(localStorage.getItem("ouro-resizable:first")).toBeNull();
+  });
+
+  it("reads a saved layout from storage once for groups sharing an id, and keeps them in step in the same window", async () => {
+    localStorage.setItem("ouro-resizable:shared", JSON.stringify([45, 55]));
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const screen = await render(
+      <>
+        <Editor autoSaveId="shared" />
+        <Editor autoSaveId="shared" />
+      </>,
+    );
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["45", "45"]);
+    expect(read.mock.calls.filter(([key]) => key === "ouro-resizable:shared")).toHaveLength(1);
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["55", "55"]);
+    expect(read.mock.calls.filter(([key]) => key === "ouro-resizable:shared")).toHaveLength(1);
+  });
+
+  it("reads storage again when another tab saves, and when a group has no id", async () => {
+    localStorage.setItem("ouro-resizable:tabs", JSON.stringify([45, 55]));
+    const screen = await render(<Editor autoSaveId="tabs" />);
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    localStorage.setItem("ouro-resizable:tabs", JSON.stringify([35, 65]));
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage")));
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+    await screen.rerender(<Editor />);
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage")));
+    expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+  });
+
+  it("reads again when the page's storage is swapped for another, and still shows the defaults when reaching storage throws", async () => {
+    localStorage.setItem("ouro-resizable:swap", JSON.stringify([45, 55]));
+    const screen = await render(<Editor autoSaveId="swap" />);
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+    const other = { getItem: () => JSON.stringify([35, 65]), setItem: () => {}, removeItem: () => {} };
+    try {
+      Object.defineProperty(window, "localStorage", { configurable: true, value: other });
+      await screen.rerender(<Editor autoSaveId="swap" />);
+      await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        get() {
+          throw new Error("blocked");
+        },
+      });
+      await screen.rerender(<Editor autoSaveId="swap" />);
+      await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("30");
+    } finally {
+      if (original) Object.defineProperty(window, "localStorage", original);
+      else Reflect.deleteProperty(window, "localStorage");
+    }
+  });
+
+  it("forgets a layout once its last group leaves, so a later mount reads what storage holds", async () => {
+    localStorage.setItem("ouro-resizable:gone", JSON.stringify([45, 55]));
+    const first = await render(<Editor autoSaveId="gone" />);
+    await expect.poll(() => first.handles[0]!.getAttribute("aria-valuenow")).toBe("45");
+    await first.unmount();
+    localStorage.setItem("ouro-resizable:gone", JSON.stringify([35, 65]));
+    const second = await render(<Editor autoSaveId="gone" />);
+    await expect.poll(() => second.handles[0]!.getAttribute("aria-valuenow")).toBe("35");
+  });
+
+  it("keeps the other groups' layout when one of two sharing an id leaves", async () => {
+    localStorage.setItem("ouro-resizable:pair", JSON.stringify([45, 55]));
+    const screen = await render(
+      <>
+        <Editor key="a" autoSaveId="pair" />
+        <Editor key="b" autoSaveId="pair" />
+      </>,
+    );
+    await expect.poll(() => screen.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["45", "45"]);
+    await screen.rerender(
+      <>
+        <Editor key="a" autoSaveId="pair" />
+      </>,
+    );
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => screen.handles[0]!.getAttribute("aria-valuenow")).toBe("55");
   });
 
   it.each([
@@ -1350,6 +1599,7 @@ describe("Resizable autoSaveId", () => {
     const closing = await render(<Closing autoSaveId="closing" />);
     await expect.poll(() => closing.handles[0]!.getAttribute("aria-valuenow")).toBe("0");
     expect(closing.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+    await closing.unmount();
     // A saved size between 0 and minSize is not a closed panel: it opens to minSize.
     localStorage.setItem("ouro-resizable:closing", JSON.stringify([5, 95]));
     const open = await render(<Closing autoSaveId="closing" />);
@@ -1367,6 +1617,7 @@ describe("Resizable autoSaveId", () => {
     );
     await expect.poll(() => after.handles[0]!.getAttribute("aria-valuenow")).toBe("100");
     expect(after.panels[1]!.hasAttribute("data-collapsed")).toBe(true);
+    await after.unmount();
     localStorage.setItem("ouro-resizable:editor", JSON.stringify([0, 100]));
     const editor = await render(<Editor autoSaveId="editor" />);
     await expect.poll(() => editor.handles[0]!.getAttribute("aria-valuenow")).toBe("20");
@@ -1602,7 +1853,7 @@ describe("Resizable development messages", () => {
     expect(html).toContain('data-ouro="resizable"');
     expect(html).toContain('role="separator"');
     expect(html).toContain('aria-valuenow="30"');
-    expect(html).toContain("flex-grow:30");
+    expect(html).toContain("flex-grow:var(--ouro-split-0, 30)");
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
   });
@@ -2029,26 +2280,27 @@ describe("Resizable slide", () => {
     });
 
     it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {
-      const screen = await render(settling(false));
+      const screen = await render(settling(false, "24px", undefined, "10s"));
       await hideFirst(screen);
       const middle = screen.panels[1]!;
-      await screen.rerender(settling(false));
-      await settle();
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
+      // Wait for the Web Animation to leave pending/t=0 rather than assuming two rAFs advance it on a loaded runner.
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeGreaterThan(0);
       const drawn = getComputedStyle(middle);
       const opacity = Number(drawn.opacity);
       expect(opacity).toBeGreaterThan(0);
       expect(opacity).toBeLessThan(1);
       const transform = drawn.transform;
-      await screen.rerender(settling(true));
+      await screen.rerender(settling(true, "24px", undefined, "10s"));
       const out = frames(middle);
       expect(Number(out[0]!.opacity)).toBeCloseTo(opacity, 1);
       const x = (value: unknown) => new DOMMatrixReadOnly(String(value)).m41;
       expect(x(out[0]!.transform)).toBeCloseTo(x(transform), 0);
       expect(out[1]!.transform).toBe(out[0]!.transform);
       expect(out[1]!.opacity).toBe("0");
-      await settle();
+      await expect.poll(() => Number(getComputedStyle(middle).opacity)).toBeLessThan(opacity);
       const fading = Number(getComputedStyle(middle).opacity);
-      await screen.rerender(settling(false));
+      await screen.rerender(settling(false, "24px", undefined, "10s"));
       const back = frames(middle);
       expect(Number(back[0]!.opacity)).toBeCloseTo(fading, 1);
       expect([back[1]!.transform, back[1]!.opacity]).toEqual(["none", "1"]);
@@ -2323,6 +2575,71 @@ describe("Resizable slide", () => {
     }
     await screen.unmount();
   });
+
+  it("reads no sibling layout on settled re-renders, reading once when hidden changes (#5187)", async () => {
+    const view = (hidden: boolean, text: string) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden}>
+          {text}
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false, "one"));
+    await settle();
+
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    try {
+      await screen.rerender(view(false, "two"));
+      await screen.rerender(view(false, "three"));
+      await settle();
+      // Neither unrelated re-render nor the frames after it force layout from useSlide.
+      expect(rects).not.toHaveBeenCalled();
+    } finally {
+      rects.mockRestore();
+    }
+
+    // Even with no post-render frame between layout and hiding, the render read captures the pre-hide places.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      const right = screen.panels[2]!;
+      await screen.rerender(view(true, "three"));
+      const [dx, to] = slideOf(right);
+      expect(Math.abs(dx as number)).toBeGreaterThan(1);
+      expect(to).toBe("none");
+    } finally {
+      frames.mockRestore();
+    }
+    await screen.unmount();
+  });
+
+  it("keeps pre-slide sibling positions when a hiding panel with slideTravel reverses mid-slide (#5187)", async () => {
+    const settling = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20}>
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideTravel="24px" slideDuration="2s">
+          Middle
+        </ResizablePanel>
+        <ResizablePanel label="Right">Right</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(settling(false));
+    await settle();
+    const right = screen.panels[2]!;
+    await screen.rerender(settling(true));
+    const rightAnim = right.getAnimations()[0]!;
+    expect(rightAnim).toBeDefined();
+    // Advance the sibling's slide halfway so its live getBoundingClientRect().left differs from its pre-slide place.
+    rightAnim.currentTime = 1000;
+    await screen.rerender(settling(false));
+    expect(right.getAnimations()).toHaveLength(0);
+    await screen.unmount();
+  });
 });
 
 describe("Resizable holdFirst", () => {
@@ -2463,5 +2780,170 @@ describe("Resizable holdFirst", () => {
     await dragHandle(screen.handles[0]!, 40, 0);
     await expect.poll(() => document.activeElement === screen.handles[0]).toBe(false);
     await screen.unmount();
+  });
+});
+
+describe("sameContent", () => {
+  it.each([
+    ["the same value", 1, 1, true],
+    ["lists of equal numbers", [1, 2], [1, 2], true],
+    ["lists of different lengths", [1], [1, 2], false],
+    ["a list and a number", [1], 1, false],
+    ["lists with different numbers", [1, 2], [1, 3], false],
+    ["lists of objects with equal fields", [{ a: 1 }], [{ a: 1 }], true],
+    ["objects with a different field value", [{ a: 1 }], [{ a: 2 }], false],
+    ["objects with a different number of fields", [{ a: 1 }], [{ a: 1, b: 2 }], false],
+    ["objects with different field names", [{ a: 1 }], [{ b: 1 }], false],
+    ["an object and null", [{ a: 1 }], [null], false],
+    ["null and an object", [null], [{ a: 1 }], false],
+    ["an object and a number", [{ a: 1 }], [1], false],
+    ["a number and an object", [1], [{ a: 1 }], false],
+    ["a number and a list", 1, [1], false],
+    ["a text and a list of the same length", "a", ["a"], false],
+    ["a list and a text of the same length", ["a"], "a", false],
+    ["a number and an empty object", [1], [{}], false],
+    ["an empty object and a number", [{}], [1], false],
+  ])("compares %s", (_name, a, b, same) => {
+    expect(sameContent(a, b)).toBe(same);
+  });
+});
+
+describe("saved layout subscriptions", () => {
+  it("tells only the listeners of the id that saved, and stops once they leave", () => {
+    const a = vi.fn();
+    const a2 = vi.fn();
+    const b = vi.fn();
+    const stopA = subscribeSavedText("sub-a", a);
+    const stopA2 = subscribeSavedText("sub-a", a2);
+    const stopB = subscribeSavedText("sub-b", b);
+    notifySavedText("sub-a", "x");
+    expect([a.mock.calls.length, a2.mock.calls.length, b.mock.calls.length]).toEqual([1, 1, 0]);
+    stopA();
+    notifySavedText("sub-a", "y");
+    expect([a.mock.calls.length, a2.mock.calls.length]).toEqual([1, 2]);
+    expect(cachedSavedText("sub-a")).toBe("y");
+    stopA2();
+    notifySavedText("sub-a", "z");
+    expect([a.mock.calls.length, a2.mock.calls.length]).toEqual([1, 2]);
+    stopB();
+  });
+
+  it("keeps a saved text while a listener remains and lets it go with the last one", () => {
+    const stopOne = subscribeSavedText("sub-keep", vi.fn());
+    const stopTwo = subscribeSavedText("sub-keep", vi.fn());
+    notifySavedText("sub-keep", "kept");
+    stopOne();
+    localStorage.removeItem("sub-keep");
+    expect(cachedSavedText("sub-keep")).toBe("kept");
+    stopTwo();
+    expect(cachedSavedText("sub-keep")).toBeNull();
+    const stop = subscribeSavedText("sub-keep", vi.fn());
+    stop();
+    expect(cachedSavedText("sub-keep")).toBeNull();
+  });
+
+  it("drops a cached text and calls back when another tab saves, and only while subscribed", () => {
+    const listener = vi.fn();
+    const stop = subscribeSavedText("sub-tab", listener);
+    notifySavedText("sub-tab", "cached");
+    listener.mockClear();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(cachedSavedText("sub-tab")).toBeNull();
+    stop();
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads again when the storage object is swapped, and keeps nothing when storage is unavailable", () => {
+    notifySavedText("sub-swap", "old");
+    const swapped = { getItem: () => "fresh" } as unknown as Storage;
+    vi.stubGlobal("localStorage", swapped);
+    expect(cachedSavedText("sub-swap")).toBe("fresh");
+    vi.unstubAllGlobals();
+    const blocked = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(cachedSavedText("sub-blocked")).toBeNull();
+    blocked.mockRestore();
+  });
+
+  it("watches nothing without an id, and never hears another id's save", () => {
+    const listener = vi.fn();
+    const stop = subscribeSavedText(undefined, listener);
+    notifySavedText("sub-other", "x");
+    dispatchEvent(new StorageEvent("storage"));
+    expect(listener).not.toHaveBeenCalled();
+    expect(cachedSavedText(undefined)).toBeNull();
+    stop();
+  });
+});
+
+describe("Resizable panel renders", () => {
+  type Fiber = { type?: unknown; flags: number; child?: Fiber | null; sibling?: Fiber | null };
+  /** The panels' fibers as the last commit left them. */
+  const fibersOf = (host: Element, type: unknown): Fiber[] => {
+    const key = Object.keys(host).find((name) => name.startsWith("__reactContainer$"))!;
+    const root = (host as unknown as Record<string, { stateNode: { current: Fiber } }>)[key]!.stateNode.current;
+    const found: Fiber[] = [];
+    const walk = (fiber: Fiber | null | undefined) => {
+      for (let at = fiber; at; at = at.sibling) {
+        if (at.type === type) found.push(at);
+        walk(at.child);
+      }
+    };
+    walk(root);
+    return found;
+  };
+  const panelFibers = (host: Element) => fibersOf(host, ResizablePanel);
+  // React sets PerformedWork on a fiber whose component ran in the commit, and clears it on one that bailed out.
+  const rendered = (host: Element) => panelFibers(host).filter((fiber) => (fiber.flags & 1) !== 0).length;
+
+  it("leaves the panels alone when only what the handles read of the group changes", async () => {
+    // The same elements each time, so a panel renders again only when its context says so.
+    const files = <ResizablePanel label="Files" defaultSize={30}>Files</ResizablePanel>;
+    const editor = <ResizablePanel label="Editor">Editor</ResizablePanel>;
+    const tree = (handleLabel: string) => (
+      <Resizable handleLabel={handleLabel}>
+        {files}
+        {editor}
+      </Resizable>
+    );
+    const screen = await render(tree("Resize panels"));
+    expect(panelFibers(screen.host)).toHaveLength(2);
+    // Each panel measures its box when its row is first reported and renders once with it. Our observer joins after theirs, so it is
+    // told in the same pass; one frame later those renders have committed, and the commit under test is the only one left.
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(screen.group);
+    });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await screen.rerender(tree("Resize the sidebar"));
+    expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
+    expect(rendered(screen.host)).toBe(0);
+    await screen.unmount();
+  });
+
+  it("renders the group again for a length change only when a panel has a minPx", async () => {
+    const frameRendered = async (minPx: number | undefined) => {
+      const screen = await render(
+        <Resizable>
+          <ResizablePanel label="Files" defaultSize={30} minPx={minPx}>Files</ResizablePanel>
+          <ResizablePanel label="Editor">Editor</ResizablePanel>
+        </Resizable>,
+      );
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      screen.host.style.width = "300px";
+      await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(209), { timeout: 10_000 });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const frames = fibersOf(screen.host, ResizableGroupFrame);
+      await screen.unmount();
+      return frames.some((fiber) => (fiber.flags & 1) !== 0);
+    };
+    expect(await frameRendered(undefined)).toBe(false);
+    expect(await frameRendered(50)).toBe(true);
   });
 });

@@ -253,6 +253,8 @@ export function dropsAgainst(stories, report, overrides = {}) {
     for (const [key, controls] of Object.entries(bars)) {
       const [story, motion, interaction] = key.split(" ");
       if (!selected.has(`${engine} ${story}`)) continue;
+      // A sweep that ran only some motion preferences (a gate, motion-modes.mts) owes nothing in the others.
+      if (report.modes && !report.modes.includes(motion)) continue;
       const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
       if (tries.some((attempt) => attempt.error)) continue;
       const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);

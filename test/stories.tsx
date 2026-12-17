@@ -568,7 +568,9 @@ export async function settle(): Promise<void> {
     await vi.waitFor(() => {
       if (document.querySelector("[data-starting-style]")) throw new Error("an overlay still has its starting style");
     }, waitOptions);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await (quiet === 0
+      ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      : new Promise((resolve) => requestAnimationFrame(resolve)));
     // A pending animation has not started yet: it is unfinished too.
     const unsettled = document
       .getAnimations()

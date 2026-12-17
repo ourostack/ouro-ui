@@ -68,7 +68,7 @@ function DiveWindow({ corners }: { corners?: string | undefined }): JSX.Element 
           ) : (
             <ByPreset>
               {(item) => (
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-2" data-site-theme-readout="">
                   <Swatch preset={item.name} />
                   {item.label}
                 </span>
@@ -96,11 +96,11 @@ function DiveWindow({ corners }: { corners?: string | undefined }): JSX.Element 
         <div className="grid content-between gap-6 border-t border-border/70 pt-6 md:border-t-0 md:border-s md:ps-8 md:pt-1">
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Headings</dt>
-            <dd className="m-0 truncate font-[family-name:var(--font-heading)] font-semibold">
+            <dd className="m-0 truncate font-[family-name:var(--font-heading)] font-semibold" data-site-theme-readout="">
               <ByPreset>{(item) => item.heading}</ByPreset>
             </dd>
             <dt className="text-muted-foreground">Corners</dt>
-            <dd className="site-mono m-0" data-site-corners="">
+            <dd className="site-mono m-0" data-site-corners="" data-site-theme-readout="">
               {corners ?? <ByPreset>{(item) => item.radius}</ByPreset>}
             </dd>
             <dt className="text-muted-foreground">Colours</dt>
