@@ -76,6 +76,52 @@ export function shardSets(chosen, { index, count }) {
   return chosen.filter((set, position) => (known.has(setKey(set)) ? mine.has(setKey(set)) : (position % count) + 1 === index));
 }
 
+/** The worker cap per browser project in CI/sharded subset runs: matches vitest.config.ts's browserShard cap (#545), avoiding 9-10 concurrent renderers on 4-vCPU runners (#4739). */
+export const SUBSET_MAX_WORKERS = 2;
+
+/** Default CI step budget for StallReporter when running under ci.yml's 660 s watchdog (#4739). */
+export const SUBSET_WATCHDOG_BUDGET_MS = 660_000;
+
+/**
+ * Vitest arguments for one subset coverage run. Sharded and CI runs cap browser workers per project
+ * (`--maxWorkers=2`), and CI runs attach `stall-reporter-default.mts` so a hung browser tab names
+ * the test in flight before the 660 s watchdog kills the process group (#4739).
+ */
+export function vitestArgs(runtime, tests, { root: repoRoot = root, ci = false, shard = null } = {}) {
+  return [
+    "run",
+    "--coverage",
+    ...runtime.map((path) => `--coverage.include=${path}`),
+    "--coverage.reporter=text",
+    "--coverage.reportOnFailure",
+    `--coverage.reportsDirectory=${join(repoRoot, ".tmp/subset-coverage")}`,
+    "--project=ouro-chromium",
+    "--project=ouro-webkit",
+    "--project=ouro-touch",
+    ...(shard !== null || ci ? [`--maxWorkers=${SUBSET_MAX_WORKERS}`] : []),
+    ...(ci ? ["--reporter=default", `--reporter=${join(repoRoot, "scripts/stall-reporter-default.mts")}`] : []),
+    ...tests,
+  ];
+}
+
+/**
+ * Environment for one subset Vitest run: tightens `OURO_CI_STEP_BUDGET_MS` to the smallest active
+ * ceiling among an explicit step budget, `OURO_WATCHDOG_SECONDS`, and CI's default 660 s watchdog,
+ * minus time already spent by earlier sets in the same shard.
+ */
+export function vitestEnv(baseEnv, elapsedMs = 0) {
+  const positive = (raw) => {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : Infinity;
+  };
+  const explicit = positive(baseEnv.OURO_CI_STEP_BUDGET_MS);
+  const watchdog = positive(baseEnv.OURO_WATCHDOG_SECONDS) * 1000;
+  const fallback = baseEnv.CI ? SUBSET_WATCHDOG_BUDGET_MS : Infinity;
+  const budget = Math.min(explicit, watchdog, fallback);
+  if (!Number.isFinite(budget)) return baseEnv;
+  return { ...baseEnv, OURO_CI_STEP_BUDGET_MS: String(Math.max(1, Math.floor(budget - elapsedMs))) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const all = process.argv.slice(2);
   const shardAt = all.indexOf("--shard");
@@ -91,6 +137,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (shard) console.log(`Shard ${shard.index}/${shard.count}: ${chosen.length} of ${every.length} set${every.length === 1 ? "" : "s"}${chosen.length > 0 ? `: ${chosen.map((set) => set.join(", ")).join("; ")}` : ""}.`);
   if (touching) console.log(chosen.length > 0 ? `Sets that install ${items.join(", ")}: ${chosen.map((set) => set.join(", ")).join("; ")}` : `No set installs ${items.join(", ") || "any selected component"}; nothing to check.`);
   const times = {};
+  const runStarted = Date.now();
   for (const set of chosen) {
     const { items, runtime, tests } = subset(registry, set);
     if (list) {
@@ -101,19 +148,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`::group::Coverage of an install of ${set.join(", ")} with tests: ${runtime.length} files, ${tests.length} test files`);
     const result = spawnSync(
       join(root, "node_modules/.bin/vitest"),
-      [
-        "run",
-        "--coverage",
-        ...runtime.map((path) => `--coverage.include=${path}`),
-        "--coverage.reporter=text",
-        "--coverage.reportOnFailure",
-        `--coverage.reportsDirectory=${join(root, ".tmp/subset-coverage")}`,
-        "--project=ouro-chromium",
-        "--project=ouro-webkit",
-        "--project=ouro-touch",
-        ...tests,
-      ],
-      { cwd: root, stdio: "inherit" },
+      vitestArgs(runtime, tests, { root, ci: Boolean(process.env.CI), shard }),
+      { cwd: root, stdio: "inherit", env: vitestEnv(process.env, started - runStarted) },
     );
     console.log("::endgroup::");
     times[setKey(set)] = Date.now() - started;

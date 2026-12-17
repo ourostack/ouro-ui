@@ -425,7 +425,7 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
       data-ouro="chart"
       aria-describedby={[summaryId, rest["aria-describedby"]].filter(Boolean).join(" ")}
       style={{ ...colors, ...style }}
-      className={cn("[@layer_ouro-reset]:m-0 box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
+      className={cn("[@layer_ouro-reset]:m-0 @container box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
     >
       <figcaption data-slot="chart-title" className={hideTitle ? "sr-only" : "text-base font-semibold pointer-fine:text-sm"}>{title}</figcaption>
       {description !== undefined && <p data-slot="chart-description" className="-mt-2 mb-0 text-sm text-muted-foreground">{description}</p>}

@@ -1,0 +1,1 @@
+- Fixed: `dateFormatter` (`lib/ouro/intl-cache.ts`) now keys implicit-timezone formatters on the runtime's ambient timezone offsets and `process.env.TZ`, so `LocalDate` and other date readers follow timezone changes instead of serving a stale cached zone.
