@@ -314,8 +314,7 @@ interface SelfCutState {
 }
 
 /**
- * Whether a resize report is only the box answering the cut the fit just wrote: nothing changed since, so a second pass would
- * measure the same room.
+ * Whether a resize report is only the box answering the cut the fit just wrote, with the rows, window and width as they were, so a second pass would measure the same room.
  *
  * @internal
  */
@@ -333,8 +332,7 @@ function shouldSkipSelfCutFit(
 }
 
 /**
- * Whether an uncut list with nothing beside it sits well inside both the room and its own max height, so it needs no cut and its
- * height and scroll height need no read.
+ * Whether an uncut list alone in its box sits well inside both the room and its own max height, so the fit may leave it uncut and skip reading its heights.
  *
  * @internal
  */
