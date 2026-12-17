@@ -65,7 +65,8 @@ const example = '<FamilyBar links={[{ id: "docs", label: "Docs", href: "/" }]} /
  * below it, and let that bar draw the one line under both. A labelled `<nav>` of plain links: the server HTML is the whole
  * strip, so a page that never hydrates shows it as is. On a phone it is the same strip, one row that scrolls sideways
  * inside itself, never the page, and fades at its end edge while more is cut off there, and at its start when earlier
- * links are cut off; every link is a 44px target on a coarse pointer without growing the strip. In browsers that support
+ * links are cut off. Where the browser has scroll timelines, those fades need no script either. Every link is a 44px
+ * target on a coarse pointer without growing the strip. In browsers that support
  * it the current site's link in view needs no script. Once hydrated, the row brings the current site's link into view in
  * any browser when it is out of view. Links render through `OuroProvider`'s `linkComponent`, so a link to the site's own
  * path stays in its router.
@@ -80,7 +81,8 @@ const example = '<FamilyBar links={[{ id: "docs", label: "Docs", href: "/" }]} /
  * @claim "the server HTML is the whole strip" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > renders the whole bar in the server HTML)
  * @claim "fades at its end edge while more is cut off there" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the row's end edge only while more of it is cut off there, in either direction)
  * @claim "and at its start when earlier links are cut off" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the start as well as the end when links are cut off in %s)
- * @claim "every link is a 44px target on a coarse pointer without growing the strip" registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > give every link a 44px target, a two-letter name too, also in landscape, and the page never scrolls sideways)
+ * @claim "Where the browser has scroll timelines, those fades need no script either." registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the same cut-off edges with no script as with it, in %s, where the browser has scroll timelines)
+ * @claim "Every link is a 44px target on a coarse pointer without growing the strip" registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > give every link a 44px target, a two-letter name too, also in landscape, and the page never scrolls sideways)
  * @claim "In browsers that support it the current site's link in view needs no script" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > starts the row with the current site's link in view from the server HTML alone, where the browser supports scroll-initial-target) verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > leaves the row where it starts when the current site's link is already in view, with or without script)
  *
  * @example
@@ -142,6 +144,9 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: 1px allows for rounding at the row's end.
       setMore(row.scrollWidth - row.clientWidth - offset > 1);
     };
+    // From here data-before and data-more draw the fade, so the scroll-timeline fade a row with no script draws stands
+    // down, before the first paint. Not React state: nothing renders from it.
+    row.toggleAttribute("data-measured", true);
     row.addEventListener("scroll", measure);
     const observer = new ResizeObserver(measure);
     observer.observe(row);
