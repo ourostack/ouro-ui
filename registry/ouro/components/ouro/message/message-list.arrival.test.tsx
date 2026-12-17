@@ -44,13 +44,14 @@ async function start(ids: string[], { hidden = false } = {}) {
 const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
+// Settled: no rows wait to draw (a band's widen or a slice that drips in), and the scroll, height and rows hold for two frames.
 const settle = async (scroller: HTMLElement) => {
   let last = "";
   await expect
     .poll(async () => {
       await frames(2);
       const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
-      const same = now === last;
+      const same = now === last && !scroller.hasAttribute("data-ouro-message-list-drawing");
       last = now;
       return same;
     })
@@ -1020,6 +1021,63 @@ describe("MessageList arrival", () => {
     }
   });
 
+  it("marks the scroller while a far jump's band widens, slice by slice, and clears it only once the band covers both edges", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 120 }, (_, i) => (
+      <Message key={`w${i}`} id={`w${i}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+        {`Row ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Widening" style={{ height: 400, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
+    const marks: boolean[] = [];
+    const observer = new MutationObserver(() => marks.push(scroller.hasAttribute("data-ouro-message-list-drawing")));
+    observer.observe(scroller, { attributes: true, attributeFilter: ["data-ouro-message-list-drawing"] });
+    try {
+      // Held, the frame the far jump's widen waits for cannot run: the mark is on before any row past the view draws.
+      const held = holdFrames();
+      try {
+        await act(async () => {
+          scroller.scrollTop = 3000;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        expect(scroller.hasAttribute("data-ouro-message-list-drawing"), "the band waits for its widen's frame").toBe(true);
+      } finally {
+        held.release();
+      }
+      await expect.poll(() => marks.length >= 2 && !scroller.hasAttribute("data-ouro-message-list-drawing")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+    expect(marks, "on while the band widens, then off once, not off between its slices").toEqual([true, false]);
+    // Once the mark is off the band draws no more: the old two-frame settle finds the same rows.
+    const atClear = slotKeys();
+    await settle(scroller);
+    expect(slotKeys()).toEqual(atClear);
+    // The unbroken run of rows around the view, leaving out rows kept from before the jump and the newest, which always draws.
+    const view = scroller.getBoundingClientRect();
+    const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((message) => ({ row: Number(message.id.slice(1)), box: message.getBoundingClientRect() }));
+    const boxes = drawn.map(({ box }) => box);
+    let first = boxes.findIndex((box) => box.bottom > view.top);
+    let last = first;
+    while (first > 0 && drawn[first - 1]!.row === drawn[first]!.row - 1) first--;
+    while (last < drawn.length - 1 && drawn[last + 1]!.row === drawn[last]!.row + 1) last++;
+    expect(view.top - boxes[first]!.top, "rows drawn past the view's top").toBeGreaterThanOrEqual(200);
+    expect(boxes[last]!.bottom - view.bottom, "rows drawn past the view's bottom").toBeGreaterThanOrEqual(200);
+  });
+
   it("transitions a well-buffered reader scroll band slide asynchronously while keeping far jumps synchronous", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -1225,6 +1283,71 @@ describe("MessageList arrival", () => {
       expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(2);
     } finally {
       obs.disconnect();
+    }
+  });
+
+  it("re-places the Tab stop onto a visible row when a far scroll's windowed band mounts after the scroll event", async () => {
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Far scroll" springy={false} style={{ height: 220, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 260 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const items = Array.from({ length: 40 }, (_, index) => ({ id: `f-${index}`, text: `Row ${index}` }));
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    expect(scroller.querySelector("#f-0")).toBeNull();
+    expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+
+    // Hold animation frames while jumping to an undrawn band so the scroll event runs before React mounts the new band,
+    // and suppress any delayed browser scroll event so only the band's own DOM commit can re-place the Tab stop.
+    const held = holdFrames();
+    let blockFollowUpScroll = false;
+    const stopFollowUpScroll = (event: Event) => {
+      if (blockFollowUpScroll) event.stopImmediatePropagation();
+    };
+    scroller.addEventListener("scroll", stopFollowUpScroll, true);
+    try {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      blockFollowUpScroll = true;
+      expect(scroller.querySelector("#f-0")).toBeNull();
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+      held.release();
+      await expect.poll(() => scroller.querySelector("#f-0")).not.toBeNull();
+      // The band commit itself re-placed the Tab stop onto visible #f-0 (partially in view, taller than the 220px viewport)
+      // instead of leaving it on off-screen #f-39.
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("-1");
+      expect(scroller.querySelector("#f-0")?.getAttribute("tabindex")).toBe("0");
+
+      // A later tail arrival that unmounts #f-39 triggers no follow-up layout read in the MutationObserver microtask.
+      let reads = 0;
+      const origRect = scroller.getBoundingClientRect.bind(scroller);
+      const rectSpy = vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(() => {
+        reads++;
+        return origRect();
+      });
+      try {
+        flushSync(() => root.render(view([...items, { id: "f-40", text: "Row 40" }])));
+        const commitReads = reads;
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reads).toBe(commitReads);
+      } finally {
+        rectSpy.mockRestore();
+      }
+    } finally {
+      held.release();
+      scroller.removeEventListener("scroll", stopFollowUpScroll, true);
     }
   });
 

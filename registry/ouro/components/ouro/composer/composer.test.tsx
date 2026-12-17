@@ -780,6 +780,25 @@ describe("Composer states", () => {
     }
   });
 
+  it("while sending with sendWhileSending, sends on Return, keeps the spinner, and still sends nothing when the box is empty or sending is off", async () => {
+    const onSend = vi.fn();
+    const { textarea, send, rerender } = await render(<Composer label="Message" defaultValue="Hello" sending sendWhileSending onSend={onSend} />);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    textarea.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]![0]).toBe("Hello");
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    await userEvent.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    // Spaces alone are an empty message, mid-send as at any other time.
+    await userEvent.keyboard("   {Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await rerender(<Composer label="Message" defaultValue="Hello" sending sendWhileSending sendDisabledReason="Sending is off" onSend={onSend} />);
+    await userEvent.type(textarea, "x{Enter}");
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
   it('says "Sending" when sending turns on, by default', async () => {
     const announced = watchAnnouncements();
     try {

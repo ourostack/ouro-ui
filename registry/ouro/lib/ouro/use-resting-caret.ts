@@ -140,7 +140,7 @@ export function useRestingCaret(box: Box | null, policy: RestingCaretOptions | u
     if (textBox(box) && box.selectionStart === null) return;
     const doc = box.ownerDocument;
     const win = doc.defaultView!;
-    const nativeCaret = win.CSS.supports("caret-animation", "manual");
+    const nativeCaret = win.CSS.supports?.("caret-animation", "manual");
     let animation: string;
     let animationPriority: string;
     const macWebKit = win.navigator.platform.startsWith("Mac") && win.navigator.vendor === "Apple Computer, Inc.";

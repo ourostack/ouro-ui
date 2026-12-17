@@ -808,32 +808,42 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       viewport.scrollTop = top - 8;
       openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
-    // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
-    // same task and before its first frame, so it never scrolls where nobody can.
-    let held: MutationObserver | null = null;
-    // Opened here too, from the layout this commit already has, so the first frame drawn is the opened one and not the top
-    // that the observer's report would move off a frame later. A grid with no events forces no layout while it mounts,
-    // and waits for the observer.
-    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) open();
-    const observer = new ResizeObserver(() => {
-      // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
-      observer.disconnect();
-      const ahead = viewport.closest<HTMLElement>("[inert]");
-      if (!ahead) return open();
-      held = new MutationObserver(() => {
-        if (ahead.hasAttribute("inert")) return;
-        // Stryker disable next-line CallExpression: a later inert change runs open again onto the place it already holds, which its guard keeps.
-        held!.disconnect();
-        open();
+    // Seen when it is not under an inert ancestor and has a height to place the line in (a viewport with none still opens, at the working day's opening).
+    const visible = () => !viewport.closest("[inert]") && body.offsetHeight > 0;
+    // Opened here, in the commit, so the first frame drawn is the opened one: an observer's report can come after a frame has
+    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer, from a microtask so a
+    // parent's layout effects (a header that folds and resizes the grid) have settled when the viewport is read.
+    let cancelled = false;
+    if (visible()) {
+      queueMicrotask(() => {
+        if (!cancelled) open();
       });
-      held.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
-    });
-    observer.observe(body);
+      return () => {
+        cancelled = true;
+      };
+    }
+    // Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens the first time it is seen, as
+    // that ancestor stops being inert (in the same task, before its first frame) or as it gets its size, so it never scrolls
+    // where nobody can.
+    const watchers: { disconnect(): void }[] = [];
+    const seen = () => {
+      if (!visible()) return;
+      for (const watcher of watchers) watcher.disconnect();
+      open();
+    };
+    const resized = new ResizeObserver(seen);
+    resized.observe(body);
+    watchers.push(resized);
+    const ahead = viewport.closest<HTMLElement>("[inert]");
+    if (ahead) {
+      const changed = new MutationObserver(seen);
+      changed.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
+      watchers.push(changed);
+    }
     // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
     return () => {
       // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
-      observer.disconnect();
-      held?.disconnect();
+      for (const watcher of watchers) watcher.disconnect();
     };
     // Only the days shown and the earliest event move the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -859,11 +869,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       setChipRem(parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip")));
     };
     // Measured here, not only in the observer's callback, but only when a day has events that
-    // might fold: the observer's first notification runs after the layout effect's commit paints,
-    // which would draw every event unfolded for a frame before the fold replaced them. Measuring
-    // now decides the fold before that paint. A grid with no events has nothing to fold, so it
-    // keeps forcing no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) measure();
+    // might fold and the grid is visible (not mounted ahead under [inert]): the observer's first
+    // notification runs after the layout effect's commit paints, which would draw every event
+    // unfolded for a frame before the fold replaced them. Measuring now decides the fold before
+    // that paint. A grid with no events or hidden under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !day.closest("[inert]")) measure();
     return observeSize(day, measure);
     // The day column is replaced when the dates change, so the observer follows it; a change to the
     // events alone still measures, once the ResizeObserver's own notification lands.
@@ -878,11 +888,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const viewport = root.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const head = root.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     const body = root.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
+    // The text size and the shortest hour change with the page's density, classes and inline settings, not with the grid's size, so they are read again only when one of those does.
+    let sizes: { key: string; rem: number; minHour: number } | undefined;
+    const readSizes = () => {
+      const html = document.documentElement;
+      const key = `${html.className}|${html.getAttribute("data-density")}|${html.style.fontSize}|${root.style.getPropertyValue("--ouro-time-grid-min-hour")}`;
+      if (sizes?.key !== key) sizes = { key, rem: parseFloat(getComputedStyle(html).fontSize), minHour: parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) };
+      return sizes;
+    };
     const fill = () => {
       const headHeight = head.offsetHeight;
       const fillHeight = (viewport.clientHeight - headHeight) / 24;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const minimum = parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) * rem;
+      const { rem, minHour } = readSizes();
+      const minimum = minHour * rem;
       const hour = Math.round(Math.max(minimum, fillHeight) * 24) / 24;
       // The app's day summaries make the header as tall as they are, which only a measure knows; events scrolled into view stop below it.
       if (summaries) root.style.setProperty("--ouro-time-grid-head", `${headHeight}px`);
@@ -890,8 +908,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       setHourPx((hour * 16) / rem);
     };
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
-    // A grid with no events forces no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) fill();
+    // A grid with no events or mounted ahead under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) fill();
     // The hour drawn changes with the fill, a touch screen's pointer and hourHeight.
     return observeSize([viewport, head, body], fill);
     // The events only decide whether the first measure runs before the first paint; the observer keeps it after.
@@ -1052,16 +1070,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         .trim(),
     [formats.time, nowTime],
   );
+  // Labels are one line (1rem) tall, so two overlap when their centres are under 1rem apart: 60 / (rem per hour) minutes, 20 at the default 3rem hour.
+  const hourRem = hourHeight ?? 0;
+  const nowOverlap = 60 / (hourRem > 0 ? hourRem : 3);
   const hourLabelNodes = useMemo(
     () =>
       Array.from({ length: 23 }, (_, index) => index + 1)
-        .filter((hour) => todayIndex < 0 || Math.abs(hour * 60 - nowMinutes!) > 20)
+        .filter((hour) => todayIndex < 0 || Math.abs(hour * 60 - nowMinutes!) > nowOverlap)
         .map((hour) => (
           <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
             <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
           </span>
         )),
-    [nowMinutes, todayIndex, formats.hour],
+    [nowMinutes, todayIndex, nowOverlap, formats.hour],
   );
   const pieceByKey = useMemo(() => new Map(pieces.map((piece) => [piece.key, piece])), [pieces]);
   const dayHeaderNodes = useMemo(

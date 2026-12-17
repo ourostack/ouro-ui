@@ -261,6 +261,7 @@ export function ProofPanel({ current, compact = false }: { current: string; comp
  * own module loads as soon as the page is live (loadDocsPanel), long before a person can open it. */
 let docsPanel: typeof import("./docs-panel") | undefined;
 export const loadDocsPanel = () => import("./docs-panel").then((module) => (docsPanel = module));
+export const docsPanelLoaded = () => docsPanel !== undefined;
 const LazyDocsPanel = lazy(() => loadDocsPanel().then((module) => ({ default: module.DocsPanel })));
 
 /** Docs: the components by group and the guides (docs-panel.tsx), under the panel's head while they load. */

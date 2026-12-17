@@ -78,17 +78,26 @@ test("a pull request that conflicts with the newest main fails at once", async (
   assert.equal((await freshMain({ cwd: work, commands: [["true"]], log: silent })).ok, false);
 });
 
-// A fake git that never touches a real repository: `merge` fails as a promisor fetch would
+// A fake git that never touches a real repository: `fetch` fails `fetchFailures` times (or on
+// specific 1-based calls via `fetchFailOn`), and `merge` fails as a promisor fetch would
 // (`mergeFailures` times, or every time with `conflict: false`) or as a real conflict would
 // (`conflict: true`, which leaves `MERGE_HEAD` set and fails every merge). Records every call.
-function fakeGit({ mergeFailures = 0, conflict = false } = {}) {
+function fakeGit({ fetchFailures = 0, fetchFailOn = null, mergeFailures = 0, conflict = false } = {}) {
   const calls = [];
+  let fetchAttempts = 0;
   let mergeAttempts = 0;
   const git = (cwd, ...args) => {
     calls.push(args);
     const [command, ...rest] = args;
     if (command === "rev-parse" && rest[0] === "HEAD") return "head-sha";
-    if (command === "reset" || command === "fetch") return "";
+    if (command === "reset") return "";
+    if (command === "fetch") {
+      fetchAttempts++;
+      if (fetchFailOn ? fetchFailOn.includes(fetchAttempts) : fetchAttempts <= fetchFailures) {
+        throw new Error("fatal: unable to access 'https://github.com/ourostack/ouro-ui/': GnuTLS, handshake failed");
+      }
+      return "";
+    }
     if (command === "rev-parse" && rest[0] === "FETCH_HEAD") return "main-sha";
     if (command === "merge" && rest[0] === "--abort") return "";
     if (command === "merge") {
@@ -147,6 +156,29 @@ test("a real conflict aborts the merge in progress and reports it, without retry
   assert.equal(calls.filter((call) => call[0] === "merge" && call[1] === "--abort").length, 1, "a real conflict is aborted");
   assert.ok(logs.some((message) => message.includes("rebase it")));
   assert.ok(!logs.some((message) => message.includes("retrying")), "a real conflict is not retried as a fetch failure");
+});
+
+test("a git fetch that hits a transient network or TLS error retries with backoff on both fetches, and succeeds once it recovers", async () => {
+  // Initial fetch fails twice (calls 1 and 2), succeeds on call 3; trailing freshness fetch fails once (call 4), succeeds on call 5.
+  const { git, calls } = fakeGit({ fetchFailOn: [1, 2, 4] });
+  const waits = [];
+  const logs = [];
+  const result = await freshMain({ cwd: process.cwd(), commands: [["true"]], git, wait: async (ms) => waits.push(ms), log: (message) => logs.push(message) });
+  assert.equal(result.ok, true);
+  assert.equal(calls.filter((call) => call[0] === "fetch").length, 5);
+  assert.deepEqual(waits, [FETCH_RETRY_MS, FETCH_RETRY_MS * 2, FETCH_RETRY_MS]);
+  assert.equal(logs.filter((message) => message.includes("Fetching origin main failed; retrying")).length, 3);
+});
+
+test("a git fetch that fails past the retry budget throws the fetch error", async () => {
+  const { git, calls } = fakeGit({ fetchFailures: FETCH_RETRIES + 1 });
+  const waits = [];
+  await assert.rejects(
+    freshMain({ cwd: process.cwd(), commands: [["true"]], git, wait: async (ms) => waits.push(ms), log: silent }),
+    /GnuTLS, handshake failed/,
+  );
+  assert.equal(calls.filter((call) => call[0] === "fetch").length, FETCH_RETRIES + 1);
+  assert.deepEqual(waits, Array.from({ length: FETCH_RETRIES }, (_, i) => FETCH_RETRY_MS * 2 ** i));
 });
 
 test("parseArgs splits the commands after the first --", () => {
