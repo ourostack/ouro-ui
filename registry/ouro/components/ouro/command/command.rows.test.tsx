@@ -174,12 +174,20 @@ describe("Command rows", () => {
     await expect.poll(() => box.offsetHeight).toBeGreaterThan(200);
     const before = box.offsetHeight;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    await act(async () => root.render(draw(3, true)));
-    expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
-    expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
-    expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
-    await expect.poll(() => document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
-    expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(3, true)));
+      expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
+      expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(299));
+      expect(document.querySelector("[data-ouro-command-loading]"), "still hidden just before loadingDelay").toBeNull();
+      await act(async () => void vi.advanceTimersByTime(1));
+      expect(document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits out loadingDelay afresh each time loading starts, however long it was off before", async () => {
@@ -208,19 +216,28 @@ describe("Command rows", () => {
       watch.disconnect();
       return drawn || line() !== null;
     };
-    await act(async () => root.render(draw(false)));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
-    await expect.poll(line).not.toBeNull();
-    await act(async () => root.render(draw(false)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
-    await expect.poll(line).not.toBeNull();
-    // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
-    await act(async () => root.render(draw(false)));
-    await act(async () => root.render(draw(true)));
-    await act(async () => root.render(draw(false)));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      await act(async () => root.render(draw(false)));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
+      await act(async () => root.render(draw(false)));
+      await act(async () => root.render(draw(true)));
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {
