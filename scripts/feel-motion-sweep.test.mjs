@@ -33,8 +33,8 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     assert.ok(existsSync(`${out}/motion-report.json`), `The sweep did not write its report:\n${run.output}`);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.pass, false);
-    assert.equal(report.selected.length, 9);
-    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 18);
+    assert.equal(report.selected.length, 10);
+    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 20);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
     assert.ok(report.attempts.filter((a) => a.story === "feel-fixture/Static").every((a) => a.result && a.actions.click === undefined));
     assert.ok(report.attempts.some((a) => a.story === "feel-fixture/Width" && a.result?.measures.motionProperties > 0), run.output);
