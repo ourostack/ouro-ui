@@ -1,0 +1,1 @@
+- New: FluidSurface runs an Ouro Fluid program, a surface's behaviour as data: its views, state and own controls (the next step, a peek and back, filtering, picking) come from a program core checks and lowers, so a new program or a patch takes effect at once and the person keeps their place.

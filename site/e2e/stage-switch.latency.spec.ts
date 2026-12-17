@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContextOptions, type Page } from "@playwright/test";
-import { LATENCY } from "./latency";
+import { LATENCY, awaitQuiet, pastCap, pressProbe, runnerFactor, slowRunnerMessage, switchChromiumBudget } from "./latency";
 
 // The switch to still water draws no long frame: a visitor on a slow screen may reach for the menu just then
 // (ourostack/ouro-ui#667). Run alone, one worker, by `pnpm test:latency` (playwright.latency.config.ts) and CI's
@@ -14,7 +14,11 @@ import { LATENCY } from "./latency";
 // the verdict while the page loaded, and local WebKit under load paused 510 to 590 ms half a second after it, with the
 // scene long still (ourostack/ouro-ui#676).
 //
-// - Chromium, at the latency budget's 4x slower CPU: no frame of 50 ms or more.
+// - Chromium, at the latency budget's 4x slower CPU: no frame of 50 ms or more on a quiet runner, calibrated by the
+//   shared blank-page probe's runnerFactor (at most LATENCY.maxFactor = 1.5x, so 75 ms max) just like every other
+//   Chromium latency check (latency.ts, #5159). Chromium's viewport repaint is vsync-clamped at 16.7 ms even on a
+//   1.38x slow runner (run 49810492271 / job 153467132315), so the blank-page probe is what distinguishes a slow
+//   runner from a slower switch. A runner past the cap waits once for quiet and fails as too loaded to judge if it stays past.
 // - WebKit, which on CI draws without the GPU: no frame over 100 ms, or over REPAINTS times what this runner takes to draw
 //   a frame that changes the whole viewport when that is more. On CI the switch's frame took 50 to 139 ms however fast the
 //   page's own frames were (24 to 334 ms), so neither a flat budget nor the page's pace told it from the runner, and two
@@ -27,7 +31,6 @@ import { LATENCY } from "./latency";
 //
 // A verdict counts only when the page drew at least `PACED` frames in the 1.5 s before it: CI's WebKit once drew none for
 // 6.7 s while its first page loaded, which says nothing of the switch. Such a page is judged again, afresh.
-const CHROMIUM_BUDGET = 50;
 const WEBKIT_BUDGET = 100;
 /** The most a WebKit budget may be, however slow the runner's viewport frame. */
 const WEBKIT_CEILING = 170;
@@ -152,13 +155,30 @@ async function judge(page: Page): Promise<Switch> {
 
 test("the switch to still water draws no long frame", async ({ browser, browserName }) => {
   test.setTimeout(VERDICTS * TRIES * 30_000);
+  const { baseURL, ignoreHTTPSErrors, viewport, deviceScaleFactor, userAgent, isMobile, hasTouch } = test.info().project.use;
+  const options = Object.fromEntries(Object.entries({ baseURL, ignoreHTTPSErrors, viewport, deviceScaleFactor, userAgent, isMobile, hasTouch }).filter(([, value]) => value !== undefined)) as BrowserContextOptions;
+  const readProbe = async (): Promise<number[]> => {
+    const context = await browser.newContext(options);
+    try {
+      const page = await context.newPage();
+      return await pressProbe(page, LATENCY.throttle);
+    } finally {
+      await context.close();
+    }
+  };
+  let probeBefore: number[] = [];
+  if (browserName === "chromium") {
+    probeBefore = await readProbe();
+    if (pastCap(probeBefore)) {
+      const waited = await awaitQuiet(readProbe, LATENCY.quietWaitMs, LATENCY.loadWaitMs);
+      if (waited.reads.length > 0) probeBefore = waited.reads.at(-1)!;
+    }
+  }
   const results: Switch[] = [];
   const unpaced: Switch[] = [];
   for (let run = 0; run < VERDICTS; run += 1)
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       // The project's own device and address, in a fresh context for each verdict.
-      const { baseURL, ignoreHTTPSErrors, viewport, deviceScaleFactor, userAgent, isMobile, hasTouch } = test.info().project.use;
-      const options = Object.fromEntries(Object.entries({ baseURL, ignoreHTTPSErrors, viewport, deviceScaleFactor, userAgent, isMobile, hasTouch }).filter(([, value]) => value !== undefined)) as BrowserContextOptions;
       const context = await browser.newContext(options);
       const page = await context.newPage();
       if (browserName === "chromium") await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: LATENCY.throttle });
@@ -170,8 +190,19 @@ test("the switch to still water draws no long frame", async ({ browser, browserN
       }
       unpaced.push(result);
     }
+  let factor = 1;
+  if (browserName === "chromium") {
+    const probeAfter = await readProbe();
+    const probe = [...probeBefore, ...probeAfter];
+    factor = runnerFactor(probe);
+    const sorted = probe.toSorted((a, b) => a - b);
+    const mid = sorted.length / 2;
+    const probeMedian = sorted.length % 2 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    console.log(`latency-probe stage-switch: median ${probeMedian} ms (quiet ${LATENCY.probeQuiet}), factor ${factor}; before ${probeBefore.join(", ")}; after ${probeAfter.join(", ")}`);
+    expect(pastCap(probe), slowRunnerMessage("stage-switch", [probeMedian])).toBe(false);
+  }
   const budget = (result: Switch) =>
-    browserName === "chromium" ? CHROMIUM_BUDGET : Math.min(WEBKIT_CEILING, Math.max(WEBKIT_BUDGET, Math.round(REPAINTS * result.repaint)));
+    browserName === "chromium" ? switchChromiumBudget(factor) : Math.min(WEBKIT_CEILING, Math.max(WEBKIT_BUDGET, Math.round(REPAINTS * result.repaint)));
   // Printed every run, so CI's log keeps the switch's cost.
   console.log(`switch to still water, ${browserName}: ${results.map((result) => `${result.worst} ms at ${result.at} (frames ${result.frames.join("/")}, pace ${result.pace}, viewport frame ${result.repaint}, budget ${budget(result)})`).join("; ")}${unpaced.length ? `; judged again, with too few frames before the verdict: ${unpaced.map((result) => `${result.paced} frames, ${result.worst} ms at ${result.at}`).join("; ")}` : ""}`);
   expect(results, `every verdict, with ${PACED} frames or more in the 1.5 s before it`).toHaveLength(VERDICTS);
