@@ -2639,6 +2639,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const before = readTop(scroller);
       writeTop(scroller, before + by);
       ownTop.current = wheelTop = readTop(scroller);
+      // Its own write is not the reader's move, so the place stay() holds goes with it.
+      if (placed !== null) placed = readTop(scroller);
       held.current = false;
       const applied = readTop(scroller) - before;
       springsRef.current?.moved(applied);
@@ -2921,6 +2923,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const before = readTop(scroller);
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
+          if (placed !== null) placed = readTop(scroller);
           const applied = readTop(scroller) - before;
           armHeld(applied);
           springsRef.current?.moved(applied);
