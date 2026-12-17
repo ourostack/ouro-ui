@@ -129,6 +129,71 @@ describe("Command rows", () => {
     }
   });
 
+  it("reads the list's own height to fit when its own max height is about to cut it", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 600px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; max-height: 120px; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("fits a box once for a change in its rows, not again for the report of the cut it wrote", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; border: 10px solid transparent; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element.matches?.("[data-ouro-command-list]")) fits++;
+        return original(element, pseudo);
+      });
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(fits).toBe(1);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("lifts the cut when fewer rows leave the list room to spare in an auto-height box", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await userEvent.type(page.getByRole("combobox"), "Place 39");
+      await expect.poll(() => box.style.maxHeight).toBe("");
+    } finally {
+      style.remove();
+    }
+  });
+
   it("fits a window resize after the page has laid out, not inside the listener", async () => {
     await page.viewport(1280, 520);
     await show(40, true);

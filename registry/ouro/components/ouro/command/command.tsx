@@ -1413,8 +1413,8 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       const box = node.parentElement!;
       const fit = (entries?: readonly ResizeObserverEntry[]) => {
         const boxEntry = entries?.find((entry) => entry.target === box);
-        const boxWidth = boxEntry?.borderBoxSize?.[0]?.inlineSize ?? boxEntry?.contentRect.width;
-        const boxContentH = boxEntry?.contentBoxSize?.[0]?.blockSize ?? boxEntry?.contentRect.height;
+        const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
+        const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
         // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
         if (shouldSkipSelfCutFit(boxEntry !== undefined, fitDirty.current, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
           selfCut.current = null;
