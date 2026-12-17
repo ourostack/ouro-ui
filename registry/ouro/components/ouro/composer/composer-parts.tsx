@@ -864,8 +864,9 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+const $plainValue = () => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n"));
 function readPlainValue(editor: LexicalEditor): string {
-  return editor.read(() => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n")));
+  return editor.read($plainValue);
 }
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
@@ -1567,6 +1568,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (value !== held.current) {
       held.current = value;
       const focused = document.activeElement === editor.getRootElement();
+      // Where the person's caret or selection is, in the box's own words, to keep if the value reads back as the same words.
+      const kept = focused && !switched ? readControl(editor) : null;
       editor.update(
         () => {
           // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
@@ -1583,7 +1586,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
               return;
             }
             root.clear().append($createParagraphNode());
-          } else $fromMarkdown(value, readingRef.current, undefined, true);
+          } else {
+            $fromMarkdown(value, readingRef.current, undefined, true);
+            // The same words in other Markdown (a saved draft's escapes) leave the caret or selection where the person had it.
+            if (kept?.value === $plainValue()) {
+              $selectText(kept.start, kept.end);
+              return;
+            }
+          }
           // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
           if (focused) $getRoot().selectEnd();
         },
