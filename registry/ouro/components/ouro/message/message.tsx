@@ -1096,8 +1096,8 @@ export function Message(props: MessageProps): JSX.Element {
   // In chat the user's own name is not shown (the side says whose it is), only the time.
   const nameShown = !continued && !end;
   const header = (
-    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
-      <span id={nameId} data-ouro-message-author="" className={nameShown ? "truncate font-semibold text-foreground" : "sr-only"}>
+    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline", nameTag ? "flex-wrap gap-x-2 gap-y-0.5" : "gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
+      <span id={nameId} data-ouro-message-author="" className={nameShown ? "min-w-0 truncate font-semibold text-foreground" : "sr-only"}>
         {authorName(name, nameContent, nameLoading ? nameLoadingLabel : undefined)}
       </span>
       {nameTag && (

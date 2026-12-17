@@ -71,6 +71,63 @@ describe("Command rows", () => {
     return render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
   };
 
+  it("fits a window resize after the page has laid out, not inside the listener", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const boxStyle = box.parentElement!;
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === boxStyle) reads++;
+      return original(element, pseudo);
+    });
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    expect(reads).toBe(0);
+    await expect.poll(() => reads).toBeGreaterThan(0);
+  });
+
+  it("waits on one observer for any number of resizes before the page lays out", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+    const Real = ResizeObserver;
+    let made = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          made++;
+        }
+      },
+    );
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(made).toBe(1);
+  });
+
+  it("fits a window resize inside the listener where there is no ResizeObserver", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === box.parentElement) reads++;
+      return original(element, pseudo);
+    });
+    vi.stubGlobal("ResizeObserver", undefined);
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(reads).toBe(1);
+  });
+
   it("lets the list grow back to its content when the window gets taller", async () => {
     await page.viewport(1280, 520);
     await show(12, false);
@@ -117,12 +174,20 @@ describe("Command rows", () => {
     await expect.poll(() => box.offsetHeight).toBeGreaterThan(200);
     const before = box.offsetHeight;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    await act(async () => root.render(draw(3, true)));
-    expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
-    expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
-    expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
-    await expect.poll(() => document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
-    expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(3, true)));
+      expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
+      expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(299));
+      expect(document.querySelector("[data-ouro-command-loading]"), "still hidden just before loadingDelay").toBeNull();
+      await act(async () => void vi.advanceTimersByTime(1));
+      expect(document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits out loadingDelay afresh each time loading starts, however long it was off before", async () => {
@@ -151,19 +216,28 @@ describe("Command rows", () => {
       watch.disconnect();
       return drawn || line() !== null;
     };
-    await act(async () => root.render(draw(false)));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
-    await expect.poll(line).not.toBeNull();
-    await act(async () => root.render(draw(false)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
-    await expect.poll(line).not.toBeNull();
-    // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
-    await act(async () => root.render(draw(false)));
-    await act(async () => root.render(draw(true)));
-    await act(async () => root.render(draw(false)));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      await act(async () => root.render(draw(false)));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
+      await act(async () => root.render(draw(false)));
+      await act(async () => root.render(draw(true)));
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {

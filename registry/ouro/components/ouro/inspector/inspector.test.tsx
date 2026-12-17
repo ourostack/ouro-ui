@@ -25,6 +25,7 @@ import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressAndLetGo } from "@/registry/ouro/lib/ouro/testing/press";
 import { isMoving } from "@/registry/ouro/lib/ouro/testing/settled";
 import { squircleCorner, splitCornerRadii } from "@/registry/ouro/lib/ouro/squircle-curve";
 
@@ -293,6 +294,21 @@ describe("Inspector geometry", () => {
     const diagonal = (20 * (200 / 320) - 0.5) * (1 - Math.SQRT1_2);
     expect(curve.isPointInStroke(new DOMPoint(99.5 - diagonal, 0.5 + diagonal))).toBe(true);
     expect(curve.isPointInStroke(new DOMPoint(0.5, 0.5))).toBe(true);
+  });
+
+  it("draws a plain frame when the engine reports no corner radius at all, as a DOM without layout does", async () => {
+    component(100, 200, 200, 100);
+    const read = CSSStyleDeclaration.prototype.getPropertyValue;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return /-radius$/.test(name) ? "" : read.call(this, name);
+    });
+    try {
+      await xray();
+      await drawn(1);
+      expect(outlines()[0]!.querySelector("path")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("resolves CSS min, max and clamp radii instead of adding their terms", async () => {
@@ -1658,7 +1674,9 @@ describe("Inspector", () => {
     await drawn(5);
     const under = page.getByRole("button", { name: "Under" }).element();
     await expect.poll(() => live(tagOn(under))).toBe(true);
-    await userEvent.click(page.getByRole("combobox", { name: "Course" }));
+    // Hold the timer clock across press and release so a runner stall cannot let Base UI's 400ms
+    // SELECTED_DELAY expire and make pointerup select an aligned option and close the list (#6610).
+    await pressAndLetGo('[data-ouro-control="select"][data-ouro-part="trigger"]', { frames: 1 });
     await expect.element(page.getByRole("listbox")).toBeVisible();
     await settled();
     await expect.poll(() => hidden(under)).toBe(true);
@@ -1922,6 +1940,7 @@ describe("Inspector", () => {
       // Opened synchronously, so the check runs before the frame in which a layer with nothing to fade drops its entering state.
       flushSync(() => setOpen(true));
       const opened = layer()!;
+      expect(opened.getAttribute("data-starting-style")).toBe("");
       if (reduced) {
         await expectNoMotion(opened, { stem: "inspector", state: "data-starting-style", reduced });
         // Nothing moves: no transform runs on any outline either.
