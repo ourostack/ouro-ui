@@ -39,6 +39,31 @@ function Offscreen({ ends }: { ends: "hidden" | "shown" }) {
   );
 }
 
+/**
+ * A tall box on the screen whose far end changes a couple of frames after boot, as a long list's content does when the
+ * windowing measures a row past the view. `hidden`: its end moves below the viewport, where no one sees it. `shown`: its
+ * end comes up into view, where a person sees the box end.
+ */
+function TallEnd({ ends }: { ends: "hidden" | "shown" }) {
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await window.ouroFeel!.painted();
+      await window.ouroFeel!.painted();
+      if (active) setChanged(true);
+    })();
+    return () => { active = false; };
+  }, []);
+  const height = !changed ? 4000 : ends === "hidden" ? 3992 : 200;
+  return (
+    <div>
+      <div data-testid="tall" style={{ position: "fixed", left: 300, top: 40, width: 200, height, background: "var(--muted)" }} />
+      <p style={{ margin: 0 }}>Boot target</p>
+    </div>
+  );
+}
+
 const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
 
 /**
@@ -160,4 +185,6 @@ export const stabilityFixtures: Record<string, ComponentType> = {
   "feel-fixture/StreamRise": () => <Stream arrives="rise" />,
   "feel-fixture/OffscreenShown": () => <Offscreen ends="shown" />,
   "feel-fixture/OffscreenHidden": () => <Offscreen ends="hidden" />,
+  "feel-fixture/TallEndHidden": () => <TallEnd ends="hidden" />,
+  "feel-fixture/TallEndShown": () => <TallEnd ends="shown" />,
 };

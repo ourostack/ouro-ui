@@ -111,6 +111,15 @@ export interface SheetBaseProps {
    * @claim "A ref puts focus on that element inside the sheet" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::non-modal sheet > with initialFocus as a ref, opens with focus on that element)
    */
   initialFocus?: boolean | RefObject<HTMLElement | null> | undefined;
+  /**
+   * Keeps the closed sheet and its content mounted in the page, hidden (`display: none`,
+   * out of the tab order, pointer hit-testing and accessibility tree), so opening only shows
+   * it and its children keep their state while closed.
+   * @default false
+   * @claim "Keeps the closed sheet and its content mounted in the page" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::keepMounted > keeps a closed sheet mounted, hidden and non-interactive, and opens the same node cleanly (modal %s))
+   * @claim "its children keep their state while closed" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::keepMounted > keeps child state across close and reopen with keepMounted, and unmounts when keepMounted is false)
+   */
+  keepMounted?: boolean | undefined;
   /** The body. It scrolls when it is taller than the sheet. */
   children: ReactNode;
   /** The actions row, stacked full width on phones; primary action last. */
@@ -214,6 +223,7 @@ export function Sheet(props: SheetProps): JSX.Element {
     closeOnOutsidePress,
     scrim,
     initialFocus,
+    keepMounted,
     children,
     footer,
     className,
@@ -270,6 +280,7 @@ export function Sheet(props: SheetProps): JSX.Element {
       closeOnOutsidePress={closeOnOutsidePress}
       scrim={scrim}
       initialFocus={initialFocus}
+      keepMounted={keepMounted}
       className={className}
       trigger={trigger}
       open={open}

@@ -5,6 +5,7 @@ import {
   Children,
   createContext,
   isValidElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -35,14 +36,16 @@ import {
   gripClass,
   groupClass,
   handleClass,
+  cachedSavedText,
   initialSizes,
   KEY_STEP,
   limits,
   panelClass,
+  notifySavedText,
   parseSaved,
-  readSavedText,
+  sameContent,
   storageKey,
-  subscribeStorage,
+  subscribeSavedText,
   type PanelLimits,
 } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 
@@ -53,19 +56,23 @@ const orientations: readonly ResizableOrientation[] = ["horizontal", "vertical"]
 
 const panelFix = '<ResizablePanelGroup><ResizablePanel label="Files">…</ResizablePanel><ResizableHandle /><ResizablePanel label="Editor">…</ResizablePanel></ResizablePanelGroup>';
 
-interface GroupState {
+/** What a panel reads of its group: it leaves out the limits and labels, so a length that only the handles need does not render the panels. */
+interface PanelGroupState {
   orientation: ResizableOrientation;
-  handleLabel: string;
   sizes: number[];
-  panels: PanelLimits[];
-  labels: string[];
   ids: string[];
   /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
   yielded: boolean[];
   /** Which panels are hidden but still laid out, sliding out. */
   kept: boolean[];
-  /** A hidden panel's slide out has ended: the group lays it out of the row. */
+  /** A kept panel's slide out has ended: the group lays it out of the row. */
   release: (index: number) => void;
+}
+
+interface GroupState extends PanelGroupState {
+  handleLabel: string;
+  panels: PanelLimits[];
+  labels: string[];
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -73,6 +80,7 @@ interface GroupState {
   setResizing: (resizing: boolean) => void;
 }
 
+const PanelContext = createContext<PanelGroupState | null>(null);
 const GroupContext = createContext<GroupState | null>(null);
 
 /**
@@ -136,9 +144,11 @@ const isPanel = (child: unknown): child is ReactElement<ResizablePanelProps> =>
 const isStray = (child: unknown) => !isValidElement(child) || typeof child.type === "string";
 
 function useByContent<T>(value: T): T {
-  const key = JSON.stringify(value);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => value, [key]);
+  const [held, setHeld] = useState(value);
+  if (sameContent(held, value)) return held;
+  // Stryker disable next-line CallExpression: holding the new value only keeps its identity steady across renders; the sizes it yields are the same.
+  setHeld(value);
+  return value;
 }
 
 /**
@@ -160,22 +170,19 @@ export function ResizableGroupFrame({
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
   const panelElements = items.filter(isPanel);
-  // A panel that hides keeps its room until its slide out ends, so the others reflow once, after it has left (it calls `release`).
-  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
-  const [kept, setKept] = useState<boolean[]>([]);
-  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
-  const [asked, setAsked] = useState<boolean[]>([]);
-  const askedNow = panelElements.map(({ props }) => props.hidden === true);
-  // Stryker disable next-line ConditionalExpression: a list that changes length also changes a value or drops a panel nothing reads, so the length test only skips the value test
-  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
-    setAsked(askedNow);
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
-    setKept(askedNow.map((h, i) => h && asked[i] === false));
-  }
-  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
-  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
+  // A panel with `keepsRoom` that hides keeps its room until its slide out ends, so the others reflow once, after it has left.
+  const [kept, setKept] = useState<boolean[]>([]);
+  const [asked, setAsked] = useState<boolean[]>([]);
+  const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
+    setAsked(askedNow);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a panel kept without a slide running is released by the effect in ResizablePanel before it is drawn again.
+    setKept(askedNow.map((h, i) => h && asked[i] === false && panelElements[i]!.props.keepsRoom === true && panelElements[i]!.props.instant !== true));
+  }
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: releasing the other kept panels with this one shows the same layout in a browser, as a test with two panels showed; `setKept` is stable, so the dependencies only decide when the callback is made again.
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
@@ -187,7 +194,8 @@ export function ResizableGroupFrame({
       hidden: props.hidden === true && kept[index] !== true,
     };
   });
-  const defaults = initialSizes(panels);
+  const stablePanels = useByContent(panels);
+  const defaults = useMemo(() => initialSizes(stablePanels), [stablePanels]);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
   const definedSum = defined.reduce((sum, panel) => sum + panel.defaultSize!, 0);
 
@@ -229,9 +237,10 @@ export function ResizableGroupFrame({
 
   // The saved layout is read as its raw text (a stable snapshot) after hydration, so the
   // server's default sizes match the first client render.
+  const subscribeSaved = useCallback((onChange: () => void) => subscribeSavedText(autoSaveId, onChange), [autoSaveId]);
   const savedText = useSyncExternalStore(
-    subscribeStorage,
-    () => readSavedText(autoSaveId),
+    subscribeSaved,
+    () => cachedSavedText(autoSaveId),
     () => null,
   );
   // `null` is the saved or default sizes; a layout for another number of panels is ignored.
@@ -256,9 +265,12 @@ export function ResizableGroupFrame({
     return () => doc.removeEventListener("selectstart", refuse);
   }, [resizing]);
   const frame = useRef<HTMLDivElement>(null);
+  // Only a panel with a minPx or a yieldBelow reads the length.
+  const usesLength = panelElements.some(({ props }) => Boolean(props.minPx) || props.yieldBelow !== undefined);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
-  const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
+  const held = useRef({ length: null as number | null, sizes, panels, on: false, usesLength, anchor: null as { size: number; px: number } | null });
   useEffect(() => {
+    held.current.usesLength = usesLength;
     held.current.sizes = sizes;
     held.current.panels = panels;
     held.current.on = holdFirst && panels.length === 2;
@@ -287,8 +299,9 @@ export function ResizableGroupFrame({
         const was = hold.length;
         hold.length = next;
         // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
-        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) setLength(next);
-        else {
+        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) {
+          if (hold.usesLength) setLength(next);
+        } else {
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
@@ -300,7 +313,8 @@ export function ResizableGroupFrame({
           // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
           const sizes = hold.sizes;
           flushSync(() => {
-            setLength(next);
+            // Stryker disable next-line ConditionalExpression: setOwn renders the group in this same flush, so a length no panel reads changes nothing observable
+            if (hold.usesLength) setLength(next);
             setOwn(sizes);
           });
         }
@@ -316,42 +330,89 @@ export function ResizableGroupFrame({
   // Compared by content, so a re-render with the same panels hands the context the same objects
   // and a memoized child reading it is not walked again.
   const stableSizes = useByContent(sizes);
-  const stablePanels = useByContent(panels);
   const stableLabels = useByContent(labels);
   const stableIds = useByContent(ids);
   const onLayoutRef = useRef(onLayout);
   useEffect(() => {
     onLayoutRef.current = onLayout;
   });
+  // A drag writes each size to a custom property on the group (`--ouro-split-<panel>`), which the panels read for their
+  // flexGrow, so a move of the drag sets no React state and renders nothing. A size that crosses zero (a panel
+  // collapsing) or a cancel goes through state, and a release or any new size clears the properties.
+  // Stryker disable next-line BooleanLiteral: preview reads this only after a setResizing call sets it (a move follows the press's setResizing(true), a cancel follows the release's setResizing(false)), so its first value is never read.
+  const dragging = useRef(false);
+  const clearSplit = useCallback(
+    (shown: number[]) => {
+      // Called from a layout effect of the group and from a handle's release, both while the frame is mounted.
+      const element = frame.current!;
+      const handles = element.querySelectorAll(":scope > [role=separator]");
+      shown.forEach((size, i) => {
+        element.style.removeProperty(`--ouro-split-${i}`);
+        handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+      });
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; clearSplit reads only refs, so any constant dependency list keeps the same callback for the group's life.
+    [],
+  );
+  const setDragging = useCallback(
+    (on: boolean) => {
+      dragging.current = on;
+      // A press finds no property left from the last drag, which its release cleared, so clearing on both is the same.
+      clearSplit(held.current.sizes);
+      setResizing(on);
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; clearSplit and setResizing keep one identity for the group's life, so [] and [clearSplit, setResizing] keep the same callback.
+    [clearSplit, setResizing],
+  );
+  const preview = useCallback(
+    (latest: number[]) => {
+      // Called from a handle's pointer events, which fire only while the frame is mounted.
+      const element = frame.current!;
+      const shown = held.current.sizes;
+      if (!dragging.current || latest.length !== shown.length || latest.some((size, i) => (size === 0) !== (shown[i] === 0))) {
+        setOwn(latest);
+        return;
+      }
+      const handles = element.querySelectorAll(":scope > [role=separator]");
+      latest.forEach((size, i) => {
+        element.style.setProperty(`--ouro-split-${i}`, String(size));
+        handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+      });
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; preview reads only refs and a state setter, so any constant dependency list keeps the same callback for the group's life.
+    [setOwn],
+  );
+  useLayoutEffect(() => clearSplit(stableSizes), [stableSizes, clearSplit]);
   const commit = useCallback(
     (next: number[]) => {
       setOwn(next);
       onLayoutRef.current?.(next);
       if (!autoSaveId) return;
       try {
-        localStorage.setItem(storageKey(autoSaveId), JSON.stringify(next));
+        const serialized = JSON.stringify(next);
+        localStorage.setItem(storageKey(autoSaveId), serialized);
+        notifySavedText(autoSaveId, serialized);
       } catch {
         // Storage is unavailable or full: the layout still applies for this visit.
       }
     },
-    [autoSaveId],
+    [autoSaveId, setOwn],
+  );
+  const panelState = useMemo<PanelGroupState>(
+    () => ({ orientation, sizes: stableSizes, ids: stableIds, yielded, kept, release }),
+    [orientation, stableSizes, stableIds, yielded, kept, release],
   );
   const state = useMemo<GroupState>(
     () => ({
-      orientation,
+      ...panelState,
       handleLabel,
-      sizes: stableSizes,
       panels: stablePanels,
       labels: stableLabels,
-      ids: stableIds,
-      yielded,
-      kept,
-      release,
-      preview: setOwn,
+      preview,
       commit,
-      setResizing,
+      setResizing: setDragging,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, kept, release, commit],
+    [panelState, handleLabel, stablePanels, stableLabels, preview, commit, setDragging],
   );
 
   let panelIndex = -1;
@@ -371,17 +432,20 @@ export function ResizableGroupFrame({
   });
 
   return (
-    <GroupContext.Provider value={state}>
-      <div
-        ref={frame}
-        data-ouro="resizable"
-        data-orientation={orientation}
-        data-ouro-resizing={resizing ? "" : undefined}
-        className={cn(groupClass[orientation], className)}
-      >
-        {placed}
-      </div>
-    </GroupContext.Provider>
+    <PanelContext.Provider value={panelState}>
+      <GroupContext.Provider value={state}>
+        <div
+          ref={frame}
+          data-ouro="resizable"
+          data-orientation={orientation}
+          // Stryker disable next-line StringLiteral: the attribute is a presence flag; its value is never read
+          data-ouro-resizing={resizing ? "" : undefined}
+          className={cn(groupClass[orientation], className)}
+        >
+          {placed}
+        </div>
+      </GroupContext.Provider>
+    </PanelContext.Provider>
   );
 }
 
@@ -450,6 +514,8 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /** With `hidden`: the panel keeps its room while it slides out, and the others reflow once, after it has left, not in the first frame. */
+  keepsRoom?: boolean | undefined;
   /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
   instant?: boolean | undefined;
   /**
@@ -458,6 +524,19 @@ export interface ResizablePanelProps {
   slideDuration?: string | undefined;
   /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
   slideEase?: string | undefined;
+  /**
+   * With `hidden`: the panel settles in from this far, in px or a token (`var(--ouro-…)`), fading in as it comes, and fades out where
+   * it is, over the others that have already taken its room, so it stays inside the row's edge and the others take its room at once. A hide
+   * or show that interrupts it goes back from where the panel is drawn. Under reduced motion it only fades. Leave it out and the
+   * panel slides the whole way past the row's edge.
+   */
+  slideTravel?: string | undefined;
+  /**
+   * With `hidden`: called once the panel is out of view, when its motion out has ended, or at once when it hides without a motion.
+   * @claim "called once the panel is out of view" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > with a slideTravel > tells the app once the panel is out of view, and not before its motion out has ended)
+   * @claim "or at once when it hides without a motion" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > with a slideTravel > tells the app at once when the panel starts hidden, and under reduced motion once it has faded)
+   */
+  onHidden?: (() => void) | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -485,7 +564,7 @@ export interface ResizablePanelProps {
 export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   // The group reads defaultSize, minSize, maxSize and id from the element's props.
   const { label, className, children } = props;
-  const group = useContext(GroupContext);
+  const group = useContext(PanelContext);
   const index = useContext(ItemContext);
   if (!group || index === undefined) {
     devThrow(
@@ -514,7 +593,9 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
   const { release } = group;
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, () => release(index));
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: when the slide ends, the effect below releases the room too, one frame later at most.
+  const left = useCallback(() => release(index), [release, index]);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase, travel: props.slideTravel }, props.instant === true, props.keepsRoom === true ? left : undefined, props.onHidden);
   const kept = group.kept[index] === true;
   useEffect(() => {
     if (kept && !slide.leaving) release(index);
@@ -530,7 +611,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, ...(group.orientation === "horizontal" ? { minWidth: props.minPx } : { minHeight: props.minPx }), display: away ? "none" : undefined, ...slide.style }}
+      style={{ flexGrow: `var(--ouro-split-${index}, ${group.sizes[index]})`, flexShrink: 1, flexBasis: 0, ...(group.orientation === "horizontal" ? { minWidth: props.minPx } : { minHeight: props.minPx }), display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
@@ -586,7 +667,11 @@ export interface ResizableHandleProps {
  * @claim "It has a 44px hit area on touch screens" registry/ouro/components/ouro/resizable/resizable.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.tsx, /<TouchTarget/)
  * @claim "a `collapsible` panel's smallest is 0" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > lets the keys take a collapsible panel to 0 and back, and Home to 0)
  */
-export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: ResizableHandleProps): JSX.Element | null {
+export function ResizableHandle(props: ResizableHandleProps): JSX.Element | null {
+  return <ResizableHandleBody {...props} />;
+}
+
+const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ariaLabel, withHandle }: ResizableHandleProps): JSX.Element | null {
   const group = useContext(GroupContext);
   const index = useContext(ItemContext);
   if (!group || index === undefined) {
@@ -767,7 +852,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );
-}
+});
 
 /** Props for {@link Resizable}. */
 export interface ResizableProps extends ResizableGroupProps {
