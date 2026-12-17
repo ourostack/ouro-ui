@@ -674,6 +674,8 @@ async function main(args) {
       .map(([path, { own, wider }]) => `- ${path}: ${own.length} + ${wider.length} test file(s), ${mutate.filter((range) => range.startsWith(`${path}:`)).map((range) => range.slice(path.length + 1)).join(", ")}`)
       .join("\n")}`,
   );
+  const changedPaths = [...new Set(whole.stdout.split("\n").filter((line) => line.startsWith("+++ b/")).map((line) => line.slice(6)))];
+  process.env["OURO_MUTATION_CHANGED_TESTS"] = JSON.stringify(changedPaths.filter((path) => /\.test\.tsx?$/.test(path)));
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
   process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
@@ -701,7 +703,7 @@ async function main(args) {
   const kept = existsSync(incrementalFile) ? JSON.parse(readFileSync(incrementalFile, "utf8")) : null;
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles
   // follows imports to, and what each run records the digest of.
-  const changedFiles = [...new Set(whole.stdout.split("\n").filter((line) => line.startsWith("+++ b/")).map((line) => line.slice(6)))].filter(runtimeSource);
+  const changedFiles = changedPaths.filter(runtimeSource);
   if (kept) writeFileSync(incrementalFile, JSON.stringify(pruneChangedFiles(kept, { changed: changedFiles })));
   const { Stryker } = await import("@stryker-mutator/core");
   const stryker = new Stryker({
