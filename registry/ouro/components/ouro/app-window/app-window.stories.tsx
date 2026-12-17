@@ -57,7 +57,9 @@ function TeaDemo() {
           onClearChecked={() => setItems((list) => list.map((item) => ({ ...item, checked: false })))}
           clearLabel="Start over"
         />
-        {code ? <p style={{ margin: 0, fontSize: 14, color: "var(--muted-foreground)" }}>{'<Checklist label="Make a pot of tea" ordered items={items} />'}</p> : null}
+        <p aria-hidden={!code} style={{ margin: 0, fontSize: 14, color: "var(--muted-foreground)", opacity: code ? 1 : 0, transition: "opacity var(--ouro-duration-fast) var(--ouro-ease-out)" }}>
+          {'<Checklist label="Make a pot of tea" ordered items={items} />'}
+        </p>
       </div>
     </AppWindow>
   );

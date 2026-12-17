@@ -282,21 +282,24 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
     target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
   };
   return {
-    /** Presses, then moves `dy` px down in `steps` moves, a frame apart. */
+    /** Presses, then moves `dy` px down in `steps` moves, a frame apart, ending on the final move so an immediate lift stays inside the 100 ms velocity window (#6528). */
     async drag(dy: number, steps: number) {
       fire("down");
-      await nextFrame();
+      if (steps === 0) {
+        await nextFrame();
+        return;
+      }
       for (let step = 1; step <= steps; step++) {
+        await nextFrame();
         at = (dy * step) / steps;
         fire("move");
-        await nextFrame();
       }
     },
-    /** Moves to `dy` px below where it pressed, and waits a frame. */
+    /** Waits a frame, then moves to `dy` px below where it pressed so an immediate lift stays inside the 100 ms velocity window. */
     async to(dy: number) {
+      await nextFrame();
       at = dy;
       fire("move");
-      await nextFrame();
     },
     up: () => fire("up"),
     /** The finger's speed (px/ms) over its last 100 ms of moving, from the events' own times, as the sheet reads it at the lift. */
@@ -972,10 +975,15 @@ describe("dragging (Chromium)", () => {
     const sheet = await openUncontrolled();
     await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 400, steps: 8 });
     await commands.pointerPress({ selector: "[data-ouro-sheet-content]", action: "down" });
-    const caught = sheet.getBoundingClientRect().top;
-    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
-    expect(sheet.getBoundingClientRect().top).toBe(caught);
-    await commands.pointerPress({ action: "up" });
+    try {
+      // animation.pause() stays pending until the compositor commits the pause; read caught once every animation is ready.
+      await Promise.all(sheet.getAnimations().map((animation) => animation.ready));
+      const caught = sheet.getBoundingClientRect().top;
+      for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+      expect(sheet.getBoundingClientRect().top).toBe(caught);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 

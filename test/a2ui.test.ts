@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTreeUpdate, loadCatalog, resolveMessages, type ComposedNode, type Json } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { applyTreeUpdate, carryRun, compileFluid, loadCatalog, patchFluid, pressFluid, renderFluid, resolveMessages, startRun, writeFluid, type ComposedNode, type FluidPress, type FluidProgram, type Json } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { vendored } from "../scripts/vendored.mjs";
 import core from "./fixtures/a2ui/core.json";
 
@@ -29,6 +29,8 @@ describe("A2UI files vendored from core", () => {
     expect(cases.map((p) => p.slice(1)).sort()).toEqual(Object.keys(core.files).filter((p) => p.includes("/cases/")).sort());
     const updates = Object.keys(raw).filter((p) => p.startsWith("/test/fixtures/a2ui/updates/"));
     expect(updates.map((p) => p.slice(1)).sort()).toEqual(Object.keys(core.files).filter((p) => p.includes("/updates/")).sort());
+    const fluid = Object.keys(raw).filter((p) => p.startsWith("/test/fixtures/a2ui/fluid/"));
+    expect(fluid.map((p) => p.slice(1)).sort()).toEqual(Object.keys(core.files).filter((p) => p.includes("/fluid/")).sort());
     // Coverage, mutation testing and the docs leave out exactly the registry files pinned here (scripts/vendored.mjs).
     expect(vendored).toEqual(Object.keys(core.files).filter((p) => p.startsWith("registry/")));
   });
@@ -49,6 +51,49 @@ describe("composed tree update conformance", () => {
   it.each(cases)("%s gives its expect", (path) => {
     const c = json(path.slice(1)) as { catalog: string; tree: ComposedNode; data?: Json; update: unknown; expect: unknown };
     expect(applyTreeUpdate(loadCatalog(json(`test/fixtures/a2ui/${c.catalog}`)), c.tree, c.data, c.update)).toEqual(c.expect);
+  });
+});
+
+describe("Ouro Fluid conformance", () => {
+  const cases = Object.keys(raw).filter((p) => p.startsWith("/test/fixtures/a2ui/fluid/")).sort();
+
+  // The replay core's scripts/fluid-conformance.mts runs: start a run, apply each script entry at its time, and read the
+  // run, the tree, the surface's states, wakeAt, focus and anchor after it.
+  it.each(cases)("%s gives its expect", (path) => {
+    type Entry = { at: number; press?: FluidPress; write?: { pointer: string; value: Json }; patch?: unknown };
+    const c = json(path.slice(1)) as { catalog: string; data: Json; program: FluidProgram; script: Entry[]; expect: unknown };
+    const cat = loadCatalog(json(`test/fixtures/a2ui/${c.catalog}`));
+    const lowered = compileFluid(cat, c.program);
+    if ("problems" in lowered) return void expect({ problems: lowered.problems }).toEqual(c.expect);
+    let f = lowered.fluid;
+    let program = c.program;
+    let run = startRun(f);
+    const got = c.script.map((entry) => {
+      let problems: unknown;
+      let moved = {};
+      if (entry.press) {
+        const r = pressFluid(f, c.data, run, entry.press, entry.at);
+        if ("problems" in r) problems = r.problems;
+        else ({ run, ...moved } = r);
+      } else if (entry.write) {
+        const r = writeFluid(f, run, entry.write.pointer, entry.write.value);
+        if ("problems" in r) problems = r.problems;
+        else run = r.run;
+      } else if (entry.patch !== undefined) {
+        const p = patchFluid(program, entry.patch);
+        const next = "problems" in p ? p : compileFluid(cat, p.program);
+        if ("problems" in next) problems = next.problems;
+        else {
+          program = (p as { program: FluidProgram }).program;
+          f = next.fluid;
+          run = carryRun(f, run);
+        }
+      }
+      const shown = renderFluid(f, c.data, run, entry.at);
+      if ("problems" in shown) return { ...(problems ? { problems } : {}), run, renderProblems: shown.problems };
+      return { ...(problems ? { problems } : {}), run, tree: shown.tree, surface: shown.data["@"], ...(shown.wakeAt === undefined ? {} : { wakeAt: shown.wakeAt }), ...moved };
+    });
+    expect(got).toEqual(c.expect);
   });
 });
 

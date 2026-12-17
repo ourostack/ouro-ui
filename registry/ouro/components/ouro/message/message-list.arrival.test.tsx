@@ -44,13 +44,14 @@ async function start(ids: string[], { hidden = false } = {}) {
 const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
+// Settled: no rows wait to draw (a band's widen or a slice that drips in), and the scroll, height and rows hold for two frames.
 const settle = async (scroller: HTMLElement) => {
   let last = "";
   await expect
     .poll(async () => {
       await frames(2);
       const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
-      const same = now === last;
+      const same = now === last && !scroller.hasAttribute("data-ouro-message-list-drawing");
       last = now;
       return same;
     })
@@ -138,7 +139,7 @@ describe("MessageList arrival", () => {
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
     // Scroll well above the bottom with focus outside the list.
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
@@ -166,10 +167,20 @@ describe("MessageList arrival", () => {
       // Focusing into the list flushes aria-setsize synchronously to 46 on every rendered article.
       articles()[0]!.focus();
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
-      // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
+      // While focus stays inside the list, a new tail arrival updates the focused message's aria-setsize at once and
+      // leaves the others, which each flush when focus reaches them.
+      const focused = articles()[0]!;
+      const others = new Set(articles().slice(1));
+      observer.takeRecords();
+      existingMutations = 0;
       items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
       await act(async () => root.render(view(items)));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      expect(focused.getAttribute("aria-setsize")).toBe("47");
+      expect([...others].every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      await Promise.resolve();
+      expect(existingMutations).toBe(1);
+      articles()[1]!.focus();
+      expect(articles()[1]!.getAttribute("aria-setsize")).toBe("47");
       // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
       (document.activeElement as HTMLElement).blur();
       existingMutations = 0;
@@ -207,6 +218,57 @@ describe("MessageList arrival", () => {
       scroller.scrollTop = scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "52")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("holds aria-setsize on direct Message children during scrolled-up tail arrivals, and updates immediately on prepend or removal", async () => {
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Direct channel" springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `d-${index}`, text: `Direct ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    const existing = new Set<Element>(articles());
+    expect(existing.size).toBeGreaterThanOrEqual(5);
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if (record.attributeName === "aria-setsize" && existing.has(record.target as Element)) mutations++;
+    });
+    observer.observe(content, { subtree: true, attributes: true, attributeFilter: ["aria-setsize"] });
+    try {
+      // Tail arrival while scrolled up keeps each already-drawn direct Message's aria-setsize untouched.
+      items = [...items, { id: "d-tail", text: "Direct arrival" }];
+      await act(async () => root.render(view(items)));
+      await Promise.resolve();
+      expect(mutations).toBe(0);
+      expect([...existing].every((node) => node.getAttribute("aria-setsize") === "40")).toBe(true);
+      // Prepending an older message shifts pos and immediately updates aria-setsize.
+      items = [{ id: "d-older", text: "Direct older" }, ...items];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "42")).toBe(true);
+      // Removing a tail message shrinks size (< prior.size) and immediately updates aria-setsize.
+      items = items.slice(0, -1);
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "41")).toBe(true);
     } finally {
       observer.disconnect();
     }
@@ -320,7 +382,7 @@ describe("MessageList arrival", () => {
     await act(async () => root.render(view(items)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");
@@ -512,7 +574,7 @@ describe("MessageList arrival", () => {
       await act(async () => root3.render(makeRows(25)));
       const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
       await settle(scroller3);
-      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      const live3 = [...document.querySelectorAll<HTMLElement>("[data-ouro-message-list-live]")].at(-1)!;
       scroller3.scrollTop = 0;
       scroller3.dispatchEvent(new Event("scroll"));
       await settle(scroller3);
@@ -1020,6 +1082,63 @@ describe("MessageList arrival", () => {
     }
   });
 
+  it("marks the scroller while a far jump's band widens, slice by slice, and clears it only once the band covers both edges", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 120 }, (_, i) => (
+      <Message key={`w${i}`} id={`w${i}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+        {`Row ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Widening" style={{ height: 400, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
+    const marks: boolean[] = [];
+    const observer = new MutationObserver(() => marks.push(scroller.hasAttribute("data-ouro-message-list-drawing")));
+    observer.observe(scroller, { attributes: true, attributeFilter: ["data-ouro-message-list-drawing"] });
+    try {
+      // Held, the frame the far jump's widen waits for cannot run: the mark is on before any row past the view draws.
+      const held = holdFrames();
+      try {
+        await act(async () => {
+          scroller.scrollTop = 3000;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        expect(scroller.hasAttribute("data-ouro-message-list-drawing"), "the band waits for its widen's frame").toBe(true);
+      } finally {
+        held.release();
+      }
+      await expect.poll(() => marks.length >= 2 && !scroller.hasAttribute("data-ouro-message-list-drawing")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+    expect(marks, "on while the band widens, then off once, not off between its slices").toEqual([true, false]);
+    // Once the mark is off the band draws no more: the old two-frame settle finds the same rows.
+    const atClear = slotKeys();
+    await settle(scroller);
+    expect(slotKeys()).toEqual(atClear);
+    // The unbroken run of rows around the view, leaving out rows kept from before the jump and the newest, which always draws.
+    const view = scroller.getBoundingClientRect();
+    const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((message) => ({ row: Number(message.id.slice(1)), box: message.getBoundingClientRect() }));
+    const boxes = drawn.map(({ box }) => box);
+    let first = boxes.findIndex((box) => box.bottom > view.top);
+    let last = first;
+    while (first > 0 && drawn[first - 1]!.row === drawn[first]!.row - 1) first--;
+    while (last < drawn.length - 1 && drawn[last + 1]!.row === drawn[last]!.row + 1) last++;
+    expect(view.top - boxes[first]!.top, "rows drawn past the view's top").toBeGreaterThanOrEqual(200);
+    expect(boxes[last]!.bottom - view.bottom, "rows drawn past the view's bottom").toBeGreaterThanOrEqual(200);
+  });
+
   it("transitions a well-buffered reader scroll band slide asynchronously while keeping far jumps synchronous", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -1132,7 +1251,7 @@ describe("MessageList arrival", () => {
     await settle(scroller);
 
     // Pure windowing redraw emits no announcements; a genuinely new message afterwards still announces.
-    const live = host.querySelector<HTMLElement>('[aria-live="polite"]')!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const obs = new MutationObserver((records) => {
       for (const r of records) for (const node of r.addedNodes) if (node.textContent) spoken.push(node.textContent);
@@ -1226,5 +1345,325 @@ describe("MessageList arrival", () => {
     } finally {
       obs.disconnect();
     }
+  });
+
+  it("re-places the Tab stop onto a visible row when a far scroll's windowed band mounts after the scroll event", async () => {
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Far scroll" springy={false} style={{ height: 220, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 260 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const items = Array.from({ length: 40 }, (_, index) => ({ id: `f-${index}`, text: `Row ${index}` }));
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    expect(scroller.querySelector("#f-0")).toBeNull();
+    expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+
+    // Hold animation frames while jumping to an undrawn band so the scroll event runs before React mounts the new band,
+    // and suppress any delayed browser scroll event so only the band's own DOM commit can re-place the Tab stop.
+    const held = holdFrames();
+    let blockFollowUpScroll = false;
+    const stopFollowUpScroll = (event: Event) => {
+      if (blockFollowUpScroll) event.stopImmediatePropagation();
+    };
+    scroller.addEventListener("scroll", stopFollowUpScroll, true);
+    try {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      blockFollowUpScroll = true;
+      expect(scroller.querySelector("#f-0")).toBeNull();
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("0");
+      held.release();
+      await expect.poll(() => scroller.querySelector("#f-0")).not.toBeNull();
+      // The band commit itself re-placed the Tab stop onto visible #f-0 (partially in view, taller than the 220px viewport)
+      // instead of leaving it on off-screen #f-39.
+      expect(scroller.querySelector("#f-39")?.getAttribute("tabindex")).toBe("-1");
+      expect(scroller.querySelector("#f-0")?.getAttribute("tabindex")).toBe("0");
+
+      // A later tail arrival that unmounts #f-39 triggers no follow-up layout read in the MutationObserver microtask.
+      let reads = 0;
+      const origRect = scroller.getBoundingClientRect.bind(scroller);
+      const rectSpy = vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(() => {
+        reads++;
+        return origRect();
+      });
+      try {
+        flushSync(() => root.render(view([...items, { id: "f-40", text: "Row 40" }])));
+        const commitReads = reads;
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reads).toBe(commitReads);
+      } finally {
+        rectSpy.mockRestore();
+      }
+    } finally {
+      held.release();
+      scroller.removeEventListener("scroll", stopFollowUpScroll, true);
+    }
+  });
+
+  it("toggles Jump to latest without re-rendering MessageList or re-running divider passes", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    const rows = Array.from({ length: 16 }, (_, i) => (
+      <Message key={`j${i}`} id={`j${i}`} role="assistant" name="Ouro" dateTime={i === 15 ? "2026-06-15T10:00:00Z" : undefined} style={{ height: 80, boxSizing: "border-box" }}>
+        {`Jump row ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Jump leaf" actionsRef={actions} style={{ height: 360, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+
+    // Reserving jump room via reveal while scrolled < 120px up (pill never shown yet) must keep JumpRoom unmounted.
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 20);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    let revealed!: Promise<boolean>;
+    await act(async () => {
+      revealed = actions.current!.reveal("j14", { block: "nearest" });
+    });
+    expect(await revealed).toBe(true);
+    expect(host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(host.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+
+    const spy = vi.spyOn(Date.prototype, "toISOString");
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 400);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    await act(async () => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    await act(async () => {
+      scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 400);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")).not.toBeNull();
+    expect(spy).toHaveBeenCalledTimes(0);
+
+    const jumpBtn = host.querySelector<HTMLButtonElement>("[data-ouro-message-list-jump]")!;
+    await act(async () => jumpBtn.click());
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    expect(document.activeElement?.id).toBe("j15");
+  });
+
+  it("reuses scroll-epoch geometry across keepAnchor and windowSync on steady scrolls inside the overscan band", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 120 }, (_, i) => (
+      <Message key={`s${i}`} id={`s${i}`} role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+        {`Steady ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Steady scroll" estimatedItemHeight={100} style={{ height: 400, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await settle(scroller);
+
+    // Move away from the bottom to seed the scroll-epoch cache and focus a visible row so keyboard place() bails out.
+    const startTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 1600);
+    await act(async () => {
+      scroller.scrollTop = startTop;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    const visible = [...content.querySelectorAll<HTMLElement>('[data-ouro="message"]')].find((el) => {
+      const box = el.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    })!;
+    visible.focus({ preventScroll: true });
+
+    // Two seed scrolls build viewSnap and anchor boxes inside this geometry epoch.
+    scroller.scrollTop = startTop - 20;
+    scroller.dispatchEvent(new Event("scroll"));
+    scroller.scrollTop = startTop - 30;
+    scroller.dispatchEvent(new Event("scroll"));
+
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    const clientRectsSpy = vi.spyOn(content, "getClientRects");
+    const computedSpy = vi.spyOn(window, "getComputedStyle");
+    for (let step = 1; step <= 4; step++) {
+      scroller.scrollTop = startTop - 30 - step * 10;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    expect(rectSpy).toHaveBeenCalledTimes(0);
+    expect(clientRectsSpy).toHaveBeenCalledTimes(0);
+    expect(computedSpy.mock.calls.filter(([el]) => el === scroller)).toHaveLength(0);
+    rectSpy.mockRestore();
+    clientRectsSpy.mockRestore();
+    computedSpy.mockRestore();
+
+    // Growing a row above the view after steady scroll still holds the visible anchor within 1px.
+    const anchorTopBefore = visible.getBoundingClientRect().top;
+    const above = [...content.querySelectorAll<HTMLElement>('[data-ouro="message"]')].find((el) => el.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top)!;
+    above.style.height = "180px";
+    await settle(scroller);
+    expect(Math.abs(visible.getBoundingClientRect().top - anchorTopBefore)).toBeLessThanOrEqual(1);
+
+    // Changing inline overflowAnchor invalidates the cached getComputedStyle(scroller) read on the next scroll.
+    const anchorSpy = vi.spyOn(window, "getComputedStyle");
+    scroller.style.overflowAnchor = "auto";
+    scroller.scrollTop = Math.max(0, scroller.scrollTop - 10);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(anchorSpy.mock.calls.filter(([el]) => el === scroller).length).toBeGreaterThanOrEqual(1);
+    anchorSpy.mockRestore();
+  });
+
+  it("coalesces rapid wheel rest timers onto one deadline timer and still pays carried offset after rest", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 30 }, (_, i) => (
+      <Message key={`w${i}`} id={`w${i}`} role="assistant" name="Ouro" style={{ height: 80, boxSizing: "border-box" }}>
+        {`Wheel ${i}`}
+      </Message>
+    ));
+    await act(async () =>
+      root.render(
+        <MessageList label="Wheel rest" style={{ height: 320, width: 360 }}>
+          {rows}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 600;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    let fakeNow = 1_000_000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fakeSetTimeout = globalThis.setTimeout;
+    const delays: number[] = [];
+    globalThis.setTimeout = ((fn: TimerHandler, delay?: number, ...args: unknown[]) => {
+      if (typeof delay === "number") delays.push(delay);
+      return fakeSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+    try {
+      // First wheel arms one rest timer; growing a row above while turning carries via translate.
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+      const firstRow = host.querySelector<HTMLElement>("#w0")!;
+      firstRow.style.height = "160px";
+      await expect.poll(() => content.style.translate).not.toBe("");
+      // Five more wheel turns within the 80ms rest window extend the deadline without cancelling and re-arming setTimeout.
+      for (let i = 0; i < 5; i++) {
+        fakeNow += 15;
+        vi.advanceTimersByTime(15);
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+      }
+      expect(delays.filter((delay) => delay === 80)).toHaveLength(1);
+      // At t=90ms (80ms after the first turn, only 15ms after the last), the coalesced timer reschedules rather than paying early.
+      fakeNow += 15;
+      vi.advanceTimersByTime(15);
+      await act(async () => {});
+      expect(content.style.translate).not.toBe("");
+      // Advancing past the extended deadline pays the carry back into scrollTop.
+      fakeNow += 120;
+      vi.advanceTimersByTime(120);
+      await expect.poll(() => content.style.translate).toBe("");
+
+      // When a trusted native scroll marks wheelScrolling and no scrollend arrives, onRestTimer keeps the carry
+      // held until WHEEL_GAP (320ms) elapses after the last scroll, then clears wheelScrolling and pays it.
+      if ("onscrollend" in scroller) {
+        const blockScrollEnd = (e: Event) => e.stopImmediatePropagation();
+        scroller.addEventListener("scrollend", blockScrollEnd, true);
+        try {
+          fakeNow += 1_000;
+          scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+          const secondRow = host.querySelector<HTMLElement>("#w1")!;
+          secondRow.style.height = "160px";
+          await expect.poll(() => content.style.translate).not.toBe("");
+          const nativeScroll = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+          scroller.scrollTop -= 10;
+          await nativeScroll;
+          // At 100ms (past WHEEL_REST=80ms, still within WHEEL_GAP=320ms), wheelScrolling stays true and holds translate.
+          fakeNow += 100;
+          vi.advanceTimersByTime(80);
+          await frames(2);
+          expect(content.style.translate).not.toBe("");
+          // At 400ms (past WHEEL_GAP=320ms), onRestTimer clears wheelScrolling and pays the carry.
+          fakeNow += 300;
+          vi.advanceTimersByTime(80);
+          await frames(2);
+          expect(content.style.translate).toBe("");
+        } finally {
+          scroller.removeEventListener("scrollend", blockScrollEnd, true);
+        }
+      }
+    } finally {
+      globalThis.setTimeout = fakeSetTimeout;
+      vi.useRealTimers();
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("raises a focused message row to z-index 1 above unfocused siblings", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Focus stack" style={{ height: 300, width: 360 }}>
+          <Message key="a" id="fa" role="assistant" name="Ouro">
+            First message
+          </Message>
+          <Message key="b" id="fb" role="assistant" name="Ouro">
+            Second message
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const first = host.querySelector<HTMLElement>("#fa")!;
+    const second = host.querySelector<HTMLElement>("#fb")!;
+    first.focus({ preventScroll: true });
+    expect(getComputedStyle(first).zIndex).toBe("1");
+    expect(getComputedStyle(second).zIndex).toBe("auto");
   });
 });

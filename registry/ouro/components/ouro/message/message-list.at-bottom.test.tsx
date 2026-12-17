@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
@@ -39,19 +39,19 @@ async function openAndLeaveEnd() {
   let still = 0;
   await expect.poll(async () => {
     await frames();
-    const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
     still = now === last ? still + 1 : 0;
     last = now;
     // The list measures what it drew for a few frames after it opens, so one still read is not rest.
     return still >= 3;
   }).toBe(true);
   const end = scroller.scrollTop;
-  scroller.scrollTop = end - 1000;
-  scroller.dispatchEvent(new Event("scroll"));
-  await frames();
-  await frames();
+  await act(async () => {
+    scroller.scrollTop = end - 1000;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
   const jump = () => host.querySelector("button")?.textContent?.includes("Jump to latest") ?? false;
-  expect(jump()).toBe(true);
+  await expect.poll(jump).toBe(true);
   return { scroller, end, last: host.querySelector<HTMLElement>("#m299")!, jump };
 }
 
@@ -293,11 +293,12 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
   await userEvent.keyboard("{ArrowUp}");
-  await frames();
-  await frames();
   expect(document.activeElement).toBe(long);
-  expect(content.style.paddingTop).toBe("");
-  expect(Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8)).toBeLessThan(0.5);
+  // The reveal and the padding's release land over frames a loaded runner stretches, so wait on the state, not on a frame count.
+  await expect.poll(async () => {
+    await frames();
+    return content.style.paddingTop === "" && Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8) < 0.5;
+  }).toBe(true);
 
   // Returning to the end restores keepWhole padding; growing #long above the view while unpinning must hold
   // scrollTop by #long's own +1.5px growth rather than subtracting keepWhole's dropped 0.75px twice.
@@ -310,4 +311,61 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   scroller.dispatchEvent(new Event("scroll"));
   actions.current!.holdPlace();
   expect(scroller.scrollTop).toBeGreaterThanOrEqual(101);
+});
+
+it("keeps the content whole when the computed padding is read in whole pixels, as 1x WebKit on Linux reads it", async () => {
+  const native = window.getComputedStyle.bind(window);
+  const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = native(element, pseudo);
+    if (!(element instanceof HTMLElement) || !element.hasAttribute("data-ouro-message-list-content")) return style;
+    return new Proxy(style, {
+      get: (target, key) => {
+        const value = Reflect.get(target, key);
+        if (key === "paddingTop") return `${Math.round(parseFloat(value))}px`;
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+  try {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(wholeList(9, false, 40.25)));
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const height = () => parseFloat(native(content).height);
+    const whole = () => Math.abs(height() - Math.round(height())) < 0.01;
+    expect(whole()).toBe(true);
+    const row = host.querySelector<HTMLElement>("#m8")!;
+    for (const size of ["40.75px", "40.5px", "40.25px"]) {
+      row.style.height = size;
+      await expect.poll(async () => {
+        await frames();
+        return whole() && row.getBoundingClientRect().height === parseFloat(size);
+      }).toBe(true);
+    }
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("does not follow the end for a scroll event that leaves the end by a pixel, so an upward wheel step is not undone", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  flushSync(() => root.render(wholeList(9, false, 40.25)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const row = host.querySelector<HTMLElement>("#m8")!;
+  row.style.height = "40.75px";
+  await frames();
+  await frames();
+  const target = scroller.scrollHeight - scroller.clientHeight - 1;
+  scroller.scrollTop = target;
+  // The row's size changes in the same turn, so the rounding changes with this scroll.
+  row.style.height = "40.5px";
+  scroller.dispatchEvent(new Event("scroll"));
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeGreaterThan(0);
 });

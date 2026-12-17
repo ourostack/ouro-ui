@@ -346,6 +346,7 @@ const LABELS: Record<string, string> = {
   "dropped-frames": "dropped frames",
   "leaked-value": "leaked value",
   "odd-timestamp": "odd timestamp",
+  "machine-id": "machine id",
   "unknown-value": "unknown value",
   "console-error": "console error",
   "failed-request": "failed request",
@@ -432,6 +433,7 @@ const HINTS: Record<string, string> = {
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
   "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
+  "machine-id": "show a name, a title, a time or plain words instead of the id; an id belongs in code, a log or behind a developer's copy button",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
@@ -1699,6 +1701,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
         }));
       }
+      // The paint scan scrolls the page in place; return every scroller to its start so text and layout rules judge the top.
+      await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));

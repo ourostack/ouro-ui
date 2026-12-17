@@ -5,7 +5,7 @@ import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { isPictureReady, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { forgetPicture, isPictureKnown, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { groupChatWith } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
@@ -348,7 +348,7 @@ const biteSizes = {
   "2xl": ["5.7px", "13.6px"],
   "3xl": ["8.9px", "21.1px"],
 } as const;
-// Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
+// Below 40px the dot's marks are drawn bolder, so they still read on an 8 or 9px dot.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
 
 // Each hue tints the surface and colors the initials: ouro-base mixes each hue toward the theme's
@@ -388,18 +388,28 @@ const subscribeNever = () => () => {};
  * failure. A picture the browser has already shows on the first paint, and so does one the app marked
  * ready with `markPicturesReady`.
  */
-function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" | "error" {
+function useImageStatus(src: string | undefined): { status: "idle" | "loading" | "loaded" | "error"; onError: () => void } {
   // In server HTML and while it hydrates, no picture is ready: the initials, as the server drew them.
   const ready = useSyncExternalStore(
     subscribeNever,
-    () => isPictureReady(src as string),
+    () => isPictureKnown(src as string),
     // Stryker disable next-line ArrowFunction: undefined reads as false where ready is read.
     () => false,
   );
+  // Once this mounted Avatar has observed `src` ready, keep it loaded even if eviction or trimming drops `src`.
+  const [held, setHeld] = useState<string | undefined>(undefined);
+  const readySrc = src !== held ? (src && ready ? src : undefined) : held;
+  if (readySrc !== held) setHeld(readySrc);
   // The status of the picture last asked for: an avatar with no picture never sets state, so it never draws twice.
   const [fetched, setFetched] = useState<{ src: string; status: "loading" | "loaded" | "error" } | null>(null);
+  const failed = fetched?.src === src && fetched?.status === "error";
+  const settledReady = !failed && (ready || (!!src && readySrc === src));
+  const onError = () => {
+    forgetPicture(src as string);
+    setFetched({ src: src as string, status: "error" });
+  };
   useLayoutEffect(() => {
-    if (!src || ready) return;
+    if (!src || settledReady || failed) return;
     let current = true;
     let shown: "loading" | "loaded" | "error" | undefined;
     // A status the avatar already shows sets no state, so a cached picture's late load event draws nothing again.
@@ -424,11 +434,12 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
     return () => {
       current = false;
     };
-  }, [src, ready]);
-  if (src === undefined) return "idle";
-  if (!src) return "error";
-  if (fetched?.src === src) return fetched.status;
-  return ready ? "loaded" : "idle";
+  }, [src, settledReady, failed]);
+  if (src === undefined) return { status: "idle", onError };
+  if (!src || failed) return { status: "error", onError };
+  if (settledReady) return { status: "loaded", onError };
+  if (fetched?.src === src) return { status: fetched.status, onError };
+  return { status: "idle", onError };
 }
 
 /** The first letters of the first and last words, by code point so emoji stay whole. */
@@ -453,7 +464,7 @@ function initialsOf(name: string): string {
  * letter, which a slice has room for) in their hue. A quarter's letter is smaller than a half's.
  */
 function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMember; tint: Tint | undefined; quarter: boolean; singleMember: boolean }): JSX.Element {
-  const image = useImageStatus(member.src);
+  const { status: image, onError } = useImageStatus(member.src);
   const loaded = image === "loaded";
   const icon = singleMember && member.icon !== null ? member.icon : undefined;
   const iconShown = !loaded && icon !== undefined;
@@ -486,7 +497,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
         !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded ? <img src={member.src} alt="" className="size-full object-cover" /> : iconShown ? icon : null}
+      {loaded ? <img src={member.src} alt="" onError={onError} className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
@@ -556,8 +567,8 @@ const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
-  // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
-  // 40px up: at the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
+  // Every state draws its mark at every size, not just from 40px up (ourostack/ouro-ui#3805 for
+  // available and away): a bare ring at 8 or 9px reads as an empty checkbox. At the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
   // 16-unit viewBox's units so it still anti-aliases to a crisp, bold edge rather than fading, as
   // measured on the actual 8px and 9px dots; 40px and up, where the thinner weight already reads
   // clearly, keeps the original weight so its baseline stays unchanged. Do not disturb's bar is a
@@ -587,13 +598,13 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
       {presence === "offline" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
-          {!plain && <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />}
+          <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />
         </>
       )}
       {presence === "out-of-office" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
-          {!plain && <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />}
+          <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />
         </>
       )}
     </svg>
@@ -678,7 +689,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const color = oneOf(colors, colorProp);
   // A team has no presence: a square draws no dot and says none; nor does a group.
   const presence = shape === "square" || shape === "agent" || group ? undefined : oneOf(presences, presenceProp);
-  const image = useImageStatus(src);
+  const { status: image, onError } = useImageStatus(src);
   useAppearanceClassNameCheck(
     "Avatar",
     className,
@@ -817,7 +828,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
         )}
       >
         {image === "loaded" ? (
-          <img src={src} alt="" className="row-span-2 size-full object-cover" />
+          <img src={src} alt="" onError={onError} className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
             <GroupSlice

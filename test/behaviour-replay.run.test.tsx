@@ -93,7 +93,15 @@ async function settle() {
   await act(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  await expect.poll(() => document.getAnimations().length).toBe(0);
+  // Base UI keeps a closing popup (data-ending-style) mounted until its transition ends and then unmounts it and
+  // returns focus in a subsequent React commit; waiting for getAnimations() alone can read activeElement on the
+  // option inside the closing popup before that commit lands (#6466).
+  await expect
+    .poll(() => document.getAnimations().length === 0 && document.querySelector("[data-starting-style], [data-ending-style]") === null)
+    .toBe(true);
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  });
 }
 
 function observe(spec: string, fires: Fire[]): StepObservation {

@@ -166,6 +166,7 @@ function Chevron({ children }: { children: ReactNode }): JSX.Element {
   return (
     <svg
       aria-hidden="true"
+      data-slot="calendar-nav-icon"
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
@@ -413,8 +414,8 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
   };
 
   return (
-    <div ref={ref} role="group" aria-label={label} data-ouro="calendar" className={cn("box-border inline-grid gap-2", className)}>
-      <div data-ouro-calendar-header="" className="flex items-center justify-between gap-2">
+    <div ref={ref} role="group" aria-label={label} data-slot="calendar" data-ouro="calendar" className={cn("box-border inline-grid gap-2", className)}>
+      <div data-slot="calendar-header" data-ouro-calendar-header="" className="flex items-center justify-between gap-2">
         <Button
           variant="plain"
           tone="secondary"
@@ -430,7 +431,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
             <path d="M10 3.5L5.5 8l4.5 4.5" />
           </Chevron>
         </Button>
-        <h2 id={titleId} aria-live="polite" className="m-0 text-sm leading-5 font-medium text-foreground">
+        <h2 id={titleId} aria-live="polite" data-slot="calendar-title" className="m-0 text-sm leading-5 font-medium text-foreground">
           {month === null ? null : formats.title.format(utc(month))}
         </h2>
         <Button
@@ -452,6 +453,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
       <table
         ref={gridRef}
         role="grid"
+        data-slot="calendar-grid"
         aria-labelledby={titleId}
         aria-multiselectable={isRange || undefined}
         className="m-0 border-collapse border-spacing-0"
@@ -461,7 +463,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
         <thead>
           <tr>
             {weekdays.map((date) => (
-              <th key={date.getUTCDay()} scope="col" abbr={formats.weekdayLong.format(date)} className={weekdayHeaderClass}>
+              <th key={date.getUTCDay()} scope="col" data-slot="calendar-weekday" abbr={formats.weekdayLong.format(date)} className={weekdayHeaderClass}>
                 {formats.weekdayShort.format(date)}
               </th>
             ))}
@@ -471,7 +473,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
           {weeks.map((week) => (
             <tr key={week.find(Boolean)!}>
               {week.map((day, index) => {
-                if (day === null) return <td key={`blank-${index}`} className="p-0" />;
+                if (day === null) return <td key={`blank-${index}`} data-slot="calendar-blank" className="p-0" />;
                 const off = unavailable(day);
                 const why = off ? ((typeof dateDisabledReason === "function" ? dateDisabledReason(day) : dateDisabledReason) || undefined) : undefined;
                 const whyId = why ? `${id}-why-${day}` : undefined;
@@ -480,6 +482,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
                 const dayButton = (
                     <button
                       type="button"
+                      data-slot="calendar-day"
                       data-ouro-day={day}
                       data-ouro-control="calendar"
                       data-ouro-part="day"
@@ -499,7 +502,7 @@ export function Calendar<Range extends boolean = false>(props: CalendarProps<Ran
                     </button>
                 );
                 return (
-                  <td key={day} role="gridcell" aria-selected={ends || inside} className="p-0 text-center">
+                  <td key={day} role="gridcell" data-slot="calendar-cell" aria-selected={ends || inside} className="p-0 text-center">
                     {/* Wrapped whenever the prop is passed, so a day keeps its button as its reason comes and goes. */}
                     {dateDisabledReason !== undefined ? <Tooltip content={why}>{dayButton}</Tooltip> : dayButton}
                     {why && (

@@ -493,6 +493,41 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([]);
   });
 
+  it("passes a sticky or fixed header paired with page content scrolled under it, while still finding gaps at scroll zero and inside the header", () => {
+    render(`
+      <header id="sticky" style="position:sticky;top:0;height:30px;display:flex;gap:16px">
+        <div id="logo" style="width:40px;height:30px;background:#cde"></div>
+        <div id="search" style="width:40px;height:30px;background:#cde"></div>
+      </header>
+      <div id="top-item" style="margin-top:4px;width:40px;height:30px;background:#cde"></div>
+      <div style="height:1200px"></div>
+      <div id="deep-item" style="width:40px;height:30px;background:#cde"></div>
+      <div style="height:1200px"></div>`);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    try {
+      // At scroll zero the sticky header sits in normal flow, so a 4px gap below it is a real near miss.
+      expect(found()).toContainEqual(["div#logo and div#top-item", "4px"]);
+      const deepTop = host.querySelector("#deep-item")!.getBoundingClientRect().top + window.scrollY;
+      // Scrolled so #deep-item lands 4px below the stuck #logo: their gap is the scroll position, not the design's.
+      window.scrollTo({ top: deepTop - 34, behavior: "instant" });
+      expect(found().filter(([el]) => el?.includes("deep-item"))).toEqual([]);
+      // Two surfaces inside the stuck header are still judged against each other.
+      (host.querySelector("#sticky") as HTMLElement).style.gap = "4px";
+      expect(found()).toContainEqual(["div#logo and div#search", "4px"]);
+      // Same across a horizontally scrolled page: a sticky sidebar paired with content scrolled beside it passes.
+      host.innerHTML = `
+        <div style="display:flex;width:2400px">
+          <div id="rail" style="position:sticky;left:0;width:40px;height:60px;background:#cde;flex:none"></div>
+          <div style="width:800px;flex:none"></div>
+          <div id="wide-item" style="width:40px;height:60px;background:#cde;flex:none"></div>
+        </div>`;
+      window.scrollTo({ left: 796, top: 0, behavior: "instant" });
+      expect(found().filter(([el]) => el?.includes("wide-item"))).toEqual([]);
+    } finally {
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    }
+  });
+
   it("passes the parts of one control group, and finds two groups, or a group and a surface outside it, that nearly touch", () => {
     const part = (id: string, left: number) => `<div id="${id}" style="position:absolute;left:${left}px;top:0;width:60px;height:30px;background:#cde"></div>`;
     const group = (attrs: string, top: number, ...parts: string[]) => `<div ${attrs} style="position:fixed;left:10px;top:${top}px;width:300px;height:30px">${parts.join("")}</div>`;

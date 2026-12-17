@@ -326,6 +326,17 @@ function label(element: Element): string {
   return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
 }
 
+/** The first box around `control` whose overflow clips the point (x, y), or undefined when none does. */
+function clippedBy(control: Element, x: number, y: number): Element | undefined {
+  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if (overflowX === "visible" && overflowY === "visible") continue;
+    const box = node.getBoundingClientRect();
+    if ((overflowX !== "visible" && (x < box.left || x > box.right)) || (overflowY !== "visible" && (y < box.top || y > box.bottom))) return node;
+  }
+  return undefined;
+}
+
 /**
  * Why a pointer at (x, y) that went to `hit` missed `control`, in brackets, so a miss says what to fix: the control had left
  * the point, what holds it clips it there, it or what holds it is inert, takes no pointer events or is hidden (the browser hits what lies under it), or
@@ -334,10 +345,8 @@ function label(element: Element): string {
 function missed(control: Element, x: number, y: number, hit: Element | null | undefined): string {
   if (!control.isConnected) return "";
   if (!holds(control, x, y)) return " (the control was no longer under the pointer)";
-  for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(node);
-    if ((overflowX !== "visible" || overflowY !== "visible") && !holds(node, x, y)) return ` (${label(node)} around the control clips it there)`;
-  }
+  const clip = clippedBy(control, x, y);
+  if (clip) return ` (${label(clip)} around the control clips it there)`;
   for (let node: Element | null = control; node && node !== hit && node !== document.body; node = node.parentElement) {
     const who = node === control ? "the control" : `${label(node)} around the control`;
     if (node.hasAttribute("inert")) return ` (${who} is inert)`;
@@ -460,7 +469,9 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
         onInner ??= { x, y };
         continue;
       }
-      if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
+      // A hit on an ancestor outside a clipping scroll box (such as the story wrapper above or below a list's scroller)
+      // means the control is clipped there, not reachable beside it (#6276).
+      if (box === element && !hidden && !beside && hit.contains(element) && !clippedBy(element, x, y)) beside = { x, y };
     }
   }
   return onInner ?? beside;

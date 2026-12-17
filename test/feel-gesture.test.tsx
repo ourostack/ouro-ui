@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed" | "posted";
+type Fault = "clean" | "stayPut" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed" | "posted";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -148,6 +148,7 @@ function mountSurface(fault: Fault): HTMLElement {
   surface.addEventListener("pointerup", (event) => {
     if (!grab) return;
     grab = null;
+    if (fault === "stayPut") return;
     if (fault === "posted" && started !== "yes") return;
     const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
     const first = recent[0];
@@ -327,6 +328,13 @@ describe("gestures prove they can fail", () => {
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
     reduced.replaceChildren(mountSurface("half"));
     expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(1);
+  });
+
+  it("reads every measure as 0 on a control that follows the finger and stays where the finger left it", async () => {
+    mountSurface("stayPut");
+    const reports = await measureGestures();
+    expect(reports.map((report) => report.measured)).toEqual([true]);
+    expect(measures(reports), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
   });
 
   it("leaves out a surface that nothing under the finger follows, a clear layer, and a scroller that takes both pans", async () => {

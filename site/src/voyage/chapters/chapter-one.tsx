@@ -584,7 +584,7 @@ function Articles(): JSX.Element {
                 media={<Avatar name={ARTICLES.you} alt="" />}
                 title={ARTICLES.you}
                 description={
-                  <span className="inline-flex flex-wrap gap-1.5">
+                  <span className="inline-flex flex-wrap gap-2">
                     <Badge tone="primary">{ARTICLES.you}</Badge>
                     <Badge tone="secondary" variant="soft">
                       {TRADES[0]!.label}

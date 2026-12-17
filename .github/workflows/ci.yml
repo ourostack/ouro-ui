@@ -15,13 +15,15 @@ on:
 permissions:
   contents: read
   packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
-# A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
-# only its newest commit can merge. No other run is ever cancelled or replaced: each merge-queue
-# entry, push to main and dispatched run (Release's CI on its release branch) is in a group of its
-# own (its run id), since a queue entry, Pages and Release wait on that exact run.
+# A push to a pull request (run_attempt 1) cancels that pull request's run in progress, and a run
+# waiting for it: only its newest commit can merge. A rerun (run_attempt > 1) never cancels an
+# in-progress run, so rerunning a stale run cannot cancel the current head's run (#3937). No other
+# run is ever cancelled or replaced: each merge-queue entry, push to main and dispatched run
+# (Release's CI on its release branch) is in a group of its own (its run id), since a queue entry,
+# Pages and Release wait on that exact run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 # A git transfer that stalls ends after a minute below 1 KB/s, rather than holding its job until the job's time limit,
 # and actions/checkout fetches again: three tries, each a minute long, since a healthy checkout takes seconds
 # (ourostack/ouro-ui#1765: three checkouts stalled 20 to 26 minutes on 2026-11-16).
@@ -131,6 +133,7 @@ jobs:
       changed: ${{ steps.changed.outputs.files }}
       screen_reader: ${{ steps.lane.outputs.screen_reader }}
       screen_reader_specs: ${{ steps.lane.outputs.screen_reader_specs }}
+      quarantined_files: ${{ steps.quarantined-files.outputs.run }}
     steps:
       # How many of the repository's runs wait for a runner as this one starts, in the run's
       # summary: every run's jobs share the organization's runners.
@@ -467,6 +470,16 @@ jobs:
             echo "No screen-reader lane for $EVENT${BASE_REF:+ into $BASE_REF}: it runs on main after the merge."
             echo "screen_reader=none" >> "$GITHUB_OUTPUT"
             echo "screen_reader_specs=" >> "$GITHUB_OUTPUT"
+          fi
+      # Whether any live whole-file quarantine entry exists (.github/quarantine.json, title `*`): when
+      # none does, quarantined-files skips instead of booting a Playwright container to run nothing.
+      - id: quarantined-files
+        name: Are any whole-file quarantine entries active?
+        run: |
+          if node -e 'import("./scripts/quarantined-files.mjs").then((m) => process.exit(m.quarantinedFilesNow().length > 0 ? 0 : 1))'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
           fi
   sr-yield:
     # Waits while main's screen-reader lane holds or waits for a macOS runner (scripts/sr-yield.mjs), so a pull request's
@@ -916,9 +929,9 @@ jobs:
     # (scripts/quarantined-files.mjs): a hang in one starves the tests beside it, and no test name fails for the
     # judge to forgive. They run here, in their own job beside the browser shards, in a step that never fails the
     # job, so their results keep reporting (#3785) and no shard's time waits on them. Not part of the ci check.
-    # With no live entry it runs nothing.
+    # Skipped by the plan when no live entry exists.
     needs: [plan, yield]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
@@ -1217,7 +1230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[1,2]') }}
+        shard: [1, 2, 3, 4]
     name: scripts (browser ${{ matrix.shard }}/${{ strategy.job-total }})
     env:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -1831,20 +1844,12 @@ jobs:
   site-build:
     # The site, built once for the design shards: each used to run pnpm site:build itself, the same build in every
     # shard. The artifact's name is the commit's tree, so a shard downloads the dist this tree builds and nothing
-    # can use another tree's.
+    # can use another tree's. Runs on ubuntu-latest (site:build needs no browser) and omits site/dist/brand (83 MB
+    # of git-tracked art already on disk in every design shard's checkout under site/public/brand).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    # In Playwright's image (see the note above jobs:), the same one the shards read the dist in.
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-      env:
-        OURO_SYSTEM_PACKAGES: image
     steps:
       # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -1890,10 +1895,15 @@ jobs:
         continue-on-error: true
       - *pnpm-stalled
       - *pnpm-retry
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 3
+        continue-on-error: true
         with:
           node-version: 24
-          cache: ""
+          cache: pnpm
+      - *node-stalled
+      - *node-retry
       # Leave time for the existing retry and the check if an install stops making progress (#5040).
       - id: install
         timeout-minutes: 5
@@ -1904,6 +1914,8 @@ jobs:
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
       - run: pnpm site:build
+      - name: Omit git-tracked brand art from artifact (restored from site/public/brand in each shard)
+        run: rm -rf site/dist/brand
       - id: tree
         run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/upload-artifact
@@ -2002,6 +2014,8 @@ jobs:
         with:
           name: ${{ steps.tree.outputs.name }}
           path: site/dist
+      - name: Restore git-tracked brand art into site/dist
+        run: cp -al site/public/brand site/dist/brand
       - uses: ./.github/actions/check
         with:
           targets: site/dist
@@ -3990,7 +4004,11 @@ jobs:
       matrix:
         variant: [shadcn, ouro]
         # Another shadcn preset than the README's, so its preset wording is verified.
-        preset: [nova, vega]
+        # On pull requests and in the merge queue (outside release/*), install-prep and install-checks
+        # prove vega's init, item installs, stylesheet/package.json invariance, type check, Vite build
+        # and install-check (and themes scans every story under vega.css in light and dark). Full
+        # vega shipped-test shards run on push to main, workflow_dispatch, release/* and scheduled-install.yml.
+        preset: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/') && '["nova"]' || '["nova","vega"]') }}
         # Full runs need the same split as pull requests to finish before the watchdog; a reduced run
         # lists only the shards it has tests for (the plan's install_shards), so none boots to run nothing.
         shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10]' || needs.plan.outputs.install_shards || '[1,2,3,4,5,6,7,8,9,10]') }}
@@ -4154,13 +4172,16 @@ jobs:
       matrix:
         variant: [shadcn, ouro]
         preset: [nova, vega]
-        # The shadcn variant's Ouro AX tests take about five minutes alone, and one of their files holds most of
-        # that, so two jobs run half each; the ouro variant has none, so it runs once.
+        # The shadcn/nova variant's Node-only Ouro AX tests take about five minutes alone, and one of
+        # their files holds most of that, so two jobs run half each; ouro and shadcn/vega run once
+        # (Node-only AX tests do not read the CSS preset and already run in shadcn/nova).
         ax: [1, 2]
         exclude:
           - variant: ouro
             preset: vega
           - variant: ouro
+            ax: 2
+          - preset: vega
             ax: 2
     name: install checks (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.ax }})
     env:
@@ -4244,7 +4265,7 @@ jobs:
           # Prepare-only when the download failed: it installs, type checks, builds and checks the app here.
           OURO_CHECK_ONLY: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
           OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
-          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
+          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
   install-gate:
     # A variant's install check: passes when each of its shards passed, as their markers show,
@@ -4271,7 +4292,7 @@ jobs:
     steps:
       # One minute for the first try, as the app download above (#4819).
       - id: passed
-        if: needs.plan.outputs.installs != 'skip'
+        if: needs.plan.outputs.installs != 'skip' && (matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')))
         timeout-minutes: 1
         continue-on-error: true
         env:
@@ -4313,6 +4334,7 @@ jobs:
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
+          RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
           SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
         run: |
           if [ "$INSTALLS" = skip ]; then
@@ -4320,15 +4342,19 @@ jobs:
             exit 0
           fi
           failed=0
+          if [ "$CHECKS" != success ]; then
+            echo "::error::the type check, build or install check of the prepared app did not pass ($CHECKS): see the install checks job."
+            failed=1
+          fi
+          if [ "$RUN_SHARDS" = false ]; then
+            echo "::notice::install ($VARIANT, $PRESET) verified install-prep and install-checks; full $PRESET shipped-test shards run on main, release/* and scheduled-install.yml."
+            exit "$failed"
+          fi
           if [ "$SHARDS" != success ]; then
             echo "::error::an install shard of this attempt did not pass ($SHARDS): see the install (…, n/N) jobs."
             case "$SHARDS" in cancelled|skipped)
               echo "::error::a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt." ;;
             esac
-            failed=1
-          fi
-          if [ "$CHECKS" != success ]; then
-            echo "::error::the type check, build or install check of the prepared app did not pass ($CHECKS): see the install checks job."
             failed=1
           fi
           for shard in $(seq 1 "$SHARD_COUNT"); do
@@ -4370,12 +4396,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
+          RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
         # judgeOwnRun treats a listed id with no failing instance of its own as a problem, not as
         # nothing to explain (ourostack/ouro-ui#3827's own "ci" job accepts the same for its own
         # fixed id list), so only the id whose result actually isn't success is named here.
         run: |
           ids=()
-          if [ "$SHARDS" != success ]; then ids+=(install-shard); fi
+          if [ "$RUN_SHARDS" != false ] && [ "$SHARDS" != success ]; then ids+=(install-shard); fi
           if [ "$CHECKS" != success ]; then ids+=(install-checks); fi
           node scripts/quarantine.mjs judge "$GITHUB_RUN_ID" "${ids[@]}"
       - name: Every shard passed, or was forgiven as quarantined
@@ -4962,7 +4989,7 @@ jobs:
     # upstream made !contains(needs.*.result, 'skipped') false on every run.
     name: Full suite passed on tree ${{ needs.plan.outputs.tree }}
     needs: [plan, ci, quarantined-files, themes, conformance, mutation, visual, registry, e2e, theme-install, latency, lighthouse, install-gate, install, install-upgrade, install-current]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && needs.quarantined-files.result == 'success' && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && (needs.quarantined-files.result == 'success' || (needs.quarantined-files.result == 'skipped' && needs.plan.outputs.quarantined_files == 'false')) && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

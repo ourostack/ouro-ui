@@ -48,17 +48,21 @@ const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - sc
 /** Waits until the scroll position, scroll height, and mounted slots read the same across two frames (touch scrolling coasts), and no message springs. */
 async function settle(scroller: HTMLElement) {
   let last = "";
+  // The two frames awaited in each pass are the wait, so the poll adds none of its own.
   await expect
-    .poll(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
-      const same = now === last;
-      last = now;
-      return same;
-    })
+    .poll(
+      async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { interval: 0 },
+    )
     .toBe(true);
   // And the messages have come to rest from the springs, so where each is drawn is where it is laid out.
-  await expect.poll(() => scroller.querySelector("[data-ouro-settling]")).toBeNull();
+  await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 0 }).toBeNull();
 }
 
 /** A real one-finger swipe on the list: positive `dy` drags the content down, toward older messages. */
