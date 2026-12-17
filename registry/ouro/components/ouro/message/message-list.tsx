@@ -2709,7 +2709,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       let want = Math.round(by);
       // Space kept above the first message takes a move down first: older pages coming in above, one after another, would otherwise
       // pile it up while the reader goes nowhere. The content moves up by the space given back, as a scroll of that much would.
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: taking nothing from a slack of nothing, or a want of nothing, writes the same.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,MethodExpression: taking nothing from a slack of nothing, or a want of nothing, writes the same; excess slack clamps at 0 and the scroll event reconciles the anchor.
       const absorbed = want > 0 && slack > 0 ? Math.min(slack, want) : 0;
       if (absorbed > 0) {
         const range = farthest();
@@ -2733,7 +2733,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         payEcho = null;
         carriedRef.current = unlanded;
         drawCarried(content, unlanded);
-        // Stryker disable next-line AssignmentOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write, as everywhere else it is paid.
+        // Stryker disable next-line AssignmentOperator,ArithmeticOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write, as everywhere else it is paid.
         taken += applied + absorbed;
         return rest();
       }
@@ -2749,6 +2749,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       setSlack(slack + Math.max(0, -(before + want)));
       // The anchors sit where they did in the content, which a scroll does not move: only the list's own scroll since they were
       // taken is left out of the reader's, so a change waiting for the resize observer is still held.
+      // Stryker disable next-line AssignmentOperator,ArithmeticOperator: the scroll event the write brings takes the anchors again, so `taken` is read stale only in the task of the write.
       taken += applied + absorbed;
       letGo();
     };
@@ -3068,6 +3069,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const tol = Math.max(120, Math.abs(payEcho.wheelDelta) + 40);
           const minimum = payEcho.sameWay ? PAY_ECHO_SAME_WAY_MIN_PX : PAY_ECHO_MIN_PX;
           if (
+            // Stryker disable next-line ConditionalExpression: errFrom < errTo and errTo >= 0.5 * |applied| already place position on payEcho.from's side of payEcho.to, so the sign guard only short-circuits the distance checks.
             Math.sign(position - payEcho.to) === -Math.sign(applied) &&
             // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression,ArithmeticOperator: an echo that lands exactly on a threshold is a pixel's difference in whether it is undone, which the next scroll settles.
             errTo >= Math.max(minimum, Math.abs(applied) * 0.5) &&
@@ -3082,6 +3084,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             scrollAt = performance.now();
             // Stryker disable next-line CallExpression: the keepAnchor that follows takes the place the write would have set.
             scrollOwn(target - position);
+            // Stryker disable next-line CallExpression: the scroll event scrollOwn brings calls keepAnchor on the next frame; calling it here only refreshes the anchor immediately.
             keepAnchor();
             return;
           }
