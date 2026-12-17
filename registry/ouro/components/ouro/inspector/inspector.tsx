@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { actionsClass, frameClass, isPartOf, itemFor, labelClass, layerClass, linkClass, listClass, outlineClass, outlinesClass, pillClass, scanClass, statusClass, tagClass } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
@@ -601,6 +601,9 @@ export function Inspector(props: InspectorProps): JSX.Element | null {
   return createPortal(<InspectorLayer key={String(controls)} onOpenChange={onOpenChange} docsHref={docsHref} sourceHref={sourceHref} label={label} spotlight={spotlight} controls={controls} />, document.body);
 }
 
+// The sweep of the whole screen, as a named token Ouro Feel reads; set inline, so no stylesheet carries a rule for it.
+const scanDuration = { "--ouro-duration-scan": "600ms" } as CSSProperties;
+
 /** X-ray while it is on: the outlines, the bar and its list. */
 function InspectorLayer({
   onOpenChange,
@@ -844,6 +847,7 @@ function InspectorLayer({
       data-ouro-part="layer"
       data-starting-style={entering ? "" : undefined}
       className={layerClass}
+      style={scanDuration}
     >
       <div ref={radiusProbe} data-slot="inspector-radius-probe" aria-hidden="true" className="invisible fixed top-0 start-0 h-0 overflow-hidden [contain:strict]">
         <div data-slot="inspector-radius-value" className="block min-w-0 max-w-none" />

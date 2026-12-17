@@ -169,11 +169,11 @@ const barSizes = { sm: "w-ouro-1", md: "w-ouro-1_5", lg: "w-ouro-2" } as const;
 /**
  * A bar: a pill the row's full height, filled in the input colour while unlit, a quiet track with
  * no outline, and in the tone while lit (`data-highlighted`). Nothing moves or scales: a bar's
- * colours cross-fade, in a third of `--ouro-duration-fast` as it lights and over
+ * colours cross-fade, over `--ouro-duration-meter` (50ms, which the meter sets on its row: an audio meter's rise) as it lights and over
  * `--ouro-duration-fast` as it goes out, the same with reduced motion. With more contrast an unlit
  * bar is outlined in the muted foreground. Under forced colours its edge is CanvasText and a lit bar
  * is Highlight. @internal
- * @claim "Nothing moves or scales: a bar's colours" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter motion > cross-fades a bar as it lights in a third of --ouro-duration-fast, the same with reduced motion, and nothing moves or scales)
+ * @claim "Nothing moves or scales: a bar's colours" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter motion > cross-fades a bar as it lights over --ouro-duration-meter, the same with reduced motion, and nothing moves or scales)
  * @claim "filled in the input colour while unlit," registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > lights its bars in the tone's colour, success by default, and draws unlit bars as a quiet filled track)
  * @claim "With more contrast an unlit bar is" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > outlines unlit bars in the muted foreground with more contrast)
  * @claim "Under forced colours its edge is CanvasText" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > keeps an edge on every bar under forced colours, and fills a lit bar with Highlight)
@@ -181,7 +181,7 @@ const barSizes = { sm: "w-ouro-1", md: "w-ouro-1_5", lg: "w-ouro-2" } as const;
 const barClass =
   "relative block h-full shrink-0 rounded-full box-border border border-solid border-transparent bg-input " +
   "transition-[background-color,border-color] duration-(--ouro-duration-fast) ease-[ease] " +
-  "data-highlighted:duration-[calc(var(--ouro-duration-fast)/3)] contrast-more:not-data-highlighted:border-muted-foreground " +
+  "data-highlighted:duration-(--ouro-duration-meter) contrast-more:not-data-highlighted:border-muted-foreground " +
   "forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:data-highlighted:border-[Highlight] forced-colors:data-highlighted:bg-[Highlight]";
 
 /**
