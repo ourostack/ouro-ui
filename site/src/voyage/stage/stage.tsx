@@ -174,10 +174,20 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
       const gaps: number[] = [];
       let start = 0;
       let last = 0;
+      // A frame drawn under 25 ms after the one before shows the fish hardly further on, so its gap is added to the next
+      // one rather than counted alone: a screen that has fallen behind draws a late frame and one or two more straight
+      // after it, and on CI's WebKit those quick frames made up half the gaps, so the middle gap called a screen fine
+      // that held its picture 150 ms at a time (ourostack/ouro-ui#6684).
+      let still = 0;
       const tick = (now: number) => {
         if (document.hidden || menuOpen() || offscreenRef.current || (root.current && isOffscreen(root.current))) return;
-        if (last) gaps.push(now - last);
-        else start = now;
+        if (last) {
+          still += now - last;
+          if (still >= 25) {
+            gaps.push(still);
+            still = 0;
+          }
+        } else start = now;
         last = now;
         if (now - start < 1000 || gaps.length < 3) frame = requestAnimationFrame(tick);
         else verdict(gaps.toSorted((x, y) => x - y)[Math.floor(gaps.length / 2)]! > 100);

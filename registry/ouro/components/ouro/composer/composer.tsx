@@ -739,6 +739,22 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
 }
 
 /**
+ * Tracks whether a quote arrived with a mount or conversation switch (`key={conversation}`): those draw at once, while a
+ * quote added later within the same conversation fades in.
+ */
+function QuoteStrip({
+  quote,
+  children,
+}: {
+  quote: ComposerQuote | undefined;
+  children: (quote: ComposerQuote, initialQuote: ComposerQuote | undefined) => JSX.Element;
+}): JSX.Element | null {
+  const [initialQuote, setInitialQuote] = useState(quote);
+  if (initialQuote && quote === undefined) setInitialQuote(undefined);
+  return quote ? children(quote, initialQuote) : null;
+}
+
+/**
  * What the quote shows: the bar, the avatar, the author and the excerpt. Screen readers hear the
  * label ("Quoting Ana") in place of the author's name, then the excerpt.
  */
@@ -895,21 +911,34 @@ const MOUNT_ONLY: never[] = [];
 // Until the rich editor binds, its box holds plain lines, one to each paragraph, drawn as the editor draws them.
 /** The box's text, and the offset in it of a point in its DOM (the end when the point isn't in it). */
 function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: string; at: number } {
+  const kids = root.childNodes;
+  if (stop === null && kids.length <= 1) {
+    // An empty box, a bare run, or one plain paragraph is read without a walk.
+    const only = kids[0];
+    if (!only) return { text: "", at: 0 };
+    const quick = only.nodeType === 3 ? only : only.nodeName === "P" && !(only as Element).hasAttribute("data-ouro-markdown") ? only.firstChild : undefined;
+    if (quick === null || (quick && quick.nodeType === 3 && quick.nextSibling === null) || (quick?.nodeName === "BR" && quick.nextSibling === null)) {
+      const text = quick?.nodeType === 3 ? (quick as Text).data : "";
+      return { text, at: text.length };
+    }
+  }
   let text = "";
   let at = -1;
-  const visit = (node: Node, top: boolean) => {
-    node.childNodes.forEach((child, i) => {
+  const visit = (node: Node, children: NodeListOf<ChildNode>, top: boolean) => {
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
       if (top && i > 0) text += "\n";
       if (node === stop && i === stopAt) at = text.length;
-      if (child === stop && child instanceof Text) at = text.length + stopAt;
-      if (child instanceof Text) text += child.data;
-      else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      if (child.nodeType === 3) {
+        if (child === stop) at = text.length + stopAt;
+        text += (child as Text).data;
+      } else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
       else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
-      else visit(child, false);
-    });
+      else visit(child, child.childNodes, false);
+    }
     if (node === stop && at < 0) at = text.length;
   };
-  visit(root, true);
+  visit(root, kids, true);
   return { text, at: at < 0 ? text.length : at };
 }
 
@@ -1351,8 +1380,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     resize: resizeHint,
     ...rest
   } = props;
-  const [initialQuote, setInitialQuote] = useState(quote);
-  if (initialQuote && quote === undefined) setInitialQuote(undefined);
   const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? false);
   const expandable = expandedProp !== undefined || defaultExpanded !== undefined || onExpandedChange !== undefined;
   // The person can expand and collapse it: the composer holds the state, or the app listens.
@@ -1909,7 +1936,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             {toolbar}
           </div>
         )}
-        {quote && (
+        <QuoteStrip key={conversation} quote={quote}>
+          {(quote, initialQuote) => (
           <div className="px-2 pt-2">
             <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
               {quote.onActivate ? (
@@ -1929,7 +1957,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             </div>
           </div>
-        )}
+          )}
+        </QuoteStrip>
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
           ref={bodyRef}
@@ -2052,7 +2081,8 @@ export function Composer(props: ComposerProps): JSX.Element {
                   aria-label={onStop ? stopLabel : sendLabel}
                   {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
-                  {...(onStop || ready || sending ? {} : askFirst ? { disabledReason: "Write a message first" } : { disabled: true })}
+                  disabled={!(onStop || ready || sending || askFirst)}
+                  disabledReason={askFirst ? "Write a message first" : undefined}
                   loading={onStop ? false : sending}
                   loadingLabel={sendingLabel}
                   onClick={onStop ?? send}
@@ -2061,8 +2091,10 @@ export function Composer(props: ComposerProps): JSX.Element {
                   {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
                 </Button>
               );
-              // An empty Send says why through its own tooltip; a second "Send" one over it would overlap.
-              return (showSendLabel && !onStop) || askFirst ? sendButton : <Tooltip content={onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
+              // One shape in every state, so Send stays the same element as the box empties and fills: a new one under a
+              // resting pointer would get a pointerenter and open its tooltip. An empty Send says why through its own
+              // tooltip, so this one has no text then; a second "Send" one over it would overlap.
+              return <Tooltip content={(showSendLabel && !onStop) || askFirst ? undefined : onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
             })()}
           </div>
         </div>
