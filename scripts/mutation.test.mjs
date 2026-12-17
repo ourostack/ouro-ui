@@ -8,7 +8,7 @@ import { scratchDir } from "./scratch.mjs";
 import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
-import { TestStatus } from "@stryker-mutator/api/test-runner";
+import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
 import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
@@ -211,6 +211,47 @@ test("VitestBrowserRunner runs browser projects in turn and returns only this ru
   assert.deepEqual(result.errors, []);
 });
 
+test("mutants try edited tests before the rest of their phase, while the dry run still runs every file on one page", async (t) => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const edited = "message-list.arrival.test.tsx";
+  const before = process.env.OURO_MUTATION_CHANGED_TESTS;
+  t.after(() => {
+    if (before === undefined) delete process.env.OURO_MUTATION_CHANGED_TESTS;
+    else process.env.OURO_MUTATION_CHANGED_TESTS = before;
+  });
+  process.env.OURO_MUTATION_CHANGED_TESTS = JSON.stringify([edited, "importer.test.tsx", "unrelated.test.tsx"]);
+  const project = { name: "ouro-chromium", config: { maxWorkers: 2 } };
+  const spec = (file) => ({ project, moduleId: join(root, file) });
+  const slow = spec("message-list.windowing.test.tsx");
+  const arrival = spec(edited);
+  const importer = spec("importer.test.tsx");
+  const runner = new VitestBrowserRunner({});
+  runner.byFile = new Map([["message-list.tsx", { own: [slow, arrival], wider: [importer] }]]);
+  const calls = [];
+  let fail;
+  runner.vitest = {
+    config: { root },
+    async runTestSpecifications(batch) {
+      calls.push([project.config.maxWorkers, ...batch]);
+      return { testModules: batch.map((s) => mutationTestModule(s, s === fail ? "failed" : "passed")), unhandledErrors: [] };
+    },
+  };
+  const dry = await runner.dryRun({ timeout: 10_000 });
+  assert.equal(dry.status, DryRunStatus.Complete);
+  assert.deepEqual(calls.splice(0), [[1, slow, arrival, importer]]);
+  const mutate = () => runner.mutantRun({ activeMutant: { id: "1", fileName: join(root, "message-list.tsx") }, timeout: 10_000 });
+  fail = arrival;
+  const killed = await mutate();
+  assert.equal(killed.status, MutantRunStatus.Killed);
+  assert.equal(killed.nrOfTests, 1);
+  assert.deepEqual(calls.splice(0), [[2, arrival]]);
+  fail = undefined;
+  const survived = await mutate();
+  assert.equal(survived.status, MutantRunStatus.Survived);
+  assert.equal(survived.nrOfTests, 3);
+  assert.deepEqual(calls, [[2, arrival], [2, slow], [2, importer]]);
+});
+
 test("VitestBrowserRunner narrows a run to the width it is given and restores the project's own", async () => {
   const config = { maxWorkers: 2 };
   const specification = { project: { name: "ouro-chromium", config }, moduleId: "one.test.tsx" };
@@ -222,7 +263,7 @@ test("VitestBrowserRunner narrows a run to the width it is given and restores th
       return { testModules: batch.map((spec) => mutationTestModule(spec)), unhandledErrors: [] };
     },
   };
-  await runner.run(10_000, [specification], 1);
+  await runner.run(10_000, [specification], { workers: 1 });
   await runner.run(10_000, [specification]);
   assert.deepEqual(widths, [1, 2]);
   assert.equal(config.maxWorkers, 2);
