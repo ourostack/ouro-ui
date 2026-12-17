@@ -337,9 +337,7 @@ describe("ModelPicker", () => {
     const both: ModelPickerModels = [
       { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
       { value: "b", name: "B", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"], defaultContextWindow: "64K" },
-      { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
-      { value: "d", name: "D" },
-      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
+      { value: "c", name: "C", efforts: ["medium", "high"], defaultEffort: "high", contextWindows: ["1M"] },
     ];
     const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
     await open(trigger());
@@ -349,18 +347,24 @@ describe("ModelPicker", () => {
     expect(picked).toHaveBeenLastCalledWith("b", "low", "64K");
     await open(trigger());
     await openRow("model");
+    await userEvent.click(option(/^C/).element());
+    await closed();
+    expect(picked).toHaveBeenLastCalledWith("c", "high", "1M");
+  });
+
+  it("gives onValueChange null for effort or context window when the new model does not offer it", async () => {
+    const picked = vi.fn();
+    const both: ModelPickerModels = [
+      { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
+      { value: "d", name: "D" },
+      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
+    ];
+    const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
+    await open(trigger());
+    await openRow("model");
     await userEvent.click(option(/^E/).element());
     await closed();
     expect(picked).toHaveBeenLastCalledWith("e", null, "64K");
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^B/).element());
-    await closed();
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^C/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
     await open(trigger());
     await openRow("model");
     await userEvent.click(option(/^D/).element());
