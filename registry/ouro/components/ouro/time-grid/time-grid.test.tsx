@@ -491,6 +491,49 @@ describe("TimeGrid date and layout math", () => {
 });
 
 describe("TimeGrid", () => {
+  it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
+    const events = Array.from({ length: 4 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={events} />);
+    expect(html.match(/data-ouro-event-key/g)).toHaveLength(4);
+    expect(html).not.toContain("time-grid-more");
+  });
+
+  async function firstFrame(listed: TimeGridProps["events"]) {
+    await page.viewport(1280, 400);
+    const host = document.createElement("div");
+    host.style.width = "1000px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<TimeGrid {...base} events={listed} />));
+  }
+  const late = (count: number) => Array.from({ length: count }, (_, index) => {
+      const minutes = 18 * 60 + index * 30;
+      const time = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      return { id: `late${index}`, title: `Late ${index}`, start: at(12, time(minutes)), end: at(12, time(minutes + 30)) };
+    });
+  const morning = { id: "morning", title: "Morning", start: at(12, "09:00"), end: at(12, "10:00") };
+
+  it("draws a batch of events past the first screen a task after the grid, and the events on it at once", async () => {
+    await page.viewport(1280, 400);
+    // Server HTML and hydration draw every event regardless of viewport height so hydration matches SSR.
+    const ssr = renderToString(<TimeGrid {...base} events={[morning, ...late(9)]} />);
+    expect(ssr.match(/data-ouro-event-key/g)).toHaveLength(10);
+    // Before any week grid has measured, defaultMeasure provides finite hourPx/dayRem even if min-hour cannot be read yet.
+    const { getPropertyValue } = CSSStyleDeclaration.prototype;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "--ouro-time-grid-min-hour" ? "" : getPropertyValue.call(this, name);
+    });
+    try {
+      await firstFrame([morning, ...late(9)]);
+      expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toEqual(["Morning"]);
+    } finally {
+      spy.mockRestore();
+    }
+    await expect.poll(() => events()).toHaveLength(10);
+  });
+
   it("keeps a timed event's words whole, truncating an overlong word with an ellipsis in a narrow card", async () => {
     await render({ events: [{ id: "long", title: "Supercalifragilisticexpialidocious", start: at(12, "10:00"), end: at(12, "11:00") }] });
     const chip = named("Supercalifragilisticexpialidocious");
@@ -666,6 +709,58 @@ describe("TimeGrid", () => {
       const content = words.getBoundingClientRect().right;
       expect(content).toBeLessThanOrEqual(next + 1);
     }
+  });
+
+  it("reads the text size and the shortest hour once while the grid is resized, and again when the text size changes", async () => {
+    const { host, grid } = await render({ events: [standup], className: "h-full" });
+    host.style.height = "400px";
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const stacks: string[] = [];
+    const original = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if ((element === grid || element === document.documentElement) && !new Error().stack!.includes("scroll-thumb")) stacks.push("read");
+      return original(element, pseudo);
+    });
+    const roots = () => stacks.length;
+    const settle = async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    };
+    host.style.height = "500px";
+    await settle();
+    const first = roots();
+    host.style.height = "600px";
+    await settle();
+    host.style.height = "700px";
+    await settle();
+    expect(roots()).toBe(first);
+    const hour = () => grid.style.getPropertyValue("--ouro-time-grid-fill");
+    const before = hour();
+    document.documentElement.style.fontSize = "24px";
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("font-size");
+      document.documentElement.removeAttribute("data-density");
+      document.documentElement.classList.remove("ouro-test-density");
+      grid.style.removeProperty("--ouro-time-grid-min-hour");
+    });
+    host.style.height = "800px";
+    await settle();
+    const afterFont = roots();
+    expect(afterFont).toBeGreaterThan(first);
+    expect(hour()).not.toBe(before);
+    document.documentElement.setAttribute("data-density", "compact");
+    host.style.height = "820px";
+    await settle();
+    const afterDensity = roots();
+    expect(afterDensity).toBeGreaterThan(afterFont);
+    document.documentElement.classList.add("ouro-test-density");
+    host.style.height = "840px";
+    await settle();
+    const afterClass = roots();
+    expect(afterClass).toBeGreaterThan(afterDensity);
+    grid.style.setProperty("--ouro-time-grid-min-hour", "5rem");
+    host.style.height = "860px";
+    await settle();
+    expect(roots()).toBeGreaterThan(afterClass);
   });
 
   async function placedBoxes(events: TimeGridEvent[], width: string) {
@@ -1497,6 +1592,7 @@ describe("TimeGrid", () => {
     expect(plain(titled("Two days").getAttribute("aria-label"))).toBe("Two days, Monday, March 9 – Tuesday, March 10, All day, free");
     expect(plain(titled("Conference").getAttribute("aria-label"))).toBe(`Conference, ${acrossDays(at(10, "09:00"), at(12, "09:00"))}`);
     expect(plain(titled("Whole day").getAttribute("aria-label"))).toBe("Whole day, Friday, All day");
+    await expect.poll(() => events().filter((element) => element.getAttribute("aria-label")!.includes("Release night"))).toHaveLength(2);
     const night = events().filter((element) => element.getAttribute("aria-label")!.includes("Release night"));
     expect(night.map(hours)).toEqual([
       [22, 2],
@@ -2619,6 +2715,23 @@ describe("TimeGrid", () => {
     expect(hours).toContain("10 AM");
   });
 
+  it("hides an hour only where the now label would cover it at the hour drawn", async () => {
+    const read = (grid: HTMLElement) => [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    // At 5 rem/hour, 1 rem is 12 minutes: 8:41 (19 min before 9 AM) keeps 9 AM, while 8:48 (12 min) hides it.
+    const { grid, rerender } = await render({ view: "day", now: at(12, "08:41"), hourHeight: 5 });
+    expect(read(grid)).toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:48"), hourHeight: 5 });
+    expect(read(grid)).not.toContain("9 AM");
+    // A non-positive hourHeight falls back to the default 3 rem/hour (20 min window), hiding 9 AM at 8:41 while keeping 8 AM.
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: 0 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+    await rerender({ view: "day", now: at(12, "08:41"), hourHeight: -1 });
+    expect(read(grid)).not.toContain("9 AM");
+    expect(read(grid)).toContain("8 AM");
+  });
+
   it("lays its header, row of whole days and body out in one column per day after the hours", async () => {
     const { grid } = await render({ events: everyDay });
     const tracks = (element: Element) => getComputedStyle(element).gridTemplateColumns.split(" ").length;
@@ -3217,11 +3330,103 @@ describe("TimeGrid", () => {
     expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
   });
 
-  it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
-    const events = Array.from({ length: 4 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
-    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={events} />);
-    expect(html.match(/data-ouro-event-key/g)).toHaveLength(4);
+  it("draws a handful of events past the first screen with it, so none arrives after the first frame", async () => {
+    await firstFrame([morning, ...late(8)]);
+    expect(events()).toHaveLength(9);
+  });
+
+  it("renders on a server, which has no viewport to bound the first screen by", () => {
+    vi.stubGlobal("visualViewport", undefined);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const html = renderToString(<TimeGrid {...base} events={[{ id: "late", title: "Late", start: at(12, "22:00"), end: at(12, "23:00") }]} />);
+    expect(html).toContain("Late");
+  });
+
+  it("starts a grid of the same days from the last measure, so it folds as it first draws, not after a second draw", async () => {
+    const crowd = Array.from({ length: 6 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const { host } = await render({ timeZone: "UTC", view: "day", events: crowd });
+    host.style.width = "200px";
+    await act(async () => void (await new Promise((done) => requestAnimationFrame(done))));
+    await expect.poll(() => document.querySelector("[data-slot=time-grid-more-item]")).not.toBeNull();
+    // Server HTML stays unmeasured so hydration matches a fresh server render.
+    const html = renderToString(<TimeGrid {...base} timeZone="UTC" view="day" events={crowd} />);
     expect(html).not.toContain("time-grid-more");
+    // A subsequent client mount seeds directly from lastMeasure on its first commit (before layout effects settle width).
+    const secondHost = document.createElement("div");
+    secondHost.style.width = "900px";
+    document.body.append(secondHost);
+    mounted.push(secondHost);
+    const secondRoot = createRoot(secondHost);
+    roots.push(secondRoot);
+    // Spy on ResizeObserver/getBoundingClientRect so we observe the seeded initial render before width measurement overrides it.
+    const protoRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.hasAttribute("data-ouro-time-grid-day")) return new DOMRect(0, 0, Number.NaN, 100);
+      return protoRect.call(this);
+    });
+    try {
+      flushSync(() => secondRoot.render(<TimeGrid {...base} timeZone="UTC" view="day" events={crowd} />));
+      expect(secondHost.querySelector("[data-slot=time-grid-more-item]")).not.toBeNull();
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it("defers events both before and after the first screen when opensAtNow opens past early events, and cancels timers on unmount", async () => {
+    const early = { id: "early", title: "Early", start: at(12, "05:00"), end: at(12, "06:00") };
+    const mid = { id: "mid", title: "Midday", start: at(12, "10:00"), end: at(12, "11:00") };
+    const nativeRaf = window.requestAnimationFrame.bind(window);
+    const reqFrame = vi.spyOn(window, "requestAnimationFrame");
+    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame");
+    const setTimer = vi.spyOn(window, "setTimeout");
+    const clearTimer = vi.spyOn(window, "clearTimeout");
+    try {
+      await page.viewport(1280, 400);
+      const host = document.createElement("div");
+      host.style.width = "1000px";
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      reqFrame.mockClear();
+      flushSync(() => root.render(<TimeGrid {...base} now={at(12, "10:00")} opensAtNow events={[early, mid, ...late(9)]} />));
+      const titles = [...host.querySelectorAll<HTMLElement>("[data-ouro-event-key]")].map((element) => element.getAttribute("aria-label")!.split(",")[0]);
+      expect(titles).toEqual(["Midday"]);
+      setTimer.mockClear();
+      await new Promise<void>((done) => nativeRaf(() => done()));
+      const frameIds = reqFrame.mock.results.map((r) => r.value);
+      const timerIds = setTimer.mock.results.map((r) => r.value);
+      expect(frameIds.length).toBeGreaterThan(0);
+      expect(timerIds.length).toBeGreaterThan(0);
+      flushSync(() => root.unmount());
+      expect(frameIds.every((id) => cancelFrame.mock.calls.some(([arg]) => arg === id))).toBe(true);
+      expect(timerIds.every((id) => clearTimer.mock.calls.some(([arg]) => arg === id))).toBe(true);
+    } finally {
+      reqFrame.mockRestore();
+      cancelFrame.mockRestore();
+      setTimer.mockRestore();
+      clearTimer.mockRestore();
+    }
+  });
+
+  it("does not remember a measure taken while hidden, so the next grid of the same days draws", async () => {
+    const crowd = Array.from({ length: 6 }, (_, index) => ({ id: `e${index}`, title: `Sync ${index}`, start: "2026-03-12T10:00:00Z", end: "2026-03-12T11:00:00Z" }));
+    const { getPropertyValue } = CSSStyleDeclaration.prototype;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "--ouro-time-grid-chip" || name === "--ouro-time-grid-min-hour" ? "" : getPropertyValue.call(this, name);
+    });
+    try {
+      await render({ timeZone: "UTC", view: "week", events: crowd });
+      // A subsequent client mount while still unable to measure must keep finite hourPx so first-screen events still draw.
+      await firstFrame([morning, ...late(9)]);
+      expect(events().map((element) => element.getAttribute("aria-label")!.split(",")[0])).toContain("Morning");
+    } finally {
+      spy.mockRestore();
+    }
+    let html = "";
+    expect(() => void (html = renderToString(<TimeGrid {...base} timeZone="UTC" view="week" events={crowd} />))).not.toThrow();
+    expect(html).not.toContain("NaN");
+    await render({ timeZone: "UTC", view: "week", events: crowd });
   });
 
   it("hydrates without a mismatch when the server's engine spaced a time range differently from this browser's", async () => {
@@ -4233,6 +4438,31 @@ describe("TimeGrid beside a resizing handle", () => {
     expect(during).toHaveLength(2);
     expect(during[1]! - during[0]!).toBe(0);
     expect(commits - during[1]!).toBeLessThanOrEqual(3);
+  });
+
+  it("skips the synchronous day layout read while mounted inside an inert ancestor, leaving only the observer's", async () => {
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    const readsOf = async (inert: boolean) => {
+      let dayReads = 0;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        if (this.hasAttribute("data-ouro-time-grid-day")) dayReads++;
+        return origRect.call(this);
+      };
+      try {
+        await render(
+          { view: "week", events: [{ id: "a", title: "Standup", start: at(12, "09:00"), end: at(12, "10:00") }], className: "h-[24rem]" },
+          (grid) => <div {...(inert ? { inert: true } : {})} style={{ height: "384px" }}>{grid}</div>,
+        );
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return dayReads;
+      } finally {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      }
+    };
+    const visible = await readsOf(false);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    const hidden = await readsOf(true);
+    expect(hidden).toBeLessThan(visible);
   });
 });
 

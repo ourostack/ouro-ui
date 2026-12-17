@@ -21,7 +21,7 @@ import { tries } from "./docs/tries";
 import { docsPages, guidePages, platformPages, publishedMarkdown, repositoryLink } from "./docs/pages";
 import { unpinnedAddresses } from "../../scripts/addresses.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel, sourceTitle } from "./docs/markdown";
+import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel } from "./docs/markdown";
 import { headTags, homeStructuredData, SITE } from "./head";
 import { componentPrompt, GUIDE_TASKS, PROMPT_SITE, withInstall } from "./docs/agent-prompt";
 import { headerPath } from "./components/docs-header";
@@ -1631,12 +1631,10 @@ describe("guides and exports without an item", () => {
     }
   });
 
-  it("reads a claim source and its checks as words, keeps the raw form in the title, and sets a footnote mark apart from its sentence", async () => {
+  it("reads a claim source and its checks as words, keeps the raw form in a data attribute, not a tooltip, and sets a footnote mark apart from its sentence", async () => {
     expect(sourceLabel("test:scripts/claims.test.mjs::lint > a name")).toBe("The test that proves it: lint > a name");
     expect(sourceLabel("scripts/claims.mjs#L12")).toBe("The source file claims.mjs");
     expect(sourceLabel("https://example.com/spec")).toBe("The page at example.com");
-    expect(sourceTitle("https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md")).toBeUndefined();
-    expect(sourceTitle("scripts/claims.mjs#L12@99491ba")).toBe("scripts/claims.mjs#L12");
     expect(checkLabel("testExists(a/b.test.ts::x > y)")).toBe("A test with this name exists: x > y");
     expect(checkLabel("fileLine(a/b.css, /--x: 1;/)")).toBe("A line matching /--x: 1;/ is in b.css");
     expect(checkLabel("urlOk(https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md)")).toBe("The page it cites opens");
@@ -1644,7 +1642,8 @@ describe("guides and exports without an item", () => {
     page.innerHTML = renderToStaticMarkup(<Markdown blocks={parse("Held.[^a]\n\n[^a]: test:a/b.test.ts::it works verify:testExists(a/b.test.ts::it works)")} />);
     expect(page.querySelector("sup")!.className).toContain("ms-1");
     expect(page.querySelector("li a")!.textContent).toBe("The test that proves it: it works");
-    expect(page.querySelector("li a")!.getAttribute("title")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.getAttribute("data-ouro-source")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.hasAttribute("title")).toBe(false);
     expect(page.querySelector("li")!.textContent).not.toMatch(/verify:|\.test\.ts/);
   });
 });
