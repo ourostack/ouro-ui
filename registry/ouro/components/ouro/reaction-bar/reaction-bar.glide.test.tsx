@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -92,9 +92,14 @@ describe("ReactionBar glide", () => {
   });
 
   it("takes a change that comes before the first paint at once, reading no layout to glide from", async () => {
-    const buttons = await mount(false, { "--ouro-duration-base": "5s" }, false);
-    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
-    for (const button of buttons()) expect(button.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+    const hold = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    try {
+      const buttons = await mount(false, { "--ouro-duration-base": "5s" }, false);
+      await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+      for (const button of buttons()) expect(button.getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+    } finally {
+      hold.mockRestore();
+    }
   });
 
   it("lets a reaction that arrives after the first paint take its place, and glides the rest", async () => {
