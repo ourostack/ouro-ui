@@ -46,3 +46,10 @@ test("the command prints its usage and exits 2 without --catalog and --out", () 
   assert.equal(run.status, 2);
   assert.match(run.stderr, /Usage: node scripts\/mcp-app\.mts build --catalog <catalog\.json> --out <view\.html>/);
 });
+
+test("buildTemplate() inlines dynamic imports into one self-contained HTML file with no external chunk imports", async () => {
+  const { buildTemplate } = await import("./mcp-app.mts");
+  const html = await buildTemplate();
+  assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+stylesheet/);
+  assert.doesNotMatch(html, /\bimport\s*\(\s*[`"']\.\//);
+});

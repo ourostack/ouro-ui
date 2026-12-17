@@ -33,7 +33,7 @@ const e2eDir = "registry/ouro/e2e/ouro/";
 /** Paths whose change runs everything, with the reason the plan prints. */
 const everything = [
   [/^registry\/ouro\/theme\//, "the theme every component reads"],
-  [/^registry\/ouro\/lib\//, "a shared helper or the test kit"],
+  [/^registry\/ouro\/lib\/(?!ouro\/[^/]+\.tsx?$)/, "a shared helper or the test kit"],
   [/^registry\/ouro\/e2e\/(?!ouro\/[\w-]+\.spec\.ts$)/, "the shared end-to-end setup"],
   [/^scripts\//, "a generator or check"],
   [/^test\//, "the shared test setup, fixtures and matrices"],
@@ -43,6 +43,22 @@ const everything = [
   // test/text-size.touch.test.tsx reads it with every demo.
   [/^site\/src\/styles\.css$/, "the site's stylesheet, which the text-size scan reads with every demo"],
 ];
+
+/**
+ * Universal helpers under registry/ouro/lib/ouro/ (imported across nearly every component or holding
+ * page-wide provider, logging or theme state): always fail closed to a full run.
+ */
+const universalLib = new Set([
+  "registry/ouro/lib/ouro/class-name-check.ts",
+  "registry/ouro/lib/ouro/cn.ts",
+  "registry/ouro/lib/ouro/dev.ts",
+  "registry/ouro/lib/ouro/ouro-provider.tsx",
+  "registry/ouro/lib/ouro/tones.ts",
+  "registry/ouro/lib/ouro/use-dev-messages.ts",
+]);
+
+/** A direct TypeScript source or test file under registry/ouro/lib/ouro/ (not .d.ts, .mjs or testing/). */
+const libSource = /^registry\/ouro\/lib\/ouro\/[^/]+\.tsx?$/;
 
 const demosDir = "site/src/docs/demos/";
 
@@ -158,17 +174,124 @@ function siteFilesDemosLoad(root) {
   return new Set([...found].map((file) => relative(root, file).split(sep).join("/")).filter((file) => !demo.test(file)));
 }
 
+/** Resolves a module target to a repository-relative runtime file directly under registry/ouro/lib/ouro/, or null. */
+function resolveLibFile(root, target) {
+  const lib = join(root, libDir);
+  if (!target.startsWith(lib) || target.startsWith(join(lib, "testing"))) return null;
+  const candidate = ["", ".ts", ".tsx"].map((ending) => `${target}${ending}`).find((file) => /\.tsx?$/.test(file) && !/\.d\.ts$|\.test\.tsx?$|\.test-d\.ts$/.test(file) && existsSync(file));
+  if (!candidate) return null;
+  const rel = relative(root, candidate).split(sep).join("/");
+  return libSource.test(rel) ? rel : null;
+}
+
+/** Module targets `filePath` imports (both runtime and type imports), as absolute paths without extensions. */
+function allImportTargets(filePath, root) {
+  return ts
+    .importedFiles(filePath, readFileSync(filePath, "utf8"))
+    .map((spec) => (spec.startsWith("@/") ? join(root, spec.slice(2)) : spec.startsWith(".") ? resolve(dirname(filePath), spec) : null))
+    .filter(Boolean);
+}
+
+/**
+ * Reverse import graph for registry/ouro/lib/ouro/: for each runtime lib/ouro/ file, the other
+ * runtime lib/ouro/ files that import it, plus the lib/ouro/ files imported by shared test harnesses
+ * (test/, stories/, .storybook/, vitest config, lib/ouro/testing/, shared e2e setup, and site helpers
+ * loaded by docs demos) and the component folders whose runtime or dev files import each lib/ouro/ file.
+ */
+function buildLibIndex(root, folders, demoLoads) {
+  const libRoot = join(root, libDir);
+  const reverseLib = new Map();
+  const libFiles = existsSync(libRoot)
+    ? readdirSync(libRoot)
+        .filter((name) => /\.tsx?$/.test(name) && !/\.d\.ts$|\.test\.tsx?$|\.test-d\.ts$/.test(name))
+        .map((name) => `${libDir}${name}`)
+        .sort()
+    : [];
+  for (const file of libFiles) {
+    for (const target of allImportTargets(join(root, file), root)) {
+      const imported = resolveLibFile(root, target);
+      if (!imported || imported === file) continue;
+      if (!reverseLib.has(imported)) reverseLib.set(imported, new Set());
+      reverseLib.get(imported).add(file);
+    }
+  }
+
+  const sharedConsumers = new Set();
+  const markShared = (filePath) => {
+    if (!existsSync(filePath)) return;
+    for (const target of allImportTargets(filePath, root)) {
+      const imported = resolveLibFile(root, target);
+      if (imported) sharedConsumers.add(imported);
+    }
+  };
+  const scanDir = (relDir, skip = () => false) => {
+    const abs = join(root, relDir);
+    if (!existsSync(abs)) return;
+    for (const rel of treeFiles(abs)) {
+      if (!/\.(ts|tsx|mts|mjs)$/.test(rel) || skip(rel)) continue;
+      markShared(join(abs, rel));
+    }
+  };
+  scanDir("registry/ouro/lib/ouro/testing");
+  scanDir("registry/ouro/e2e", (rel) => /^ouro\/[\w-]+\.spec\.ts$/.test(rel));
+  scanDir("test", (rel) => /^install-fixture/.test(rel));
+  scanDir("stories");
+  scanDir(".storybook");
+  for (const name of readdirSync(root)) if (/^vitest[^/]*\.config\.[cm]?[jt]s$/.test(name)) markShared(join(root, name));
+  for (const file of demoLoads) markShared(join(root, file));
+
+  const runtimeByLib = new Map();
+  const devByLib = new Map();
+  const demos = new Map();
+  for (const file of demoFiles(root)) {
+    const folder = folderOf(folders, demo.exec(file)[1]);
+    if (folder) demos.set(folder, [...(demos.get(folder) ?? []), file]);
+  }
+  for (const folder of folders.keys()) {
+    const base = join(root, componentsDir, folder);
+    const files = treeFiles(base)
+      .filter((file) => /\.(ts|tsx|mts)$/.test(file))
+      .map((file) => ({ path: join(base, file), dev: devFile.test(file) }));
+    for (const file of demos.get(folder) ?? []) files.push({ path: join(root, file), dev: true });
+    for (const { path, dev } of files) {
+      for (const target of allImportTargets(path, root)) {
+        const imported = resolveLibFile(root, target);
+        if (!imported) continue;
+        const bucket = dev ? devByLib : runtimeByLib;
+        if (!bucket.has(imported)) bucket.set(imported, new Set());
+        bucket.get(imported).add(folder);
+      }
+    }
+  }
+  return { reverseLib, sharedConsumers, runtimeByLib, devByLib };
+}
+
+/** Transitive closure of `start` through `reverseLib` (every lib/ouro/ file that imports it, directly or indirectly). */
+function affectedLibFiles(start, reverseLib) {
+  const seen = new Set([start]);
+  const queue = [start];
+  while (queue.length > 0) {
+    for (const importer of reverseLib.get(queue.shift()) ?? []) {
+      if (seen.has(importer)) continue;
+      seen.add(importer);
+      queue.push(importer);
+    }
+  }
+  return seen;
+}
+
 /**
  * What a change can affect. `full` is true when a changed file is shared by every component (the
- * theme, lib/, the test setup, scripts, configuration, dependencies, workflows) or cannot be
- * mapped; otherwise `components` is the stem of every component whose folder or end-to-end spec
- * changed, plus every component that imports one of them: through its own code, directly or
- * through another component, or from its tests, stories and docs demo, plus every component one
- * of whose tests changed (`*.test.ts(x)`: its own tests run, and nothing else). `rendered` is
- * `components` without those test-only ones: the components whose stories can render differently,
- * for the jobs that render stories or run specs (themes, conformance, e2e). A type test
- * (`*.test-d.ts`) selects nothing: only tsc reads it. With `full`, `components` and `rendered`
- * list every component. `reasons` says why, one line per file or importer.
+ * theme, universal or broadly shared lib/ helpers, the test kit, the test setup, scripts,
+ * configuration, dependencies, workflows) or cannot be mapped; otherwise `components` is the stem
+ * of every component whose folder, imported lib/ouro/ helper or end-to-end spec changed, plus every
+ * component that imports one of them: through its own code, directly or through another component,
+ * or from its tests, stories and docs demo, plus every component one of whose tests changed
+ * (`*.test.ts(x)`: its own tests run, and nothing else). `rendered` is `components` without those
+ * test-only ones: the components whose stories can render differently, for the jobs that render
+ * stories or run specs (themes, conformance, e2e). A type test (`*.test-d.ts`) selects nothing:
+ * only tsc reads it. With `full`, `components` and `rendered` list every component. `reasons` says
+ * why, one line per file or importer.
  */
 export function testImpact(changedFiles, root = repoRoot) {
   const folders = readFolders(root);
@@ -178,7 +301,11 @@ export function testImpact(changedFiles, root = repoRoot) {
   if (full) reasons.push("no changed file was found, so nothing can be ruled out");
   const changed = new Set();
   const tested = new Set();
+  const libDevImporters = new Set();
+  const libRuntimeChanged = [];
   const demoLoads = siteFilesDemosLoad(root);
+  let libIndex;
+  const getLibIndex = () => (libIndex ??= buildLibIndex(root, folders, demoLoads));
   for (const path of changedFiles) {
     const scope = classify(path);
     const scopedOut = scope?.scope === "scoped" && !scope.rule.components ? [scope.rule.pattern, scope.rule.reason] : undefined;
@@ -194,6 +321,59 @@ export function testImpact(changedFiles, root = repoRoot) {
     } else if (shared) {
       full = true;
       reasons.push(`${path}: ${shared[1]}, so everything runs`);
+    } else if (libSource.test(path) && !path.endsWith(".d.ts")) {
+      if (typeTest.test(path)) {
+        reasons.push(`${path}: a type test, which only tsc reads (pnpm typecheck, on every run), no component's tests`);
+      } else if (unitTest.test(path)) {
+        const stem = path.replace(/\.test\.tsx?$/, "");
+        const subject = [".ts", ".tsx"].map((ending) => `${stem}${ending}`).find((candidate) => existsSync(join(root, candidate)));
+        if (!subject || universalLib.has(subject)) {
+          full = true;
+          reasons.push(`${path}: a shared helper test, so everything runs`);
+        } else {
+          const { reverseLib, sharedConsumers, runtimeByLib, devByLib } = getLibIndex();
+          const affected = affectedLibFiles(subject, reverseLib);
+          const hasShared = [...affected].some((file) => universalLib.has(file) || sharedConsumers.has(file));
+          const direct = new Set([...affected].flatMap((file) => [...(runtimeByLib.get(file) ?? []), ...(devByLib.get(file) ?? [])]));
+          if (hasShared || direct.size === 0 || direct.size * 2 >= folders.size || !libFilesLoadedBy([...direct], root).includes(subject)) {
+            full = true;
+            reasons.push(`${path}: a shared helper test, so everything runs`);
+          } else {
+            for (const folder of direct) tested.add(folder);
+            reasons.push(`${path}: tests ${subject} (loaded by ${[...direct].sort().join(", ")}), which renders no story`);
+          }
+        }
+      } else if (!existsSync(join(root, path))) {
+        full = true;
+        reasons.push(`${path}: removed helper, so everything runs`);
+      } else if (universalLib.has(path)) {
+        full = true;
+        reasons.push(`${path}: a shared helper, so everything runs`);
+      } else {
+        const { reverseLib, sharedConsumers, runtimeByLib, devByLib } = getLibIndex();
+        const affected = affectedLibFiles(path, reverseLib);
+        const universalHit = [...affected].find((file) => universalLib.has(file));
+        const sharedHit = [...affected].find((file) => sharedConsumers.has(file));
+        if (universalHit) {
+          full = true;
+          reasons.push(`${path}: a shared helper (loaded by ${universalHit}), so everything runs`);
+        } else if (sharedHit) {
+          full = true;
+          reasons.push(`${path}: a shared helper (loaded by shared test setup via ${sharedHit}), so everything runs`);
+        } else {
+          const runtimeFolders = new Set([...affected].flatMap((file) => [...(runtimeByLib.get(file) ?? [])]));
+          const devFolders = new Set([...affected].flatMap((file) => [...(devByLib.get(file) ?? [])]));
+          if (runtimeFolders.size === 0) {
+            full = true;
+            reasons.push(`${path}: a shared helper with no component runtime importer, so everything runs`);
+          } else {
+            for (const folder of runtimeFolders) changed.add(folder);
+            for (const folder of devFolders) if (!runtimeFolders.has(folder)) libDevImporters.add(folder);
+            libRuntimeChanged.push(path);
+            reasons.push(`${path}: lib helper imported by ${[...runtimeFolders].sort().join(", ")}`);
+          }
+        }
+      }
     } else if (path.startsWith(componentsDir)) {
       const folder = path.slice(componentsDir.length).split("/")[0];
       if (folders.has(folder) && typeTest.test(path)) {
@@ -248,13 +428,28 @@ export function testImpact(changedFiles, root = repoRoot) {
       reasons.push(`${importer}: imports ${folder}`);
     }
   }
-  const selected = new Set(changing);
+  const selected = new Set([...changing, ...libDevImporters]);
   for (const [importer, { all }] of graph) {
     if (selected.has(importer)) continue;
     const used = [...all].filter((folder) => changing.has(folder)).sort();
     if (used.length === 0) continue;
     selected.add(importer);
     reasons.push(`${importer}: its tests, stories or docs demo import ${used.join(", ")}`);
+  }
+  if (libRuntimeChanged.length > 0) {
+    const allSelectedFolders = new Set([...selected, ...tested]);
+    if (allSelectedFolders.size * 2 >= folders.size) {
+      reasons.push(`${libRuntimeChanged.join(", ")}: a shared helper reaching ${allSelectedFolders.size} of ${folders.size} component folders, so everything runs`);
+      return { full: true, reasons, components: all, rendered: all };
+    }
+    const coveredLib = new Set(libFilesLoadedBy(withImports([...allSelectedFolders], root), root));
+    const unmeasured = libRuntimeChanged.find(
+      (file) => [".test.ts", ".test.tsx"].some((suffix) => existsSync(join(root, file.replace(/\.tsx?$/, suffix)))) && !coveredLib.has(file),
+    );
+    if (unmeasured) {
+      reasons.push(`${unmeasured}: a shared helper whose own tests are not reached through runtime imports, so everything runs`);
+      return { full: true, reasons, components: all, rendered: all };
+    }
   }
   // A changed test runs its folder's tests and nothing else: no component's code changed, so no
   // story renders differently and no importer's tests can.

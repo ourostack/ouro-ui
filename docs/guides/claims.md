@@ -91,7 +91,7 @@ A generator's own sentences are claims in its source: `scripts/registry.mts` and
 
 | Source | Markdown and JSDoc | `claim()` |
 | --- | --- | --- |
-| A repository file, at a line and commit | `scripts/claims.mjs#L12@c752a8bb` | `{ file, line?, commit? }` |
+| A repository file, at a line and commit | `scripts/claims.mjs#L12@<commit>` | `{ file, line?, commit? }` |
 | A CI run | `https://github.com/<owner>/<repo>/actions/runs/<id>` | `{ ciRun }` |
 | A test | `test:<file>::<full test name>` | `{ test }` |
 | A specification or document | its address | `{ spec }` |

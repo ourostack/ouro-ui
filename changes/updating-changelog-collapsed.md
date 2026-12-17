@@ -1,0 +1,1 @@
+- Changed: the Updating page keeps its per-version list closed until asked for, so the page opens lighter and the steps after it show at once.
