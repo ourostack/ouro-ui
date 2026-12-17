@@ -294,7 +294,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             aria-hidden={!counted || undefined}
             style={{ "--ouro-count-digits": String(shownCount).length } as CSSProperties}
             className={cn(
-              "-ms-1 overflow-x-clip ps-1 [text-box:trim-both_cap_alphabetic] transition-[max-width] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none",
+              "-ms-1 overflow-x-clip ps-1 tabular-nums [text-box:trim-both_cap_alphabetic] transition-[max-width] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none",
               counted ? "max-w-[calc(var(--ouro-count-digits)*1ch+0.25rem)]" : "max-w-1",
               growsIn && "starting:max-w-1",
             )}
