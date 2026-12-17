@@ -2711,6 +2711,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // pile it up while the reader goes nowhere. The content moves up by the space given back, as a scroll of that much would.
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,MethodExpression: taking nothing from a slack of nothing, or a want of nothing, writes the same; excess slack clamps at 0 and the scroll event reconciles the anchor.
       const absorbed = want > 0 && slack > 0 ? Math.min(slack, want) : 0;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: absorbed is always >= 0, and entering with 0 leaves want, slack, and end unchanged.
       if (absorbed > 0) {
         const range = farthest();
         // Stryker disable next-line AssignmentOperator: the write that follows brings a scroll event whose anchors correct a want that is off by the space absorbed.
