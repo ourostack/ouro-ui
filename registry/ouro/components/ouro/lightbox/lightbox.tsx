@@ -755,7 +755,7 @@ function LightboxViewer({
   // Stryker disable next-line EqualityOperator: no layout draws an image at exactly minZoom of its fitted size, so > and >= agree.
   const zoomable = (maxima[shown] ?? 1) > minZoom;
   useLayoutEffect(() => {
-    if (fit && !CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
+    if (fit && !CSS.supports?.("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
       return followPictureCorner(header.current!, shown);
     }
   }, [fit, shown]);
