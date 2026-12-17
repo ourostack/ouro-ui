@@ -35,6 +35,15 @@ describe("Composer frame focus", () => {
     expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
   });
 
+  it("draws its focus outline from the mark while the text box has focus, and not before", async () => {
+    const { frame, box } = await render();
+    document.documentElement.setAttribute("data-ouro-input-seen", "");
+    expect(getComputedStyle(frame).outlineStyle).toBe("none");
+    await act(async () => box.focus());
+    expect(getComputedStyle(frame).outlineStyle).toBe("solid");
+    document.documentElement.removeAttribute("data-ouro-input-seen");
+  });
+
   it("marks its frame at once when it mounts with focus already in its box", async () => {
     const { frame, box } = await render(undefined, true);
     await expect.poll(() => document.activeElement === box).toBe(true);
