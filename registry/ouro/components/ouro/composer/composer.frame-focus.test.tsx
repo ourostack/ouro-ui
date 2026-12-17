@@ -66,6 +66,30 @@ describe("Composer frame focus", () => {
 });
 
 describe("Composer frame focus ring", () => {
+  it("draws the frame's ring from its focus mark for either box, with no :has() on the focused box", async () => {
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      for (const format of ["plain", "rich"] as const) {
+        const { frame, box } = await render(undefined, false, format);
+        expect(getComputedStyle(frame).outlineStyle, `${format} at rest`).toBe("none");
+        await act(async () => box.focus());
+        expect(getComputedStyle(frame).outlineStyle, `${format} with focus`).toBe("solid");
+        // The box keeps its focus: only the frame's mark goes, and the ring goes with it.
+        const mark = frame.getAttribute("data-ouro-composer-focused")!;
+        frame.removeAttribute("data-ouro-composer-focused");
+        expect(document.activeElement).toBe(box);
+        expect(getComputedStyle(frame).outlineStyle, `${format} without the mark`).toBe("none");
+        frame.setAttribute("data-ouro-composer-focused", mark);
+        expect(frame.className).not.toContain("has-[");
+      }
+    } finally {
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
+    }
+    expect(pageCss()).not.toMatch(/:has\([^{]*(?:textarea|\[data-ouro-composer-editor\]):focus-visible/);
+  });
+
   it("names the focused box on its frame, and hides the rich frame's ring after a press by that name, with no :has() on the editor", async () => {
     const plain = await render();
     await act(async () => plain.box.focus());
