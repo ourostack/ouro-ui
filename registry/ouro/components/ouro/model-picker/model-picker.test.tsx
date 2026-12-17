@@ -1005,7 +1005,8 @@ describe("ModelPicker placement", () => {
     await open(trigger());
     const from = positioner().getBoundingClientRect().left - trigger().getBoundingClientRect().left;
     host.style.paddingLeft = "64px";
-    await expect.poll(() => Math.round(positioner().getBoundingClientRect().left - trigger().getBoundingClientRect().left)).toBe(Math.round(from));
+    // Math.round gives -0 for an offset just under zero, which toBe (Object.is) tells apart from 0, so both sides add 0.
+    await expect.poll(() => Math.round(positioner().getBoundingClientRect().left - trigger().getBoundingClientRect().left) + 0).toBe(Math.round(from) + 0);
   });
 });
 
