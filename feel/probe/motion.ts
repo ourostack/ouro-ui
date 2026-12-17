@@ -112,6 +112,7 @@ export function createMotionProbe(options: MotionOptions) {
   // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
   // selection, text nor the action's result (MC-02), so only its other motion counts.
   let pressedKey: Element | null = null;
+  let keyName = "";
   // What a key moved focus to. MC-02 asks that focus, selection and text appear at once, so the measure judges those: the
   // element focus moved to, a selection in what the key's control names, and the text field typed in. A pressed control's
   // own crossfade, what it reveals and the overlays it opens are judged by the duration and interruption measures.
@@ -522,10 +523,10 @@ export function createMotionProbe(options: MotionOptions) {
         // The entrance of an overlay this key opened (it fades, slides or scales in) is the overlay's motion; anything else on
         // it, such as an outline as focus reaches it, and any motion of one already open, is focus drawn late.
         const entrance = el.matches(overlay) && !openBeforeKey.has(el) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
-        const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? "the element focus moved to"
+        const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
-        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of keyboard input`);
+        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of the ${keyName === " " ? "Space" : keyName} key`);
       }
     }
   };
@@ -544,6 +545,7 @@ export function createMotionProbe(options: MotionOptions) {
     keyboard = true;
     keyboardTargets.clear();
     pressedKey = event.target instanceof Element ? event.target : null;
+    keyName = event.key;
     focusedByKey.clear();
     toggledDisabled = new Set();
     openBeforeKey = new WeakSet([...document.querySelectorAll(overlay)].filter((open) => open.getClientRects().length > 0 && !open.matches("[data-closed], [data-ending-style]")));
