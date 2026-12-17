@@ -5033,7 +5033,8 @@ test("the browser shards hold each test to half its timeout: vitest.config.ts ad
   assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: \.\/\.github\/actions\/upload-artifact\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
   const report = workflow("headroom-report.yml");
   assert.match(report, /workflows: \[CI\]\n\s+types: \[completed\]/);
-  assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' \}\}/);
+  assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' && github\.event\.workflow_run\.conclusion != 'cancelled' \}\}/);
+  assert.match(report, /node scripts\/api-reserve\.mjs --label "Headroom report"/);
   assert.match(report, /permissions:\n\s+contents: read\n\s+actions: read[^\n]*\n\s+issues: write/);
   assert.match(report, /scripts\/scheduled-failure\.sh "\$RUN" "Headroom breaches on main"/);
   // ci.yml itself writes no issues: rerun-guard.yml is the only caller of issues: write (checked on its own, above).
@@ -5069,6 +5070,22 @@ test("rerun-guard.yml starts on CI going in_progress (requested never fires for 
   assert.match(guard, /RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}/);
   assert.match(guard, /RUN_URL: \$\{\{ github\.event\.workflow_run\.html_url \}\}/);
   assert.match(guard, /RUN_ACTOR: \$\{\{ github\.event\.workflow_run\.triggering_actor\.login \}\}/);
+  assert.match(guard, /RUN_CREATED_AT: \$\{\{ github\.event\.workflow_run\.created_at \}\}/);
+});
+
+test("every Release and Release auto job guards gh through scripts/release-gh and non-release polling workflows yield to the Release API reserve (#5189)", () => {
+  const jobs = releaseJobs();
+  for (const [id, block] of Object.entries(jobs)) {
+    assert.match(block, /echo "\$GITHUB_WORKSPACE\/scripts\/release-gh" >> "\$GITHUB_PATH"/, `release.yml ${id}`);
+  }
+  const auto = workflow("release-auto.yml");
+  assert.match(auto, /echo "\$GITHUB_WORKSPACE\/scripts\/release-gh" >> "\$GITHUB_PATH"/, "release-auto.yml");
+
+  const retry = workflow("quarantine-retry.yml");
+  assert.match(retry, /scripts\/api-reserve\.mjs/);
+  assert.match(retry, /if: github\.event\.workflow_run\.event != 'push' \|\| github\.event\.workflow_run\.head_branch != 'main'/);
+  assert.match(retry, /node scripts\/api-reserve\.mjs --label "Quarantine retry"/);
+  assert.match(retry, /if: steps\.reserve\.outputs\.ok != 'false'\n\s+run: node scripts\/quarantine\.mjs retry "\$RUN_ID"/);
 });
 
 test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {

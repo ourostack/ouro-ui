@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EVENT_TIMING_STEP, LATENCY, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
+import { EVENT_TIMING_STEP, LATENCY, SWITCH_CHROMIUM_BUDGET, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, switchChromiumBudget, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
 
 // The latency budget's rules (site/e2e/latency.ts), on made-up samples and on a page whose button is slow on purpose:
 // a control is pressed more only when all its presses together could be within budget, every press is judged, and a
@@ -64,6 +64,16 @@ test("a runner the probe measures slower stretches the bounds by its factor, at 
   // The median's ceiling stretches too: twice the baseline, times the factor.
   expect(summarise(at(80, 20), 32, 1.25).within).toBe(true);
   expect(summarise(at(88, 20), 32, 1.25).within).toBe(false);
+});
+
+test("the stage switch's Chromium budget stays at 50 ms on a quiet runner, scales with runnerFactor, and caps at maxFactor (#5159)", () => {
+  expect(SWITCH_CHROMIUM_BUDGET).toBe(50);
+  expect(switchChromiumBudget(1)).toBe(50);
+  expect(switchChromiumBudget(0.5)).toBe(50);
+  expect(switchChromiumBudget(1.08)).toBe(54);
+  expect(switchChromiumBudget(1.38)).toBe(69);
+  expect(switchChromiumBudget(LATENCY.maxFactor)).toBe(75);
+  expect(switchChromiumBudget(3)).toBe(75);
 });
 
 test("a quiet runner's p95 within 10% of its bound is a thin margin; over the bound, or on a slower runner, it is not", () => {
