@@ -1,0 +1,1 @@
+- Added `data-slot` part names across `Hero` (prefixing existing `media`, `image`, `eyebrow`, `breadcrumb`, `badge`, `description`, `actions` and `more` slots with `hero-`).

@@ -723,17 +723,17 @@ describe("docs", () => {
     expect(getComputedStyle(opener).backgroundImage).toBe("none");
     const shown = () => [...opener.querySelectorAll<HTMLElement>("picture[data-scheme]")].filter((picture) => getComputedStyle(picture).display !== "none").map((picture) => picture.dataset.scheme);
     expect(shown()).toEqual(["light"]);
-    const media = opener.querySelector<HTMLElement>('[data-slot="media"]')!;
+    const media = opener.querySelector<HTMLElement>('[data-slot="hero-media"]')!;
     const { width, height } = media.getBoundingClientRect();
     expect(width).toBeLessThanOrEqual(1280);
     expect(width / height).toBeCloseTo(3, 1);
-    const [day, night] = [...opener.querySelectorAll<HTMLImageElement>('img[data-slot="image"]')];
+    const [day, night] = [...opener.querySelectorAll<HTMLImageElement>('img[data-slot="hero-image"]')];
     expect(night!.getAttribute("src")).not.toBe(day!.getAttribute("src"));
     setScheme("dark");
     expect(shown()).toEqual(["dark"]);
     await renderPage("/docs/platforms/apple/");
-    const whole = document.querySelector<HTMLElement>('section[aria-labelledby="page-title"] [data-slot="media"]')!.getBoundingClientRect();
-    const art = document.querySelector<HTMLImageElement>('section[aria-labelledby="page-title"] img[data-slot="image"]')!;
+    const whole = document.querySelector<HTMLElement>('section[aria-labelledby="page-title"] [data-slot="hero-media"]')!.getBoundingClientRect();
+    const art = document.querySelector<HTMLImageElement>('section[aria-labelledby="page-title"] img[data-slot="hero-image"]')!;
     expect(whole.width / whole.height).toBeCloseTo(Number(art.getAttribute("width")) / Number(art.getAttribute("height")), 1);
   });
 
@@ -742,11 +742,11 @@ describe("docs", () => {
     await renderPage("/docs/");
     const opener = document.querySelector<HTMLElement>('section[aria-labelledby="page-title"]')!;
     expect(opener.dataset.brandScene).toBe("ouro-ui-core");
-    const [day, night] = [...opener.querySelectorAll<HTMLImageElement>('img[data-slot="image"]')];
+    const [day, night] = [...opener.querySelectorAll<HTMLImageElement>('img[data-slot="hero-image"]')];
     await expect.poll(() => day!.currentSrc).toMatch(/\/brand\/storybook\/phone\/ouro-ui-core-\d+\.(avif|webp)$/);
     // The box takes the phone source's shape once the browser lays it out, which can come a frame after currentSrc (#2353).
     const shape = () => {
-      const media = opener.querySelector<HTMLElement>('[data-slot="media"]')!.getBoundingClientRect();
+      const media = opener.querySelector<HTMLElement>('[data-slot="hero-media"]')!.getBoundingClientRect();
       return Math.round((media.width / media.height) * 10) / 10;
     };
     await expect.poll(shape).toBe(Math.round((768 / SCENES["ouro-ui-core"].phoneHeight) * 10) / 10);
@@ -758,8 +758,8 @@ describe("docs", () => {
     await page.viewport(390, 844);
     await renderPage("/");
     const hero = document.querySelector<HTMLElement>(".site-voyage-hero")!;
-    const more = hero.querySelector<HTMLElement>('[data-slot="more"]')!;
-    const media = hero.querySelector<HTMLElement>('[data-slot="media"]')!;
+    const more = hero.querySelector<HTMLElement>('[data-slot="hero-more"]')!;
+    const media = hero.querySelector<HTMLElement>('[data-slot="hero-media"]')!;
     const copy = more.querySelector<HTMLElement>("[data-site-handoff] button")!;
     await expect.poll(() => copy.getBoundingClientRect().bottom).toBeLessThanOrEqual(844);
     expect(more.getBoundingClientRect().bottom).toBeLessThanOrEqual(media.getBoundingClientRect().top);
