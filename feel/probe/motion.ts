@@ -84,6 +84,15 @@ if (typeof document !== "undefined") {
       pointer = { x: (event as PointerEvent).clientX, y: (event as PointerEvent).clientY };
     }, { capture: true, passive: true });
   }
+  // A pointer that leaves the page, or a finger or pen that lifts, hovers nothing.
+  document.addEventListener("pointerout", (event) => {
+    if (!event.relatedTarget) pointer = undefined;
+  }, { capture: true, passive: true });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, (event) => {
+      if ((event as PointerEvent).pointerType !== "mouse") pointer = undefined;
+    }, { capture: true, passive: true });
+  }
 }
 /** Whether the pointer is over the element now, read where it last was. */
 const underPointer = (element: Element): boolean => {
