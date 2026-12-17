@@ -561,7 +561,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         openBefore: await run(() => el.querySelector("#open-list").animate([{ translate: "0 4px" }, { translate: "0 0" }], { duration: 150 }), { focus: "#open-list" }),
         // The finding names the key and that the overlay was open before it.
         openBeforeDetail: last,
-        // An open popup the key closes (Tab out of a select's list), playing its exit: the overlay's, not focus drawn late.
+        // An open popup the key closes, moving as focus moves into it: only an entrance is the overlay's own motion.
         closed: await run(() => {
           const leaving = el.querySelector("#leaving");
           leaving.setAttribute("data-ending-style", "");
@@ -598,11 +598,13 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         markGrows: await run(() => el.querySelector("#mark").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#icons" }),
         // HTML that scales in where focus moved is focus drawn late.
         scales: await run(() => el.querySelector("#errors").animate([{ scale: "0.96" }, { scale: "1" }], { duration: 200 }), { focus: "#errors" }),
+        // A scale, translate or rotate from its identity value to none moves nothing (an open popup's transition, say).
+        identity: await run(() => el.querySelector("#open-list").animate([{ scale: "1", translate: "0px", rotate: "0deg" }, { scale: "none", translate: "none", rotate: "none" }], { duration: 200 }), { focus: "#open-list", key: "Tab" }),
         // Keyframes that change nothing move nothing.
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, textDetail: ["motion lasting 150ms (animating opacity) on the text being typed, within two frames of keyboard input"], textTyped: false, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 0, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, textDetail: ["motion lasting 150ms (animating opacity) on the text being typed, within two frames of keyboard input"], textTyped: false, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 1, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, identity: 0, still: 0 });
   } finally { await page.close(); }
 });
 
