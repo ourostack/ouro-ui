@@ -1105,7 +1105,23 @@ function plainControl(entry: ToolbarButtonEntry | ToolbarToggleEntry, context: C
   const why = reason?.reason;
   if (!iconOnly && !shortcut && !reason?.wrapped) return <Fragment key={key}>{element}</Fragment>;
   return (
-    <Tooltip key={key} content={why ? (iconOnly || shortcut ? <>{tip(entry.label, shortcut)}<span data-slot="toolbar-reason" className="block">{why}</span></> : why) : iconOnly || shortcut ? tip(entry.label, shortcut) : undefined}>
+    <Tooltip
+      key={key}
+      content={
+        why ? (
+          iconOnly || shortcut ? (
+            <>
+              {tip(entry.label, shortcut)}
+              <span data-slot="toolbar-reason" className="block">{why}</span>
+            </>
+          ) : (
+            why
+          )
+        ) : (
+          tip(entry.label, shortcut)
+        )
+      }
+    >
       {element}
     </Tooltip>
   );
