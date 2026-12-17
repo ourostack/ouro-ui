@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useId, useRef, useState, type JSX, type Ref } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type JSX, type Ref } from "react";
 import {
   bandFor,
   bandValues,
@@ -179,6 +179,9 @@ interface BarProps {
   className: string;
 }
 
+// An audio meter's quick rise, as a named token Ouro Feel reads; set inline, so no stylesheet carries a rule for it.
+const meterDuration = { "--ouro-duration-meter": "50ms" } as CSSProperties;
+
 // Memoised: a new count of lit bars re-renders only the bars that light or go out.
 const Bar = memo(function Bar({ lit, className }: BarProps): JSX.Element {
   return <span data-ouro-part="segment" data-highlighted={lit ? "" : undefined} className={className} />;
@@ -311,7 +314,7 @@ export function LevelMeter(props: LevelMeterProps): JSX.Element {
       <span id={labelId} data-ouro-level-meter-label="" className={hideLabel ? "sr-only" : "text-sm font-medium text-foreground"}>
         {label}
       </span>
-      <span className={cn("flex items-end", rowSizes[size])}>
+      <span className={cn("flex items-end", rowSizes[size])} style={meterDuration}>
         {Array.from({ length: count }, (_, index) => (
           <Bar key={index} lit={index < lit} className={barClassName} />
         ))}

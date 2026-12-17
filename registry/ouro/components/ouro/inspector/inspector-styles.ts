@@ -63,7 +63,7 @@ function isPartOf(name: string, around: Element | null | undefined): boolean {
  * @claim "The layer over the page: it" registry/ouro/components/ouro/inspector/inspector-styles.ts verify:fileLine(registry/ouro/components/ouro/inspector/inspector-styles.ts, /"pointer-events-none\sfixed\sinset-0\sz-\[calc\(var\(--ouro-layer\)\+1\)\]/)
  */
 const layerClass =
-  "pointer-events-none fixed inset-0 z-[calc(var(--ouro-layer)+1)] opacity-100 [--ouro-duration-scan:600ms] " +
+  "pointer-events-none fixed inset-0 z-[calc(var(--ouro-layer)+1)] opacity-100 " +
   "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] starting:data-starting-style:opacity-0 " +
   "[body:has([data-ouro-inspector-list])_&]:invisible";
 

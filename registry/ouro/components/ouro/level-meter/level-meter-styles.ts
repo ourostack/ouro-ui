@@ -169,7 +169,7 @@ const barSizes = { sm: "w-ouro-1", md: "w-ouro-1_5", lg: "w-ouro-2" } as const;
 /**
  * A bar: a pill the row's full height, filled in the input colour while unlit, a quiet track with
  * no outline, and in the tone while lit (`data-highlighted`). Nothing moves or scales: a bar's
- * colours cross-fade, over `--ouro-duration-meter` (50ms, which the bar sets: an audio meter's rise) as it lights and over
+ * colours cross-fade, over `--ouro-duration-meter` (50ms, which the meter sets on its row: an audio meter's rise) as it lights and over
  * `--ouro-duration-fast` as it goes out, the same with reduced motion. With more contrast an unlit
  * bar is outlined in the muted foreground. Under forced colours its edge is CanvasText and a lit bar
  * is Highlight. @internal
@@ -181,7 +181,7 @@ const barSizes = { sm: "w-ouro-1", md: "w-ouro-1_5", lg: "w-ouro-2" } as const;
 const barClass =
   "relative block h-full shrink-0 rounded-full box-border border border-solid border-transparent bg-input " +
   "transition-[background-color,border-color] duration-(--ouro-duration-fast) ease-[ease] " +
-  "[--ouro-duration-meter:50ms] data-highlighted:duration-(--ouro-duration-meter) contrast-more:not-data-highlighted:border-muted-foreground " +
+  "data-highlighted:duration-(--ouro-duration-meter) contrast-more:not-data-highlighted:border-muted-foreground " +
   "forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:data-highlighted:border-[Highlight] forced-colors:data-highlighted:bg-[Highlight]";
 
 /**
