@@ -166,6 +166,18 @@ function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: 
   $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
   $restoreMarkMemory(node ?? $getRoot());
+  $keepLiteralBackslashes(node ?? $getRoot(), markdown);
+}
+
+// Markdown reads `\\` as one backslash, but a draft with no mark in it is plain text whose backslashes are its own, so each line goes back in as it was written.
+function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
+  const lines = markdown.split("\n");
+  if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
+  const blocks = root.getChildren();
+  // With new lines kept, Lexical's import makes each line a block of its own and gives it a text node, an empty line an empty one. Only a list item that takes the next line in, or a code fence, spans lines, and neither is a paragraph, so the check below turns that draft away.
+  const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
+  if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
+  leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
@@ -692,6 +704,12 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
 
+// A line whose backslashes are the person's own words: each run of them stands before an `_`, with no mark that one could open and no `_` that could pair, so the engine keeps it as typed and sends it as typed, and neither import nor export may take a backslash off it or put one on. A backslash before anything else (`\-`, `\\ `) stays Markdown's escape.
+function literalBackslashLine(line: string): boolean {
+  if (!line.includes("\\") || /\\(?![\\_])|[*~`\uE000]/.test(line) || PLAIN_BLOCK_LINE.test(line)) return false;
+  return !/(?<![\\\w])_|(?<!\\)_(?!\w)/.test(line);
+}
+
 /**
  * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
  * @internal
@@ -756,7 +774,7 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
       for (const node of block.getChildren()) {
         if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
-        if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;
+        if (PLAIN_MARKDOWN_UNSAFE.test(text) && !literalBackslashLine(text)) return null;
         line += text;
       }
       line = line.replaceAll("\u200b", "");
