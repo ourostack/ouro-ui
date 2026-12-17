@@ -670,15 +670,24 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
     let frame = 0;
-    const measure = new ResizeObserver(() => {
-      if (undisplayed(root)) return;
+    const fit = () => {
       measure.disconnect();
       measured.current = true;
       const fits = plan();
-      // Apply the fit in the next frame, never synchronously inside the ResizeObserver delivery: flushSync here
-      // flushes pending passive effects on the page (such as an ancestor ResizeObserver on body) mid-delivery and
-      // raises "ResizeObserver loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
-      frame = requestAnimationFrame(() => flushSync(() => (fits ? settle(widths.current!.length) : toProbe())));
+      return () => flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+    };
+    // A row that is drawn is measured and fitted in the first frame's callbacks, which run before that frame lays the page
+    // out and paints, so a row too narrow never shows its overflow. A commit there runs no observer's delivery: flushSync
+    // inside one flushes the page's pending passive effects mid-delivery, and one that observes body raises "ResizeObserver
+    // loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
+    frame = requestAnimationFrame(() => {
+      if (!undisplayed(root)) fit()();
+    });
+    // A row in a hidden subtree is measured once it is drawn, and fitted in the frame after the observer's delivery.
+    const measure = new ResizeObserver(() => {
+      if (undisplayed(root)) return;
+      const apply = fit();
+      frame = requestAnimationFrame(apply);
     });
     measure.observe(root);
     // Stryker disable next-line ArrowFunction: equivalent; an observer left on reports once, and a newer one made after it reports after it in the same delivery and sets the row it measures, while React drops a state set after unmount.
