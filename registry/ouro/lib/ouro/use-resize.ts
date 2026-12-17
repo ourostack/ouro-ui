@@ -81,6 +81,7 @@ export function useResize({ label, read, onResize, onPull, grow = "up" }: Resize
   const refresh = useCallback(() => setValues(latest.current.read()), []);
   // The edge says its values from the start, and again each time it takes focus and each time it moves the box. The first read
   // waits for the passive effects: a box around the edge attaches its ref only after the edge's own layout effects have run.
+  // Stryker disable next-line ArrayDeclaration: refresh never changes, so its list runs the effect once, as an empty one does
   useEffect(refresh, [refresh]);
   const land = (px: number, settled: boolean) => {
     latest.current.onResize(px, settled);
