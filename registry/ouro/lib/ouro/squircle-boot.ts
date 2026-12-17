@@ -4,11 +4,10 @@ export { bootSquircle };
 function afterFirstLayout(run: () => void): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const once = new ResizeObserver(() => {
+      new ResizeObserver((_, once) => {
         once.disconnect();
         run();
-      });
-      once.observe(document.documentElement);
+      }).observe(document.documentElement);
     }),
   );
 }
