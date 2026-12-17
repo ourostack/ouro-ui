@@ -2943,6 +2943,7 @@ describe("Message actions", () => {
     const style = document.createElement("style");
     style.textContent = '[data-ouro-message-action="like"] { display: none; }';
     document.head.append(style);
+    let spy: { mockRestore: () => void } | undefined;
     try {
       const rows = [document.createElement("div"), document.createElement("div")];
       const bar = (row: Element) => (
@@ -2959,10 +2960,10 @@ describe("Message actions", () => {
           post={false}
         />
       );
-      const observed = new Set<Element>();
+      const observed = new Map<ResizeObserver, Set<Element>>();
       const observe = ResizeObserver.prototype.observe;
-      const spy = vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
-        observed.add(target);
+      spy = vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
+        observed.set(this, (observed.get(this) ?? new Set()).add(target));
         return observe.call(this, target, options);
       });
       const { host, rerender } = await render(bar(rows[0]!));
@@ -2974,12 +2975,16 @@ describe("Message actions", () => {
       await expect.poll(stops).toEqual(["reply"]);
       const trigger = () => host.querySelector<HTMLElement>('[data-ouro-message-action=" menu"]')!;
       const plain = trigger();
-      await act(async () => plain.click());
-      await expect.poll(() => trigger() !== plain && observed.has(trigger())).toBe(true);
-      style.textContent = '[data-ouro-message-action="like"], [data-ouro-message-action="reply"] { display: none; }';
+      await act(async () => plain.focus());
       await expect.poll(stops).toEqual([" menu"]);
-      spy.mockRestore();
+      await act(async () => plain.click());
+      await expect.poll(() => trigger() !== plain).toBe(true);
+      const barObserver = [...observed].find(([, targets]) => targets.has(host.querySelector('[role="toolbar"]')!))![0];
+      await expect.poll(() => observed.get(barObserver)!.has(trigger())).toBe(true);
+      style.textContent = '[data-ouro-message-action="like"], [data-ouro-message-action=" menu"] { display: none; }';
+      await expect.poll(stops).toEqual(["reply"]);
     } finally {
+      spy?.mockRestore();
       style.remove();
     }
   });
