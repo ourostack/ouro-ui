@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Command } from "@/registry/ouro/components/ouro/command/command";
+import { canSkipOverflowFit, shouldSkipSelfCutFit } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit.
@@ -375,5 +376,38 @@ describe("Command rows", () => {
         }).length;
       })
       .toBe(0);
+  });
+});
+
+describe("Command fit shortcuts", () => {
+  const cut = { cut: "200px", winH: 800, boxWidth: 400 };
+
+  it("skips a box report that only answers the cut just written, and fits anything else", () => {
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 400)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, undefined)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 400.4)).toBe(true);
+    expect(shouldSkipSelfCutFit(false, false, cut, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, true, cut, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, null, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, cut, "180px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 700, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 401)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, false, cut, "200px", 800, 399)).toBe(false);
+  });
+
+  it("skips the overflow reads only for an uncut list with nothing beside it that sits well inside its room", () => {
+    expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
+    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", NaN, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 100, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 100.5, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101.5, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", 300, 100.5, false)).toBe(false);
   });
 });

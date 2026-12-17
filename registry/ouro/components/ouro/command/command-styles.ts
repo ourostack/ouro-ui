@@ -1,5 +1,6 @@
 export {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -23,6 +24,8 @@ export {
   oneEditApart,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type QueryMatch,
   type TextRange,
 };
@@ -301,6 +304,42 @@ function fairShare(natural: readonly number[], room: number): number {
     left -= width;
   }
   return Infinity;
+}
+
+/** The cut `CommandList` last wrote, with the window height and box width it was measured at. @internal */
+interface SelfCutState {
+  readonly cut: string;
+  readonly winH: number;
+  readonly boxWidth: number;
+}
+
+/**
+ * Whether a resize report is only the box answering the cut the fit just wrote: nothing changed since, so a second pass would
+ * measure the same room.
+ *
+ * @internal
+ */
+function shouldSkipSelfCutFit(
+  fromObserver: boolean,
+  dirty: boolean,
+  selfCut: SelfCutState | null,
+  currentCut: string,
+  winH: number,
+  boxWidth: number | undefined,
+): boolean {
+  if (!fromObserver || dirty || !selfCut) return false;
+  if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
+  return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
+}
+
+/**
+ * Whether an uncut list with nothing beside it sits well inside both the room and its own max height, so it needs no cut and its
+ * height and scroll height need no read.
+ *
+ * @internal
+ */
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && typeof boxContentH === "number" && boxContentH > 0 && Number.isFinite(room) && boxContentH + 1 < Math.min(room, nodeMax);
 }
 
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
