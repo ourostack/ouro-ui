@@ -1622,3 +1622,40 @@ describe("planConversationWindow", () => {
     expect(plan(0, [0, 16])).toEqual({ immediate: null, deferred: null });
   });
 });
+
+describe("ConversationList keys", () => {
+  it("builds its index of rows once for updates that keep the order, as a new preview does", async () => {
+    const NativeMap = Map;
+    let indexBuilds = 0;
+    class CountingMap<K, V> extends NativeMap<K, V> {
+      constructor(entries?: Iterable<readonly [K, V]> | null) {
+        super(entries);
+        const first = Array.isArray(entries) ? entries[0] : undefined;
+        if (typeof first?.[0] === "string" && first[0].startsWith("row:")) indexBuilds += 1;
+      }
+    }
+    vi.stubGlobal("Map", CountingMap);
+    try {
+      const initial = many(40);
+      const { rerender } = await render(<ConversationList label="Chats" onSelect={() => {}} items={initial} />);
+      const before = indexBuilds;
+      // Preview-only update preserves key order and skips rebuilding the index.
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(40, () => ({ preview: "A newer message." }))} />);
+      expect(indexBuilds).toBe(before);
+      // Same-length reorder rebuilds the index (kills every -> some).
+      const reordered = [initial[1]!, initial[0]!, ...initial.slice(2)];
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={reordered} />);
+      expect(indexBuilds).toBeGreaterThan(before);
+      const afterReorder = indexBuilds;
+      // Prefix shrink (40 -> 39) rebuilds the index even though every remaining index matches (kills length check).
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={reordered.slice(0, 39)} />);
+      expect(indexBuilds).toBeGreaterThan(afterReorder);
+      const afterShrink = indexBuilds;
+      // Growing (39 -> 41) also rebuilds the index.
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(41)} />);
+      expect(indexBuilds).toBeGreaterThan(afterShrink);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
