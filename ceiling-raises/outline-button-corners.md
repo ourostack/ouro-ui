@@ -1,7 +1,7 @@
-ceiling-raise: docs-demo CSS, gzip bytes +87 The outline stroke's far edges read a shared --sf, set once in ouro-base for every display density (#5533, CI run 47970332678).[^r]
-ceiling-raise: composed-surface CSS, gzip bytes +88 The same shared --sf (#5533, CI run 47970332678).[^r]
-ceiling-raise: home CSS, gzip bytes +62 The same shared --sf, on the home page, which loads the shared stylesheet.[^r]
-ceiling-raise: nautilus CSS, gzip bytes +62 The same shared --sf, on the nautilus page, which loads the same stylesheet.[^r]
-ceiling-raise: docs-shell CSS, gzip bytes +40 The same shared --sf, on the docs-shell page.[^r]
+ceiling-raise: docs-demo CSS, gzip bytes +72 The outline stroke's far edges read a shared --sf in ouro-base; tightened to the exact CI measurement.[^r]
+ceiling-raise: composed-surface CSS, gzip bytes +95 The same shared --sf in ouro-base; CI measured this exact growth over the ceiling.[^r]
+ceiling-raise: home CSS, gzip bytes +71 The same shared --sf, on the home page, which loads the shared stylesheet.[^r]
+ceiling-raise: nautilus CSS, gzip bytes +71 The same shared --sf, on the nautilus page, which loads the same stylesheet.[^r]
+ceiling-raise: docs-shell CSS, gzip bytes +76 The same shared --sf, on the docs-shell stylesheet.[^r]
 
-[^r]: ceiling-raises/outline-button-corners.md verify:fileLine(ceiling-raises/outline-button-corners.md, /docs-demo CSS, gzip bytes \+87/) verify:fileLine(ceiling-raises/outline-button-corners.md, /composed-surface CSS, gzip bytes \+88/) verify:fileLine(ceiling-raises/outline-button-corners.md, /docs-shell CSS, gzip bytes \+40/)
+[^r]: registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /--sf: round\(100%, 1px\);/)

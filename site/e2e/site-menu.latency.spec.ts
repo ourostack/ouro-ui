@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LATENCY, expectPressesWithinBudget, medianCeiling, takeThrottle } from "./latency";
+import { LATENCY, expectPressesWithinBudget, medianCeiling, oneOffSlowRunner, pressProbe, takeThrottle } from "./latency";
 
 // The site menu's press answers within budget on a phone, press to the paint that draws its sheet, on a CPU throttled
 // LATENCY.throttle×: on the home page, with the stage's fish and caustics running behind the header, and on a docs page,
@@ -64,11 +64,17 @@ test.describe("interaction latency", () => {
       // first open shows.
       // real clock: the sheet is built when the browser says the page is idle, which no page clock drives.
       await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
+      // The calibration probe read either side of the first open: one press can't be measured again as the warm ones are,
+      // so a runner too slow to judge it is told from a slow first open by the probe alone.
+      const before = await pressProbe(page, LATENCY.throttle);
       const first = await firstPress(page, label, () => menuButton(page).click());
       // real clock: the menu stays open until it is closed; no timer ends it.
       await expect(sheet(page)).toBeVisible();
+      const probe = [...before, ...(await pressProbe(page, LATENCY.throttle))];
       test.info().annotations.push({ type: "latency", description: `${label}, first open: ${first} ms` });
-      console.log(`latency ${label}, first open: ${first} ms`);
+      console.log(`latency ${label}, first open: ${first} ms (probe ${probe.join(", ")} ms)`);
+      const slowRunner = oneOffSlowRunner(`${label}, first open`, first, FIRST_OPEN_CEILING, probe);
+      if (slowRunner) expect(false, slowRunner).toBe(true);
       expect(first, `${label}, first open, in ms`).toBeLessThanOrEqual(FIRST_OPEN_CEILING);
       // Escape closes the menu, and the sheet slides away before the next press.
       const close = async () => {

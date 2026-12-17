@@ -2406,7 +2406,8 @@ test("an update that leaves fewer lint hits in the files it vendors lowers the a
   assert.equal((await keepRepo(fewer.gh, "o/r", RELEASES, lintedRelease(hits(1)))).state, "pr");
   assert.equal(fewer.fileAt(BRANCH, "oxlint.baseline.json"), `${JSON.stringify({ "app/root.tsx": { "react(only-export-components)": 1 }, [VENDORED]: { "comments(no-orphan-doc)": 2, "react(no-children-prop)": 1 } }, null, 2)}\n`, "a count that falls is lowered, one that reaches 0 goes, and the rest is as it was");
   const body = fewer.pulls[0].body;
-  assert.match(body, /Lowers `oxlint\.baseline\.json` to the hits left in the files this update changes, counted with oxlint `1\.86\.0` and `\.oxlintrc\.json`, as the repository pins them \(the rules of its JavaScript plugins, `comments`, are its own code, which Ouro Current does not run, so their counts stay as they were\): `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` `3` to `1`, `unused-disable-directive` `1` to `0`\./);
+  assert.match(body, /Lowers `oxlint\.baseline\.json` to the hits left in the files this update changes, counted with the repository's pinned oxlint and `\.oxlintrc\.json` \(the rules of its JavaScript plugins, `comments`, are its own code, which Ouro Current does not run, so their counts stay as they were\): `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` `3` to `1`, `unused-disable-directive` `1` to `0`\./);
+  assert.doesNotMatch(body, /\b1\.86\.0\b/);
   assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), []);
 
   // A file with none left loses its entry.
@@ -2424,7 +2425,8 @@ test("an update that raises a lint count in the files it vendors leaves the base
   assert.equal((await keepRepo(more.gh, "o/r", RELEASES, lintedRelease(hits(5)))).state, "pr");
   assert.equal(more.fileAt(BRANCH, "oxlint.baseline.json"), more.fileAt("main", "oxlint.baseline.json"), "a baseline is never raised, and not lowered either when a count rises");
   const body = more.pulls[0].body;
-  assert.match(body, /Leaves `oxlint\.baseline\.json` as it was: this update raises `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` from `3` to `5`, counted with oxlint `1\.86\.0`/);
+  assert.match(body, /Leaves `oxlint\.baseline\.json` as it was: this update raises `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` from `3` to `5`, counted with the repository's pinned oxlint/);
+  assert.doesNotMatch(body, /\b1\.86\.0\b/);
   assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), []);
 });
 

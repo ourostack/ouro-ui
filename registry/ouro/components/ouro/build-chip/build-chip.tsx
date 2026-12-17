@@ -1,6 +1,7 @@
 "use client";
 
-import type { JSX, MouseEvent, Ref } from "react";
+import { useSyncExternalStore, type JSX, type MouseEvent, type Ref } from "react";
+import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -11,8 +12,12 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 export interface BuildChipBuild {
   /** Reported to `onSelect`, and matched against `current`. */
   id: string;
-  /** What shows in the trigger and the picker: "Official 1.2.3", or "branch · sha". */
+  /** What shows in the trigger and the picker: "Official 1.2.3", or a branch name such as "feature/x". A name a person can use, not an id. */
   label: string;
+  /** When the build was made, as a `Date.now()` value. The picker reads it as "built 12 min ago", after the page has hydrated. */
+  builtAt?: number | undefined;
+  /** Developer detail for this build, such as its commit. Kept out of sight: a person copies it with the picker's "Copy build info" item. */
+  info?: string | undefined;
   /** Local edits since the build's own commit, not yet in any build. Adds "+ edits" after the label. @default false */
   dirty?: boolean | undefined;
 }
@@ -33,6 +38,12 @@ export interface BuildChipLabels {
   group?: string | undefined;
   /** Appended to a dirty build's label. @default "+ edits" */
   dirty?: string | undefined;
+  /** The picker's item that copies the current build's `info`. @default "Copy build info" */
+  copyInfo?: string | undefined;
+  /** What screen readers hear once `info` is on the clipboard. @default "Copied" */
+  copied?: string | undefined;
+  /** Says how long ago a build was made; `when` is already worded, like "12 min. ago". @default `built ${when}` */
+  built?: ((when: string) => string) | undefined;
 }
 
 /** Props for {@link BuildChip}. */
@@ -56,16 +67,32 @@ export interface BuildChipProps {
   options?: { 'Use <BuildChip builds={[...]} current="id">': never };
 }
 
-const words = { group: "Build", dirty: "+ edits" };
+const words = { group: "Build", dirty: "+ edits", copyInfo: "Copy build info", copied: "Copied" };
+
+/** "12 min. ago" for a time in the past, in the page's language. */
+function relative(builtAt: number, now: number): string {
+  const minutes = Math.round((builtAt - now) / 60000);
+  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+  if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
+  if (Math.abs(minutes) < 1440) return format.format(Math.round(minutes / 60), "hour");
+  return format.format(Math.round(minutes / 1440), "day");
+}
 
 /** A build's label, with "+ edits" after it when it is dirty. */
 function buildLabel(build: BuildChipBuild, dirtyWord: string): string {
   return build.dirty ? `${build.label} ${dirtyWord}` : build.label;
 }
 
+let clockNow = 0;
+function startClock(): () => void {
+  clockNow = Date.now();
+  return () => {};
+}
+const readClock = () => clockNow;
+
 /**
  * A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the
- * build the window runs ("Official 1.2.3", or "branch · sha" with "+ edits" for local changes not
+ * build the window runs ("Official 1.2.3", or a branch name with "+ edits" for local changes not
  * yet in any build), and opens a picker of the official build plus the builds serving now so a
  * person can switch to the official build from the trigger. A `skew` line reads how far behind the
  * current build is and offers its fix, in the same neutral tone as the rest of the chip, since
@@ -79,7 +106,7 @@ function buildLabel(build: BuildChipBuild, dirtyWord: string): string {
  *
  * @example
  * <BuildChip
- *   builds={[{ id: "official", label: "Official 1.2.3" }, { id: "w1", label: "feature/x · a1b2c3d", dirty: true }]}
+ *   builds={[{ id: "official", label: "Official 1.2.3" }, { id: "w1", label: "feature/x", builtAt: Date.now() - 12 * 60_000, info: buildInfo, dirty: true }]}
  *   current="w1"
  *   skew={{ message: "2 commits behind main", fixLabel: "Update", onFix: rebase }}
  *   onSelect={switchTo}
@@ -101,6 +128,17 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
   const group = labels?.group ?? words.group;
   const dirtyWord = labels?.dirty ?? words.dirty;
   const active = builds.find((build) => build.id === current);
+  // The clock is read after hydration, so the server's and the browser's first render agree; the picker is closed until then.
+  const now = useSyncExternalStore(startClock, readClock, readClock);
+  const builtWords = labels?.built ?? ((when: string) => `built ${when}`);
+  const pickerLabel = (build: BuildChipBuild) => {
+    const label = buildLabel(build, dirtyWord);
+    return build.builtAt !== undefined ? `${label} · ${builtWords(relative(build.builtAt, now))}` : label;
+  };
+  const info = active?.info;
+  const copyInfo = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => announce(labels?.copied ?? words.copied), () => {});
+  };
   useAppearanceClassNameCheck(
     "BuildChip",
     className,
@@ -130,10 +168,13 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
         <MenuRadioGroup label={group} value={current} onValueChange={onSelect}>
           {builds.map((build) => (
             <MenuRadioItem key={build.id} value={build.id}>
-              {buildLabel(build, dirtyWord)}
+              {pickerLabel(build)}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
+        {info !== undefined && (
+          <MenuItem onClick={() => copyInfo(info)}>{labels?.copyInfo ?? words.copyInfo}</MenuItem>
+        )}
         {skew && (
           <MenuGroup label={skew.message}>
             <MenuItem onClick={skew.onFix}>{skew.fixLabel}</MenuItem>
