@@ -138,4 +138,22 @@ describe("MessageList find, at the list's opening", () => {
     observer.disconnect();
     expect(opacities[0]).toBeLessThan(1);
   });
+
+  it("draws Jump to latest on the first commit when a short non-windowed list opens at initialAnchor away from its end", () => {
+    const opened = mount();
+    flushSync(() =>
+      opened.root.render(
+        <MessageList label="Lunch plans" initialAnchor="f2" style={{ height: 300 }} find={{ query: "lunch", current: 1 }}>
+          {Array.from({ length: 11 }, (_, index) => (
+            <Message key={index} id={`f${index}`} variant="chat" role="assistant" name="Ana">
+              {index === 2 ? "Café for lunch, or LUNCH at the market." : `Message ${index}`}
+            </Message>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const jump = opened.scroller().closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>('[data-ouro-part="jump"]');
+    expect(jump).not.toBeNull();
+    expect(Number(getComputedStyle(jump!).opacity)).toBe(1);
+  });
 });

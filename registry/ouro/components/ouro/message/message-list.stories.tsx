@@ -851,6 +851,7 @@ export const Find: Story = {
   render: () => <FindChat />,
   play: async ({ canvasElement }) => {
     await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
     // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
     const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     let still = 0;
