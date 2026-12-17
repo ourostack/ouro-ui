@@ -25,6 +25,7 @@ import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressAndLetGo } from "@/registry/ouro/lib/ouro/testing/press";
 import { isMoving } from "@/registry/ouro/lib/ouro/testing/settled";
 import { squircleCorner, splitCornerRadii } from "@/registry/ouro/lib/ouro/squircle-curve";
 
@@ -1673,7 +1674,9 @@ describe("Inspector", () => {
     await drawn(5);
     const under = page.getByRole("button", { name: "Under" }).element();
     await expect.poll(() => live(tagOn(under))).toBe(true);
-    await userEvent.click(page.getByRole("combobox", { name: "Course" }));
+    // Hold the timer clock across press and release so a runner stall cannot let Base UI's 400ms
+    // SELECTED_DELAY expire and make pointerup select an aligned option and close the list (#6610).
+    await pressAndLetGo('[data-ouro-control="select"][data-ouro-part="trigger"]', { frames: 1 });
     await expect.element(page.getByRole("listbox")).toBeVisible();
     await settled();
     await expect.poll(() => hidden(under)).toBe(true);

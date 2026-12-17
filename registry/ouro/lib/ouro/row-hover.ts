@@ -228,7 +228,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     else if (via === "focus") hide();
   };
   const focusOut = (event: FocusEvent) => {
-    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) hide();
+    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) show(null, null, false);
   };
   const key = (event: KeyboardEvent) => {
     const target = event.target as Element;
@@ -239,9 +239,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
       return;
     }
     // A key on a focused row whose layer is hidden (after Escape, or focus that came before the layer could show)
-    // shows it, before the list's own handler, so the right arrow finds it.
+    // shows it, before the list's own handler, so the right arrow finds it. A modifier key, or a shortcut (a key held
+    // with Meta, Control or Alt, or one the app took), shows nothing, so a shortcut that opens a dialog does not mount
+    // the layer only to take it down.
     const keyed = rowOf(target);
-    if (!held && keyed === target && keyed !== row && event.key !== "Escape") show(keyed, "focus");
+    const shortcut = event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || ["Meta", "Control", "Alt", "Shift"].includes(event.key);
+    if (!held && keyed === target && keyed !== row && event.key !== "Escape" && !shortcut) show(keyed, "focus");
     if (!((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") || event.defaultPrevented || menuRef.current === undefined) return;
     if (keyed !== null && target.closest(editable) === null) open(event, keyed, null);
   };

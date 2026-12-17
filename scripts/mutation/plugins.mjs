@@ -146,7 +146,7 @@ export class VitestBrowserRunner {
     return testPhases(this.byFile, relative(file, this.vitest.config.root));
   }
 
-  async run(timeout, specifications) {
+  async run(timeout, specifications, workers) {
     let timer;
     const timedOut = new Promise((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeout);
@@ -162,7 +162,16 @@ export class VitestBrowserRunner {
       const errors = [];
       // Separate browser pools share the runner; keep their frames from competing (#3914).
       for (const [name, batch] of projects) {
-        const outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+        // The project reads its width when the run starts: a run narrowed to `workers` pages gives each frame a whole core.
+        const config = batch[0].project.config;
+        const wide = config?.maxWorkers;
+        if (workers && config) config.maxWorkers = workers;
+        let outcome;
+        try {
+          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+        } finally {
+          if (workers && config) config.maxWorkers = wide;
+        }
         if (outcome === "timeout") return { timeout: true };
         // Vitest retains modules from earlier runs; only this project's current files count.
         const paths = new Set(batch.map((specification) => specification.moduleId));
@@ -181,7 +190,8 @@ export class VitestBrowserRunner {
     globalThis.__ouroMutant = undefined;
     const stored = storedDryRun();
     if (stored) return { status: DryRunStatus.Complete, tests: stored };
-    const run = await this.run(timeout, unique(this.phases("").flat()));
+    // One page at a time: the dry run's budget (dryRunMinutes) already counts the files in series, and a wedged renderer fails it whole (#3914).
+    const run = await this.run(timeout, unique(this.phases("").flat()), 1);
     if (run.timeout) return { status: DryRunStatus.Timeout };
     const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
     if (failed.length > 0 || run.errors.length > 0) {
