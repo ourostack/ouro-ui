@@ -139,7 +139,7 @@ describe("MessageList arrival", () => {
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
     // Scroll well above the bottom with focus outside the list.
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
@@ -321,7 +321,7 @@ describe("MessageList arrival", () => {
     await act(async () => root.render(view(items)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");
@@ -513,7 +513,7 @@ describe("MessageList arrival", () => {
       await act(async () => root3.render(makeRows(25)));
       const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
       await settle(scroller3);
-      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      const live3 = [...document.querySelectorAll<HTMLElement>("[data-ouro-message-list-live]")].at(-1)!;
       scroller3.scrollTop = 0;
       scroller3.dispatchEvent(new Event("scroll"));
       await settle(scroller3);
@@ -1190,7 +1190,7 @@ describe("MessageList arrival", () => {
     await settle(scroller);
 
     // Pure windowing redraw emits no announcements; a genuinely new message afterwards still announces.
-    const live = host.querySelector<HTMLElement>('[aria-live="polite"]')!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const obs = new MutationObserver((records) => {
       for (const r of records) for (const node of r.addedNodes) if (node.textContent) spoken.push(node.textContent);
