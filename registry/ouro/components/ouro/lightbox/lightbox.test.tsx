@@ -180,6 +180,13 @@ describe("Lightbox thumbnails", () => {
     expect(popup()).toBeNull();
   });
 
+  it("zooms a thumbnail's picture on hover over the fast duration, as a grid people hover again and again should", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host } = await render(lightbox());
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    for (const thumbnail of thumbnails(host)) expect(getComputedStyle(thumbnail.querySelector("img")!).transitionDuration).toBe(`${parseFloat(fast) / 1000}s`);
+  });
+
   it("lays the thumbnails out in as many columns of at least 8rem as fit", async () => {
     const wide = await render(lightbox(), 600);
     const narrow = await render(lightbox(), 300);
