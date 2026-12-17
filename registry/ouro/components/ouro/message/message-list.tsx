@@ -3799,6 +3799,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onScroll = (event: Event) => {
       // A capture listener also hears a nested scroller's scroll, which does not bubble.
       if (event.target !== scroller) return;
+      // Stryker disable next-line ConditionalExpression: open() already synced the bottom band; skipping windowSync on open()'s own scroll event only spares redundant layout reads.
       if (isOpenScroll(event)) {
         ownTop.current = null;
         return;
