@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { createContext, useContext, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   badgeClass,
@@ -377,22 +377,23 @@ type Anchor = { getBoundingClientRect: () => DOMRect; readonly contextElement: E
  * runs. The menu opens on the press, so Base UI first measures the button mid-scale, and again inside the resize report
  * a frame later, when the scale may have moved on: the room it gives the menu then changes, and a menu as tall as its
  * room resizes inside that report, which WebKit reports as a ResizeObserver loop (#6672). The scale keeps the box's
- * centre, and the computed width and height (the button is `box-border`) are its laid-out size.
+ * centre, and the computed width and height (the button is `box-border`) are its laid-out size. `ref` goes on the button.
  */
-function layoutAnchor(button: RefObject<HTMLElement | null>): Anchor {
-  return {
+function layoutAnchor(): { anchor: Anchor; ref: RefCallback<HTMLElement> } {
+  let button: HTMLElement | null = null;
+  const anchor: Anchor = {
     get contextElement() {
-      return button.current ?? undefined;
+      return button ?? undefined;
     },
     getBoundingClientRect() {
-      const element = button.current!;
-      const drawn = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
+      const drawn = button!.getBoundingClientRect();
+      const style = getComputedStyle(button!);
       const width = parseFloat(style.width);
       const height = parseFloat(style.height);
       return new DOMRect(drawn.x + (drawn.width - width) / 2, drawn.y + (drawn.height - height) / 2, width, height);
     },
   };
+  return { anchor, ref: (element) => void (button = element) };
 }
 
 /** A menu's panel: above the button for the first, beside its row for the others, or a phone's sheet, above a Dialog's or Sheet's layers as Select's list is. */
@@ -831,9 +832,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
-  const buttonRef = useRef<HTMLDivElement | null>(null);
-  const buttonRefs = useMergedRef(ref, buttonRef);
-  const [anchor] = useState(() => layoutAnchor(buttonRef));
+  const [{ anchor, ref: anchorRef }] = useState(layoutAnchor);
+  const buttonRef = useMergedRef(ref, anchorRef);
   // Stryker disable next-line BooleanLiteral: the value before the first measurement, replaced on the first render in a browser.
   const sheet = useMediaQuery(sheetQuery, false);
   const [query, setQuery] = useState("");
@@ -877,7 +877,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       render={<div />}
       nativeButton={false}
       // Base UI types the trigger as a button; rendered as a div (as Select's is, for VoiceOver), it is one.
-      ref={buttonRefs as Ref<HTMLButtonElement>}
+      ref={buttonRef as Ref<HTMLButtonElement>}
       data-slot="model-picker-trigger"
       data-ouro-control="model-picker"
       data-ouro-part="trigger"
