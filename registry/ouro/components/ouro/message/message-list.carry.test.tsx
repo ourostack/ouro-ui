@@ -1015,15 +1015,20 @@ describe("MessageList paying into a stale scroll echo", () => {
     expect(content.style.translate).not.toBe("");
     now += 10_000;
     await frame();
+    // Wait for pay()'s own scroll event so Chromium cannot coalesce from -> to -> from into zero scroll events.
+    const paid = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
     await act(async () => root.render(<Chat items={grown(more)} />));
     for (let step = 0; step < 10 && content.style.translate !== ""; step++) await frame();
     expect(content.style.translate).toBe("");
+    await paid;
     const to = scroller.scrollTop;
     // No wheel event has reached the main thread: the scroll lands where the list was before the pay.
     now += late;
     const deltaY = mode === 1 ? step / 40 : mode === 2 ? step / scroller.clientHeight : step;
     if (step !== 0) await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode: mode })));
+    const echoed = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
     await act(async () => void (scroller.scrollTop = from + step));
+    await echoed;
     await frame();
     await frame();
     return { from, to, after: scroller.scrollTop };
