@@ -332,6 +332,37 @@ describe("loading", () => {
     expect(getComputedStyle(button).opacity).toBe("1");
   });
 
+  it("lets a command, control or alt chord through while it holds focus, and still holds the other keys", async () => {
+    const seen = new Map<string, boolean>();
+    const onKey = (e: KeyboardEvent) => seen.set(e.key, e.defaultPrevented);
+    document.addEventListener("keydown", onKey);
+    try {
+      const screen = await render(<Button loading>Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      await userEvent.keyboard("{Control>}e{/Control}");
+      await userEvent.keyboard("{Alt>}x{/Alt}");
+      await userEvent.keyboard("a");
+      expect([seen.get("1"), seen.get("e"), seen.get("x")]).toEqual([false, false, false]);
+      expect(seen.get("a")).toBe(true);
+
+      seen.clear();
+      await screen.rerender(<Button disabledReason="Fix errors first">Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      expect(seen.get("1")).toBe(false);
+
+      // When enabled, the button does not intercept preventDefault on the caller's own key handler.
+      seen.clear();
+      await screen.rerender(<Button onKeyDown={(e) => e.preventDefault()}>Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      expect(seen.get("1")).toBe(true);
+    } finally {
+      document.removeEventListener("keydown", onKey);
+    }
+  });
+
   it("draws the spinner at once when the button mounts loading, and fades it in when loading turns on later", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const host = document.createElement("div");

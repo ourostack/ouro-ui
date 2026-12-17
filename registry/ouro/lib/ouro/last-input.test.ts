@@ -16,8 +16,7 @@ it("hides the ring on script focus before any input, shows it on the first Tab, 
   direct.className = "outline-2 outline-solid";
   direct.innerHTML = "<input>";
   const nested = host.appendChild(document.createElement("div"));
-  nested.setAttribute("data-ouro-composer-frame", "");
-  nested.className = "outline-2 outline-solid";
+  nested.className = "ouro-field-cue outline-2 outline-solid";
   nested.innerHTML = "<span><textarea></textarea></span>";
   const marks = new MutationObserver(() => {});
   marks.observe(host, { attributes: true, subtree: true, attributeFilter: ["data-ouro-pressed-focus", "data-ouro-pressed-within"] });

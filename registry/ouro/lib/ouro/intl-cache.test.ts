@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dateFormatter, relativeFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
 
 describe("dateFormatter", () => {
@@ -82,5 +82,76 @@ describe("the key", () => {
   it("keeps no language apart from the language tag undefined", () => {
     expect(dateFormatter(undefined)).not.toBe(dateFormatter("und"));
     expect(dateFormatter(undefined)).toBe(dateFormatter(undefined));
+  });
+
+  it("rebuilds implicit-timezone formatters when the ambient timezone offset or TZ changes, and keeps explicit timeZone cached without reading offsets", () => {
+    const host = globalThis as unknown as { process?: { env?: Record<string, string | undefined> } };
+    const hadProcess = Object.prototype.hasOwnProperty.call(host, "process");
+    const savedProcess = host.process;
+    const setProcess = (value: { env?: Record<string, string | undefined> } | undefined) => {
+      Object.defineProperty(host, "process", { configurable: true, writable: true, value });
+    };
+    const jan = Date.UTC(2026, 0, 1);
+    const jul = Date.UTC(2026, 6, 1);
+    let offsets: [number, number] = [0, 0];
+    const spy = vi.spyOn(Date.prototype, "getTimezoneOffset").mockImplementation(function (this: Date) {
+      return this.getTime() === jan ? offsets[0] : this.getTime() === jul ? offsets[1] : 0;
+    });
+    try {
+      setProcess(undefined);
+      const utc = dateFormatter("en-US", { month: "short", year: "numeric", timeZone: undefined });
+      expect(dateFormatter("en-US", { month: "short", year: "numeric" })).toBe(utc);
+
+      // Summer-only offset change (e.g. UTC -> Europe/London) reads the July anchor.
+      offsets = [0, -60];
+      const london = dateFormatter("en-US", { month: "short", year: "numeric" });
+      expect(london).not.toBe(utc);
+
+      // Winter-only offset change reads the January anchor.
+      offsets = [480, -60];
+      expect(dateFormatter("en-US", { month: "short", year: "numeric" })).not.toBe(london);
+
+      // Distinct Jan/Jul pairs whose concatenated digits match stay separate.
+      offsets = [1, 23];
+      const pairA = dateFormatter("en-US", { hour: "numeric" });
+      offsets = [12, 3];
+      expect(dateFormatter("en-US", { hour: "numeric" })).not.toBe(pairA);
+
+      // process without env and an empty TZ string both normalize to the same empty fallback as absent process.
+      offsets = [0, 0];
+      setProcess({});
+      const noEnv = dateFormatter("en-US", { month: "short", year: "numeric" });
+      expect(noEnv).toBe(utc);
+      setProcess({ env: { TZ: "" } });
+      expect(dateFormatter("en-US", { month: "short", year: "numeric" })).toBe(utc);
+
+      // Changing process.env.TZ busts the cache even if offsets match, and stays separate from the Jul offset digits.
+      setProcess({ env: { TZ: "America/Los_Angeles" } });
+      const la = dateFormatter("en-US", { month: "short", year: "numeric" });
+      expect(la).not.toBe(noEnv);
+      setProcess({ env: { TZ: "America/New_York" } });
+      expect(dateFormatter("en-US", { month: "short", year: "numeric" })).not.toBe(la);
+
+      offsets = [0, 1];
+      setProcess({ env: { TZ: "2" } });
+      const boundaryA = dateFormatter("en-US", { minute: "numeric" });
+      offsets = [0, 12];
+      setProcess({ env: { TZ: "" } });
+      expect(dateFormatter("en-US", { minute: "numeric" })).not.toBe(boundaryA);
+
+      // Explicit timeZone skips offset reads and keeps the same cached formatter across ambient changes.
+      spy.mockClear();
+      offsets = [0, 0];
+      setProcess({ env: { TZ: "UTC" } });
+      const explicit = dateFormatter("en-US", { dateStyle: "medium", timeZone: "UTC" });
+      offsets = [480, 420];
+      setProcess({ env: { TZ: "America/Los_Angeles" } });
+      expect(dateFormatter("en-US", { dateStyle: "medium", timeZone: "UTC" })).toBe(explicit);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      if (hadProcess) Object.defineProperty(host, "process", { configurable: true, writable: true, value: savedProcess });
+      else delete host.process;
+    }
   });
 });
