@@ -314,7 +314,7 @@ describe("useMediaQuery", () => {
       probe.render(2);
       const channels = made.filter((channel) => [channel.port1, channel.port2].every((port) => unrefs.get(port)!.mock.calls.length === 1));
       expect(channels).toHaveLength(1);
-      expect(channels[0].port1.onmessage).toEqual(expect.any(Function));
+      expect(channels[0]!.port1.onmessage).toEqual(expect.any(Function));
       await probe.unmount();
     });
 
@@ -331,7 +331,7 @@ describe("useMediaQuery", () => {
       expect(probe.state.calls).toBe(1);
       expect(timers.map((timer) => timer.delay)).toEqual([0]);
       expect(unref).toHaveBeenCalledTimes(1);
-      timers[0].run();
+      timers[0]!.run();
       probe.render(3);
       expect(probe.state.calls).toBe(2);
       await probe.unmount();
