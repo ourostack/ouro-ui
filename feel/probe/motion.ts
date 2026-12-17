@@ -74,6 +74,9 @@ interface Settle {
  */
 interface Frame { edges: number[]; across: number; down: number; ms: number; wait: number; release: boolean; span: number }
 
+/** The keys a keyboard finding names; every other key, typed text included, is reported only as keyboard input. */
+const navigationKeys = new Set(["Tab", "Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
 /** Watches browser animations and, when requested, a drag target. */
 // Where the pointer last was, kept across watches: a pointer that came to rest before a watch began still hovers what is under
 // it, such as a select's trigger once the popup over it closes.
@@ -112,7 +115,7 @@ export function createMotionProbe(options: MotionOptions) {
   // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
   // selection, text nor the action's result (MC-02), so only its other motion counts.
   let pressedKey: Element | null = null;
-  let keyName = "";
+  let keyName = "keyboard input";
   // What a key moved focus to. MC-02 asks that focus, selection and text appear at once, so the measure judges those: the
   // element focus moved to, a selection in what the key's control names, and the text field typed in. A pressed control's
   // own crossfade, what it reveals and the overlays it opens are judged by the duration and interruption measures.
@@ -527,7 +530,7 @@ export function createMotionProbe(options: MotionOptions) {
         const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
-        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of the ${keyName === " " ? "Space" : keyName} key`);
+        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of ${keyName}`);
       }
     }
   };
@@ -546,7 +549,8 @@ export function createMotionProbe(options: MotionOptions) {
     keyboard = true;
     keyboardTargets.clear();
     pressedKey = event.target instanceof Element ? event.target : null;
-    keyName = event.key;
+    // Only a navigation key is named in a finding; anything else, typed text above all, is "keyboard input".
+    keyName = event.key === " " ? "the Space key" : navigationKeys.has(event.key) ? `the ${event.key} key` : "keyboard input";
     focusedByKey.clear();
     toggledDisabled = new Set();
     openBeforeKey = new WeakSet([...document.querySelectorAll(overlay)].filter((open) => open.getClientRects().length > 0 && !open.matches("[data-closed], [data-ending-style]")));
