@@ -548,16 +548,9 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
   // Opening it again by hand is the person's call, so it stays until a keep-out changes.
   // Its box as the last commit left it, so a swap between the picture and its chip can grow or shrink from there.
   const lastBox = useRef<DOMRect | undefined>(undefined);
-  const renderedCollapsed = useRef(collapsed);
-  if (renderedCollapsed.current !== collapsed) {
-    // Read in render, while the DOM still shows the old state.
-    lastBox.current = element.current!.getBoundingClientRect();
-    renderedCollapsed.current = collapsed;
-  }
   useLayoutEffect(() => {
     held.current = !collapsed;
     const before = lastBox.current;
-    lastBox.current = undefined;
     reflow(true);
     const pip = element.current!;
     const style = getComputedStyle(pip);
@@ -571,9 +564,14 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
         { translate: `${x + before.x + before.width / 2 - (now.x + now.width / 2)}px ${y + before.y + before.height / 2 - (now.y + now.height / 2)}px`, scale: `${before.width / now.width} ${before.height / now.height}` },
         { translate: `${x}px ${y}px`, scale: "1 1" },
       ],
-      { duration, easing: style.getPropertyValue("--ouro-ease-out").trim() },
+      { duration, easing: style.getPropertyValue("--ouro-ease-out") },
     );
+    return;
   }, [collapsed, reflow]);
+  // After paint, so the corner it settled into is what the next swap starts from.
+  useEffect(() => {
+    lastBox.current = element.current!.getBoundingClientRect();
+  });
   useLayoutEffect(() => reflow(true), [stage, size, aspectRatio, reflow]);
   // New keep-out rectangles or a new inset: it follows its corner's new place with the spring.
   const keepKey = JSON.stringify((keepOut ?? []).map((item) => ("current" in item ? null : item)));
