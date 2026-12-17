@@ -503,22 +503,24 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
       el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><div id="leaving" role="listbox" tabindex="-1"></div><div id="closing" role="listbox" tabindex="-1" data-closed data-ending-style></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
-      const run = async (animate, { focus, on = "#pressed", before } = {}) => {
+      const run = async (animate, { focus, on = "#pressed", before, key = "Enter" } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
         if (before) {
           before();
           await Promise.resolve();
         }
-        el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
         if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         const animation = await animate();
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
         animation.cancel();
         last = result.motionDetails.filter((d) => d.measure === "motionKeyboard").map((d) => d.detail);
+        serialized = JSON.stringify(result);
         return result.measures.motionKeyboard;
       };
       let last = [];
+      let serialized = "";
       const pressed = el.querySelector("#pressed");
       return {
         wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
@@ -528,7 +530,10 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
         reveal: await run(() => el.querySelector("#row").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 })),
         // Typed text that arrives late.
-        text: await run(() => el.querySelector("#text").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), { on: "#text" }),
+        text: await run(() => el.querySelector("#text").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), { on: "#text", key: "ж" }),
+        // What was typed never reaches the report: only a navigation key is named.
+        textDetail: last,
+        textTyped: serialized.includes("ж"),
         // Focus moved on to another control, whose colour fades in: focus that arrives late.
         focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
         // A highlight moves in the list the control names: a selection that arrives late.
@@ -597,7 +602,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 0, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, textDetail: ["motion lasting 150ms (animating opacity) on the text being typed, within two frames of keyboard input"], textTyped: false, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 0, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
   } finally { await page.close(); }
 });
 
