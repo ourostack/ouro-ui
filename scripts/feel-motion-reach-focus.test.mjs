@@ -43,3 +43,20 @@ test("the motion sweep focuses a control in a menu it opened again only once the
     assert.deepEqual(found, { keys: [0, 0, 0], noFocus: true, incomplete: [] }, `${motion}: ${JSON.stringify(exercise?.controls)}\n${JSON.stringify(exercise?.skipped)}\n${output}`);
   }
 });
+
+test("the motion sweep focuses a control only once a popup its last key closed has ended its exit and given focus back, so the control keeps focus for its keys (#6642)", { timeout: 300_000 }, async () => {
+  const { output, attempt } = await swept("ViewerReturnsFocus");
+  for (const motion of ["normal", "reduced"]) {
+    // The list's press opens the viewer, whose Close the sweep exercises before the list's keys; Close's last key starts the
+    // viewer's exit, which gives focus to the thumbnail as it ends. Focused once that has happened, the list keeps focus
+    // and takes each of its keys.
+    const exercise = attempt(motion);
+    const list = Object.entries(exercise?.controls ?? {}).find(([name]) => name.includes("[fixture:list]"));
+    const found = {
+      keys: list ? ["Tab", "Enter", "Space"].map((key) => list[1][key] ?? 0) : null,
+      noFocus: !!list && (exercise.skipped ?? []).includes(`${list[0]}: takes no focus, so no key reaches it`),
+      closeKeys: Object.entries(exercise?.controls ?? {}).find(([name]) => name.includes("[fixture:close]"))?.[1].Space ?? 0,
+    };
+    assert.deepEqual(found, { keys: [1, 1, 1], noFocus: false, closeKeys: 1 }, `${motion}: ${JSON.stringify(exercise?.controls)}\n${JSON.stringify(exercise?.skipped)}\n${JSON.stringify(exercise?.incomplete)}\n${output}`);
+  }
+});
