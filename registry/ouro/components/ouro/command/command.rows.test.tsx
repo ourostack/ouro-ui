@@ -562,6 +562,7 @@ describe("Command fit shortcuts", () => {
     expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
     expect(canSkipOverflowFit(Number.NaN, "", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
     expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
     expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
     expect(canSkipOverflowFit(100, "", NaN, 400, false)).toBe(false);
