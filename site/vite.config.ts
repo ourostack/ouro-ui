@@ -220,7 +220,7 @@ export default defineConfig(({ isSsrBuild }) => {
       // page's first load (about 700 bytes gzip for the four), and an island loads half a screen
       // before it is seen, so its imports can follow it.
       modulePreload: {
-        resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
+        resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents|stage)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
       },
       // The pages' Tailwind sheets are entries of their own, linked from each page's head by the prerender.
       ...(isSsrBuild

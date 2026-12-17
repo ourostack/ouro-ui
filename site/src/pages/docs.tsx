@@ -563,6 +563,24 @@ const CallDemoPage = lazy(Object.values(callDemoModules)[0]!);
 const calendarDemoModules = import.meta.glob<{ default: () => JSX.Element }>("../docs/calendar-demo.tsx");
 const CalendarDemoPage = lazy(Object.values(calendarDemoModules)[0]!);
 
+/** The note's per-version list is long, so it stays closed until asked for, and the steps after it show at once. */
+function UpgradeNote({ blocks }: { blocks: Block[] }): JSX.Element {
+  const start = blocks.findIndex((block) => block.kind === "heading" && block.text === "What changed, by version");
+  const end = blocks.findIndex((block, i) => i > start && block.kind === "heading");
+  if (start < 0 || end < 0) return <Markdown blocks={blocks} />;
+  return (
+    <>
+      <Markdown blocks={blocks.slice(0, start)} />
+      <Collapsible title="What changed, by version">
+        <div className="grid gap-3 pt-2">
+          <Markdown blocks={blocks.slice(start + 1, end)} />
+        </div>
+      </Collapsible>
+      <Markdown blocks={blocks.slice(end)} />
+    </>
+  );
+}
+
 export function Updating(): JSX.Element {
   return (
     <DocsShell current="/docs/updating/" opener={{ scene: "ouroboros-skills", eyebrow: "Guides", title: "Updating components" }}>
@@ -614,7 +632,7 @@ export function Updating(): JSX.Element {
             {claim("Upgrading from v0.1.0", { source: { file: "UPGRADING.md" }, verify: [{ fileLine: "UPGRADING.md", line: 1, pattern: "^# Upgrading from v0\\.1\\.0\\[\\^upgrade-v0\\.1\\.0\\]$" }, { ciJob: "install-upgrade" }] })}
           </Heading>
           {/* UPGRADING.md, the same note as README.md and the release notes; CI runs its commands. */}
-          <Markdown blocks={parse(markdown("UPGRADING.md")).slice(1)} />
+          <UpgradeNote blocks={parse(markdown("UPGRADING.md")).slice(1)} />
         </li>
         <li className="grid gap-3">
           <Heading level={2} size="lg">

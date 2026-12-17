@@ -64,6 +64,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - id: check
         name: Check the version, the tag and main's CI
         run: |
@@ -347,6 +349,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -444,13 +448,23 @@ jobs:
     permissions:
       contents: read # see whether the tag was pushed
       issues: write # report it
-    timeout-minutes: 10
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
       RESULTS: "release: ${{ needs.release.result }}, pages: ${{ needs.pages.result }}"
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          sparse-checkout: |
+            scripts/release-api.mjs
+            scripts/release-gh/gh
+          sparse-checkout-cone-mode: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Report a release main and Pages did not follow
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1 || { echo "No $TAG tag was pushed; nothing is published."; exit 0; }
@@ -467,12 +481,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Released, Docs pin and Ouro Current
-    timeout-minutes: 5
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          sparse-checkout: |
+            scripts/release-api.mjs
+            scripts/release-gh/gh
+          sparse-checkout-cone-mode: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       # Released (released.yml) is the signal that a release is out, for what watches from outside this repository.
       - name: Say the release is out
         run: |
@@ -495,12 +519,22 @@ jobs:
       contents: write # attach the file to the release
       id-token: write # sign the attestation
       attestations: write # store it
-    timeout-minutes: 10
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          sparse-checkout: |
+            scripts/release-api.mjs
+            scripts/release-gh/gh
+          sparse-checkout-cone-mode: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Fetch the tag's registry.json
         run: |
           gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/registry.json?ref=$TAG" > registry.json

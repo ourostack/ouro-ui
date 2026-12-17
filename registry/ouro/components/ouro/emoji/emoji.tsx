@@ -296,15 +296,29 @@ function useFilmstrip(image: { current: HTMLImageElement | null }, strip: EmojiF
 function useWarmAnimation(image: { current: HTMLImageElement | null }, src: string | undefined): void {
   useEffect(() => {
     if (src === undefined || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    let gone = false;
+    let ahead: HTMLImageElement | undefined;
+    // Dropping the address once the fetch ends (or the emoji goes) lets the browser free the picture it decoded.
+    const release = () => {
+      ahead?.removeAttribute("src");
+      ahead = undefined;
+    };
     // A still that fails to load leaves the animation unfetched; it would most likely fail too.
     image.current!.decode().then(
       () => {
-        const ahead = new Image();
-        ahead.fetchPriority = "low";
-        ahead.src = src;
+        if (gone) return;
+        const warm = new Image();
+        ahead = warm;
+        warm.fetchPriority = "low";
+        warm.onload = warm.onerror = release;
+        warm.src = src;
       },
       () => {},
     );
+    return () => {
+      gone = true;
+      release();
+    };
   }, [image, src]);
 }
 
