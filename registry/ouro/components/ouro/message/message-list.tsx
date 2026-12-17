@@ -1519,7 +1519,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the list opened with `find`, no `initialAnchor`, and the find's code still to come, so its first scroll is the find's
   // own: until the find has brought its match into view, or HOLD_FIND has passed, its messages are hidden, so the newest never
   // shows on the way to the match. With the code already here, the find brings its match in before the first frame.
-  const [findHeld, setFindHeld] = useState(() => find !== undefined && initialAnchor === undefined && findLoaded === undefined);
+  const [findHeld, setFindHeld] = useState(() => {
+    // The find's code is asked for as the list renders, not after it commits, so it gets all of HOLD_FIND to arrive.
+    /* istanbul ignore else @preserve -- a server render has no document, and the tests run in a browser */
+    if (find !== undefined && typeof document !== "undefined") void loadFind();
+    return find !== undefined && initialAnchor === undefined && findLoaded === undefined;
+  });
   useEffect(
     () => {
       mountedRef.current = true;

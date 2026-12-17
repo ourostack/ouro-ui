@@ -1,0 +1,1 @@
+- Fixed: a MessageList with a find asks for the find's code as it renders, so on a slow connection the code is more likely to arrive before the list shows.
