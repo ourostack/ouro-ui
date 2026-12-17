@@ -520,9 +520,10 @@ export function createMotionProbe(options: MotionOptions) {
         const area = (parts: number[]) => parts[0]! * parts[1]!;
         const pointGrows = el instanceof SVGElement && !!el.closest('[data-ouro="chart"]') && moving.every((key) => key === "scale") &&
           scales.every((parts) => parts.every((part) => part > 0)) && area(scales.at(-1)!) > area(scales[0]!);
-        // The entrance of an overlay this key opened (it fades, slides or scales in) is the overlay's motion; anything else on
-        // it, such as an outline as focus reaches it, and any motion of one already open, is focus drawn late.
-        const entrance = el.matches(overlay) && !openBeforeKey.has(el) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
+        // The entrance of an overlay this key opened, or the exit of one it closed (Base UI marks it data-closed or
+        // data-ending-style as it leaves), fading, sliding or scaling, is the overlay's motion; anything else on it, such as
+        // an outline as focus reaches it, and any other motion of one already open, is focus drawn late.
+        const entrance = el.matches(overlay) && (!openBeforeKey.has(el) || el.matches("[data-closed], [data-ending-style]")) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
         const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
