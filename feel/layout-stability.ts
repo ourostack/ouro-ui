@@ -113,6 +113,8 @@ interface ControlSample {
 
 interface TextLineSample {
   parent: Element;
+  textNode: Text;
+  lineIndex: number;
   box: Box;
   /** The parent's rectangle as read in the walk. */
   raw: Box;
@@ -1351,7 +1353,9 @@ function snapshot(): Snapshot {
         for (const textNode of textNodes) {
           const range = document.createRange();
           range.selectNodeContents(textNode);
-          for (const line of range.getClientRects()) {
+          const lineRects = range.getClientRects();
+          for (let lineIndex = 0; lineIndex < lineRects.length; lineIndex += 1) {
+            const line = lineRects[lineIndex]!;
             if (line.width <= TEXT_CONTROL_OVERLAP_PX || line.height <= TEXT_CONTROL_OVERLAP_PX) continue;
             const raw: Box = { x: line.x, y: line.y, width: line.width, height: line.height };
             if (ownerScroller) {
@@ -1366,7 +1370,7 @@ function snapshot(): Snapshot {
               const vis = shown(raw, textClips);
               const visInView = vis ? intersect(vis, viewport) : null;
               if (visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX) {
-                textLines.push({ parent: element, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
+                textLines.push({ parent: element, textNode, lineIndex, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
               }
             }
           }
@@ -1918,12 +1922,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * and elements marked data-ouro-allow="overlap").
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
-    // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
-    const sharesTransform = (a: Element, b: Element): boolean => {
-      for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
-      return false;
-    };
+    // A browser reads a running or finishing transform at the moment of each rectangle read, so two boxes (or a text
+    // node's range and its parent) sampled during the DOM walk can differ by the time between their reads. Any apparent
+    // overlap is re-read back to back and judged where both stand together; a pair whose boxes keep moving between reads
+    // is not judged.
     const rectOf = (element: Element): Box => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
@@ -1933,27 +1935,69 @@ function createWatch(hooks: Hooks): LayoutWatch {
       Math.abs(first.y - second.y) > 0.5 ||
       Math.abs(first.width - second.width) > 0.5 ||
       Math.abs(first.height - second.height) > 0.5;
+    const move = (box: Box, from: Box, to: Box): Box => {
+      const sx = from.width > 0 ? to.width / from.width : 1;
+      const sy = from.height > 0 ? to.height / from.height : 1;
+      return {
+        x: to.x + (box.x - from.x) * sx,
+        y: to.y + (box.y - from.y) * sy,
+        width: box.width * sx,
+        height: box.height * sy,
+      };
+    };
+    const viewport: Box = { x: 0, y: 0, width: innerWidth, height: innerHeight };
+    const freshTextBox = (line: TextLineSample): Box | null => {
+      if (!line.textNode.isConnected) return null;
+      const range = document.createRange();
+      range.selectNodeContents(line.textNode);
+      const rect = range.getClientRects()[line.lineIndex];
+      if (!rect || rect.width <= TEXT_CONTROL_OVERLAP_PX || rect.height <= TEXT_CONTROL_OVERLAP_PX) return null;
+      const raw: Box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      const parentBox = rectOf(line.parent);
+      const style = getComputedStyle(line.parent);
+      const ownPaint = /paint|strict|content/.test(style.contain);
+      const ownClipX = ownPaint || style.overflowX !== "visible";
+      const ownClipY = ownPaint || style.overflowY !== "visible";
+      const clips = clipsOf(line.parent);
+      if (ownClipX || ownClipY) {
+        clips.push({
+          x: ownClipX ? parentBox.x + (parseFloat(style.borderLeftWidth) || 0) : -Infinity,
+          y: ownClipY ? parentBox.y + (parseFloat(style.borderTopWidth) || 0) : -Infinity,
+          width: ownClipX ? Math.max(0, parentBox.width - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0)) : Infinity,
+          height: ownClipY ? Math.max(0, parentBox.height - (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0)) : Infinity,
+        });
+      }
+      const vis = shown(raw, clips);
+      const visInView = vis ? intersect(vis, viewport) : null;
+      return visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX ? visInView : null;
+    };
+    const togetherText = (line: TextLineSample, control: ControlSample): [Box, Box] | null => {
+      let first = freshTextBox(line);
+      let second = rectOf(control.element);
+      let again = freshTextBox(line);
+      let againB = rectOf(control.element);
+      if (!first || !again) return null;
+      if (drifted(first, again) || drifted(second, againB)) {
+        first = freshTextBox(line);
+        second = rectOf(control.element);
+        again = freshTextBox(line);
+        againB = rectOf(control.element);
+        if (!first || !again || drifted(first, again) || drifted(second, againB)) return null;
+      }
+      return [first, move(control.box, control.raw, second)];
+    };
     const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
-      if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (drifted(first, again)) {
+      let againB = rectOf(b);
+      if (drifted(first, again) || drifted(second, againB)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (drifted(first, again)) return null;
+        againB = rectOf(b);
+        if (drifted(first, again) || drifted(second, againB)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => {
-        const sx = from.width > 0 ? to.width / from.width : 1;
-        const sy = from.height > 0 ? to.height / from.height : 1;
-        return {
-          x: to.x + (box.x - from.x) * sx,
-          y: to.y + (box.y - from.y) * sy,
-          width: box.width * sx,
-          height: box.height * sy,
-        };
-      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {
@@ -1981,7 +2025,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = togetherText(line, control);
           if (!pair) continue;
           const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
