@@ -1,0 +1,1 @@
+- Added: stable `data-slot` part names on `AuthLayout`, `Emoji`, `Empty`, `PageHeader`, `Progress`, `SnapPip` and `SyncStatus`.
