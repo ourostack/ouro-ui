@@ -502,7 +502,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1"><button id="inside">Done</button></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1"></div>';
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
       const run = async (animate, { focus, on = "#pressed", before } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
         if (before) {
@@ -534,9 +534,17 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
         focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
         // An overlay that takes focus itself: its entrance is the overlay's, judged by the duration and interruption measures.
-        overlay: await run(() => el.querySelector("#sheet").animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 500 }), { focus: "#sheet" }),
+        overlay: await run(() => {
+          el.querySelector("#sheet").hidden = false;
+          return el.querySelector("#sheet").animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 500 });
+        }, { focus: "#sheet" }),
         // A positioned popup that takes focus (a select's list), marked with the side it opens on.
-        popup: await run(() => el.querySelector("#popup").animate([{ scale: "0.96", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 200 }), { focus: "#popup" }),
+        popup: await run(() => {
+          el.querySelector("#popup").hidden = false;
+          return el.querySelector("#popup").animate([{ scale: "0.96", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 200 });
+        }, { focus: "#popup" }),
+        // A listbox already open before the key that moves as focus enters it: focus drawn late, not an entrance.
+        openBefore: await run(() => el.querySelector("#open-list").animate([{ translate: "0 4px" }, { translate: "0 0" }], { duration: 150 }), { focus: "#open-list" }),
         // Only its entrance: an outline it draws as focus reaches it is focus drawn late.
         overlayOutline: await run(() => el.querySelector("#sheet").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#sheet" }),
         // A control focused inside it still shows focus at once.
@@ -560,6 +568,9 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         // A point that moves is a selection moving late.
         pointMoves: await run(() => el.querySelector("#spot").animate([{ translate: "0 0" }, { translate: "4px 0" }], { duration: 150 }), { on: "#points" }),
         // A point that grows from nothing arrives late; it was not there to see.
+        // A selected marker that shrinks away is not growing where it is.
+        pointShrinks: await run(() => el.querySelector("#point").animate([{ scale: "1" }, { scale: "0" }], { duration: 150 }), { on: "#points" }),
+        pointSettles: await run(() => el.querySelector("#point").animate([{ scale: "1.4" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
         pointAppears: await run(() => el.querySelector("#spot").animate([{ scale: "0" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
         // An SVG selection outside a chart that grows is a selection drawn late.
         markGrows: await run(() => el.querySelector("#mark").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#icons" }),
@@ -569,7 +580,7 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, openBefore: 1, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, still: 0 });
   } finally { await page.close(); }
 });
 
