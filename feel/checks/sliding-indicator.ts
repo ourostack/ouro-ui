@@ -514,7 +514,9 @@ export async function probeSlidingIndicatorOnPage(
         };
         globalThis.document.addEventListener("pointerdown", onInput, true);
         globalThis.document.addEventListener("click", onInput, true);
+        let done = false;
         const finish = () => {
+          done = true;
           globalThis.document.removeEventListener("pointerdown", onInput, true);
           globalThis.document.removeEventListener("click", onInput, true);
           delete (globalThis as Record<string, unknown>)[key];
@@ -528,6 +530,7 @@ export async function probeSlidingIndicatorOnPage(
           },
         };
         const step = () => {
+          if (done) return;
           const now = globalThis.performance.now() - start;
           const el = globalThis.document.querySelector(indSel);
           let box: Box | null = null;

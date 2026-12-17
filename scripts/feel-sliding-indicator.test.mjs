@@ -56,7 +56,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real" } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -81,17 +81,40 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
         return page.click(selector);
       },
     };
-    const obs = await probeSlidingIndicatorOnPage(slowClick, {
-      id: `fixture#${name}`,
-      fromItemSelector: from,
-      toItemSelector: to,
-      indicatorSelector: "#indicator",
-    });
+    if (countFrames) {
+      await page.evaluate(() => {
+        const raf = globalThis.requestAnimationFrame.bind(globalThis);
+        globalThis.__rafCalls = 0;
+        globalThis.requestAnimationFrame = (cb) => { globalThis.__rafCalls++; return raf(cb); };
+      });
+    }
+    let obs;
+    try {
+      obs = await probeSlidingIndicatorOnPage(slowClick, {
+        id: `fixture#${name}`,
+        fromItemSelector: from,
+        toItemSelector: to,
+        indicatorSelector: "#indicator",
+      });
+    } catch (error) {
+      if (countFrames) {
+        await page.evaluate(() => { globalThis.__rafCalls = 0; });
+        await new Promise((done) => setTimeout(done, 150));
+        error.framesAfter = await page.evaluate(() => globalThis.__rafCalls);
+      }
+      throw error;
+    }
     const result = judgeSlidingIndicator([obs]);
     if (proofDir) {
       writeFileSync(join(proofDir, `sliding-indicator-${name}-${scale}x.png`), await page.screenshot({ animations: "disabled", caret: "hide" }));
     }
-    return { obs, result };
+    let framesAfter = 0;
+    if (countFrames) {
+      await page.evaluate(() => { globalThis.__rafCalls = 0; });
+      await new Promise((done) => setTimeout(done, 150));
+      framesAfter = await page.evaluate(() => globalThis.__rafCalls);
+    }
+    return { obs, result, framesAfter };
   } finally {
     await page.close();
   }
@@ -288,12 +311,13 @@ for (const scale of SCALES) {
     });
 
     test(`input that never reaches the page is unmeasured, and the recorder is gone at ${scale}x`, async () => {
-      const { obs, result } = await runIndicatorFixture(
+      const { obs, result, framesAfter } = await runIndicatorFixture(
         "no-input",
         scale,
         tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
-        { click: "skip" },
+        { click: "skip", countFrames: true },
       );
+      assert.equal(framesAfter, 0, "the recorder kept asking for frames after it was stopped");
       assert.deepEqual(obs.frames, []);
       assert.deepEqual(result.measures, {});
       assert.match(result.unmeasured.slidingIndicatorJumps, /./);
@@ -305,9 +329,13 @@ for (const scale of SCALES) {
           "click-rejects",
           scale,
           tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
-          { click: "reject" },
+          { click: "reject", countFrames: true },
         ),
-        /click failed/,
+        (error) => {
+          assert.match(error.message, /click failed/);
+          assert.equal(error.framesAfter, 0, "the recorder kept asking for frames after the click failed");
+          return true;
+        },
       );
     });
   });
