@@ -41,7 +41,15 @@ if (typeof document !== "undefined") {
     },
     true,
   );
-  document.addEventListener("keyup", () => clear.port2.postMessage(null), true);
+  document.addEventListener(
+    "keyup",
+    (event) => {
+      // Enter clicks on keydown, so releasing it ends the press at once; Space clicks after keyup, so it waits one task.
+      if (event.key === " ") clear.port2.postMessage(null);
+      else keyTarget = null;
+    },
+    true,
+  );
   // A press or a focus change ends a key that was never released, so a later bare click on the element is not its.
   for (const type of ["pointerdown", "focusout"])
     document.addEventListener(

@@ -22,6 +22,12 @@ test('every rubric class has an id, a title and a question', () => {
   assert.equal(new Set(RUBRIC.classes.map((c) => c.id)).size, RUBRIC.classes.length);
 });
 
+test("the critic rubric guards sliding-indicator-jump with slidingIndicatorJumps", () => {
+  const entry = RUBRIC.classes.find((c) => c.id === "sliding-indicator-jump");
+  assert.equal(entry?.detector, "slidingIndicatorJumps");
+  assert.match(promptFor([frame("s1-f001")]), /sliding-indicator-jump/);
+});
+
 test('the critic judges cold-launch and loading frames from the first one, and words on a loading skeleton are a class its detector guards', () => {
   const prompt = promptFor([frame('s1-f001')], { craft: '' });
   assert.match(prompt, /Judge cold-launch, boot and loading frames, from the first one, by the same bar as a settled screen/);

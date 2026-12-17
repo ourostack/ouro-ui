@@ -55,6 +55,18 @@ afterEach(async () => {
 });
 
 describe("resting caret host contract", () => {
+  it("falls back to its own caret where CSS has no supports method", async () => {
+    const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+    vi.mocked(CSS.supports).mockRestore();
+    Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+    try {
+      const box = await render();
+      await expect(rest(box)).resolves.toBeUndefined();
+    } finally {
+      Object.defineProperty(CSS, "supports", supports);
+    }
+  });
+
   it.each([
     ["MacIntel", "Apple Computer, Inc.", 2, -1],
     ["MacIntel", "Google Inc.", 1, 0],

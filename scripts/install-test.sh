@@ -145,6 +145,23 @@ runtime_only() {
   grep -q "No test files found" <<<"$out" || { echo "vitest run found tests after a runtime-only install"; exit 1; }
 }
 
+# Pins the test tooling that -tests items name without a version (registry.mts) to the exact versions
+# this repository tests, so `shadcn add` skips unpinned npm resolution (#5220) and leaves package.json alone.
+pin_test_tools() {
+  node -e '
+    const fs = require("node:fs");
+    const ours = require(process.argv[1]).devDependencies;
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    pkg.devDependencies ??= {};
+    for (const name of ["@playwright/test", "@storybook/react-vite", "@vitest/browser-playwright", "axe-core", "playwright", "storybook", "vitest"]) {
+      pkg.devDependencies[name] = ours[name].replace(/^[\^~]/, "");
+    }
+    pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
+    fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+  ' "$root/package.json"
+  npm install --no-audit --no-fund
+}
+
 mkdir -p "$app"
 app=$(cd "$app" && pwd)
 registry=$(mktemp -d)
@@ -368,6 +385,9 @@ if [ "$variant" = current ]; then
   npx tsc -b
   npx vite build
   cp -R "$root/test/install-fixture-tests/." "$app/"
+  # Pin the test tooling to this repository's tested versions before adding -tests items, as shadcn and ouro do (#5220).
+  pin_test_tools
+  cp package.json "$registry/package.before.json"
   # The -tests items whose tests compare a component's corners with Ouro's radius steps, through a probe that
   # wears a `rounded-ouro-*` class or reads `--radius-ouro-*`; the components are left as Ouro Current wrote them.
   # shellcheck disable=SC2207 # item names have no spaces
@@ -379,6 +399,7 @@ if [ "$variant" = current ]; then
   # shellcheck disable=SC2207 # item names have no spaces
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
   "${shadcn[@]}" add --yes "${test_items[@]}"
+  cmp package.json "$registry/package.before.json" || { echo "adding -tests items changed package.json"; diff "$registry/package.before.json" package.json || true; exit 1; }
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
   npx playwright install ${CI:+--with-deps} chromium
   npx vitest run --project ouro-chromium "${test_files[@]}"
@@ -694,17 +715,7 @@ fi
 # the app already has alone. The shipped tests below then run with this setup.
 echo "::group::Later adds leave the app's stylesheet and package.json alone"
 printf '\n:root {\n  --ouro-layer: 60;\n}\n\n/* The app'"'"'s own rule. */\n.app-own {\n  color: rebeccapurple;\n}\n' >>src/index.css
-node -e '
-  const fs = require("node:fs");
-  const ours = require(process.argv[1]).devDependencies;
-  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-  for (const name of ["@playwright/test", "@storybook/react-vite", "@vitest/browser-playwright", "axe-core", "playwright", "storybook", "vitest"]) {
-    pkg.devDependencies[name] = ours[name].replace(/^[\^~]/, "");
-  }
-  pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
-  fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-' "$root/package.json"
-npm install --no-audit --no-fund
+pin_test_tools
 cp src/index.css "$registry/index.before.css"
 cp package.json "$registry/package.before.json"
 "${shadcn[@]}" add --yes --overwrite "$registry/r/sheet.json" "$registry/r/button-tests.json"
@@ -816,9 +827,10 @@ fi
 # The Node-only tools, added by the CLI where it puts them. A strict app tsconfig with no Node types must
 # pass with them installed beside the app's own files, each Ouro AX file must install once, the kit's
 # tests must run in Node through the imports entry alone, the check's help must run, and Ouro Feel's probe
-# must arrive unchanged. Only the check
-# job runs this (OURO_CHECK_ONLY, on an app it restored and may change: it saves nothing).
-if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ]; then
+# must arrive unchanged. Only the shadcn/nova check job runs this (OURO_CHECK_ONLY, on an app it restored
+# and may change: it saves nothing); vega does not change the Node-only tools and checks tsc, vite build
+# and install-check above.
+if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ] && [ "${OURO_PRESET:-nova}" = nova ]; then
 echo "::group::The Node-only tools where the CLI puts them: a strict type check, the kit's tests, the check's help"
 # The check job restores the app without building a registry, so this builds this commit's, as the delta path does.
 node "$root/scripts/registry.mts" --out "$registry/registry.json" --deps "$registry/r/{name}.json"
