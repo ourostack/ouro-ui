@@ -401,8 +401,11 @@ export function createMotionProbe(options: MotionOptions) {
       const allowed = new Set(["transform", "translate", "rotate", "scale", "opacity"]);
       const transition = typeof CSSTransition !== "undefined" ? animation instanceof CSSTransition : "transitionProperty" in animation;
       const color = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
+      // A scale, translate or rotate at its identity value is the same as none: from one to the other nothing moves.
+      const identity: Record<string, RegExp> = { scale: /^1(?: 1){0,2}$/, translate: /^0(?:px)?(?: 0(?:px)?){0,2}$/, rotate: /^0(?:deg|rad|turn)?$/ };
+      const same = (key: string, value: unknown) => typeof value === "string" && identity[key]?.test(value.trim()) ? "none" : value;
       const changes = (key: string) => {
-        const values = keyframes.flatMap((keyframe) => key in keyframe ? [keyframe[key as keyof Keyframe]] : []);
+        const values = keyframes.flatMap((keyframe) => key in keyframe ? [same(key, keyframe[key as keyof Keyframe])] : []);
         return values.length < 2 || values.some((value) => value !== values[0]);
       };
       const custom = keys.filter((key) => key.startsWith("--") && changes(key));
@@ -495,10 +498,9 @@ export function createMotionProbe(options: MotionOptions) {
         const area = (parts: number[]) => parts[0]! * parts[1]!;
         const pointGrows = el instanceof SVGElement && !!el.closest('[data-ouro="chart"]') && moving.every((key) => key === "scale") &&
           scales.every((parts) => parts.every((part) => part > 0)) && area(scales.at(-1)!) > area(scales[0]!);
-        // The entrance of an overlay this key opened, or the exit of one it closed (Base UI marks it data-closed or
-        // data-ending-style as it leaves), fading, sliding or scaling, is the overlay's motion; anything else on it, such as
-        // an outline as focus reaches it, and any other motion of one already open, is focus drawn late.
-        const entrance = el.matches(overlay) && (!openBeforeKey.has(el) || el.matches("[data-closed], [data-ending-style]")) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
+        // The entrance of an overlay this key opened (it fades, slides or scales in) is the overlay's motion; anything else on
+        // it, such as an outline as focus reaches it, and any motion of one already open, is focus drawn late.
+        const entrance = el.matches(overlay) && !openBeforeKey.has(el) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
         const delays = focusedByKey.has(el) && !entrance && !dims ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
