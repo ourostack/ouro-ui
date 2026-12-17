@@ -3107,6 +3107,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const pendingWholeRef = useRef<(() => unknown) | null>(null);
   const toppedRef = useRef<HTMLElement | null>(null);
   const paddedRef = useRef(0);
+  const basePadRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   const syncSizeRef = useRef<(() => void) | undefined>(undefined);
@@ -3284,8 +3285,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const setPad = nextPad !== prevPad;
       // Stryker disable next-line ConditionalExpression,LogicalOperator: early return only avoids allocating apply() when clearPrev, setTarget and setPad are all false, in which case apply() performs no DOM writes and returns false.
       if (!clearPrev && !setTarget && !setPad) return null;
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: only skips reading getComputedStyle(content).paddingTop when setPad && nextPad > 0 is false, in which case apply() never reads basePad.
-      const basePad = setPad && nextPad > 0 ? parseFloat(getComputedStyle(content).paddingTop) - prevPad : 0;
+      // Where padding reads in whole pixels the applied fraction reads rounded, so remember the unpadded CSS padding while prevPad === 0 and reuse it until cleared.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: only skips reading getComputedStyle(content).paddingTop when nextPad <= 0, in which case apply() never reads basePad.
+      if (nextPad > 0) {
+        if (prevPad === 0) basePadRef.current = parseFloat(getComputedStyle(content).paddingTop);
+      }
+      const basePad = basePadRef.current;
       const apply = () => {
         let grown = false;
         if (clearPrev) prev.style.marginTop = "";
@@ -3480,7 +3485,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!windowed) {
         if (finishWhole) {
           pendingWholeRef.current = () => {
-            if (finishWhole()) followEndRef.current!();
+            if (finishWhole() && !scrolled) followEndRef.current!();
           };
         }
         return;
