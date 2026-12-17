@@ -197,8 +197,9 @@ export function StackedLayout(props: StackedLayoutProps): JSX.Element {
   const autoHide = behavior === "auto-hide";
   const [hidden, show] = useAutoHide(autoHide, bars);
   return (
-    <div ref={ref} data-ouro="stacked-layout" className={cn("relative flex min-h-dvh flex-col bg-background text-foreground", className)}>
+    <div data-slot="stacked-layout" ref={ref} data-ouro="stacked-layout" className={cn("relative flex min-h-dvh flex-col bg-background text-foreground", className)}>
       <a
+        data-slot="stacked-layout-skip-link"
         href={`#${mainId}`}
         data-ouro-control="stacked-layout"
         data-ouro-part="skip-link"
@@ -209,6 +210,7 @@ export function StackedLayout(props: StackedLayoutProps): JSX.Element {
         {skipLabel}
       </a>
       <div
+        data-slot="stacked-layout-bars"
         ref={bars}
         data-ouro-stacked-layout-navbar=""
         data-ouro-part="bars"
@@ -220,7 +222,7 @@ export function StackedLayout(props: StackedLayoutProps): JSX.Element {
       >
         {navbar}
         {toolbar !== undefined && (
-          <section aria-label={toolbarLabel} data-ouro-stacked-layout-toolbar="" className={cn(toolbarClass, behavior === "static" && "bg-background")}>
+          <section data-slot="stacked-layout-toolbar" aria-label={toolbarLabel} data-ouro-stacked-layout-toolbar="" className={cn(toolbarClass, behavior === "static" && "bg-background")}>
             {toolbar}
           </section>
         )}
@@ -229,7 +231,7 @@ export function StackedLayout(props: StackedLayoutProps): JSX.Element {
         {children}
       </Page>
       {footer !== undefined && (
-        <footer className="box-border border-0 border-t border-solid border-border px-4 py-6 text-base pointer-fine:text-sm text-muted-foreground sm:px-6">
+        <footer data-slot="stacked-layout-footer" className="box-border border-0 border-t border-solid border-border px-4 py-6 text-base pointer-fine:text-sm text-muted-foreground sm:px-6">
           {footer}
         </footer>
       )}

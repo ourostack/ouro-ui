@@ -1,0 +1,1 @@
+ceiling-raise: list-detail-page JavaScript +19 [data-slot part names on ItemGroup](scripts/part-names.test.mjs "verify:testExists(scripts/part-names.test.mjs::every element a named component styles carries a part name, and the other components hold their ratchet)") (#2323, CI job 153819563829: 95022 vs 95003)

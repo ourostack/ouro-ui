@@ -1,0 +1,1 @@
+- Added: stable `data-slot` part names on `AppWindow`, `Fieldset`, `ItemGroup`, `LevelMeter`, `StackedLayout`, `ThreadLayout` and `UnreadDot`.
