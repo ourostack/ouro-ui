@@ -1,0 +1,1 @@
+- Added: [part names (`data-slot`) on ImageField, PaneHeader, Table and Toaster](scripts/part-names-baseline.json "verify:fileLine(scripts/part-names-baseline.json, /\"toaster\"/)").
