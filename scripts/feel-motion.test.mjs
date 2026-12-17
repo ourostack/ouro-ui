@@ -621,6 +621,26 @@ test("Feel motion accepts an interrupted animation cancelled in place", async ()
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves a colour fade a press runs through out of the interruption measure, and still counts motion beside it", async () => {
+  const page = await pageWithProbe();
+  try {
+    const run = (moves) => page.evaluate(async (moves) => {
+      const el = document.querySelector("#item");
+      // A pressed handle's colour change (Resizable's) runs through the press: it moves nothing, so it is no interruption.
+      el.animate([{ backgroundColor: "rgb(255, 0, 0)" }, { backgroundColor: "rgb(0, 0, 255)" }], { duration: 2000 });
+      if (moves) el.animate([{ translate: "0px" }, { translate: "100px" }], { duration: 2000 });
+      ouroFeel.watchMotion({ case: moves ? "interrupt-colour-and-move" : "interrupt-colour", gesture: "#item" });
+      el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      for (const animation of el.getAnimations()) animation.cancel();
+      return result;
+    }, moves);
+    assert.equal((await run(false)).measures.motionInterruption, 0);
+    assert.equal((await run(true)).measures.motionInterruption, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion critic holds counts to zero and includes findings and unmeasured reasons in reports", () => {
   const detail = { measure: "motionProperties", element: "div#item", detail: "animated properties: width" };
   const run = { settled: true, measures: { motionProperties: 1 }, unmeasured: { motionDurations: "no token" }, motionDetails: [detail], userAgent: "test", engineVersion: "1", os: "test", shot: "test.png" };
