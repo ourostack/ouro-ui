@@ -1,0 +1,7 @@
+# Changes in this release
+
+- Fixed: `pressOrigin` now [clears `Enter`'s keyboard mark synchronously on `keyup`](registry/ouro/lib/ouro/press-origin.test.ts "verify:testExists(registry/ouro/lib/ouro/press-origin.test.ts::clears Enter's mark synchronously on keyup, so an immediate virtual click reads as assistive technology's (#6551))") instead of waiting a `MessageChannel` task (which only `Space`'s post-`keyup` click needs), so an immediate virtual click after `Enter` reads as `"assistive-technology"` (#6551).
+- BuildChip no longer shows a commit hash: a build's `label` is a branch or version name, `builtAt` reads as "built 12 min ago", and `info` (the commit) is reached only through a "Copy build info" item.
+- Fixed: Ouro Current's page and its pull requests name a vendor lock's commit by the day it was built ("the 4 Dec build") instead of showing its hash.
+- The agent-usability results table and the Gatefold and claims prose no longer show commit hashes: they say what the commit is, and the llms.txt row names versions A and B.
+- New: Ouro check has a gated `machine-id` rule: a GUID, a hex id or a base64-like token shown to a person fails, in text, a title, an aria-label, an alt or a placeholder, with no exemption for monospace or a label, and `leaked-value` no longer judges ids ([test](test/check-text-in-page.test.ts "verify:testExists(test/check-text-in-page.test.ts::findTextIssues: machine-id > finds a GUID, a hex id, a commit hash and a base64 token, wherever a person reads it, even in monospace or after a label)")).
