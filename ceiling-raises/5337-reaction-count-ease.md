@@ -1,2 +1,4 @@
-ceiling-raise: home CSS, gzip bytes +69 [ReactionBar count width-ease classes](registry/ouro/components/ouro/reaction-bar/reaction-bar.count-ease.test.tsx "verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.count-ease.test.tsx::ReactionBar count > opens a count's width over several frames, so the reactions after it glide rather than jump)") (#5337, CI job 153862544642: 62480 vs 62411)
-ceiling-raise: nautilus CSS, gzip bytes +69 [ReactionBar count width-ease classes](registry/ouro/components/ouro/reaction-bar/reaction-bar.count-ease.test.tsx "verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.count-ease.test.tsx::ReactionBar count > opens a count's width over several frames, so the reactions after it glide rather than jump)") (#5337, CI job 153862544642: 62480 vs 62411)
+ceiling-raise: home CSS, gzip bytes +78 ReactionBar count ease-in/out utilities (overflow-x-clip, transition-[max-width], starting:max-w-1); CI measured 62,489 bytes over the ceiling of 62,411.[^css]
+ceiling-raise: nautilus CSS, gzip bytes +78 The same stylesheet, on the nautilus page.[^css]
+
+[^css]: https://github.com/ourostack/ouro-ui/actions/runs/49944209627/job/153944181444 verify:fileLine(registry/ouro/components/ouro/reaction-bar/reaction-bar.tsx, /overflow-x-clip/)
