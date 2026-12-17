@@ -448,16 +448,19 @@ describe("Chart", () => {
     }
   });
 
-  it("server HTML holds the legend of the series in config in its slot, before recharts draws its own", () => {
+  it("server HTML holds the legend of the series in config in its slot, and no tooltip, before recharts draws its own", () => {
     const html = renderToString(
       <Chart title="Cooking" data={rows} categoryKey="month" config={config}>
         <LineChart>
           <Line dataKey="cooked" />
           <Line dataKey="saved" />
           <ChartLegend />
+          <ChartTooltip />
         </LineChart>
       </Chart>,
     );
+    // The tooltip waits for recharts, which loads in the browser.
+    expect(html).not.toContain("data-ouro-chart-tooltip");
     expect(html).toContain("data-ouro-chart-legend-slot");
     expect(html).not.toContain("recharts-legend-wrapper");
     expect(html).toMatch(/data-ouro-chart-legend-slot="".*data-ouro-chart-legend="".*Recipes cooked.*Recipes saved/);
@@ -766,34 +769,44 @@ describe("Chart", () => {
     await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")?.textContent).toMatch(/^(January|February|March)Recipes cooked/);
   });
 
-  it("glides a recharts chart's tooltip from point to point over the fast duration on Ouro's ease-out, and not at all with reduced motion", async () => {
+  it("glides a recharts chart's tooltip from point to point over the fast duration on Ouro's ease-out, and not at all once motion is reduced", async () => {
     const root = getComputedStyle(document.documentElement);
-    const fast = parseDuration(root.getPropertyValue("--ouro-duration-fast"));
-    for (const reduced of [false, true]) {
-      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-      try {
-        const { chart } = await render(
-          <Chart title="Cooking trend" data={rows} categoryKey="month" config={config}>
-            <LineChart>
-              <XAxis dataKey="month" />
-              <Line dataKey="cooked" stroke="var(--color-cooked)" />
-              <ChartTooltip />
-            </LineChart>
-          </Chart>,
-        );
-        await drawn(chart);
-        await userEvent.hover(chart.querySelector(".recharts-surface")!);
-        await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")).not.toBeNull();
-        const wrapper = getComputedStyle(chart.querySelector(".recharts-tooltip-wrapper")!);
-        if (reduced) expect(wrapper.transitionDuration).toBe("0s");
-        else {
-          expect(wrapper.transitionProperty).toBe("transform");
-          expect(parseDuration(wrapper.transitionDuration)).toBe(fast);
-          expect(wrapper.transitionTimingFunction).toBe(root.getPropertyValue("--ouro-ease-out").trim());
-        }
-      } finally {
-        await commands.emulateMedia({ reducedMotion: "no-preference" });
-      }
+    const watched = new Set<unknown>();
+    const watch = MediaQueryList.prototype.addEventListener;
+    const unwatch = MediaQueryList.prototype.removeEventListener;
+    vi.spyOn(MediaQueryList.prototype, "addEventListener").mockImplementation(function (this: MediaQueryList, ...args: Parameters<MediaQueryList["addEventListener"]>) {
+      if (this.media === "(prefers-reduced-motion: reduce)") watched.add(args[1]);
+      watch.apply(this, args);
+    });
+    vi.spyOn(MediaQueryList.prototype, "removeEventListener").mockImplementation(function (this: MediaQueryList, ...args: Parameters<MediaQueryList["removeEventListener"]>) {
+      if (this.media === "(prefers-reduced-motion: reduce)") watched.delete(args[1]);
+      unwatch.apply(this, args);
+    });
+    try {
+      const { chart } = await render(
+        <Chart title="Cooking trend" data={rows} categoryKey="month" config={config}>
+          <LineChart>
+            <XAxis dataKey="month" />
+            <Line dataKey="cooked" stroke="var(--color-cooked)" />
+            <ChartTooltip />
+          </LineChart>
+        </Chart>,
+      );
+      await drawn(chart);
+      await userEvent.hover(chart.querySelector(".recharts-surface")!);
+      await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")).not.toBeNull();
+      const wrapper = () => getComputedStyle(chart.querySelector(".recharts-tooltip-wrapper")!);
+      expect(wrapper().transitionProperty).toBe("transform");
+      expect(parseDuration(wrapper().transitionDuration)).toBe(parseDuration(root.getPropertyValue("--ouro-duration-fast")));
+      expect(wrapper().transitionTimingFunction).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+      // The setting changes while the chart is on screen.
+      await commands.emulateMedia({ reducedMotion: "reduce" });
+      await expect.poll(() => wrapper().transitionDuration).toBe("0s");
+      // Gone with the chart, it watches the setting no longer.
+      await act(async () => roots.splice(0).forEach((mounted) => mounted.unmount()));
+      expect(watched.size).toBe(0);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
   });
 

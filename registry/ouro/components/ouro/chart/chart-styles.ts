@@ -141,9 +141,7 @@ const plotClass =
   // Some fonts draw a glyph's ink past its box (a 1's flag), so the plot lets the axis labels show whole.
   "[&_.recharts-surface]:overflow-visible " +
   "[&_.recharts-surface]:rounded-ouro-md [&_.recharts-surface]:outline-ring [&_.recharts-surface]:outline-offset-2 " +
-  "[&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-solid " +
-  // Recharts glides its tooltip over 400ms on ease, and stills it under reduced motion itself; this times the glide as Chart's own tooltip.
-  "motion-safe:[&_.recharts-tooltip-wrapper]:duration-(--ouro-duration-fast)! motion-safe:[&_.recharts-tooltip-wrapper]:ease-(--ouro-ease-out)!";
+  "[&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-solid";
 
 /** A number rounded to hundredths, short enough for an SVG attribute. */
 const short = (value: number): number => Math.round(value * 100) / 100;

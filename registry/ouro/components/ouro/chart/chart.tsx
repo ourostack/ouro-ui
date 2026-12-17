@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, HTMLAttributes, JSX, PointerEvent, ReactElement, ReactNode, Ref, RefObject } from "react";
 import type * as Recharts from "recharts";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -958,17 +958,30 @@ function LegendContent({ payload }: { payload: readonly { dataKey?: unknown }[] 
  * @claim "The tooltip for a recharts chart" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > labels each series in a legend with a marker shape, so color is not the only cue)
  * @claim "The tooltip for a recharts chart" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > colors each series from the theme's chart tokens, in light and dark)
  */
+// The device's reduced motion, read here rather than with useReducedMotion so a chart drawn by type carries none of it:
+// OuroProvider's motion="reduced" stills every transition on the page itself. The server reads it as reduced.
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+const readsReducedMotion = (): boolean => matchMedia(reducedMotion).matches;
+const serverReducedMotion = (): boolean => true;
+function watchReducedMotion(changed: () => void): () => void {
+  const query = matchMedia(reducedMotion);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+
 // A pure call with its tag inside it, so an app that never renders the part leaves it, and Recharts, out of its build.
 export const ChartTooltip = /* @__PURE__ */ memo(
   /* @__PURE__ */ Object.assign(function ChartTooltip(props: ChartTooltipProps): JSX.Element | null {
     const { warnKey } = useChartPart("ChartTooltip");
     const parts = useRecharts();
+    const reduced = useSyncExternalStore(watchReducedMotion, readsReducedMotion, serverReducedMotion);
     useEffect(() => {
       /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
       if (process.env.NODE_ENV !== "production") checkPartContent(ChartTooltip, props, warnKey);
     });
     if (!parts) return null;
-    return <parts.Tooltip cursor content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
+    // Recharts glides the card on its own timing; it glides as Chart's own tooltip does, and with reduced motion not at all.
+    return <parts.Tooltip cursor wrapperStyle={{ transition: reduced ? undefined : "transform var(--ouro-duration-fast) var(--ouro-ease-out)" }} content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
   }, { ouroChartPart: { name: "ChartTooltip", load: loadRecharts } satisfies PartTag }),
 );
 
