@@ -13,12 +13,12 @@ afterEach(async () => {
   for (const node of nodes.splice(0)) node.remove();
 });
 
-// An event's coarse-pointer hit area is its button's ::after, so it adds no element.
+// An event's coarse-pointer hit area expands its button's ::before to 44px, so it adds no element and leaves ::after free for squircle corners.
 function hitArea(button: HTMLElement) {
   expect(button.querySelector("[data-ouro-touch-target]")).toBeNull();
-  const after = getComputedStyle(button, "::after");
-  expect(after.display).toBe("block");
-  return { width: parseFloat(after.width), height: parseFloat(after.height) };
+  const before = getComputedStyle(button, "::before");
+  expect(before.display).toBe("block");
+  return { width: parseFloat(before.width), height: parseFloat(before.height) };
 }
 
 it("gives a short event a 44px touch target, and the hours more room on a phone", async () => {

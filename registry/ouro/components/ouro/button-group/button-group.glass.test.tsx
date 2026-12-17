@@ -55,9 +55,17 @@ describe("ButtonGroup glass", () => {
     expect(parseFloat(getComputedStyle(buttons[0]!).borderEndEndRadius)).toBe(0);
   });
 
-  it("is 36px tall for glass sm", async () => {
+  it("is 36px tall for glass sm, and its buttons fit inside its rim", async () => {
     const { group } = await mount("sm");
-    expect(group.getBoundingClientRect().height).toBe(36);
+    const box = group.getBoundingClientRect();
+    expect(box.height).toBe(36);
+    // A button's fill (a hover or a press) never shows past the capsule's rim.
+    for (const button of group.querySelectorAll("button")) {
+      const own = button.getBoundingClientRect();
+      expect(own.height).toBeCloseTo(34, 0);
+      expect(own.top).toBeGreaterThanOrEqual(box.top + 1 - 0.01);
+      expect(own.bottom).toBeLessThanOrEqual(box.bottom - 1 + 0.01);
+    }
   });
 
   it("draws a divider between the buttons", async () => {

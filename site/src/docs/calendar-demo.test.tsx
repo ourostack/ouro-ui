@@ -172,6 +172,27 @@ describe("the calendar page", () => {
     }
   });
 
+  it("holds the now line at 10:20 today, wherever the clock is, so the page reads the same on every visit", async () => {
+    const lineAt = async (hour: number) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      vi.setSystemTime(new Date(2026, 2, 11, hour, 7));
+      try {
+        await renderPage("/docs/calendar-demo/");
+        const text = () => document.querySelector("[data-site-calendar-demo] [data-slot='time-grid-now-text']")?.textContent;
+        await expect.poll(text).toBeTruthy();
+        const label = document.querySelector<HTMLElement>("[data-site-calendar-demo] [data-ouro-time-grid-now-label]")!;
+        return { text: text(), top: label.style.top };
+      } finally {
+        vi.useRealTimers();
+        await cleanupPage();
+      }
+    };
+    const morning = await lineAt(7);
+    const evening = await lineAt(19);
+    expect(morning.text).toMatch(/10:20/);
+    expect(evening).toEqual(morning);
+  });
+
   it("starts the date picker's weeks on Monday, as the work week does", async () => {
     await renderPage("/docs/calendar-demo/");
     await page.getByRole("button", { name: "Go to date" }).click();

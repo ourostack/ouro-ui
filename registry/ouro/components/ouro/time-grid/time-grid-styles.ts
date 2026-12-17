@@ -382,7 +382,7 @@ function stepTo(pieces: ReadonlyArray<{ key: string; day: number; start: number 
  */
 const eventClass =
   "m-0 box-border flex min-w-0 flex-col rounded-ouro-md border-solid px-1.5 py-0.5 " +
-  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline [overflow-wrap:anywhere] " +
+  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
   "outline-ring outline-offset-2 focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-solid " +
@@ -502,7 +502,7 @@ const backgroundBarClass = "group/bar rounded-[2px] border-0 bg-transparent p-0 
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > gives a week's thin bar a hit area at least 24px square to a mouse from its top corner, without growing the bar)
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > gives a short event and an all-day one a hit area at least 24px tall, without drawing them taller)
  */
-const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-[''] after:absolute after:top-1/2 after:left-1/2 after:hidden after:size-[max(100%,44px)] after:-translate-1/2 after:content-[''] pointer-coarse:after:block";
+const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-[''] pointer-coarse:before:top-1/2 pointer-coarse:before:start-1/2 pointer-coarse:before:z-0 pointer-coarse:before:size-[max(100%,44px)] pointer-coarse:before:-translate-y-1/2 pointer-coarse:before:-translate-x-1/2 rtl:pointer-coarse:before:translate-x-1/2";
 
 /**
  * The slim bar a week draws for a background event: 4px, and 6px under a mouse or while its popover is open, with no motion.

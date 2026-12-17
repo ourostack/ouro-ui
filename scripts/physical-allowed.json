@@ -2,9 +2,6 @@
   "registry/ouro/lib/ouro/touch-target.tsx": {
     "left-1/2": "centres the target with -translate-1/2, which lands in the same place in either direction"
   },
-  "registry/ouro/components/ouro/time-grid/time-grid-styles.ts": {
-    "after:left-1/2": "centres an event's hit area with -translate-1/2, which lands in the same place in either direction"
-  },
   "registry/ouro/components/ouro/time-grid/time-grid.tsx": {
     "right-2": "an hour label is left to right itself, so its own direction cannot place it: the gutter's edge on the screen's right is set here, and reversed by the rtl: classes beside it",
     "rtl:right-auto": "releases the right edge the label takes in a left-to-right page, so the left edge below it places the label in a right-to-left page",
@@ -32,9 +29,9 @@
     "after:left-[calc(100%-1px)]": "the overscroll fill behind a sheet from side=\"right\" sits off its right edge"
   },
   "registry/ouro/components/ouro/navigation-menu/navigation-menu.tsx": {
-    "motion-safe:data-starting-style:data-[activation-direction=left]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
-    "motion-safe:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
+    "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=left]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
+    "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
   }
 }

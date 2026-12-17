@@ -1,0 +1,1 @@
+- Fixed: a list row removed while hovered is no longer kept in memory by the shared row layer, which now holds the element the pointer last moved onto weakly.

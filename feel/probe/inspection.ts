@@ -1,3 +1,5 @@
+import { OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, overlapOf, siblings, textCollides, textOverSkeleton, type OverlapBox, type Placed } from "../overlaps.ts";
+
 /** A finding with a structural selector, without text or attribute values. */
 export interface InspectionDetail {
   measure: string;
@@ -5,6 +7,8 @@ export interface InspectionDetail {
   selector: string;
   rect: { x: number; y: number; width: number; height: number };
   value: number;
+  /** copyHygiene only: the rule the text broke, never the text. */
+  rule?: string;
 }
 
 /** An on-demand inspection. `primary` is meaningful only in the same document. */
@@ -142,6 +146,97 @@ function onScreen(element: Element, scrollReveals = false): boolean {
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
 
+/** A box cut to what its clipping ancestors and the viewport show, or null when none of it is shown. */
+function shownBox(rect: { left: number; right: number; top: number; bottom: number }, clip: { left: number; right: number; top: number; bottom: number }): OverlapBox | null {
+  const left = Math.max(rect.left, clip.left, 0);
+  const top = Math.max(rect.top, clip.top, 0);
+  const right = Math.min(rect.right, clip.right, innerWidth);
+  const bottom = Math.min(rect.bottom, clip.bottom, innerHeight);
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+type Clip = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * The visible controls, text line boxes and loading skeleton bones on screen, each with its overlay and fixed layer, for
+ * the overlap checks.
+ * What each ancestor hides, clips and fixes is read once and shared by everything inside it, as visible() and
+ * clippedRect() would find it one element at a time.
+ */
+function placed(): { controls: Placed[]; lines: Placed[]; skeletons: Placed[] } {
+  const controls: Placed[] = [];
+  const skeletons: Placed[] = [];
+  const lines: Placed[] = [];
+  const everything: Clip = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+  const chains = new Map<Element, { shown: boolean; clip: Clip; fixed: Element | null }>();
+  // Whether the element and every ancestor draw at all, the clip its overflow puts on what is inside it, and its fixed box.
+  const chain = (node: Element): { shown: boolean; clip: Clip; fixed: Element | null } => {
+    const known = chains.get(node);
+    if (known) return known;
+    const up = node.parentElement ? chain(node.parentElement) : { shown: true, clip: everything, fixed: null };
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const shown = up.shown && style.display !== "none" && style.contentVisibility !== "hidden" && Number(style.opacity) !== 0 && !fullyClips(rect, style);
+    let clip = up.clip;
+    if (node instanceof HTMLElement && node !== document.body && node !== document.documentElement) {
+      const clipsX = /(hidden|clip|auto|scroll)/.test(style.overflowX);
+      const clipsY = /(hidden|clip|auto|scroll)/.test(style.overflowY);
+      if (clipsX || clipsY) {
+        clip = {
+          left: clipsX ? Math.max(clip.left, rect.left + node.clientLeft) : clip.left,
+          right: clipsX ? Math.min(clip.right, rect.left + node.clientLeft + node.clientWidth) : clip.right,
+          top: clipsY ? Math.max(clip.top, rect.top + node.clientTop) : clip.top,
+          bottom: clipsY ? Math.min(clip.bottom, rect.top + node.clientTop + node.clientHeight) : clip.bottom,
+        };
+      }
+    }
+    const result = { shown, clip, fixed: style.position === "fixed" ? node : up.fixed };
+    chains.set(node, result);
+    return result;
+  };
+  for (const element of document.body.querySelectorAll("*")) {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName)) continue;
+    const control = isOverlapControl(element);
+    const texts = /^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(element.tagName) ? [] : [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const bone = element.matches(SKELETON);
+    if (!control && !bone && !texts.length) continue;
+    const own = chain(element);
+    if (!own.shown || getComputedStyle(element).visibility !== "visible") continue;
+    const layer = { overlay: element.closest(OVERLAY_LAYER), fixed: own.fixed };
+    const clip = element.parentElement ? chain(element.parentElement).clip : everything;
+    if (control || bone) {
+      const shown = shownBox(element.getBoundingClientRect(), clip);
+      if (shown && control) controls.push({ element, box: shown, ...layer });
+      if (shown && bone) skeletons.push({ element, box: shown, ...layer });
+    }
+    for (const text of texts) {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      for (const line of range.getClientRects()) {
+        // A text element's own overflow clips its own lines, as an ellipsis does.
+        const shown = shownBox(line, own.clip);
+        if (shown) lines.push({ element, box: shown, ...layer });
+      }
+    }
+  }
+  return { controls, lines, skeletons };
+}
+
+/**
+ * The rules an app opts copy into with data-ouro-feel-copy (a space-separated list of these names, or none for all):
+ * machine identifiers, Markdown no one rendered, and placeholders no one filled, in words written for people.
+ */
+const COPY_RULES: Readonly<Record<string, RegExp>> = {
+  // A colon-separated address with a numeric type (8:orgid:…, 29:…) or a GUID.
+  "protocol-id": /\b\d{1,3}:[a-z]+:[\w.-]{4,}|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+  // Strong or emphasis markers, a link's [text](, a heading's # at the start, or a code span's backticks.
+  "unrendered-markdown": /\*\*\S[^*]*\*\*|__\S[^_]*__|\[[^\]\n]+\]\(|^\s*#{1,6}\s|`[^`\n]+`/,
+  // A template's {name} or {{name}}, a printf %s, or a value a script printed by mistake.
+  placeholder: /\{\{?\s*[\w.]+\s*\}\}?|%[sdif]\b|\[object Object\]|\b(?:undefined|NaN)\b/,
+};
+// Where copy is code, an example of syntax, or what the person typed: never judged.
+const NOT_COPY = 'code, pre, kbd, samp, textarea, input, select, [contenteditable]:not([contenteditable="false"]), [data-ouro-feel-copy="off"]';
+
 /** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
 function lineShown(line: DOMRect): boolean {
   return line.width > 0 && line.height > 0 &&
@@ -278,6 +373,61 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     if (clipped) found("clippedTextLines", parent, index);
   }
 
+  // Text over a sibling control, and two sibling controls over each other (feel/overlaps.ts, as layoutStability() judges them).
+  const { controls, lines, skeletons } = placed();
+  const pairs = { text: false, control: false };
+  count("textControlCollisions");
+  count("controlOverlaps");
+  const seen = { text: new Set<Element>(), control: new Set<Element>() };
+  controls.forEach((control, index) => {
+    for (const line of lines) {
+      // Boxes first, which is cheap; the DOM is asked only about boxes that overlap, and once to know a pair was seen.
+      if ((pairs.text && !overlapOf(line.box, control.box)) || !siblings(line, control)) continue;
+      pairs.text = true;
+      const overlap = textCollides(line, control);
+      if (overlap && !seen.text.has(line.element)) {
+        seen.text.add(line.element);
+        found("textControlCollisions", line.element, index, Math.min(overlap.width, overlap.height));
+      }
+    }
+    for (const other of controls.slice(index + 1)) {
+      if ((pairs.control && !overlapOf(control.box, other.box)) || !siblings(control, other)) continue;
+      pairs.control = true;
+      const overlap = controlsCollide(control, other);
+      // The later control in document order is the one that moved onto the other.
+      const later = control.element.compareDocumentPosition(other.element) & Node.DOCUMENT_POSITION_FOLLOWING ? other.element : control.element;
+      if (overlap && !seen.control.has(later)) {
+        seen.control.add(later);
+        found("controlOverlaps", later, index, Math.min(overlap.width, overlap.height));
+      }
+    }
+  });
+  if (!pairs.text) unknown("textControlCollisions", "no visible text line box and sibling interactive control were seen together");
+  if (!pairs.control) unknown("controlOverlaps", "no two visible sibling interactive controls were seen together");
+
+  // Words on a loading skeleton, which already says the screen is loading (feel/overlaps.ts).
+  count("textOverSkeleton");
+  const onBones = new Set<Element>();
+  lines.forEach((line, index) => {
+    if (onBones.has(line.element)) return;
+    const over = textOverSkeleton(line, skeletons);
+    if (!over) return;
+    onBones.add(line.element);
+    found("textOverSkeleton", line.element, index, Math.min(over.overlap.width, over.overlap.height));
+  });
+  if (!skeletons.length || !lines.length) unknown("textOverSkeleton", "no visible text line was seen with a loading skeleton");
+
+  // Controls and text lines that run past the edge their container draws, where it doesn't clip them.
+  count("containerEdgeEscapes");
+  const edges = edgeEscapes([...controls, ...lines], new Set(lines));
+  const escaped = new Set<Element>();
+  edges.escapes.forEach(({ item, px }, index) => {
+    if (escaped.has(item.element)) return;
+    escaped.add(item.element);
+    found("containerEdgeEscapes", item.element, index, px);
+  });
+  if (!edges.framed) unknown("containerEdgeEscapes", "no visible control or text line was seen inside a box that draws an edge");
+
   const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");
   let unknownPaint = false;
@@ -363,6 +513,33 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     else {
       result.measures.disappearedPrimaryControls = missing.length;
       result.details.push(...missing.map((id) => options.previous!.primaryDetails[options.previous!.primary.indexOf(id)]!));
+    }
+  }
+
+  // Copy an app marks as written for people, judged by the rules it names; the report names the rule, never the text.
+  const surfaces = [...document.querySelectorAll("[data-ouro-feel-copy]")].filter((element) => element.getAttribute("data-ouro-feel-copy") !== "off" && visible(element));
+  if (!surfaces.length) unknown("copyHygiene", "no visible surface marked data-ouro-feel-copy was found");
+  else {
+    count("copyHygiene");
+    const judged = new Set<string>();
+    let copyIndex = 0;
+    for (const surface of surfaces) {
+      const named = (surface.getAttribute("data-ouro-feel-copy") ?? "").split(/\s+/).filter((name) => name in COPY_RULES);
+      const rules = named.length ? named : Object.keys(COPY_RULES);
+      const texts = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const parent = node.parentElement;
+        // Each text is judged by the surface nearest it, once, and only where it is copy someone sees.
+        if (!parent || parent.closest("[data-ouro-feel-copy]") !== surface || parent.closest(NOT_COPY) || !node.textContent?.trim() || !visible(parent)) continue;
+        for (const rule of rules) {
+          if (!COPY_RULES[rule]!.test(node.textContent)) continue;
+          const key = `${selector(parent)} ${rule}`;
+          if (judged.has(key)) continue;
+          judged.add(key);
+          result.measures.copyHygiene!++;
+          result.details.push({ measure: "copyHygiene", index: copyIndex++, selector: selector(parent), rect: box(parent), value: 1, rule });
+        }
+      }
     }
   }
 

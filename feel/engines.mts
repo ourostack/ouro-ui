@@ -5,6 +5,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import type { ProbeService } from "./service.mts";
 
 export const repo = fileURLToPath(new URL("..", import.meta.url));
@@ -90,7 +91,7 @@ async function openWkWebView({ url, service, size, host: hostPath }: OpenOptions
 /** Opens the page in Playwright's WebKit or Chromium. The probe comes from the service, as it does in every engine. */
 async function openPlaywright({ engine, url, size, scale = 1 }: OpenOptions): Promise<Opened> {
   const playwright = await import("playwright");
-  const browser = await playwright[engine as "webkit" | "chromium"].launch();
+  const browser = await launchBrowser(playwright[engine as "webkit" | "chromium"]);
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

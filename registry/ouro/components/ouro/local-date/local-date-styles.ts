@@ -1,4 +1,4 @@
-import { dateFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
+import { dateFormatter } from "../../../lib/ouro/intl-cache";
 
 export const dateFormats: Record<DateFormat, Intl.DateTimeFormatOptions> = {
   date: { dateStyle: "medium" },
