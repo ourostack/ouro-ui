@@ -470,6 +470,8 @@ for (const engine of engines) {
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
           // revealed by that press.
           const queued = new Set<string>();
+          // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
+          const keyedLater: { item: Target; steps: Step[] }[] = [];
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
@@ -1057,7 +1059,10 @@ for (const engine of engines) {
                       if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
                     }
                   }
-                  const beforeKeys = new Set((await look()).map((item) => item.target));
+                  const lookedBeforeKeys = await look();
+                  const beforeKeys = new Set(lookedBeforeKeys.map((item) => item.target));
+                  const shape = (target: string) => target.replace(/:\d+/g, ":#");
+                  const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
@@ -1096,7 +1101,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
-                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
@@ -1116,10 +1121,7 @@ for (const engine of engines) {
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
-                  for (const key of new Set([...keyRevealed.values()].map((entry) => entry.key))) {
-                    const keyed = [...keyRevealed.values()].filter((entry) => entry.key === key && !seen.has(entry.item.target) && !queued.has(entry.item.target)).map((entry) => entry.item);
-                    if (keyed.length > 0) await visit(keyed, [...ancestors, { target: target.target, key }]);
-                  }
+                  for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
@@ -1134,6 +1136,10 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            for (let index = 0; index < keyedLater.length; index++) {
+              const { item, steps } = keyedLater[index];
+              if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
+            }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
             const met = new Set(catalogues.values());
