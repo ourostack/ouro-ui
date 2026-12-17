@@ -796,8 +796,9 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+const $plainValue = () => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n"));
 function readPlainValue(editor: LexicalEditor): string {
-  return editor.read(() => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n")));
+  return editor.read($plainValue);
 }
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
@@ -810,42 +811,6 @@ function readControl(editor: LexicalEditor) {
     const b = withoutMarks(raw.slice(0, $textOffset(selection.focus.getNode(), selection.focus.offset, selection.focus.type))).length;
     return { value, start: Math.min(a, b), end: Math.max(a, b) };
   });
-}
-
-/** The characters of the draft before a collapsed caret, or null with no caret to keep. */
-function $caretOffset(): number | null {
-  const selection = $getSelection();
-  const first = $getRoot().getFirstDescendant();
-  if (!$isRangeSelection(selection) || !selection.isCollapsed() || !first) return null;
-  const range = $createRangeSelection();
-  range.anchor.set(first.getKey(), 0, $isTextNode(first) ? "text" : "element");
-  range.focus.set(selection.anchor.key, selection.anchor.offset, selection.anchor.type);
-  return range.getTextContent().length;
-}
-
-/** Puts the caret `target` characters into the draft; false when no place there reads as that many characters. */
-function $placeCaretAt(target: number): boolean {
-  const first = $getRoot().getFirstDescendant();
-  const texts = $getRoot().getAllTextNodes();
-  if (!first || texts.length === 0) return false;
-  const endOf = (node: TextNode, offset: number) => {
-    const range = $createRangeSelection();
-    range.anchor.set(first.getKey(), 0, $isTextNode(first) ? "text" : "element");
-    range.focus.set(node.getKey(), offset, "text");
-    return range.getTextContent().length;
-  };
-  let [low, high] = [0, texts.length - 1];
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (endOf(texts[mid]!, texts[mid]!.getTextContentSize()) >= target) high = mid;
-    else low = mid + 1;
-  }
-  const node = texts[low]!;
-  const size = node.getTextContentSize();
-  const offset = Math.max(0, size - (endOf(node, size) - target));
-  if (offset > size || endOf(node, offset) !== target) return false;
-  node.select(offset, offset);
-  return true;
 }
 
 // Where the Markdown has a point of the editor's text: a caret mark is put there in a copy of the editor, and the Markdown is written with it in.
@@ -1513,6 +1478,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (value !== held.current) {
       held.current = value;
       const focused = document.activeElement === editor.getRootElement();
+      // Where the person's caret or selection is, in the box's own words, to keep if the value reads back as the same words.
+      const kept = focused && !switched ? readControl(editor) : null;
       editor.update(
         () => {
           // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
@@ -1530,11 +1497,12 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             }
             root.clear().append($createParagraphNode());
           } else {
-            // The same words read back in other Markdown (a saved draft's escapes) leave the caret where the person is.
-            const keep = focused && !switched ? $caretOffset() : null;
-            const words = keep === null ? "" : $getRoot().getTextContent();
             $fromMarkdown(value, readingRef.current, undefined, true);
-            if (keep !== null && $getRoot().getTextContent() === words && $placeCaretAt(keep)) return;
+            // The same words in other Markdown (a saved draft's escapes) leave the caret or selection where the person had it.
+            if (kept?.value === $plainValue()) {
+              $selectText(kept.start, kept.end);
+              return;
+            }
           }
           // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
           if (focused) $getRoot().selectEnd();
