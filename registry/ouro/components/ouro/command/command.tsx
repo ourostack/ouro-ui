@@ -1338,13 +1338,69 @@ function KeepHighlight({
 function ResultCount({ query, loading, label }: { query: string; loading: boolean; label: (count: number) => string }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   // Rows shown whatever the search is are no results of it.
-  const count = filtered.reduce((sum, group) => sum + group.items.filter((item) => item.alwaysShown !== true).length, 0);
+  let count = 0;
+  for (let i = 0; i < filtered.length; i++) {
+    const items = filtered[i]!.items;
+    for (let j = 0; j < items.length; j++) if (items[j]!.alwaysShown !== true) count++;
+  }
   const [said, setSaid] = useState("");
+  // Stryker disable next-line ObjectLiteral: the layout effect below replaces this before any timer reads it.
+  const latest = useRef({ count, label });
+  useLayoutEffect(() => {
+    latest.current = { count, label };
+  });
+  // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
+  // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
+  // Stryker disable next-line ObjectLiteral: the search starts empty, so the effect's first run resets `timer` to null before anything reads it.
+  const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
+    timer: null,
+    dueAt: 0,
+    armedAt: 0,
+    // Stryker disable next-line BooleanLiteral: the effect sets `bumped` before it arms the timer, so this starting value is never read.
+    bumped: false,
+    bumpedPerf: 0,
+  });
   useEffect(() => {
-    if (loading || query === "") return undefined;
-    const timer = setTimeout(() => setSaid(count > 0 ? label(count) : ""), 400);
-    return () => clearTimeout(timer);
+    const state = debounce.current;
+    if (loading || query === "") {
+      // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      return;
+    }
+    state.dueAt = Date.now() + 400;
+    state.bumped = true;
+    state.bumpedPerf = performance.now();
+    if (state.timer !== null) return;
+    const arm = (delay: number) => {
+      state.armedAt = Date.now();
+      state.timer = setTimeout(fire, delay);
+    };
+    const fire = () => {
+      if (state.bumped) {
+        const now = Date.now();
+        const left = now > state.armedAt ? state.dueAt - now : Math.max(0, 400 - (performance.now() - state.bumpedPerf));
+        if (left > 0) {
+          state.bumped = false;
+          arm(left);
+          return;
+        }
+      }
+      state.timer = null;
+      // Stryker disable next-line BooleanLiteral: the next change sets `bumped` before it arms the timer, so what is left here is never read.
+      state.bumped = false;
+      const { count: latestCount, label: latestLabel } = latest.current;
+      setSaid(latestCount > 0 ? latestLabel(latestCount) : "");
+    };
+    arm(400);
   }, [loading, query, count, label]);
+  useEffect(() => () => {
+    // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+    if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
+    debounce.current.timer = null;
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
+  []);
   return (
     <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
       {said}
@@ -1372,8 +1428,17 @@ function SearchingLabel({ label }: { label: string }): JSX.Element | null {
  * @claim "The empty state among rows" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command rows shown whatever the search > shows a row marked alwaysShown whatever the search, after the matches, and the empty state above it, said politely once, when only such rows match)
  */
 function NoMatchNote({ query, children }: { query: string; children: ReactNode }): JSX.Element {
-  const rows = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
-  const only = query !== "" && rows.length > 0 && rows.every((item) => item.alwaysShown === true);
+  const groups = Autocomplete.useFilteredItems() as readonly Group[];
+  let any = false;
+  let others = false;
+  for (let i = 0; i < groups.length && !others; i++) {
+    const items = groups[i]!.items;
+    for (let j = 0; j < items.length && !others; j++) {
+      any = true;
+      others = items[j]!.alwaysShown !== true;
+    }
+  }
+  const only = query !== "" && any && !others;
   return (
     // Shown (zero height while empty) rather than display: none, so the region is in the accessibility tree before its note comes.
     <div data-ouro-command-no-match="" role="status" aria-live="polite" aria-atomic="true">
