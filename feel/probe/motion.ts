@@ -93,8 +93,9 @@ export function createMotionProbe(options: MotionOptions) {
   const focusedByKey = new Set<Element>();
   const textEntry = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
   const selection = '[aria-selected="true"], [data-highlighted], [aria-current]:not([aria-current="false"])';
-  // An overlay that takes focus itself (a sheet, a toast, a menu or a listbox): its entrance is the overlay's own motion.
-  const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover]';
+  // An overlay that takes focus itself (a sheet, a toast, a menu, a listbox, or a positioned popup, which Base UI marks with
+  // the side it opens on): its entrance is the overlay's own motion.
+  const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover], [data-side]';
   // Controls that turned disabled or enabled since the last key: their dim or brighten is their state, not focus drawn late.
   let toggledDisabled = new Set<Element>();
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
