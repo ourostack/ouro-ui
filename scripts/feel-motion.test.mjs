@@ -42,6 +42,55 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
   } finally { await page.close(); }
 });
 
+test("Feel motion allows a layout property only in a component that keeps it, an SVG stroke drawing in, a clip reveal and a loop's object position", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      document.body.insertAdjacentHTML("beforeend", `<div data-ouro="porthole"><div><span id="kept"></span></div></div><div data-ouro="badge"><span id="other"></span></div><svg><path id="stroke" d="M0 0L10 10"></path></svg><img id="sprite" alt="">`);
+      ouroFeel.watchMotion({ case: "allowed", allowed: { porthole: ["width"] } });
+      const run = (selector, keyframes, timing = { duration: 200 }) => document.querySelector(selector).animate(keyframes, timing);
+      run("#kept", [{ width: "10px" }, { width: "20px" }]);
+      run("#kept", [{ height: "10px" }, { height: "20px" }]);
+      run("#other", [{ width: "10px" }, { width: "20px" }]);
+      run("#stroke", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
+      run("#item", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
+      run("#item", [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }]);
+      run("#sprite", [{ objectPosition: "0 0" }, { objectPosition: "-100px 0" }], { duration: 800, iterations: Infinity });
+      run("#sprite", [{ objectPosition: "0 0" }, { objectPosition: "-100px 0" }]);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    const found = result.motionDetails.filter((d) => d.measure === "motionProperties").map((d) => `${d.element} ${d.detail}`);
+    assert.deepEqual(found.sort(), [
+      "div#item animated properties: strokeDashoffset",
+      "img#sprite animated properties: objectPosition",
+      "span#kept animated properties: height",
+      "span#other animated properties: width",
+    ]);
+    assert.equal(result.measures.motionProperties, 4);
+  } finally { await page.close(); }
+});
+
+test("Feel motion's layout allowances give each component the properties of the allowed files it imports", async () => {
+  const { layoutAllowances } = await import("../feel/layout-allowed.mts");
+  const allowed = layoutAllowances(process.cwd());
+  assert.deepEqual(allowed.porthole?.sort(), ["backgroundColor", "borderColor", "boxShadow", "width"]);
+  assert.ok(allowed.accordion?.includes("gridTemplateRows"), "accordion imports the CSS panel");
+  assert.ok(allowed["tool-call"]?.includes("gridTemplateRows"), "a tool call reaches the CSS panel through Collapsible");
+  assert.deepEqual(allowed.composer?.filter((property) => property === "height"), ["height"]);
+  assert.ok(allowed["navigation-menu"]?.includes("left") && allowed["navigation-menu"]?.includes("width"));
+  assert.equal(allowed["time-grid"], undefined);
+  assert.equal(allowed.badge, undefined);
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { scratchDir } = await import("./scratch.mjs");
+  const root = scratchDir("feel-layout-allowed-");
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, "registry/ouro/components/ouro"), { recursive: true });
+  writeFileSync(join(root, "scripts/layout-animation-allowed.json"), JSON.stringify({ "registry/ouro/lib/ouro/x.tsx": { "h-auto": "a reason" } }));
+  assert.throws(() => layoutAllowances(root), /"h-auto" names no transition Feel can read\. Fix:/);
+});
+
 test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
   const page = await pageWithProbe();
   try {

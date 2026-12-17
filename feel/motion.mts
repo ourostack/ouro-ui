@@ -13,6 +13,7 @@ import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
+import { layoutAllowances } from "./layout-allowed.mts";
 import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
@@ -374,6 +375,7 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
+        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), "..")));
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");

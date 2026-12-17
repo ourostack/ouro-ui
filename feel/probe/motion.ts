@@ -15,6 +15,11 @@ export interface MotionOptions {
   axis?: "x" | "y";
   /** Whether this case exercises a frequent interaction. */
   frequent?: boolean;
+  /**
+   * The properties beyond transform and opacity each component may animate, by its `data-ouro` name: the layout animations
+   * scripts/layout-animation-allowed.json keeps, given to every component that imports the file that keeps them.
+   */
+  allowed?: Record<string, string[]> | undefined;
 }
 
 /** A settle shorter than this, in px, is too small to judge; a step this large onto the release is a jump. */
@@ -388,7 +393,16 @@ export function createMotionProbe(options: MotionOptions) {
         unmeasured.motionProperties = reason;
         if (reduced) unmeasured.motionReduced = reason;
       }
-      const forbidden = keys.filter((key) => !key.startsWith("--") && !metadata.has(key) && key !== "visibility" && !allowed.has(key) && !(transition && color.test(key)) && changes(key));
+      // A component keeps a property its own allowance names, anywhere inside it; an SVG stroke may draw in, a clip may
+      // reveal, and a loop that never ends may step a sprite's object position.
+      const kept = (key: string) => {
+        for (let node: Element | null = el.closest("[data-ouro]"); node; node = node.parentElement?.closest("[data-ouro]") ?? null) {
+          if (options.allowed?.[node.getAttribute("data-ouro")!]?.includes(key)) return true;
+        }
+        return (key === "strokeDashoffset" && el instanceof SVGElement) || key === "clipPath" ||
+          (key === "objectPosition" && effect.getComputedTiming().iterations === Infinity);
+      };
+      const forbidden = keys.filter((key) => !key.startsWith("--") && !metadata.has(key) && key !== "visibility" && !allowed.has(key) && !(transition && color.test(key)) && changes(key) && !kept(key));
       if (forbidden.length) add("motionProperties", el, `animated properties: ${forbidden.join(", ")}`);
       const reducedForbidden = keys.filter((key) => /^(transform|translate|rotate|scale|top|right|bottom|left|inset(?:Block|Inline)?(?:Start|End)?|(?:min|max)?(?:Width|Height|InlineSize|BlockSize)|width|height|inlineSize|blockSize|margin.*|padding.*|gap|rowGap|columnGap|flexBasis|gridTemplate(?:Columns|Rows)|fontSize|lineHeight|letterSpacing|wordSpacing)$/.test(key) && changes(key));
       if (reduced && reducedForbidden.length) add("motionReduced", el, `reduced-motion animated properties: ${reducedForbidden.join(", ")}`);
