@@ -18,10 +18,24 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const runGit = (cwd, ...args) => execFileSync("git", ["-c", "user.name=fresh-main", "-c", "user.email=fresh-main@users.noreply.github.com", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
-/** How many times it retries a merge whose promisor fetch failed, each after a longer wait. */
+/** How many times it retries a failed remote fetch (git fetch or promisor fetch during merge), each after a longer wait. */
 export const FETCH_RETRIES = 4;
 /** How long it waits before the first retry; each further retry waits twice as long. */
 export const FETCH_RETRY_MS = 5_000;
+
+/** Runs `git fetch --no-tags <remote> <branch>`, retrying transient network or TLS errors with backoff. */
+async function fetchWithRetry(cwd, remote, branch, { git, wait, log }) {
+  for (let retry = 0; retry <= FETCH_RETRIES; retry++) {
+    try {
+      git(cwd, "fetch", "--no-tags", remote, branch);
+      return;
+    } catch (error) {
+      if (retry === FETCH_RETRIES) throw error;
+      log(`Fetching ${remote} ${branch} failed; retrying (${retry + 1}/${FETCH_RETRIES}).`);
+      await wait(FETCH_RETRY_MS * 2 ** retry);
+    }
+  }
+}
 
 /** Whether `git merge` left a merge in progress: a real conflict, not a fetch failure. */
 function mergeInProgress(cwd, git) {
@@ -43,7 +57,7 @@ export async function freshMain({ cwd = process.cwd(), remote = "origin", branch
   let tested = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
     git(cwd, "reset", "--hard", head);
-    git(cwd, "fetch", "--no-tags", remote, branch);
+    await fetchWithRetry(cwd, remote, branch, { git, wait, log });
     tested = git(cwd, "rev-parse", "FETCH_HEAD");
     let merged = false;
     for (let retry = 0; retry <= FETCH_RETRIES && !merged; retry++) {
@@ -69,7 +83,7 @@ export async function freshMain({ cwd = process.cwd(), remote = "origin", branch
         return { ok: false, tested, attempts: attempt };
       }
     }
-    git(cwd, "fetch", "--no-tags", remote, branch);
+    await fetchWithRetry(cwd, remote, branch, { git, wait, log });
     if (git(cwd, "rev-parse", "FETCH_HEAD") === tested) return { ok: true, tested, attempts: attempt };
     log(`Main moved past ${tested} while the checks ran; testing the newer main.`);
   }

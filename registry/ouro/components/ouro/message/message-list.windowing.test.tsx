@@ -1513,6 +1513,7 @@ describe("MessageList windowing", () => {
     const clock = { now: 1_000_000 };
     vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     let worst = 0;
+    let seen = "";
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
       const row = firstVisible(scroller).message;
       const before = row.getBoundingClientRect().top;
@@ -1521,10 +1522,14 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
-      worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
+      const off = Math.abs(row.getBoundingClientRect().top - (before + reader));
+      if (off > worst) {
+        worst = off;
+        seen = `step ${step}: ${row.id} ${row.isConnected ? "attached" : "detached"}, top before ${before}, moved ${reader}, scrollTop ${scroller.scrollTop}, scrollHeight ${scroller.scrollHeight}`;
+      }
     }
     expect(scroller.scrollTop).toBe(0);
-    expect(worst).toBeLessThanOrEqual(1);
+    expect(worst, seen).toBeLessThanOrEqual(1);
     // Nothing was carried to the top, so nothing is kept above the first message.
     expect(content.offsetTop).toBe(0);
   });
