@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -133,4 +134,47 @@ it("skips a display:none newest message on mount and falls back to the last item
   } finally {
     restore();
   }
+});
+
+it("cancels first-frame placement when children update or a nested group appends before the frame", async () => {
+  const { host, root } = mountHost();
+  const list = (hide: boolean) => (
+    <MessageList label="Conversation" style={{ height: 300, width: 360 }}>
+      <Message key={0} id="c0" role="assistant" name="Ouro">Message 0</Message>
+      <Message key={1} id="c1" role="assistant" name="Ouro" style={hide ? { display: "none" } : undefined}>Message 1</Message>
+    </MessageList>
+  );
+  flushSync(() => root.render(list(false)));
+  expect(host.querySelector("#c1")!.getAttribute("tabindex")).toBe("0");
+  flushSync(() => root.render(list(true)));
+  await frame();
+  await frame();
+  expect(host.querySelector("#c1")!.getAttribute("tabindex")).toBe("0");
+
+  let append!: () => void;
+  function Group() {
+    const [count, setCount] = useState(2);
+    append = () => setCount(3);
+    return (
+      <section aria-label="Today">
+        {Array.from({ length: count }, (_, i) => (
+          <Message key={i} id={`g${i}`} role="assistant" name="Ouro">{`Group ${i}`}</Message>
+        ))}
+      </section>
+    );
+  }
+  const second = mountHost();
+  const stableGroup = <Group />;
+  flushSync(() =>
+    second.root.render(
+      <MessageList label="Conversation" style={{ height: 300, width: 360 }}>
+        {stableGroup}
+      </MessageList>,
+    ),
+  );
+  flushSync(() => append());
+  await frame();
+  await frame();
+  expect(second.host.querySelector("#g1")!.getAttribute("tabindex")).toBe("0");
+  expect(second.host.querySelector("#g2")!.getAttribute("tabindex")).toBe("-1");
 });

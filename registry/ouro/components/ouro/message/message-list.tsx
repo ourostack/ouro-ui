@@ -3109,6 +3109,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const paddedRef = useRef(0);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
+  const cancelPlace = useRef<(() => void) | undefined>(undefined);
+  const initialChildren = useRef(children);
   const syncSizeRef = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
   const wide = useRef(false);
@@ -4232,6 +4234,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (refocus) [focused, waiting] = [null, false];
       switched.current = false;
       if (!changed) return;
+      if (mounted) cancelAnimationFrame(placing);
       const list = markItems();
       // Stryker disable next-line ConditionalExpression: placing it again picks the same message, since a scroll places it too; this only spares reading the layout.
       if (!current?.isConnected) {
@@ -4424,7 +4427,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const scrolled = () => place(tops);
 
     sync(true);
-    keyboardMark.current = () => (cancelAnimationFrame(placing), markItems());
+    keyboardMark.current = markItems;
+    cancelPlace.current = () => cancelAnimationFrame(placing);
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
       // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
@@ -4450,6 +4454,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   },
   // Stryker disable next-line ArrayDeclaration: both callbacks never change, so any constant list runs this effect once, as this one does.
   [setJumpRoom, setShowJump]);
+
+  useLayoutEffect(() => {
+    if (initialChildren.current !== children) cancelPlace.current?.();
+  }, [children]);
 
   // A list that gains its first message stops being a Tab stop itself; one with focus hands it to the message. One that holds
   // its messages hidden for its find stays the Tab stop until they show.
