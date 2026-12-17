@@ -4119,6 +4119,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const doc = scroller.ownerDocument;
     let lastHasItems: boolean | undefined;
     let current: HTMLElement | null = null;
+    // Whether `place` fell back to an off-screen row because the scrolled band had not mounted yet; re-placed once it mounts.
+    let unplaced: boolean | undefined;
     // The message focus was last in, and its place among the messages.
     let last: HTMLElement | null = null;
     // And its child's key, with the children's keys then: when it goes, focus goes to the child now in its place.
@@ -4151,7 +4153,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: a message whose edge meets the list's edge to the pixel counts either way.
       return box.bottom > view.top && box.top < view.bottom;
     };
-    const setCurrent = (item: HTMLElement | null) => {
+    const setCurrent = (item: HTMLElement | null, fallback = false) => {
+      unplaced = fallback;
       // Stryker disable next-line ConditionalExpression: the same message would take -1 and then 0 again, as it was.
       if (current !== item) current?.setAttribute("tabindex", "-1");
       current = item;
@@ -4215,7 +4218,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line EqualityOperator: a message whose edge meets the list's edge to the pixel counts either way.
         if (box.top >= view.top && box.bottom <= view.bottom) return setCurrent(list[at]!);
       }
-      setCurrent(showing ?? list.at(-1) ?? null);
+      setCurrent(showing ?? list.at(-1) ?? null, showing === null);
     };
     // The messages' marks: each Tab stop, the control and part they are, and their places. The window runs them before it
     // reads the layout (see the effect that calls it), so each mark is written before a read flushes the styles.
@@ -4311,8 +4314,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       switched.current = false;
       if (!changed) return;
       const list = markItems();
-      // Stryker disable next-line ConditionalExpression: placing it again picks the same message, since a scroll places it too; this only spares reading the layout.
-      if (!current?.isConnected) place(list);
+      if (!current?.isConnected || unplaced) place(list);
       // A switch has its messages in (an empty commit is not one: "does not switch on an empty commit"), so there is a Tab stop.
       if (refocus) focusOn(current!);
       const hasMessages = list.length > 0;

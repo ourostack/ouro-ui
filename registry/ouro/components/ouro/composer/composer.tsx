@@ -481,11 +481,12 @@ const sendKeys = ["enter", "mod-enter"] as const;
 const draftLimit = 50;
 
 // One frame for the whole composer, with the field's border and one focus outline while the
-// text has focus; the textarea inside draws neither. An app sets the border (--ouro-composer-border), a shadow
+// text has focus (the frame's data-ouro-composer-focused: a textarea or the rich editor, which
+// the keyboard can type into, matches :focus-visible whenever it has focus); the textarea inside draws neither. An app sets the border (--ouro-composer-border), a shadow
 // (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
-  "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 data-[ouro-composer-focused]:outline-2 data-[ouro-composer-focused]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
@@ -555,7 +556,7 @@ const windowCap = "40dvh";
 // (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
 // reduced motion does. `growthRef` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
 // commit where the resize edge changes the text's lines, so the report that follows eases nothing, wherever focus has gone by then.
-function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growthRef: RefObject<{ stop: () => void; take: () => void } | null>): void {
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growthRef: RefObject<{ stop: () => void; take: () => void; ease: () => void } | null>): void {
   useLayoutEffect(() => {
     const frame = frameRef.current!;
     const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
@@ -571,18 +572,12 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
       if (event.target === frame && event.propertyName === "height") settle();
     };
-    const observer = new ResizeObserver(([entry]) => {
-      const size = entry!.borderBoxSize[0]!;
-      // The first report is the text as it mounted, with nothing to ease from.
-      if (!seen) {
-        seen = { height: size.blockSize, width: size.inlineSize };
-        return;
-      }
+    const ease = (height: number, width: number) => {
       // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
       // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
-      if (Math.abs(seen.height - size.blockSize) < 0.5) return;
-      const before = seen;
-      seen = { height: size.blockSize, width: size.inlineSize };
+      if (Math.abs(seen!.height - height) < 0.5) return;
+      const before = seen!;
+      seen = { height, width };
       const current = frame.getBoundingClientRect().height;
       // An easing still running marks the frame.
       const running = frame.hasAttribute("data-growing");
@@ -591,11 +586,11 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       if (running) settle();
       const to = frame.getBoundingClientRect().height;
       // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
-      const from = running ? current : to - (size.blockSize - before.height);
+      const from = running ? current : to - (height - before.height);
       // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
       if (Math.abs(to - from) < 0.5) return;
       // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
-      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving")) return;
+      if (Math.abs(before.width - width) > 0.5 || frame.hasAttribute("data-ouro-moving")) return;
       // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
       const direction = to > from ? "grow" : "shrink";
       if (matchMedia(reducedQuery).matches) {
@@ -614,6 +609,11 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.style.transition = "height var(--ouro-duration-base) var(--ouro-ease-out)";
       frame.setAttribute("data-growing", direction);
       frame.style.height = `${to}px`;
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      const size = entry!.borderBoxSize[0]!;
+      // Keep seen current across mount and width resizes without mutating frame height inside ResizeObserver delivery.
+      seen = { height: size.blockSize, width: size.inlineSize };
     });
     observer.observe(text);
     frame.addEventListener("transitionend", ended);
@@ -625,6 +625,13 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
         if (!seen) return;
         const box = text.getBoundingClientRect();
         seen = { height: box.height, width: box.width };
+      },
+      ease: () => {
+        // Ease text-driven height changes in the commit that grew or shrank the box, before ResizeObserver delivery,
+        // so rewinding the frame's height does not shrink an ancestor observed on body mid-delivery in WebKit.
+        if (!seen) return;
+        const box = text.getBoundingClientRect();
+        ease(box.height, box.width);
       },
     };
     // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
@@ -859,12 +866,16 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
 }
 
 /**
- * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, so the frame's styles read an attribute instead of a
- * `:has()` on the focused element, which the browser re-checks as keys are typed. The frame's `data-ouro-composer-invalid` comes from its props.
+ * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, naming the box: `editor` for the rich editor and
+ * `text` for a textarea. The frame's styles read the attribute instead of a `:has()` on the focused element, which the browser re-checks as
+ * keys are typed. The frame's `data-ouro-composer-invalid` comes from its props.
  */
 function bindComposerFrameFocus(frame: Element): () => void {
-  const sync = (target: EventTarget | null) =>
-    frame.toggleAttribute("data-ouro-composer-focused", target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]"));
+  const sync = (target: EventTarget | null) => {
+    const box = target instanceof Element && frame.contains(target) && (target.matches("[data-ouro-composer-editor]") ? "editor" : target.matches("textarea") && "text");
+    if (box) frame.setAttribute("data-ouro-composer-focused", box);
+    else frame.removeAttribute("data-ouro-composer-focused");
+  };
   sync(frame.ownerDocument.activeElement);
   // The listeners are dropped only as the composer unmounts, when its frame and they go anyway: whether the signal reaches them shows in no test.
   const listening = new AbortController();
@@ -1477,11 +1488,12 @@ export function Composer(props: ComposerProps): JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   useScrollIndicator(bodyRef, thumbRef, richOn);
-  const growthRef = useRef<{ stop: () => void; take: () => void } | null>(null);
+  const growthRef = useRef<{ stop: () => void; take: () => void; ease: () => void } | null>(null);
   useEasedGrowth(frameRef, richOn, growthRef);
   // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
   // commit, which a line's easing leaves alone.
   useLayoutEffect(() => growthRef.current!.take(), [dragLines, heldLines]);
+  useLayoutEffect(() => growthRef.current!.ease(), [text]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;

@@ -184,6 +184,9 @@ export const HomeReferenceIsland = island("reference", () => import("../home-ref
 /** The home page's flywheel, benchmark and evidence strip, as an island in the same way (home-sections.tsx). */
 export const StoryIsland = island("story", () => import("../home-sections"));
 
+/** The home page's interactive porthole stage: SSR renders it whole, and its chunk loads once it nears the viewport (#6648). */
+export const StageIsland = island("stage", () => import("../stage/stage").then((module) => ({ default: module.HomeStage })));
+
 /** The home page's themes section, as an island in the same way (repaint.tsx): its Checklist and Dialog load as it nears the screen. */
 export const RepaintIsland = island("themes", () => import("../repaint").then((module) => ({ default: module.Repaint })));
 

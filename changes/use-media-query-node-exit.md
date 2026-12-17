@@ -1,0 +1,1 @@
+- Fixed: `useMediaQuery` no longer keeps a Node test process alive (its task-end channel and timer are unref'd), works where `MessageChannel` is missing, and drops its lists when the page's visibility changes.
