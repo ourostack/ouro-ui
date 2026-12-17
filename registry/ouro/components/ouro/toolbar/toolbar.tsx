@@ -633,6 +633,12 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // measures (new items, a size, a font) run in the commit that asks for them, as the page is laid out by then.
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
+  // Set once in the mounting commit's layout effects: React renders again at once, and before it does it runs the passive
+  // effects that commit left pending, on the whole page. They have all run by the time the first measure's observer reports,
+  // so the measure can fit the row before the first paint without running any of them inside the observer's delivery.
+  const [, setPrimed] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the render this asks for is the point: React runs the pending passive effects before it, in the mounting task.
+  useLayoutEffect(() => setPrimed(true), []);
   const alwaysMoreRef = useRef(alwaysMore);
   useLayoutEffect(() => {
     alwaysMoreRef.current = alwaysMore;
@@ -669,23 +675,20 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     }
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
-    let frame = 0;
     const measure = new ResizeObserver(() => {
       if (undisplayed(root)) return;
       measure.disconnect();
       measured.current = true;
       const fits = plan();
-      // Apply the fit in the next frame, never synchronously inside the ResizeObserver delivery: flushSync here
-      // flushes pending passive effects on the page (such as an ancestor ResizeObserver on body) mid-delivery and
-      // raises "ResizeObserver loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
-      frame = requestAnimationFrame(() => flushSync(() => (fits ? settle(widths.current!.length) : toProbe())));
+      // The fit lands before the first paint, so a row too narrow never shows its overflow. The page's passive effects
+      // already ran in the mounting task (see primed), so this commit flushes none of them mid-delivery: one that
+      // observes body would otherwise raise "ResizeObserver loop completed with undelivered notifications" in WebKit
+      // (ourostack/ouro-ui#6500).
+      flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
     });
     measure.observe(root);
     // Stryker disable next-line ArrowFunction: equivalent; an observer left on reports once, and a newer one made after it reports after it in the same delivery and sets the row it measures, while React drops a state set after unmount.
-    return () => {
-      cancelAnimationFrame(frame);
-      measure.disconnect();
-    };
+    return () => measure.disconnect();
   }, [inputs, size, epoch, probe, measuring]);
 
   // A shown entry that is wider or narrower than measured means its text changed without the root resizing.

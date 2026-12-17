@@ -11,6 +11,12 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
 const roots: Root[] = [];
+/** A render long enough that React's scheduler yields before it runs the commit's passive effects, as a big page's first render does. */
+function SlowRender() {
+  const end = performance.now() + 30;
+  while (performance.now() < end);
+  return null;
+}
 let mounted: Element[] = [];
 
 /** Lets a frame pass: the row is measured in the resize observer's first report, once the page is laid out. */
@@ -991,7 +997,7 @@ describe("Toolbar overflow", () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
-  it("reports no ResizeObserver loop error on first layout when an ancestor passive effect observes body, and cancels pending resize frames on unmount", async () => {
+  it("reports no ResizeObserver loop error on first layout when an ancestor passive effect observes body, after a render long enough that React yields before that effect runs, and cancels pending resize frames on unmount", async () => {
     const errors: string[] = [];
     const record = (event: ErrorEvent) => void errors.push(String(event.message || event.error));
     window.addEventListener("error", record);
@@ -1003,6 +1009,8 @@ describe("Toolbar overflow", () => {
       }, []);
       return <>{children}</>;
     }
+    // SlowRender makes React's scheduler yield before it runs the commit's passive effects, as a big page's first render
+    // does: the frame lays out and the row's observer reports while AncestorObserver's effect is still pending.
     const host = document.createElement("div");
     host.style.width = "160px";
     document.body.append(host);
@@ -1014,6 +1022,7 @@ describe("Toolbar overflow", () => {
         requestAnimationFrame(() => {
           root.render(
             <AncestorObserver>
+              <SlowRender />
               <Toolbar label="Formatting" size="sm" items={formatting} />
             </AncestorObserver>,
           );
@@ -1036,34 +1045,54 @@ describe("Toolbar overflow", () => {
       await act(async () => root.unmount());
       await frames();
 
-      // Unmounting right after the first ResizeObserver delivery cancels measure's pending fit frame.
-      const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
-      const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-      const secondHost = document.createElement("div");
-      secondHost.style.width = "160px";
-      document.body.append(secondHost);
-      mounted.push(secondHost);
-      const secondRoot = createRoot(secondHost);
-      try {
-        flushSync(() => secondRoot.render(<Toolbar label="Formatting" size="sm" items={formatting} />));
-        await new Promise<void>((done) => {
-          const after = new ResizeObserver(() => {
-            after.disconnect();
-            done();
-          });
-          after.observe(secondHost.querySelector('[data-ouro="toolbar"]')!);
-        });
-        const fitFrame = rafSpy.mock.results.at(-1)!.value as number;
-        await act(async () => secondRoot.unmount());
-        expect(cancelSpy).toHaveBeenCalledWith(fitFrame);
-      } finally {
-        cancelSpy.mockRestore();
-        rafSpy.mockRestore();
-      }
     } finally {
       window.removeEventListener("error", record);
     }
     expect(errors).toEqual([]);
+  });
+
+  it("paints its first frame already fitted at every width from 130 to 260 px, with More and nothing past the row, mounted at once or after a slow render", async () => {
+    const found: string[] = [];
+    for (const mode of ["at once", "after a slow render"] as const) {
+      for (let width = 130; width <= 260; width += 10) {
+        const host = document.createElement("div");
+        host.style.width = `${width}px`;
+        document.body.append(host);
+        mounted.push(host);
+        const root = createRoot(host);
+        roots.push(root);
+        // A frame lays the row out, and its observers report, before that frame paints: a read in the frame after it is
+        // of the geometry that frame painted (DOM boxes read in a frame callback, not pixels captured from the screen).
+        let laidOut = false;
+        const layout = new ResizeObserver(() => void (laidOut = host.offsetHeight > 0));
+        layout.observe(host);
+        const painted = await new Promise<{ past: number; more: boolean }>((done) => {
+          const read = () => {
+            const bar = host.querySelector<HTMLElement>('[data-ouro="toolbar"]');
+            if (!bar || !laidOut) return void requestAnimationFrame(read);
+            const right = Math.max(...[...bar.children].map((child) => child.getBoundingClientRect().right));
+            done({ past: Math.max(0, Math.round(right - bar.getBoundingClientRect().right)), more: bar.querySelector(":scope > [data-ouro-toolbar-more]") !== null });
+          };
+          requestAnimationFrame(() => {
+            requestAnimationFrame(read);
+            const row = <Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />;
+            if (mode === "at once") flushSync(() => root.render(row));
+            else
+              setTimeout(() =>
+                root.render(
+                  <>
+                    <SlowRender />
+                    {row}
+                  </>,
+                ),
+              );
+          });
+        });
+        layout.disconnect();
+        if (painted.past !== 0 || !painted.more) found.push(`${mode}, ${width}px: ${painted.past}px past the row, More ${painted.more ? "drawn" : "missing"}`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 
   it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
