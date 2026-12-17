@@ -239,7 +239,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
         "[@layer_ouro-reset]:m-0 group/code relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] rounded-ouro-lg border border-solid border-border bg-muted text-foreground outline-ring outline-offset-2 has-[[data-ouro-part=code]:focus-visible]:outline-2 has-[[data-ouro-part=code]:focus-visible]:outline-solid",
         // In a message bubble, which already frames it, the block is one tonal fill: no border (a transparent one stays for forced colours), band or hairline.
         "[[data-ouro-message-content]_&]:ouro-code-surface",
-        bar ? "grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
+        bar ? "grid-rows-[minmax(calc(var(--spacing)*12),auto)_minmax(0,1fr)] [[data-ouro-message-content]_&]:grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
         className,
       )}
     >

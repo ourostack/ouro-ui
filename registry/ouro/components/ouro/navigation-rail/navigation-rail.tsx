@@ -383,10 +383,10 @@ function fitInputs(items: readonly NavigationRailEntry[], current: number, hideL
 // The fit of the rail's list, measured before paint when what decides it changes, and when the
 // list or an entry changes size. A measure reads layout, which inside a commit lays the page out at
 // once, so the first commit (server HTML hydrating, or a client mount) and a render that changes no
-// input measure nothing. The resize observer, whose callback runs once the page is laid out and
-// reports each element it starts to watch, measures then, before the first paint, and sets a fit
-// only when it differs: a rail whose items fit renders once, and one that overflows paints with its
-// items already under More.
+// input measure nothing. A microtask right after the first commit measures before the first paint
+// on every engine (where WebKit's resize observer can deliver its first report a frame later), and
+// sets a fit only when it differs: a rail whose items fit renders once, and one that overflows
+// paints with its items already under More.
 function useFit(list: { readonly current: HTMLUListElement | null }, items: readonly NavigationRailEntry[], current: number, inputs: string, others: string, held: { readonly current: boolean }): Fit {
   // Stryker disable next-line ArrayDeclaration: a place that is no item's moves and cuts nothing, as an empty list does.
   const [fit, setFit] = useState<Fit>({ hidden: [], truncated: [], squeezed: [] });
@@ -482,6 +482,11 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
           measure.current!();
         }
       }
+    } else {
+      // A microtask runs before the first paint on every engine, where the resize observer's first report can come a frame later (WebKit), which would paint the overflowing rail first.
+      queueMicrotask(() => {
+        if (list.current) flushSync(() => measure.current!());
+      });
     }
     committed.current = true;
     // A new fit can change sizes the measure read (More shows, a label is set smaller), so it measures again.

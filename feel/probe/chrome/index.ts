@@ -1,5 +1,7 @@
 import { agentPresence } from "./agent-presence.ts";
 import { elevationMismatch } from "./elevation-mismatch.ts";
+import { floatingPlaneTangent } from "./floating-plane-tangent.ts";
+import { ghostAvatarGutter } from "./ghost-avatar-gutter.ts";
 import { labelGrouping } from "./label-grouping.ts";
 import { nestedSurface } from "./nested-surface.ts";
 import { opaqueScrollShelf } from "./opaque-scroll-shelf.ts";
@@ -15,6 +17,8 @@ export const chromeChecks = {
   textOffCenter,
   agentPresence,
   opaqueScrollShelf,
+  ghostAvatarGutter,
+  floatingPlaneTangent,
 };
 
 export interface ChromeReport {
