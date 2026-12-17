@@ -193,7 +193,7 @@ interface Drag {
 
 function GripIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="size-ouro-4">
+    <svg aria-hidden="true" data-slot="reorderable-grip-icon" viewBox="0 0 16 16" fill="currentColor" className="size-ouro-4">
       <circle cx="5.5" cy="3.5" r="1.25" />
       <circle cx="10.5" cy="3.5" r="1.25" />
       <circle cx="5.5" cy="8" r="1.25" />
@@ -723,13 +723,14 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   const withTooltip = (handle: ReactElement) => ("disabledReason" in props ? <Tooltip content={reason}>{handle}</Tooltip> : handle);
 
   return (
-    <div ref={scrollThumbsRef} data-ouro="reorderable" className={cn(rootClass, className)}>
-      <ol ref={listRef} role="list" aria-label={label} data-ouro-reorderable-list="" data-dragging={dragging !== null ? "" : undefined} className={listClass}>
+    <div ref={scrollThumbsRef} data-slot="reorderable" data-ouro="reorderable" className={cn(rootClass, className)}>
+      <ol ref={listRef} role="list" data-slot="reorderable-list" aria-label={label} data-ouro-reorderable-list="" data-dragging={dragging !== null ? "" : undefined} className={listClass}>
         {order.map((id, index) => {
           const item = byId.get(id)!;
           return (
             <li
               key={id}
+              data-slot="reorderable-item"
               data-ouro-reorderable-item=""
               data-dragging={dragging === id ? "" : undefined}
               data-grabbed={grabbed?.id === id ? "" : undefined}
@@ -739,6 +740,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
                 <button
                   ref={dragProps.ref}
                   type="button"
+                  data-slot="reorderable-handle"
                   data-ouro-reorderable-handle=""
                   data-ouro-control="reorderable"
                   data-ouro-part="handle"
@@ -767,7 +769,7 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
                   <GripIcon />
                 </button>,
               )}
-              <div data-ouro-reorderable-content="" className={contentClass}>
+              <div data-slot="reorderable-content" data-ouro-reorderable-content="" className={contentClass}>
                 {item.content ?? item.label}
               </div>
             </li>

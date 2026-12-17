@@ -830,6 +830,33 @@ describe("SegmentedControl development messages", () => {
   });
 
   it.each([
+    ["enough room", 640, false],
+    ["too little room", 150, true],
+  ])("waits out a root that is 0px wide, then judges the room it gets: %s", async (_name, width, spills) => {
+    const theme = [{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }];
+    const ui = (room: number) => (
+      <div style={{ width: room }}>
+        <SegmentedControl label="Theme" hideLabel fullWidth items={theme} />
+      </div>
+    );
+    const r = await render(ui(0));
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // The root has no width yet, though its labels do: nothing spills from a control that has not been laid out.
+    expect(r.root.clientWidth).toBe(0);
+    expect(group.offsetWidth).toBeGreaterThan(0);
+    expect(warn).not.toHaveBeenCalled();
+    await r.rerender(ui(width));
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (spills) {
+      await expect.poll(() => warn.mock.calls.length).toBe(1);
+      expect(warn.mock.calls[0]![0]).toBe(
+        `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
+      );
+    } else expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["options", { options: items }, "options is not a prop", "<SegmentedControl items={[{ value, label }]}>"],
     ["onChange", { onChange: () => {} }, "onChange is not a prop", "<SegmentedControl onValueChange={(value) => …}>"],
     ["unknown value", { value: "table" }, 'value="table" matches no item', '<SegmentedControl value="list">'],
