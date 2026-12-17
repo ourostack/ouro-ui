@@ -12,7 +12,7 @@ const knownPictures = new Set<string>();
 const KNOWN_PICTURES = 256;
 
 const release = (image: HTMLImageElement | undefined): void => {
-  if (image && !image.isConnected) image.removeAttribute?.("src");
+  if (image && !image.isConnected) image.removeAttribute("src");
 };
 
 const touchKnown = (src: string): void => {

@@ -405,10 +405,8 @@ function useImageStatus(src: string | undefined): { status: "idle" | "loading" |
   const failed = fetched?.src === src && fetched?.status === "error";
   const settledReady = !failed && (ready || (!!src && readySrc === src));
   const onError = () => {
-    if (!src) return;
-    if (readySrc === src) setHeld(undefined);
-    forgetPicture(src);
-    setFetched({ src, status: "error" });
+    forgetPicture(src as string);
+    setFetched({ src: src as string, status: "error" });
   };
   useLayoutEffect(() => {
     if (!src || settledReady || failed) return;

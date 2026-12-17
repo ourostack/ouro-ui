@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forgetPicture, isPictureKnown, isPictureReady, markPicturesReady, READY_PICTURES, rememberPicture, trimReadyPictures } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { forgetPicture, isPictureKnown, isPictureReady, markPicturesReady, KNOWN_PICTURES, READY_PICTURES, rememberPicture, trimReadyPictures } from "@/registry/ouro/lib/ouro/avatar-pictures";
 
 // A 1x1 PNG that always loads, and an address that never does.
 const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -78,5 +78,24 @@ describe("avatar pictures", () => {
     rememberPicture("over", await settledImage());
     expect(isPictureReady("fresh-1")).toBe(false);
     expect(isPictureReady("fresh-0")).toBe(true);
+  });
+
+  it("never knows an address it was not told of, and trimming with no keep set forgets every known address", async () => {
+    expect(isPictureKnown("stranger")).toBe(false);
+    expect(isPictureKnown("stranger")).toBe(false);
+    rememberPicture("kept-known", await settledImage());
+    expect(isPictureKnown("kept-known")).toBe(true);
+    trimReadyPictures();
+    expect(isPictureKnown("kept-known")).toBe(false);
+    expect(isPictureReady("kept-known")).toBe(false);
+  });
+
+  it("keeps at most KNOWN_PICTURES known addresses, forgetting the least recently used", async () => {
+    trimReadyPictures();
+    const image = await settledImage();
+    for (let index = 0; index <= KNOWN_PICTURES; index++) rememberPicture(`known-${index}`, image);
+    expect(isPictureKnown("known-0")).toBe(false);
+    expect(isPictureKnown("known-1")).toBe(true);
+    expect(isPictureKnown(`known-${KNOWN_PICTURES}`)).toBe(true);
   });
 });
