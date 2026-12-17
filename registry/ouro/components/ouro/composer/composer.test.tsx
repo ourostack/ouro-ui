@@ -611,6 +611,22 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  // A new element under a resting pointer gets a pointerenter from the browser, which would open its tooltip.
+  it.each([
+    ["icon-only", false],
+    ["labelled", true],
+  ] as const)("keeps %s Send the same button as a press empties the box and typing fills it, so a pointer resting on it opens no tooltip", async (_kind, showSendLabel) => {
+    const { textarea, send } = await render(<Composer label="Message" defaultValue="Hi" showSendLabel={showSendLabel} onSend={() => {}} />);
+    const button = send;
+    await userEvent.click(button);
+    expect(textarea.value).toBe("");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.keyboard("a");
+    expect(document.querySelector('[data-ouro-part="send"]')).toBe(button);
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");

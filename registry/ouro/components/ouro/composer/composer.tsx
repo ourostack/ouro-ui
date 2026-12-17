@@ -2065,7 +2065,8 @@ export function Composer(props: ComposerProps): JSX.Element {
                   aria-label={onStop ? stopLabel : sendLabel}
                   {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
-                  {...(onStop || ready || sending ? {} : askFirst ? { disabledReason: "Write a message first" } : { disabled: true })}
+                  disabled={!(onStop || ready || sending || askFirst)}
+                  disabledReason={askFirst ? "Write a message first" : undefined}
                   loading={onStop ? false : sending}
                   loadingLabel={sendingLabel}
                   onClick={onStop ?? send}
@@ -2074,8 +2075,10 @@ export function Composer(props: ComposerProps): JSX.Element {
                   {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
                 </Button>
               );
-              // An empty Send says why through its own tooltip; a second "Send" one over it would overlap.
-              return (showSendLabel && !onStop) || askFirst ? sendButton : <Tooltip content={onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
+              // One shape in every state, so Send stays the same element as the box empties and fills: a new one under a
+              // resting pointer would get a pointerenter and open its tooltip. An empty Send says why through its own
+              // tooltip, so this one has no text then; a second "Send" one over it would overlap.
+              return <Tooltip content={(showSendLabel && !onStop) || askFirst ? undefined : onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
             })()}
           </div>
         </div>
