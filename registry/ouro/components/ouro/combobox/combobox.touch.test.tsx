@@ -637,6 +637,35 @@ describe("Combobox on a phone", () => {
     }
   });
 
+  /**
+   * The phone field's trigger is a plain button that opens a dialog: no combobox role, and none of the attributes only a
+   * combobox may carry; it names no popup that isn't there.
+   */
+  async function expectSheetButton(trigger: HTMLButtonElement) {
+    const aria = () => Object.fromEntries(["role", "aria-haspopup", "aria-expanded", "aria-required", "aria-readonly", "aria-controls"].map((name) => [name, trigger.getAttribute(name)]));
+    expect(trigger.tagName).toBe("BUTTON");
+    expect(aria()).toEqual({ role: null, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-required": null, "aria-readonly": null, "aria-controls": null });
+    await expect.element(page.getByRole("button", { name: "Herb", exact: true })).toBe(trigger);
+    await commands.tap(OPEN);
+    await opened();
+    expect(aria()).toEqual({ role: null, "aria-haspopup": "dialog", "aria-expanded": "true", "aria-required": null, "aria-readonly": null, "aria-controls": null });
+  }
+
+  it.each([false, true])("reads as a button that opens a dialog, required too, when multiple is %s", async (multiple) => {
+    const host = await render(multiple ? <Combobox multiple required label="Herb" items={herbs} /> : <Combobox required label="Herb" items={herbs} />);
+    // The sheet loads apart from the field, so a first render draws its trigger once it has.
+    await expect.poll(() => host.querySelector(TRIGGER)).not.toBeNull();
+    await expectSheetButton(host.querySelector<HTMLButtonElement>(TRIGGER)!);
+    // Required still reaches a screen reader in the sheet, on its search box.
+    expect(sheet()!.querySelector("input")!.getAttribute("aria-required")).toBe("true");
+  });
+
+  it("reads as a button when read-only, which still opens to browse", async () => {
+    const host = await render(<Combobox readOnly label="Herb" items={herbs} defaultValue="Dill" />);
+    await expect.poll(() => host.querySelector(TRIGGER)).not.toBeNull();
+    await expectSheetButton(host.querySelector<HTMLButtonElement>(TRIGGER)!);
+  });
+
   it("is a button in the field that opens a sheet titled with the label", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" description="For the sauce." />);
     const trigger = host.querySelector<HTMLButtonElement>(TRIGGER)!;

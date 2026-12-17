@@ -1,6 +1,6 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
 import { expectTypeOf } from "vitest";
-import { ModelPicker, type ModelPickerEffort, type ModelPickerModel, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
+import { ModelPicker, type ModelPickerModel, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 
 // Type tests: `pnpm typecheck` compiles this file.
 
@@ -9,7 +9,7 @@ const models = [{ value: "gpt-6", name: "GPT-6", badge: "1x", efforts: ["medium"
 expectTypeOf<{ label: "Model"; models: typeof models }>().toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: [{ label: "Premium"; models: typeof models }]; value: null; effort: "high" }>().toExtend<ModelPickerProps>();
 expectTypeOf<ComponentProps<typeof ModelPicker>>().toEqualTypeOf<ModelPickerProps>();
-expectTypeOf<ModelPickerProps["onValueChange"]>().toEqualTypeOf<((value: string, effort: string | null) => void) | undefined>();
+expectTypeOf<ModelPickerProps["onValueChange"]>().toEqualTypeOf<((value: string, effort: string | null, contextWindow: string | null) => void) | undefined>();
 expectTypeOf<{ label: "Model"; models: []; disabledReason: "Loading models" }>().toExtend<ModelPickerProps>();
 
 // A model may name its provider, for its mark, and bring a mark of its own.
@@ -23,10 +23,9 @@ expectTypeOf<ModelPickerProps["searchFrom"]>().toEqualTypeOf<number | undefined>
 expectTypeOf<{ label: "Model"; models: typeof models; searchable: true }>().not.toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: typeof models; showSearch: true }>().not.toExtend<ModelPickerProps>();
 
-// A model and an effort may carry the short form a narrow button shows; the fields agents guess name it.
+// A model may carry the short form a narrow button shows; the fields agents guess name it.
 expectTypeOf<ModelPickerModel["shortName"]>().toEqualTypeOf<string | undefined>();
-expectTypeOf<ModelPickerEffort["shortName"]>().toEqualTypeOf<string | undefined>();
-expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; shortName: "Sonnet"; efforts: [{ value: "x"; name: "Extra high"; shortName: "X-high" }] }] }>().toExtend<ModelPickerProps>();
+expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; shortName: "Sonnet"; efforts: [{ value: "x"; name: "Extra high" }]; contextWindows: ["200k", { value: "1m"; name: "1M" }]; more: true }] }>().toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; short: "Sonnet" }] }>().not.toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: [{ value: "sonnet"; name: "Claude Sonnet 5"; abbreviation: "Sonnet" }] }>().not.toExtend<ModelPickerProps>();
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { webkit } from "playwright";
-import { measureCornerContinuity } from "../feel/checks/corner-continuity.ts";
+import { measureCornerContinuity, suppressElevationShadows } from "../feel/checks/corner-continuity.ts";
 import { loadPngPixels, measureCornerContinuityPng, writeCornerContinuityProof } from "../feel/checks/corner-continuity-io.mts";
 import { scratchDir } from "./scratch.mjs";
 
@@ -89,6 +89,71 @@ async function renderFixture(name, scale, html, targetOverrides = {}) {
   }
 }
 
+async function renderFixtureWithBackdrop(name, scale, html, targetOverrides = {}, options = {}) {
+  const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: scale });
+  try {
+    await page.setContent(`<!doctype html><style>${BASE_CSS}</style>${html}`);
+    await page.evaluate(
+      () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
+    );
+    const geometry = await page.evaluate(() => {
+      const el = globalThis.document.querySelector("#target");
+      const rect = el.getBoundingClientRect();
+      const s = globalThis.getComputedStyle(el);
+      const r = (prop) => Number.parseFloat(s.getPropertyValue(prop)) || 0;
+      const bw = Math.max(
+        Number.parseFloat(s.borderTopWidth) || 0,
+        Number.parseFloat(s.borderRightWidth) || 0,
+        Number.parseFloat(s.borderBottomWidth) || 0,
+        Number.parseFloat(s.borderLeftWidth) || 0,
+      );
+      return {
+        box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        radii: {
+          tl: r("border-top-left-radius"),
+          tr: r("border-top-right-radius"),
+          br: r("border-bottom-right-radius"),
+          bl: r("border-bottom-left-radius"),
+        },
+        borderWidthPx: bw,
+      };
+    });
+    const png = await page.screenshot({ animations: "disabled", caret: "hide" });
+    // Suppress only blurred/offset elevation shadow layers while preserving zero-blur hairline rings (`0 0 0 1px`).
+    const keptShadow = await page.evaluate(() => globalThis.getComputedStyle(globalThis.document.querySelector("#target")).boxShadow);
+    const backdropShadow = suppressElevationShadows(keptShadow);
+    await page.evaluate((nextShadow) => {
+      const el = globalThis.document.querySelector("#target");
+      el.style.setProperty("box-shadow", nextShadow, "important");
+    }, backdropShadow);
+    await page.evaluate(
+      () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
+    );
+    const backdropPng = await page.screenshot({ animations: "disabled", caret: "hide" });
+
+    const target = {
+      id: `fixture#${name}`,
+      box: geometry.box,
+      radii: geometry.radii,
+      scale,
+      ...(geometry.borderWidthPx > 0 ? { borderWidthPx: geometry.borderWidthPx } : {}),
+      ...targetOverrides,
+    };
+    const pixels = await loadPngPixels(png);
+    const backdrop = await loadPngPixels(backdropPng);
+    const singleResult = measureCornerContinuity(pixels, [target], options);
+    const isolatedResult = measureCornerContinuity(pixels, [target], { ...options, backdrop });
+    if (proofDir) {
+      writeFileSync(join(proofDir, `${name}-${scale}x-raw.png`), png);
+      writeFileSync(join(proofDir, `${name}-${scale}x-backdrop.png`), backdropPng);
+      await writeCornerContinuityProof(join(proofDir, `${name}-${scale}x-proof.png`), pixels, target, isolatedResult.findings);
+    }
+    return { pixels, backdrop, target, singleResult, isolatedResult };
+  } finally {
+    await page.close();
+  }
+}
+
 describe("Ouro Feel corner continuity: missing-data controls", () => {
   test("reports unmeasured instead of clean zero for invalid, truncated, empty, out-of-bounds, and square inputs", () => {
     const emptyBuf = measureCornerContinuity(null, [{ id: "a", box: { x: 10, y: 10, width: 60, height: 60 }, radii: 12 }]);
@@ -125,6 +190,21 @@ describe("Ouro Feel corner continuity: missing-data controls", () => {
     ]);
     assert.deepEqual(badScale.measures, {});
     assert.match(badScale.unmeasured.cornerShadowCutoff, /invalid/);
+
+    // suppressElevationShadows preserves zero-blur hairline spread rings while removing blurred/offset shadow layers.
+    assert.equal(suppressElevationShadows("none"), "none");
+    assert.equal(
+      suppressElevationShadows("rgba(0, 0, 0, 0.12) 0px 0px 0px 1px, rgba(0, 0, 0, 0.18) 0px 8px 16px 0px"),
+      "rgba(0, 0, 0, 0.12) 0px 0px 0px 1px",
+    );
+    assert.equal(
+      suppressElevationShadows("0px 0px 0px 1px color(srgb 0 0 0 / 0.15), 0px 4px 12px -2px rgba(0, 0, 0, 0.2), 0px 2px 4px rgba(0, 0, 0, 0.1)"),
+      "0px 0px 0px 1px color(srgb 0 0 0 / 0.15)",
+    );
+    assert.equal(
+      suppressElevationShadows("0px 0px 2px rgba(0, 0, 0, 0.12), 0px 2px 4px rgba(0, 0, 0, 0.14)"),
+      "none",
+    );
   });
 });
 
@@ -469,6 +549,189 @@ for (const scale of SCALES) {
       assert.equal(partialCorners.measures.cornerShadowCutoff, undefined);
       assert.match(partialCorners.unmeasured.cornerShadowCutoff, /only 3 of 4 requested corners measured/);
       assert.equal(partialCorners.completeness.cornerShadowCutoff.complete, false);
+    });
+
+    test(`insufficient marginPx, two-tone contrasting track, neighboring surface edges, and busy backdrop controls at ${scale}x`, async () => {
+      // 1. Insufficient sampling guard: marginPx=2 on a 3px-clipped indicator MUST report unmeasured (never false-clean 0).
+      const clippedWithSmallMargin = await renderFixture(
+        "control-margin-too-small",
+        scale,
+        `<div style="background:#e9e9ee;padding:24px;border-radius:16px">
+           <div style="overflow:hidden;padding:3px 16px;border-radius:12px">
+             <div id="target" style="width:96px;height:32px;border-radius:10px;background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.16)"></div>
+           </div>
+         </div>`,
+        { marginPx: 2, checks: { shadow: true, border: false } },
+      );
+      assert.equal(clippedWithSmallMargin.result.measures.cornerShadowCutoff, undefined, "marginPx=2 must not return false-clean 0");
+      assert.match(clippedWithSmallMargin.result.unmeasured.cornerShadowCutoff, /below minimum/);
+      assert.equal(clippedWithSmallMargin.result.completeness.cornerShadowCutoff.complete, false);
+
+      // 2. Raised active thumb (90x32, r=12.8px, low-opacity dual shadow) inside a 2px-padded two-tone contrasting track
+      //    (rgb(230) track on rgb(244) header) with overflow:visible:
+      //    - Single-image mode reports explicit unmeasured (non-uniform backdrop) rather than a false positive.
+      //    - Same-backdrop isolation reports clean 0 with positive visibility.
+      const twoToneHtml = (overflowCss, padCss) => `
+        <div style="background:rgb(244,244,244);width:100%;height:100%;display:flex;align-items:center;justify-content:center">
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:${padCss};border-radius:14px;background:rgb(230,230,230);overflow:${overflowCss}">
+            <div style="width:72px;height:32px"></div>
+            <div id="target" style="width:90px;height:32px;border-radius:12.8px;background:rgb(245,245,245);box-shadow:0 0 2px rgba(0,0,0,0.12),0 2px 4px rgba(0,0,0,0.14)"></div>
+            <div style="width:72px;height:32px"></div>
+          </div>
+        </div>`;
+
+      const intactTrack = await renderFixtureWithBackdrop(
+        "calibration-two-tone-intact",
+        scale,
+        twoToneHtml("visible", "2px"),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(intactTrack.singleResult.measures.cornerShadowCutoff, undefined, JSON.stringify(intactTrack.singleResult));
+      assert.match(intactTrack.singleResult.unmeasured.cornerShadowCutoff, /non-uniform or busy backdrop/);
+      assert.equal(intactTrack.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(intactTrack.isolatedResult.findings));
+      assert.equal(intactTrack.isolatedResult.completeness.cornerShadowCutoff.complete, true);
+      assert.ok(intactTrack.isolatedResult.visibility.some((v) => v.outerShadowDelta >= 15), JSON.stringify(intactTrack.isolatedResult.visibility));
+
+      // 3. Same two-tone track with overflow:hidden (both 2px and 3px padding) is positively caught under backdrop isolation.
+      for (const pad of ["2px", "3px"]) {
+        const clippedTrack = await renderFixtureWithBackdrop(
+          `calibration-two-tone-clipped-${pad}`,
+          scale,
+          twoToneHtml("hidden", pad),
+          { marginPx: 18, checks: { shadow: true, border: false } },
+        );
+        assert.ok((clippedTrack.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 1, `${pad}: ${JSON.stringify(clippedTrack.isolatedResult)}`);
+        assert.ok(
+          clippedTrack.isolatedResult.findings.some((f) => f.measure === "cornerShadowCutoff" && f.axis === "horizontal"),
+          `${pad}: ${JSON.stringify(clippedTrack.isolatedResult.findings)}`,
+        );
+      }
+
+      // 3b. Dark-mode two-tone track parity: intact passes clean 0 and 2px-clipped is caught under backdrop isolation.
+      const darkTwoToneHtml = (overflowCss) => `
+        <div style="background:rgb(32,32,38);width:100%;height:100%;display:flex;align-items:center;justify-content:center">
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:2px;border-radius:14px;background:rgb(48,48,56);overflow:${overflowCss}">
+            <div style="width:72px;height:32px"></div>
+            <div id="target" style="width:90px;height:32px;border-radius:12.8px;background:rgb(64,64,74);box-shadow:0 0 2px rgba(0,0,0,0.45),0 2px 6px rgba(0,0,0,0.65)"></div>
+            <div style="width:72px;height:32px"></div>
+          </div>
+        </div>`;
+
+      const darkIntact = await renderFixtureWithBackdrop(
+        "calibration-dark-two-tone-intact",
+        scale,
+        darkTwoToneHtml("visible"),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(darkIntact.singleResult.measures.cornerShadowCutoff, undefined);
+      assert.match(darkIntact.singleResult.unmeasured.cornerShadowCutoff, /non-uniform or busy backdrop/);
+      assert.equal(darkIntact.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(darkIntact.isolatedResult.findings));
+
+      const darkClipped = await renderFixtureWithBackdrop(
+        "calibration-dark-two-tone-clipped",
+        scale,
+        darkTwoToneHtml("hidden"),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.ok((darkClipped.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 1, JSON.stringify(darkClipped.isolatedResult));
+
+      // 4. Neighboring contrasting surface/bubble edges 5px away from a floating rounded toolbar:
+      //    - Single-image mode reports unmeasured rather than mistaking the neighbor edge for a toolbar shadow cutoff.
+      //    - Backdrop isolation passes intact toolbar cleanly and still catches a genuinely clipped toolbar.
+      const neighborScene = (toolbarWrapStyle) => `
+        <div style="position:relative;width:280px;height:190px;background:#f4f4f6">
+          <div style="position:absolute;left:22px;top:18px;width:210px;height:56px;border-radius:14px;background:#dbe7fb;border:1px solid #93b4e8"></div>
+          <div style="position:absolute;left:56px;top:82px;z-index:1;${toolbarWrapStyle}">
+            <div id="target" style="width:128px;height:36px;border-radius:12px;background:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.24)"></div>
+          </div>
+          <div style="position:absolute;left:22px;top:126px;width:210px;height:48px;border-radius:14px;background:#e2e8f0;border:1px solid #94a3b8"></div>
+        </div>`;
+
+      const intactToolbar = await renderFixtureWithBackdrop(
+        "calibration-neighbor-intact",
+        scale,
+        neighborScene("overflow:visible;padding:0"),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(intactToolbar.singleResult.measures.cornerShadowCutoff, undefined, JSON.stringify(intactToolbar.singleResult));
+      assert.match(intactToolbar.singleResult.unmeasured.cornerShadowCutoff, /non-uniform or busy backdrop/);
+      assert.equal(intactToolbar.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(intactToolbar.isolatedResult.findings));
+      assert.equal(intactToolbar.isolatedResult.completeness.cornerShadowCutoff.complete, true);
+
+      const clippedToolbar = await renderFixtureWithBackdrop(
+        "calibration-neighbor-clipped",
+        scale,
+        neighborScene("overflow:hidden;padding:4px"),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.ok((clippedToolbar.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 2, JSON.stringify(clippedToolbar.isolatedResult));
+
+      // 4b. Raised surface with Tailwind-style hairline ring (`0 0 0 1px`) + blurred drop shadow (`0 8px 16px`):
+      //     suppressElevationShadows preserves the 1px ring in the backdrop so intact surfaces read clean 0 while
+      //     an overlapping opaque bottom bar cutting the drop shadow is cleanly isolated as a horizontal outward-clip.
+      const ringedToolbarScene = (withBottomOccluder) => `
+        <div style="position:relative;width:280px;height:190px;background:#f4f4f6">
+          <div style="position:absolute;left:22px;top:18px;width:210px;height:52px;border-radius:14px;background:#dbe7fb"></div>
+          <div style="position:absolute;left:56px;top:78px;z-index:1">
+            <div id="target" style="width:128px;height:36px;border-radius:10px;background:#ffffff;box-shadow:0 0 0 1px rgba(15,23,42,0.18),0 8px 16px rgba(15,23,42,0.22)"></div>
+          </div>
+          ${withBottomOccluder ? '<div style="position:absolute;left:16px;top:121px;z-index:2;width:248px;height:52px;border-radius:12px;background:#ffffff"></div>' : ""}
+        </div>`;
+
+      const ringedIntact = await renderFixtureWithBackdrop(
+        "calibration-ring-toolbar-intact",
+        scale,
+        ringedToolbarScene(false),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(ringedIntact.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(ringedIntact.isolatedResult.findings));
+      assert.equal(ringedIntact.isolatedResult.completeness.cornerShadowCutoff.complete, true);
+
+      const ringedBottomCut = await renderFixtureWithBackdrop(
+        "calibration-ring-toolbar-occluded",
+        scale,
+        ringedToolbarScene(true),
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.ok((ringedBottomCut.isolatedResult.measures.cornerShadowCutoff ?? 0) >= 1, JSON.stringify(ringedBottomCut.isolatedResult));
+      assert.ok(
+        ringedBottomCut.isolatedResult.findings.some((f) => f.axis === "horizontal" && f.cutDirection === "outward-clip"),
+        JSON.stringify(ringedBottomCut.isolatedResult.findings),
+      );
+
+      // 5. Busy striped background control: single-image -> unmeasured; backdrop -> clean 0 on intact smooth shadow.
+      const busyBackdrop = await renderFixtureWithBackdrop(
+        "calibration-busy-stripes",
+        scale,
+        `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(90deg,#f4f4f6 0 12px,#d8dce6 12px 24px)">
+           <div id="target" style="width:140px;height:80px;border-radius:16px;background:#ffffff;box-shadow:0 6px 18px rgba(0,0,0,0.28)"></div>
+         </div>`,
+        { marginPx: 18, checks: { shadow: true, border: false } },
+      );
+      assert.equal(busyBackdrop.singleResult.measures.cornerShadowCutoff, undefined);
+      assert.match(busyBackdrop.singleResult.unmeasured.cornerShadowCutoff, /non-uniform or busy backdrop/);
+      assert.equal(busyBackdrop.isolatedResult.measures.cornerShadowCutoff, 0, JSON.stringify(busyBackdrop.isolatedResult.findings));
+
+      // 6. Backdrop sanity controls: identical image (unsuppressed shadow), wrong dimensions, and mismatched backdrop all report unmeasured.
+      const unsuppressed = measureCornerContinuity(intactTrack.pixels, [intactTrack.target], { backdrop: intactTrack.pixels });
+      assert.equal(unsuppressed.measures.cornerShadowCutoff, undefined);
+      assert.match(unsuppressed.unmeasured.cornerShadowCutoff, /no visible shadow/);
+
+      const wrongSize = measureCornerContinuity(intactTrack.pixels, [intactTrack.target], {
+        backdrop: { data: new Uint8Array(16), width: 2, height: 2 },
+      });
+      assert.equal(wrongSize.measures.cornerShadowCutoff, undefined);
+      assert.match(wrongSize.unmeasured.cornerShadowCutoff, /dimensions do not match/);
+
+      const mismatched = measureCornerContinuity(intactTrack.pixels, [intactTrack.target], {
+        backdrop: {
+          data: new Uint8Array(intactTrack.pixels.data.length).fill(40),
+          width: intactTrack.pixels.width,
+          height: intactTrack.pixels.height,
+        },
+      });
+      assert.equal(mismatched.measures.cornerShadowCutoff, undefined);
+      assert.match(mismatched.unmeasured.cornerShadowCutoff, /does not align/);
     });
 
     test(`PNG convenience helper measures from a saved screenshot file at ${scale}x`, async () => {
