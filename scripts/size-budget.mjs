@@ -67,21 +67,36 @@ export function measure(dist, ceilings) {
   });
 }
 
+/**
+ * Judges each measured page against its growth budget and effective ceiling. `fresh-main` merges newer `main` commits
+ * on top of the pull request's pre-merge base report, so exact-raise slack is disabled here (just as in merge groups):
+ * the pull request's own `e2e` job checks its raises against its actual base commit, while this gate catches any
+ * combined ceiling or budget breach on the merged tree.
+ */
+export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, raises, budget }) {
+  const byCheck = new Map();
+  for (const { name, check } of pages) byCheck.set(check, [...(byCheck.get(check) ?? []), name]);
+  const lines = [];
+  const tips = [];
+  let ok = true;
+  for (const [check, names] of byCheck) {
+    const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
+    const verdict = judgeSizes(sizes, { mode, base: baseFor(check), ...(raises === undefined ? {} : { raises }), exact: false });
+    lines.push(...verdict.lines);
+    tips.push(...verdict.tips);
+    if (!verdict.ok) ok = false;
+  }
+  return { ok, lines, tips };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const spec = readFileSync("site/e2e/catalog.spec.ts", "utf8");
   const ceilings = readCeilings(spec);
   const budget = readMargin(spec);
   const results = measure(process.argv[2] ?? "site/dist", ceilings);
   for (const { name, bytes, ceiling, ok } of results) console.log(`${ok ? "ok  " : "FAIL"} ${name} CSS ${bytes} of ${ceiling} gzip bytes`);
-  const byCheck = new Map();
-  for (const { name, check } of pages) byCheck.set(check, [...(byCheck.get(check) ?? []), name]);
-  let failed = false;
-  for (const [check, names] of byCheck) {
-    const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
-    const verdict = judgeSizes(sizes, { mode: gateMode(), base: readBase(check) });
-    for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
-    for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
-    if (!verdict.ok) failed = true;
-  }
-  if (failed) process.exit(1);
+  const verdict = judgeBudget(results, { budget });
+  for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
+  for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
+  if (!verdict.ok) process.exit(1);
 }
