@@ -1902,7 +1902,7 @@ describe("TimeGrid", () => {
     expect(events().map((element) => element.getAttribute("aria-current"))).toEqual(before.map((element) => (element === titled("Focus time") ? "true" : null)));
   });
 
-  it("draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill", async () => {
+  it("draws keyboard focus apart from selection, at once: a ring outside the event, where selection is a deeper fill", async () => {
     await render({ view: "day", events: [forum, focus], selectedId: "forum" });
     const colour = (value: string) => {
       const probe = document.createElement("span");
@@ -1925,6 +1925,9 @@ describe("TimeGrid", () => {
     expect(document.activeElement).toBe(selected);
     const focused = look(selected);
     expect([focused.outline, focused.offset, focused.outlineColour]).toEqual(["solid", "2px", colour("var(--ring)")]);
+    // Keyboard focus draws its ring and colours at once (as its popover closes, the ring is back in the ring's colour on
+    // the same frame), where a pointer's hover still eases.
+    expect(getComputedStyle(selected).transitionDuration).toBe("0s");
     expect(focused.shadow).toBe(unfocused.shadow);
     // An event that is not selected shows the same ring when focused.
     await press("{ArrowDown}");
