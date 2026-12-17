@@ -552,7 +552,9 @@ for (const engine of engines) {
               if (trigger !== undefined && trigger !== target) {
                 const at = ancestors.findLastIndex((step) => step.target === trigger);
                 const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);
-                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                const rested = way?.reachable ? await restOn(trigger) : undefined;
+                if (target.includes("quick")) console.error(`PROBEDBG reset ${target.slice(-50)} trigger=${trigger.slice(-40)} way=${way?.reachable} absent=${way?.absent} rested=${JSON.stringify(rested)}`);
+                if (rested) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return settled(found);
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
@@ -699,6 +701,8 @@ for (const engine of engines) {
               await call(service, "tooltipOpen", target);
               await paint(page);
               await paint(page);
+              const dbg = await page.evaluate((t) => document.querySelectorAll("[data-popup-open]").length + "/" + document.querySelectorAll("[role=tooltip],[data-ouro-control=tooltip]").length, target);
+              if (target.includes("quick")) console.error(`PROBEDBG restOn ${target.slice(-60)} at=${at.x},${at.y} popups/tips=${dbg}`);
               return await call<Landing>(service, "hovered", at.x, at.y);
             }
             /**
