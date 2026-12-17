@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import proof from "virtual:site-proof";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
@@ -9,7 +9,6 @@ import { href } from "../paths";
 import { HydrateInTurn } from "../hydrate";
 import { Container } from "./layout";
 import { StoryWorld } from "../components/story-world";
-import { Stage } from "./stage/stage";
 import { Why } from "./why";
 import { ThemeDots } from "./theme-dots";
 
@@ -76,7 +75,7 @@ function Proof(): JSX.Element {
  * the meadow runs the full width under them, so it is on the first screen too. Below that the meadow comes straight after
  * the lede, before the look and the hand-off (voyage.css).
  */
-export function VoyageHero({ onXray }: { onXray: () => void }): JSX.Element {
+export function VoyageHero({ stage }: { stage: ReactNode }): JSX.Element {
   return (
     <>
       <Hero
@@ -125,7 +124,9 @@ export function VoyageHero({ onXray }: { onXray: () => void }): JSX.Element {
         }
         media={<StoryWorld scene="ouro-hx" sizes={HERO_SCENE_SIZES} className="site-voyage-scene" />}
       />
-      <Why />
+      <HydrateInTurn name="why">
+        <Why />
+      </HydrateInTurn>
       <section aria-label="Try the porthole" className="site-console">
         <Container className="site-console-grid">
           <div className="site-console-copy" data-site-try="">
@@ -141,9 +142,7 @@ export function VoyageHero({ onXray }: { onXray: () => void }): JSX.Element {
             </div>
           </div>
           <div className="site-console-stage">
-            <HydrateInTurn name="stage">
-              <Stage onXray={onXray} />
-            </HydrateInTurn>
+            {stage}
           </div>
           <Proof />
         </Container>
