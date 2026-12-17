@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -112,6 +112,20 @@ describe("MessageList bar fade", () => {
     await expect.poll(() => bar()).toBeNull();
     expect(document.querySelector("[data-ouro-message-bar-slot]")?.parentNode ?? null).toBeNull();
   }
+
+  it("takes a bar away at once, without asking for its animations, while the page behind a modal is aria-hidden", async () => {
+    await render();
+    await shown("m0");
+    hosts[hosts.length - 1]!.setAttribute("aria-hidden", "true");
+    const asked = vi.spyOn(Element.prototype, "getAnimations");
+    try {
+      await userEvent.unhover(document.body);
+      await expect.poll(() => bar()).toBeNull();
+      expect(asked).not.toHaveBeenCalled();
+    } finally {
+      asked.mockRestore();
+    }
+  });
 
   // Two explicit tests, not it.each: motion coverage's recorded test names must match these titles literally, which an it.each "%s" template cannot do.
   it("fades the bar out over the fast duration when the pointer leaves, then unmounts it, with reduced motion false", () => fadesOutThenUnmounts(false));

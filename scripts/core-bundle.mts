@@ -87,8 +87,8 @@ async function fetchCore(repository: string, tag: string, path: string): Promise
   return response.text();
 }
 
-/** The modules a bundled file joins, in order: core's composed tree, its MCP Apps helpers, then the A2UI adapter. */
-export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts"];
+/** The modules a bundled file joins, in order: core's composed tree, its MCP Apps helpers, the A2UI adapter, then Ouro Fluid. */
+export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts"];
 
 const bannerFor = (repository: string, tag: string) =>
   [

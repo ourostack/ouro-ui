@@ -101,3 +101,13 @@ it("stops observing the root once its first size report has started the watcher"
   supports.mockRestore();
   await expect.poll(() => disconnect.mock.calls.length).toBeGreaterThan(0);
 });
+
+it("does not throw where CSS has no supports method, as in a simulated DOM", () => {
+  const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+  Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+  try {
+    expect(() => bootSquircle()).not.toThrow();
+  } finally {
+    Object.defineProperty(CSS, "supports", supports);
+  }
+});

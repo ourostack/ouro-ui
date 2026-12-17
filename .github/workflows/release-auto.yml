@@ -33,7 +33,7 @@ jobs:
       contents: read # read changes/ and the newest release
       issues: write # open or comment on "Release waiting" when a release has waited over an hour (wait_for)
       pull-requests: read # read PR merged_at when measuring a pending commit's wait on main (scripts/release-wait.mjs)
-    timeout-minutes: 10
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Release the newest commit whose runs passed
         run: |
           [[ "${AFTER:-0}" =~ ^[0-9]+$ ]] || { echo "::error::after must be a run id."; exit 1; }

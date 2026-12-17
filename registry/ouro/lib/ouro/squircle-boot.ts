@@ -22,7 +22,7 @@ function afterFirstLayout(run: () => void): void {
  * bootSquircle();
  */
 function bootSquircle(): void {
-  if (typeof CSS !== "undefined" && !CSS.supports("corner-shape", "squircle")) {
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function" && !CSS.supports("corner-shape", "squircle")) {
     afterFirstLayout(() => void import("@/registry/ouro/lib/ouro/squircle-size").then((module) => module.watchSquircleHosts()));
   }
 }

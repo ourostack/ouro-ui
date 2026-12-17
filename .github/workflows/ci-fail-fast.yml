@@ -1,7 +1,10 @@
 name: CI fail-fast
-# One watcher for every pull request's CI run (scripts/ci-fail-fast.mjs). It starts when a pull
-# request's CI run is requested, reads the open pull request runs' failed checks every 30 seconds,
-# in one request for them all, and cancels a run once a job of it has failed and finished, so a red job frees the runners of the rest.
+# One watcher for every pull request and merge group CI run (scripts/ci-fail-fast.mjs). It starts
+# when a pull request or merge group CI run is requested, reads the open watched runs' failed checks
+# every 30 seconds, in one request for them all, and cancels a run once a job of it has failed and
+# finished, so a red job frees the runners of the rest. For a merge group run, it cancels only when
+# .github/quarantine.json on main holds no live unexpired entry, so ci's own quarantine judge still
+# runs whenever a quarantine entry is active.
 # It replaces a watcher job inside each run, which held a runner for as long as its run lasted,
 # queueing included. Runs the watcher is not running for yet are covered by its next read; a watcher
 # that is already running covers any run requested after it started.
@@ -14,11 +17,11 @@ permissions:
   contents: read
 jobs:
   watch:
-    # Only a pull request's CI run asks for a watcher; the merge queue, main and dispatched runs
+    # Pull request and merge group CI runs ask for a watcher; main pushes and dispatched runs
     # always finish whole. The concurrency group is the job's, not the workflow's, so a skipped job
     # does not take the place of a waiting watcher: one watcher runs, one waits, and a newer one
     # replaces the waiting one, since any watcher reads every open run.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'merge_group' }}
     concurrency:
       group: ci-fail-fast
       cancel-in-progress: false

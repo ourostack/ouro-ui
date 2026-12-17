@@ -211,6 +211,23 @@ test("VitestBrowserRunner runs browser projects in turn and returns only this ru
   assert.deepEqual(result.errors, []);
 });
 
+test("VitestBrowserRunner narrows a run to the width it is given and restores the project's own", async () => {
+  const config = { maxWorkers: 2 };
+  const specification = { project: { name: "ouro-chromium", config }, moduleId: "one.test.tsx" };
+  const widths = [];
+  const runner = new VitestBrowserRunner({});
+  runner.vitest = {
+    async runTestSpecifications(batch) {
+      widths.push(config.maxWorkers);
+      return { testModules: batch.map((spec) => mutationTestModule(spec)), unhandledErrors: [] };
+    },
+  };
+  await runner.run(10_000, [specification], 1);
+  await runner.run(10_000, [specification]);
+  assert.deepEqual(widths, [1, 2]);
+  assert.equal(config.maxWorkers, 2);
+});
+
 test("VitestBrowserRunner stops after a failing project or its shared deadline", async () => {
   const specifications = [
     { project: { name: "ouro-chromium" }, moduleId: "one.test.tsx" },
