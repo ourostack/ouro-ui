@@ -53,9 +53,10 @@ interface Picture {
 /**
  * How far one channel of a pixel may move between the takes and still count as the same: a control's antialiased edge
  * blends with the page behind it, which can shift a unit as it is redrawn (a reorderable handle's corners on /nautilus/,
- * one unit on 10 pixels, #3021). A state that settles late moves far more (a hover's tint, 13 units on the ring).
+ * one unit on 10 pixels, #3021), and Skia's dark-mode checkerboard dither over translucent state-wash shifts up to 3 units
+ * (#6634). A state that settles late moves far more (a hover's tint, 13 units on the ring).
  */
-const NOISE = 2;
+const NOISE = 3;
 
 /** A finding naming the control, page and state when the two takes differ; null when they agree. */
 export function instability(first: Picture | null, second: Picture | null, where: { signature: string; page: string; state: string }): string | null {

@@ -22,9 +22,9 @@ test("two takes that differ fail, naming the control signature, page and state",
   assert.match(instability(pic([1, 2]), pic([1, 2], 1), where), /differ/);
 });
 
-test("an edge that moves a unit or two as it is redrawn is no finding, and three is", () => {
-  assert.equal(instability(pic([40, 42]), pic([41, 40]), where), null);
-  assert.match(instability(pic([40, 42]), pic([43, 42]), where), /differ/);
+test("an edge or Skia dither that moves up to three units as it is redrawn is no finding, and four is", () => {
+  assert.equal(instability(pic([40, 42]), pic([43, 40]), where), null);
+  assert.match(instability(pic([40, 42]), pic([44, 42]), where), /differ/);
 });
 
 test("a take that produced no picture is no finding", () => {
