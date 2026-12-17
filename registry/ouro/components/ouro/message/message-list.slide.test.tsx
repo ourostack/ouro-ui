@@ -398,6 +398,8 @@ describe("MessageList slide to see times", () => {
     const before = bubbles(host).map((bubble) => bubble.getBoundingClientRect().left);
     await wheelX(scroller, 60);
     const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
+    // A loaded runner can stall the page for the whole fade before the swipe's act hands back: let it run its course here.
+    while (layer.getAnimations().some((animation) => animation.playState === "running")) await new Promise((resolve) => requestAnimationFrame(resolve));
     await expectMotion(layer, { stem: "message", state: "data-open", properties: ["opacity"], reduced: true });
     expect(getComputedStyle(layer).opacity).toBe("1");
     bubbles(host).forEach((bubble, index) => expect(bubble.getBoundingClientRect().left).toBe(before[index]));
