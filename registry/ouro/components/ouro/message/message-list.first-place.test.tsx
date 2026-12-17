@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -166,9 +166,12 @@ it("cancels first-frame placement when children update or a nested group appends
   expect(host.querySelector("#c1")!.getAttribute("tabindex")).toBe("0");
 
   let append!: () => void;
-  function Group() {
+  const bindAppend = (fn: () => void) => {
+    append = fn;
+  };
+  function Group({ onReady }: { onReady: (fn: () => void) => void }) {
     const [count, setCount] = useState(2);
-    append = () => setCount(3);
+    useLayoutEffect(() => onReady(() => setCount(3)), [onReady]);
     return (
       <section aria-label="Today">
         {Array.from({ length: count }, (_, i) => (
@@ -178,7 +181,7 @@ it("cancels first-frame placement when children update or a nested group appends
     );
   }
   const second = mountHost();
-  const stableGroup = <Group />;
+  const stableGroup = <Group onReady={bindAppend} />;
   flushSync(() =>
     second.root.render(
       <MessageList label="Conversation" style={{ height: 300, width: 360 }}>
