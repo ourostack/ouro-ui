@@ -69,8 +69,6 @@ function watchSquircleHosts(): () => void {
   return () => {
     added.disconnect();
     sizes.disconnect();
-    // Stryker disable next-line all: nothing reads the set once both observers are disconnected, so clearing it only frees memory.
-    hosts.clear();
     document.removeEventListener("load", onLoad, true);
   };
 }
