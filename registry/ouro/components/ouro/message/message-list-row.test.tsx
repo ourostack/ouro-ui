@@ -18,7 +18,7 @@ async function render(node: React.ReactNode) {
     host,
     rerender: (next: React.ReactNode) => act(async () => root.render(next)),
     get live() {
-      return host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      return document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     },
   };
 }

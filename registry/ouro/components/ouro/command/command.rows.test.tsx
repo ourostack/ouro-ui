@@ -71,6 +71,63 @@ describe("Command rows", () => {
     return render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
   };
 
+  it("fits a window resize after the page has laid out, not inside the listener", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const boxStyle = box.parentElement!;
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === boxStyle) reads++;
+      return original(element, pseudo);
+    });
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    expect(reads).toBe(0);
+    await expect.poll(() => reads).toBeGreaterThan(0);
+  });
+
+  it("waits on one observer for any number of resizes before the page lays out", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+    const Real = ResizeObserver;
+    let made = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          made++;
+        }
+      },
+    );
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(made).toBe(1);
+  });
+
+  it("fits a window resize inside the listener where there is no ResizeObserver", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === box.parentElement) reads++;
+      return original(element, pseudo);
+    });
+    vi.stubGlobal("ResizeObserver", undefined);
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(reads).toBe(1);
+  });
+
   it("lets the list grow back to its content when the window gets taller", async () => {
     await page.viewport(1280, 520);
     await show(12, false);

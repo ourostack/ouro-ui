@@ -92,6 +92,14 @@ describe("Ouro AX page", () => {
     }
   });
 
+  it("names an object the X-ray found by <ref>, never its raw id, and shows no commit hash", async () => {
+    await renderPage("/ax/");
+    const text = document.body.textContent!;
+    expect(text).toContain("app watch c:<ref> --timeout 1s");
+    expect(text).not.toContain("c:00000000bbbb0000bbbb000000000002");
+    for (const side of [xray.before, xray.after]) expect(text).not.toContain(side.commit.slice(0, 7));
+  });
+
   it("has its own route, and tells the morning as the person and the agent see it", async () => {
     expect(routes.find((route) => route.path === "/ax/")?.title).toBe("A morning with an agent · Ouro AX");
     await renderPage("/ax/");

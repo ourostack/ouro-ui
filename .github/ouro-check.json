@@ -2,7 +2,6 @@
   "waive": {
     "**": {
       "off-scale": "A rule new on this site: its hand-tuned rem spacing reports without failing while it moves to Tailwind's spacing steps.",
-      "near-miss": "A rule new on this site: it reports without failing while its first findings are fixed (#3286).",
       "jump": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "backtrack": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "sibling-reflow": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
@@ -36,9 +35,6 @@
     },
     "/docs/avatar/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
-    "/docs/build-chip/": {
-      "accessible-name": "BuildChip's trigger shows the running branch and short commit hash (a1b2c3d) until #5444 decides how BuildChip keeps machine ids out of its accessible name."
     },
     "/docs/combobox/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."

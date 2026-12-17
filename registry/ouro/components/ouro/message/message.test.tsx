@@ -2470,6 +2470,22 @@ describe("Message name tag", () => {
     probe.remove();
   });
 
+  it("wraps a wide tag under the name in a narrow column instead of cutting the name short", async () => {
+    const { host } = await render(
+      <div style={{ width: 200 }}>
+        <Message variant="post" role="assistant" name="Alex Example" nameTag="External · Fabrikam · not trusted" time="3:24 PM">
+          Launch crew sync
+        </Message>
+      </div>,
+    );
+    const message = host.querySelector<HTMLElement>('[data-ouro="message"]')!;
+    const author = message.querySelector<HTMLElement>("[data-ouro-message-author]")!;
+    const tag = message.querySelector<HTMLElement>("[data-ouro-message-name-tag]")!;
+    expect(author.scrollWidth).toBeLessThanOrEqual(author.clientWidth);
+    expect(tag.getBoundingClientRect().top).toBeGreaterThanOrEqual(author.getBoundingClientRect().bottom - 1);
+    expect(headerOf(message).getBoundingClientRect().right).toBeLessThanOrEqual(host.getBoundingClientRect().right);
+  });
+
   it("hides the tag with the name, and still reads it", async () => {
     const { host } = await render(
       <>

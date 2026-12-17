@@ -31,13 +31,19 @@ printf 'Acquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Re
 
 shopt -s nullglob
 debs=("$dir"/*.deb)
+rm -f "$dir.broken"
 if [ "${#debs[@]}" -gt 0 ]; then
+  # --auto-deconfigure lets dpkg temporarily deconfigure an installed package whose exact-version
+  # dependency is upgraded by another .deb in the same cached set (for example icu-devtools before
+  # libicu-dev and libasound2-data before libasound2t64 in alphabetical glob order).
   # shellcheck disable=SC2024 # the log is the runner's own file
-  if sudo dpkg -i "${debs[@]}" > "$dir.log" 2>&1; then
+  if sudo dpkg -i --auto-deconfigure "${debs[@]}" > "$dir.log" 2>&1; then
     echo "Installed the browsers' ${#debs[@]} system packages from the cache."
     exit 0
   fi
   echo "The cached system packages did not install (dpkg -i, $dir.log); installing them from the network."
+  if [ -r "$dir.log" ]; then tail -n 30 "$dir.log" || true; fi
+  touch "$dir.broken"
   # Mend what dpkg left half done, and drop the files, so the network install starts clean. apt may
   # not remove anything to do it: when the cached files needed a newer package than the image has
   # (libasound2t64 over libasound2-data, run 46079895502, #4092), a plain -f install removed 19

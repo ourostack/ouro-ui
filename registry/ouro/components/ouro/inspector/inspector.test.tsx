@@ -295,6 +295,21 @@ describe("Inspector geometry", () => {
     expect(curve.isPointInStroke(new DOMPoint(0.5, 0.5))).toBe(true);
   });
 
+  it("draws a plain frame when the engine reports no corner radius at all, as a DOM without layout does", async () => {
+    component(100, 200, 200, 100);
+    const read = CSSStyleDeclaration.prototype.getPropertyValue;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return /-radius$/.test(name) ? "" : read.call(this, name);
+    });
+    try {
+      await xray();
+      await drawn(1);
+      expect(outlines()[0]!.querySelector("path")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("resolves CSS min, max and clamp radii instead of adding their terms", async () => {
     const surface = component(100, 200, 200, 100);
     surface.style.borderTopLeftRadius = "min(40px, 20%)";
@@ -1922,6 +1937,7 @@ describe("Inspector", () => {
       // Opened synchronously, so the check runs before the frame in which a layer with nothing to fade drops its entering state.
       flushSync(() => setOpen(true));
       const opened = layer()!;
+      expect(opened.getAttribute("data-starting-style")).toBe("");
       if (reduced) {
         await expectNoMotion(opened, { stem: "inspector", state: "data-starting-style", reduced });
         // Nothing moves: no transform runs on any outline either.

@@ -1,0 +1,48 @@
+{
+  "about": "Ouro Feel's limits: the list meter's, held in every case that returns a meter, and the budgets of the components Ouro ships. Held absolutely and only tightened. `feelCases` names the meter measures a case holds: the input measures (dead input, input to motion) only where the case sends wheel input while its meter runs. A limit marked timing is a time, in ms or frames.",
+  "meter": {
+    "blankFramesInset": { "name": "blank frames, strict: no row inside the view less 40 px", "max": 0 },
+    "jumpsStrict": { "name": "strict jumps: moves over 2 px the input did not explain", "max": 0 },
+    "deadInput": { "name": "wheel events the list took 100 ms or more to move for", "max": 0 },
+    "lateFrames": { "name": "frames that missed a refresh", "max": 0, "timing": true },
+    "inputToMotionP95Ms": { "name": "wheel event to the frame that moved, 95th percentile (ms)", "max": 16.7, "timing": true },
+    "inputToMotionMaxFrames": { "name": "wheel event to the frame that moved, most frames", "max": 2, "timing": true }
+  },
+  "feelCases": {
+    "scroll": ["blankFramesInset", "jumpsStrict", "deadInput", "lateFrames", "inputToMotionP95Ms", "inputToMotionMaxFrames"],
+    "scroll-chat": ["blankFramesInset", "jumpsStrict", "deadInput", "lateFrames", "inputToMotionP95Ms", "inputToMotionMaxFrames"],
+    "scroll-history": ["blankFramesInset", "jumpsStrict", "deadInput", "lateFrames", "inputToMotionP95Ms", "inputToMotionMaxFrames"],
+    "open-long": ["blankFramesInset", "jumpsStrict", "lateFrames"],
+    "pictures-no-shift": ["blankFramesInset", "jumpsStrict", "lateFrames"],
+    "cards-no-shift": ["blankFramesInset", "jumpsStrict", "lateFrames"],
+    "media-arrives": ["blankFramesInset", "jumpsStrict", "lateFrames"],
+    "arrive-scrolled-up": ["blankFramesInset", "jumpsStrict", "lateFrames"]
+  },
+  "components": {
+    "MessageList": {
+      "scrolling": "the meter's limits, for every case that scrolls it",
+      "checks": {
+        "firstFrameMs": { "name": "switch to the first frame (ms, Mac at 1x)", "max": 100, "timing": true },
+        "worstFrame": { "name": "worst frame of a switch", "max": 1 },
+        "skeletonFrames": { "name": "skeleton frames", "max": 0 },
+        "landingMovePx": { "name": "landing move (px)", "max": 2 }
+      }
+    },
+    "Composer": {
+      "checks": {
+        "dropped": { "name": "dropped keys", "max": 0 },
+        "keyPaintedP95Ms": { "name": "key to paint, 95th percentile (ms)", "max": 33, "timing": true },
+        "keyToPaintMaxMs": { "name": "worst key to paint (ms)", "max": 100, "timing": true }
+      }
+    },
+    "Picture": {
+      "checks": {
+        "reflows": { "name": "reflows", "max": 0 },
+        "inViewLoadingAt2s": { "name": "pictures in view still loading 2 s after the posts showed", "max": 0 },
+        "blankFramesInset": { "name": "blank frames, strict", "max": 0 },
+        "jumpsStrict": { "name": "strict jumps", "max": 0 },
+        "lateFrames": { "name": "late frames", "max": 0, "timing": true }
+      }
+    }
+  }
+}

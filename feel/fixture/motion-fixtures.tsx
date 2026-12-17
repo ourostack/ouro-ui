@@ -1632,6 +1632,77 @@ function OwnedPanels() {
   );
 }
 
+/**
+ * Two stacked triggers whose popups are portalled over the row below, as stacked ModelPickers' effort lists sit over the
+ * picker underneath them (#6449). Pressing the first popup's list once leaves it open and pressing it a second time closes
+ * it, leaving the second trigger directly under the pointer: without stopping after the second press removes its control,
+ * the sweep's third press clicks through onto the second trigger and queues the second popup's options under the first
+ * trigger's path, where they are later absent from the page.
+ */
+function ClosesOnSecondPress() {
+  const [openA, setOpenA] = useState(false);
+  const [openB, setOpenB] = useState(false);
+  const clicksA = useRef(0);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, display: "grid", gap: 16, width: 200 }}>
+      <button
+        type="button"
+        data-ouro-control="fixture-second"
+        data-ouro-part="trigger"
+        aria-haspopup="listbox"
+        aria-expanded={openA}
+        aria-controls="second-popup-a"
+        style={{ height: 40 }}
+        onClick={() => {
+          clicksA.current = 0;
+          setOpenA((v) => !v);
+        }}
+      >
+        First
+      </button>
+      <button
+        type="button"
+        data-ouro-control="fixture-second"
+        data-ouro-part="trigger"
+        aria-haspopup="listbox"
+        aria-expanded={openB}
+        aria-controls="second-popup-b"
+        style={{ height: 40 }}
+        onClick={() => setOpenB((v) => !v)}
+      >
+        Second
+      </button>
+      {openA && createPortal(
+        <div
+          id="second-popup-a"
+          role="listbox"
+          tabIndex={-1}
+          style={{ position: "fixed", left: 48, top: 84, width: 200, height: 80, background: "var(--popover)", border: "1px solid var(--border)" }}
+          onClick={() => {
+            clicksA.current += 1;
+            if (clicksA.current >= 2) setOpenA(false);
+          }}
+        >
+          <button type="button" data-ouro-control="fixture-second" data-ouro-part="option" style={{ height: 24 }} onClick={(e) => { e.stopPropagation(); setOpenA(false); }}>First A</button>
+        </div>,
+        document.body,
+      )}
+      {openB && createPortal(
+        <div
+          id="second-popup-b"
+          role="listbox"
+          tabIndex={-1}
+          style={{ position: "fixed", left: 48, top: 152, width: 200, height: 80, background: "var(--popover)", border: "1px solid var(--border)" }}
+          onClick={() => setOpenB(false)}
+        >
+          <button type="button" data-ouro-control="fixture-second" data-ouro-part="option" style={{ height: 24 }} onClick={(e) => { e.stopPropagation(); setOpenB(false); }}>Second A</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 /** Hovering Dismiss lays a card over Keep, and pressing it takes Keep away: a fresh render under a resting pointer would cover Keep. */
 function HoverCovers() {
   const [hovered, setHovered] = useState(false);
@@ -1880,6 +1951,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredClear": CoveredClear,
   "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/ShiftingChips": ShiftingChips,
+  "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");
