@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import css from "../../app.css?inline";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
+import { watchSquircleHosts } from "@/registry/ouro/lib/ouro/squircle-size";
 import { fallbackCss } from "../../test/squircle-fallback";
 import { stateCss, type CornerState } from "./states";
 
@@ -59,6 +60,7 @@ const host = document.getElementById("root")!;
 let root: Root | undefined;
 let story = "";
 let forced = false;
+let stopSizing: (() => void) | undefined;
 
 /** Puts each control in `state`: a class for a pseudo-class, or the attributes Ouro HX reads for disabled. */
 function mark(state: CornerState): void {
@@ -195,7 +197,13 @@ const calls = {
     mark(state);
     await settled(state);
     forced = mode === "fallback";
-    if (forced) sheet.textContent = fallbackCss(styled);
+    stopSizing?.();
+    stopSizing = undefined;
+    if (forced) {
+      sheet.textContent = fallbackCss(styled);
+      // An app's squircle-boot runs this in an engine without corner-shape; without it a capsule's radius is not capped per axis.
+      stopSizing = watchSquircleHosts();
+    }
     await settled(state);
     solidBorders();
     await painted();
