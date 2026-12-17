@@ -72,7 +72,7 @@ const thumbnailFramelessClass =
 /** @internal */
 const thumbnailImageClass =
   "block size-full object-cover " +
-  "motion-safe:transition-transform motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
+  "motion-safe:transition-transform motion-safe:duration-(--ouro-duration-fast) motion-safe:ease-(--ouro-ease-out) " +
   "motion-safe:pointer-fine:group-hover:scale-[1.04]";
 
 /**
@@ -215,7 +215,7 @@ const mosaicThumbnailClass =
  */
 const mosaicImageClass =
   "block min-h-0 min-w-0 self-stretch justify-self-stretch object-cover " +
-  "motion-safe:transition-transform motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
+  "motion-safe:transition-transform motion-safe:duration-(--ouro-duration-fast) motion-safe:ease-(--ouro-ease-out) " +
   "motion-safe:pointer-fine:group-hover:scale-[1.04]";
 
 /** "+3" over the last picture shown, when more follow it in the viewer. @internal */
