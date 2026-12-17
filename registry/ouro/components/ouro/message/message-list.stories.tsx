@@ -861,6 +861,9 @@ export const Find: Story = {
       last = scroller.scrollTop;
       return still >= 5;
     });
+    // The reveal can leave the list at its newest message, where no jump button shows. Rest above it, as the sweep needs the button.
+    if (!canvasElement.querySelector("[data-ouro-message-list-jump]")) scroller.scrollTop = 0;
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
   },
 };
 
