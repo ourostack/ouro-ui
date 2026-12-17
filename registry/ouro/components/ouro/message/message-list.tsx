@@ -4240,7 +4240,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         if (!mounted) {
           if (list.length > 0) {
             mounted = true;
-            setCurrent(list.at(-1)!);
+            setCurrent(list.findLast((item) => item.style.display !== "none") ?? list.at(-1)!);
             placing = requestAnimationFrame(() => place(tops));
           }
         } else place(list);

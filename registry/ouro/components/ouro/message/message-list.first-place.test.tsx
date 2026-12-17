@@ -100,3 +100,37 @@ it("cancels the scheduled first-frame placement if unmounted before the frame", 
     restore();
   }
 });
+
+it("skips a display:none newest message on mount and falls back to the last item if every item is hidden", () => {
+  const { host, root } = mountHost();
+  const { placed, restore } = spyPlaceReads();
+  try {
+    flushSync(() =>
+      root.render(
+        <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+          <Message key={0} id="m0" role="assistant" name="Ouro">Message 0</Message>
+          <Message key={1} id="m1" role="assistant" name="Ouro">Message 1</Message>
+          <Message key={2} id="m2" role="assistant" name="Ouro" style={{ display: "none" }}>Message 2</Message>
+        </MessageList>,
+      ),
+    );
+    const stops = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("[data-ouro-part=item]")].filter((m) => m.tabIndex === 0);
+    expect(placed).toEqual([]);
+    expect(stops(host).map((m) => m.id)).toEqual(["m1"]);
+
+    const second = mountHost();
+    flushSync(() =>
+      second.root.render(
+        <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+          <Message key={0} id="h0" role="assistant" name="Ouro" style={{ display: "none" }}>Hidden 0</Message>
+          <Message key={1} id="h1" role="assistant" name="Ouro" style={{ display: "none" }}>Hidden 1</Message>
+          <Message key={2} id="h2" role="assistant" name="Ouro" style={{ display: "none" }}>Hidden 2</Message>
+        </MessageList>,
+      ),
+    );
+    expect(placed).toEqual([]);
+    expect(stops(second.host).map((m) => m.id)).toEqual(["h2"]);
+  } finally {
+    restore();
+  }
+});
