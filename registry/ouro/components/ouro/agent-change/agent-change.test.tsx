@@ -176,6 +176,7 @@ describe("AgentChange", () => {
     expect(button("Undo")).toBeUndefined();
     const onUndo = vi.fn();
     await view.rerender(<Pane onUndo={onUndo} />);
+    expect(button("Undo")!.getAttribute("data-variant")).toBe("soft");
     await userEvent.click(button("Undo")!);
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
