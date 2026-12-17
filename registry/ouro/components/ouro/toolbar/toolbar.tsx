@@ -681,7 +681,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // inside one flushes the page's pending passive effects mid-delivery, and one that observes body raises "ResizeObserver
     // loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
     frame = requestAnimationFrame(() => {
-      if (!measured.current && !undisplayed(root)) fit()();
+      if (!undisplayed(root)) fit()();
     });
     // A row in a hidden subtree is measured once it is drawn, and fitted in the frame after the observer's delivery.
     const measure = new ResizeObserver(() => {

@@ -928,6 +928,32 @@ describe("Toolbar overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"]')).toBeNull();
   });
 
+  it("fits a row that mounts undisplayed in the frame after the observer reports it shown, never inside that report", async () => {
+    const host = document.createElement("div");
+    host.style.width = "160px";
+    host.style.display = "none";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />));
+    await frames();
+    const bar = host.querySelector<HTMLElement>('[data-ouro="toolbar"]')!;
+    // Made after the row's own observer, so it reports after it in the same delivery: the row has committed nothing by then.
+    const inReport = await new Promise<boolean>((done) => {
+      const after = new ResizeObserver(() => {
+        if (bar.getClientRects().length === 0) return;
+        after.disconnect();
+        done(bar.querySelector(":scope > [data-ouro-toolbar-more]") !== null);
+      });
+      after.observe(bar);
+      host.style.display = "";
+    });
+    expect(inReport, "More drawn inside the observer's delivery").toBe(false);
+    await frames();
+    expect(bar.querySelector(":scope > [data-ouro-toolbar-more]")).not.toBeNull();
+  });
+
   it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
     const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
     const observe = vi.spyOn(ResizeObserver.prototype, "observe");
@@ -1076,7 +1102,10 @@ describe("Toolbar overflow", () => {
           requestAnimationFrame(() => {
             requestAnimationFrame(read);
             const row = <Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />;
-            if (mode === "at once") flushSync(() => root.render(row));
+            // At once is a synchronous mount from a task, as an event handler makes. A synchronous mount inside another frame
+            // callback is the one it does not cover: the frame the row asks for runs a frame later, and that frame's only
+            // hook before it paints is the observer's delivery, where a commit would run the page's pending passive effects.
+            if (mode === "at once") setTimeout(() => flushSync(() => root.render(row)));
             else
               setTimeout(() =>
                 root.render(
