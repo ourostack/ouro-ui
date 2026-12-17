@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Profiler, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ConversationList, type ConversationListItem } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
@@ -35,6 +35,7 @@ describe("ConversationList end slots", () => {
     await rerender(list({ status: <span>Flag</span> }));
     const opened = slot(host, "data-ouro-conversation-status")!;
     expect(opened.hasAttribute("data-open")).toBe(true);
+    expect(opened.className).toContain("data-open:starting:grid-cols-[0fr]");
     await rerender(list({}));
     const closing = slot(host, "data-ouro-conversation-status")!;
     expect(closing).toBe(opened);
@@ -71,6 +72,7 @@ describe("ConversationList end slots", () => {
     const { host } = await render(list({ status: <span>Flag</span> }));
     const status = slot(host, "data-ouro-conversation-status")!;
     expect(status.hasAttribute("data-open")).toBe(true);
+    expect(status.className).toMatch(/motion-reduce:duration-\(--ouro-duration-fast\) $/);
     expect(status.getAnimations()).toHaveLength(0);
     expect(status.getBoundingClientRect().width).toBeGreaterThan(0);
   });
@@ -80,5 +82,20 @@ describe("ConversationList end slots", () => {
     const status = slot(host, "data-ouro-conversation-status")!;
     expect(status.className).toContain("motion-reduce:transition-[opacity]");
     expect(getComputedStyle(status).transitionProperty).toContain("grid-template-columns");
+  });
+});
+
+describe("ConversationList end slot commits", () => {
+  it("opens a slot in one commit, with nothing held back for a close that has not come", async () => {
+    let commits = 0;
+    const counted = (item: Partial<ConversationListItem>) => (
+      <Profiler id="list" onRender={() => commits++}>
+        {list(item)}
+      </Profiler>
+    );
+    const { rerender } = await render(counted({}));
+    commits = 0;
+    await rerender(counted({ status: <span>Flag</span> }));
+    expect(commits).toBe(1);
   });
 });
