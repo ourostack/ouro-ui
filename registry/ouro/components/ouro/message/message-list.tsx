@@ -4234,7 +4234,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (refocus) [focused, waiting] = [null, false];
       switched.current = false;
       if (!changed) return;
-      if (mounted) cancelAnimationFrame(placing);
+      cancelAnimationFrame(placing);
       const list = markItems();
       // Stryker disable next-line ConditionalExpression: placing it again picks the same message, since a scroll places it too; this only spares reading the layout.
       if (!current?.isConnected) {
