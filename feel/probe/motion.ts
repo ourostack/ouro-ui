@@ -478,9 +478,15 @@ export function createMotionProbe(options: MotionOptions) {
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         const typedIn = pressedKey?.closest(textEntry);
         const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
-        // A chart's point that grows where it is as the arrows reach it: its place and its tooltip are there at once.
-        const pointGrows = el instanceof SVGElement && moving.every((key) => key === "scale");
-        const delays = focusedByKey.has(el) && !el.matches(overlay) && !dims ? "the element focus moved to"
+        // A chart's marker that grows where it is, from a size already seen, as the arrows reach it: its place and its
+        // tooltip are there at once. A point that grows from nothing, or a selection outside a chart, is drawn late.
+        const startScale = String(keyframes[0]?.["scale" as keyof Keyframe] ?? "none");
+        const pointGrows = el instanceof SVGElement && !!el.closest('[data-ouro="chart"]') && moving.every((key) => key === "scale") &&
+          (startScale === "none" || startScale.split(/\s+/).every((part) => Number.parseFloat(part) > 0));
+        // An overlay's own entrance (it fades, slides or scales in) is the overlay's motion; anything else on it, such as an
+        // outline as focus reaches it, is focus drawn late.
+        const entrance = el.matches(overlay) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
+        const delays = focusedByKey.has(el) && !entrance && !dims ? "the element focus moved to"
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
         if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of keyboard input`);
