@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, type SVGProps } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type PointerEvent as ReactPointerEvent, type RefObject, type SVGProps } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -108,6 +108,65 @@ function MessageMenuItems({ M, reactions, entries, label }: { M: MenuModule; rea
 }
 
 /**
+ * One action button of the bar. It is drawn again only when what it shows changes, not each time the bar is:
+ * a click goes through `onClickRef`, which holds the action's latest handler.
+ */
+const ActionButton = memo(function ActionButton({
+  actionKey,
+  label,
+  shortcut,
+  icon,
+  disabled,
+  tabStop,
+  platform,
+  onClickRef,
+}: {
+  actionKey: string;
+  label: string;
+  shortcut: readonly string[] | undefined;
+  icon: ReactNode;
+  disabled: boolean | undefined;
+  tabStop: boolean;
+  platform: ReturnType<typeof usePlatform>;
+  onClickRef: { current: (event: MouseEvent<HTMLButtonElement>) => void };
+}): JSX.Element {
+  const click = useCallback((event: MouseEvent<HTMLButtonElement>) => onClickRef.current(event), [onClickRef]);
+  return (
+    <Tooltip
+      content={
+        shortcut === undefined ? (
+          label
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {label}
+            <Kbd keys={shortcut} aria-hidden="true" />
+          </span>
+        )
+      }
+    >
+      <Button
+        data-ouro-control="message"
+        data-ouro-part="action"
+        data-ouro-message-action={actionKey}
+        tone="secondary"
+        variant="plain"
+        size="sm"
+        aria-label={label}
+        aria-keyshortcuts={shortcut === undefined ? undefined : ariaKeyShortcuts(shortcut, platform)}
+        disabled={disabled}
+        tabIndex={tabStop ? 0 : -1}
+        onClick={click}
+        className="w-(--ouro-button-h) px-0"
+      >
+        <span aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
+          {icon}
+        </span>
+      </Button>
+    </Tooltip>
+  );
+});
+
+/**
  * The action bar of `Message`: a toolbar of icon buttons with tooltips, and the menu button
  * last. One Tab stop: the arrow keys, Home and End move between its buttons. Message loads this
  * file only for a message with actions or a menu.
@@ -171,6 +230,14 @@ export function MessageActionBar({
   useEffect(() => {
     if (hasMenu) void loadMenu();
   });
+  // One ref per action key, holding its latest handler, so the memoized button sees a stable prop.
+  const clickRefs = useRef(new Map<string, { current: (event: MouseEvent<HTMLButtonElement>) => void }>());
+  const clickRef = (key: string, onClick: (event: MouseEvent<HTMLButtonElement>) => void) => {
+    const held = clickRefs.current.get(key) ?? { current: onClick };
+    held.current = onClick;
+    clickRefs.current.set(key, held);
+    return held;
+  };
   const keys = actions.filter((action) => !action.disabled).map((action) => action.key);
   if (hasMenu) keys.push(MENU_KEY);
   const [current, setCurrent] = useState<{ row: Element | undefined; key: string } | undefined>(undefined);
@@ -212,45 +279,20 @@ export function MessageActionBar({
       // Stryker disable next-line ConditionalExpression: a bar over the corner is placed by one inset, so these margins would move it nowhere.
       style={beside === undefined ? undefined : { marginInline: start ? "auto 0.25rem" : "0.25rem auto" }}
     >
-      {actions.map((action) => {
-        const button = (
-          <Button
-            data-ouro-control="message"
-            data-ouro-part="action"
-            data-ouro-message-action={action.key}
-            tone="secondary"
-            variant="plain"
-            size="sm"
-            aria-label={action.label}
-            aria-keyshortcuts={action.shortcut === undefined ? undefined : ariaKeyShortcuts(action.shortcut as readonly string[], platform)}
-            disabled={action.disabled}
-            tabIndex={action.key === tabStop ? 0 : -1}
-            onClick={action.onClick}
-            className={iconButton}
-          >
-            <span aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
-              {action.icon}
-            </span>
-          </Button>
-        );
-        return (
-          <Tooltip
-            key={action.key}
-            content={
-              action.shortcut === undefined ? (
-                action.label
-              ) : (
-                <span className="inline-flex items-center gap-1.5">
-                  {action.label}
-                  <Kbd keys={action.shortcut as readonly string[]} aria-hidden="true" />
-                </span>
-              )
-            }
-          >
-            {button}
-          </Tooltip>
-        );
-      })}
+      {/* eslint-disable-next-line react-hooks/refs -- each action keeps one stable holder, so its button draws again only when its own props change while a click still reaches the latest handler */}
+      {actions.map((action) => (
+        <ActionButton
+          key={action.key}
+          actionKey={action.key}
+          label={action.label}
+          shortcut={action.shortcut as readonly string[] | undefined}
+          icon={action.icon}
+          disabled={action.disabled}
+          tabStop={action.key === tabStop}
+          platform={platform}
+          onClickRef={clickRef(action.key, action.onClick)}
+        />
+      ))}
       {hasMenu &&
         (M && !layered ? (
           <M.Menu
