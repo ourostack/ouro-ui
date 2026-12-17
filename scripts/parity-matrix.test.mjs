@@ -150,7 +150,7 @@ test("every platform gets a cell for every component, and a component only one p
 
 test("a claim is covered where core names a platform's check, or where an action surface runs, and Not yet elsewhere", () => {
   const rows = claimMatrix(
-    { claims: [{ id: "a", tier: "must", checks: { web: "x.test.tsx", apple: "Not yet checked on apple: the sheet." } }] },
+    { claims: [{ id: "a", tier: "must", checks: { web: "x.test.tsx", apple: "ButtonTests. Not yet checked on apple: the sheet.", android: "Not yet checked on Android: every spec case's events." } }] },
     { claims: [{ id: "b", tier: "should", appliesTo: ["app-intent"] }, { id: "c", tier: "must", appliesTo: ["cli"] }] },
   );
   assert.deepEqual(rows.map((row) => [row.id, row.web, row.apple, row.android, row.windows]), [

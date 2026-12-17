@@ -858,6 +858,24 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
   return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
 }
 
+/**
+ * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, so the frame's styles read an attribute instead of a
+ * `:has()` on the focused element, which the browser re-checks as keys are typed. The frame's `data-ouro-composer-invalid` comes from its props.
+ */
+function bindComposerFrameFocus(frame: Element): () => void {
+  const sync = (target: EventTarget | null) =>
+    frame.toggleAttribute("data-ouro-composer-focused", target instanceof Element && frame.contains(target) && target.matches("textarea, [data-ouro-composer-editor]"));
+  sync(frame.ownerDocument.activeElement);
+  // The listeners are dropped only as the composer unmounts, when its frame and they go anyway: whether the signal reaches them shows in no test.
+  const listening = new AbortController();
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
+  frame.addEventListener("focusin", (event) => sync(event.target), { signal: listening.signal });
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
+  frame.addEventListener("focusout", (event) => sync((event as FocusEvent).relatedTarget), { signal: listening.signal });
+  // Stryker disable next-line all: equivalent; see above.
+  return () => listening.abort();
+}
+
 // Stryker disable next-line ArrayDeclaration: any list that never changes runs an effect once, as an empty one does.
 const MOUNT_ONLY: never[] = [];
 
@@ -1594,6 +1612,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     focusText();
   };
 
+  useLayoutEffect(() => bindComposerFrameFocus(frameRef.current!), MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
+  // The frame's invalid mark, from the props, for the styles a focused invalid box keeps.
+  // Stryker disable next-line StringLiteral: equivalent; the styles read whether the attribute is there, not its value.
+  const frameInvalid = rest["aria-invalid"] === true || rest["aria-invalid"] === "true" ? "" : undefined;
   // A released drag lands here, once the text has taken its whole lines: the frame springs from where the pointer left it.
   useLayoutEffect(() => {
     if (!landing.current) return;
@@ -1767,15 +1789,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (event.defaultPrevented || event.keyCode === 229) return;
     // A stale isComposing (ourostack/ouro-ui#3843) is trusted only until the editor itself has reported the word committed.
     if (event.nativeEvent.isComposing && !(richOn && richComposed.current)) return;
-    const apple = isApple();
+    // Every shortcut here holds Meta or Control, so a plain key skips the platform lookup.
+    const mod = event.metaKey || event.ctrlKey;
+    const apple = mod && isApple();
     const keys = richOn ? richShortcuts : composerShortcuts;
-    const key = formatting || richOn ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
+    const key = mod && (formatting || richOn) ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
     if (key) {
       event.preventDefault();
       format(key);
       return;
     }
-    if (canExpand && pressed(event, composerShortcuts.expand, apple)) {
+    if (mod && canExpand && pressed(event, composerShortcuts.expand, apple)) {
       event.preventDefault();
       setExpanded(!expanded);
       return;
@@ -1860,7 +1884,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         focusText();
       }}
     >
-      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
+      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
