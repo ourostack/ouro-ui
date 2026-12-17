@@ -74,6 +74,7 @@ function EndSlot({ show, children }: { show: boolean; children: ReactNode }): JS
   if (!mounted) return null;
   return (
     <span
+      data-slot="conversation-list-end-slot"
       // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
       data-open={show ? "" : undefined}
       onTransitionEnd={(event) => {
@@ -86,7 +87,7 @@ function EndSlot({ show, children }: { show: boolean; children: ReactNode }): JS
         (entering ? "data-open:starting:ms-[-0.5rem] data-open:starting:grid-cols-[0fr] data-open:starting:opacity-0" : "")
       }
     >
-      <span className="flex min-w-0 items-center overflow-hidden">{show ? children : held}</span>
+      <span data-slot="conversation-list-end-slot-content" className="flex min-w-0 items-center overflow-hidden">{show ? children : held}</span>
     </span>
   );
 }
