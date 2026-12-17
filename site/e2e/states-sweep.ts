@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { recordMatched } from "./waivers";
 import { instability, settleMotion, wantsRetake } from "./stable-take";
 import { describe, LOOK_SELECTOR, Looks, loaded, motionTick, picture, quiet, routeGuard, routes, settled, stagePaced } from "./looks";
+import { holdPress } from "./press";
 
 // Every control, as each page shows it, is put through hover, keyboard focus and press, in both engines and
 // both themes. Controls are deduped by component, part, variant, size and checked or disabled state, and a
@@ -183,10 +184,9 @@ export function statesSweep(mode: "light" | "dark", chunk: number) {
           await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await record("hover", ":hover");
-          await page.mouse.down();
+          const release = await holdPress(page);
           await record("active", ":active");
-          await page.mouse.move(0, 0);
-          await page.mouse.up();
+          await release();
           await page.keyboard.press("Shift");
           await control.focus();
           await record("focus", ":focus-visible");
