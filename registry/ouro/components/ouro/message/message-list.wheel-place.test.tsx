@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -110,6 +111,41 @@ describe("MessageList wheel marks", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     await act(async () => {});
     expect(guard.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("flushes deferred aria-setsize marks after the wheel rests when an off-band message arrives with no scroll event", async () => {
+    const Row = memo(function Row({ id }: { id: string }) {
+      return (
+        <Message id={id} role="assistant" name="Ana">
+          {`Message ${id}`}
+        </Message>
+      );
+    });
+    const windowed = (ids: string[]) => (
+      <MessageList label="Conversation" style={{ height: 300, width: 360 }}>
+        {ids.map((id) => (
+          <Row key={id} id={id} />
+        ))}
+      </MessageList>
+    );
+    const base = Array.from({ length: 80 }, (_, id) => `w${id}`);
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(windowed(base)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await scrollTo(scroller, 0);
+    await expect.poll(() => scroller.querySelector<HTMLElement>("#w0")?.getAttribute("aria-setsize")).toBe("80");
+    await expect.poll(() => scroller.querySelector("#w60")).toBeNull();
+    const first = scroller.querySelector<HTMLElement>("#w0")!;
+    first.focus();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+    const next = [...base.slice(0, 60), "w60b", ...base.slice(60)];
+    await act(async () => root.render(windowed(next)));
+    expect(first.getAttribute("aria-setsize")).toBe("80");
+    await expect.poll(() => first.getAttribute("aria-setsize")).toBe("81");
   });
 });
 
