@@ -417,8 +417,8 @@ function roundedFrame(box: DOMRect, style: CSSStyleDeclaration, radiusLength: Ra
     const fallback = style.getPropertyValue(`--sq-${["tl", "tr", "br", "bl"][index]}`);
     const squircle = radiusLength(fallback, Math.max(box.width, box.height)) > 0;
     const value = squircle ? [fallback] : splitCornerRadii(style.getPropertyValue(`border-${name}-radius`));
-    const x = radiusLength(value[0] ?? "0px", box.width);
-    const y = radiusLength(value[1] ?? value[0] ?? "0px", box.height);
+    const x = value[0] ? radiusLength(value[0], box.width) : 0;
+    const y = value[0] ? radiusLength(value[1] ?? value[0], box.height) : 0;
     return {
       x,
       y,
