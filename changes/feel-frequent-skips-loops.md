@@ -1,0 +1,1 @@
+- Ouro Feel: the motionFrequent measure leaves out a loop that runs as long as its state does, such as a spinner, as the duration measure already does.
