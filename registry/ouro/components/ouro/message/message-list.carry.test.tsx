@@ -876,6 +876,56 @@ describe("MessageList carry and reach", () => {
     expect(partialCarried()).toBeCloseTo(remaining, 0);
   });
 
+  it("stops following the end as the reader wheels up from the bottom, before the scroll event reports leaving it, so what loads meanwhile does not overwrite the wheel's scroll", async () => {
+    let count = 200;
+    const chat = () => <Chat items={conversation(count).map((item, at) => (at === 0 ? { ...item, tall: 40.25 } : item))} windowing={false} />;
+    const { scroller, rerender } = await render(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(content.style.paddingTop).not.toBe("");
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    // A horizontal wheel (deltaY === 0) is not wheeling up and keeps the list pinned.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, deltaX: 20 }));
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    // A scroll event still reporting the bottom while the wheel turns up unpins (releasing keepWhole's fraction) rather than re-pinning.
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(content.style.paddingTop).toBe("");
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(ROUNDING);
+  });
+
+  it("re-pins when a scroll moves down to the bottom even while a recent upward wheel turn is still active", async () => {
+    let count = 30;
+    const chat = () => <Chat items={conversation(count)} windowing={false} />;
+    const { scroller, rerender } = await render(chat());
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    await scrollTo(scroller, 0);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await scrollTo(scroller, scroller.scrollHeight);
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("forgets a wheel turn up once the list follows its end again, so the scroll that brings reads as the end, and what comes next is followed", async () => {
+    const actions = createRef<MessageListActions>();
+    let count = 200;
+    const chat = () => <Chat items={conversation(count)} actionsRef={actions} windowing={false} />;
+    const { scroller, rerender } = await render(chat());
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    await scrollTo(scroller, 0);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    count += 2;
+    await rerender(chat());
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(ROUNDING);
+  });
+
   it("reads clearJump geometry before marking data-ouro-message-list-jump-guard and skips unchanged marks on repeat scrollend", async () => {
     const items = (first: number, count = 40) => conversation(count).map((item) => ({ ...item, tall: item.id === 0 ? first : 60 }));
     const list = (first: number, count = 40) => (

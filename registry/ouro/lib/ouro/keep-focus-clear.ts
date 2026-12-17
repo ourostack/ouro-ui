@@ -351,7 +351,20 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
-  addEventListener("resize", refresh);
+  // A resize is measured once the page has laid out, in a one-shot observer's first delivery, rather than inside the listener where the reads lay the page out early.
+  let afterLayout: ResizeObserver | undefined;
+  const onResize = () => {
+    if (typeof ResizeObserver === "undefined") return refresh();
+    if (afterLayout) return;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      afterLayout = undefined;
+      refresh();
+    });
+    afterLayout = observer;
+    observer.observe(document.documentElement);
+  };
+  addEventListener("resize", onResize);
   viewport.addEventListener("transitionend", refresh);
   // The edge is read on a frame of its own, so a stack that was not yet at the bottom when focus landed is judged when it is.
   const edgeWatch = new MutationObserver(later);
@@ -374,7 +387,8 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
-      removeEventListener("resize", refresh);
+      removeEventListener("resize", onResize);
+      afterLayout?.disconnect();
       viewport.removeEventListener("transitionend", refresh);
       restorePadding();
       if (place !== "bottom") apply("bottom");
