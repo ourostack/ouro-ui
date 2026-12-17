@@ -653,9 +653,19 @@ const REST_MS = 1500;
 
 /**
  * Waits, up to `REST_MS`, for focus to stay where it is for 3 frames. A popup places its own focus a frame or two after it
- * opens (a filterable menu's search, Base UI's initial focus), so a control in it is focused only once the popup has.
+ * opens (a filterable menu's search, Base UI's initial focus), so a control in it is focused only once the popup has. A
+ * popup playing its exit gives focus back as the exit ends (a lightbox to its thumbnail, whatever has focus by then), so
+ * the wait starts once no popup is leaving, or nothing has moved for 2 frames, up to `REST_MS` as well.
  */
 async function focusRests(): Promise<void> {
+  const leaving = performance.now();
+  for (let idle = 0; idle < 2 && document.querySelector("[data-ending-style]") && performance.now() - leaving < REST_MS;) {
+    if (await settleRunning()) idle = 0;
+    else {
+      await frame();
+      idle++;
+    }
+  }
   const start = performance.now();
   let at = document.activeElement;
   for (let still = 0; still < 3 && performance.now() - start < REST_MS;) {
@@ -1114,8 +1124,9 @@ const calls = {
     }
     // A control the sweep's press just opened the way to is focused once the popup it opened has placed its own focus, as a
     // person's key finds it: a filterable menu's list, focused before its search takes focus, keeps it, but hands focus
-    // back to the search once it has, so no key reaches the list (#6616).
-    if (element && focus && opened) {
+    // back to the search once it has, so no key reaches the list (#6616). One focused while a popup is still playing its
+    // exit is focused once that popup has given focus back, which would take it from the control (#6642).
+    if (element && focus && (opened || document.querySelector("[data-ending-style]"))) {
       await focusRests();
       element = find(target);
     }
