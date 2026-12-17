@@ -1,5 +1,5 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
-export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, Report };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
+export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -13,6 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
+import { collectAccessibleNames, judgeAccessibleNames } from "./accessible-name-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
@@ -28,6 +29,7 @@ import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
 import { findOffThemeIssues } from "./token-check.ts";
 import { findDecisionIssues, type Decision } from "./decision-check.ts";
+import { findHardCornerIssues } from "./rounded-check.ts";
 import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
@@ -162,6 +164,8 @@ interface Report {
 
 interface CheckResult extends Report {
   gated: Finding[];
+  /** Set when the runner was too starved to judge a measurement; the command fails as an infrastructure error, not a finding. */
+  unjudged?: string;
 }
 
 interface Budgets {
@@ -200,6 +204,9 @@ interface Gate {
   skipPaint?: Record<string, string>;
   // The host window's corner radius, in CSS pixels, when its edge lies outside the page.
   windowRadius?: number;
+  // "rounded": the app's theme draws rounded corners, so hard-corner holds its controls, popups and raised surfaces to
+  // them. Left out, as a theme with square corners leaves it, the rule doesn't run.
+  corners?: "rounded";
   // The host window's bounds in viewport CSS pixels, when its edges differ from the viewport.
   windowBounds?: CornerOptions["windowBounds"];
   // How far the host window extends beyond the viewport at every size, in CSS pixels.
@@ -256,6 +263,8 @@ interface CheckOptions {
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
+  /** A healthy runner's time for the calibration work, and how many times over it a runner may read before it is starved. */
+  calibration?: { baselineMs: number; factor: number };
 }
 
 interface MergeOptions {
@@ -294,6 +303,7 @@ const LABELS: Record<string, string> = {
   "stretched-image": "stretched picture",
   "image-fade": "picture fades",
   axe: "accessibility (axe)",
+  "accessible-name": "accessible name",
   "broken-image": "broken picture",
   "http-error": "page did not load",
   "not-ready": "page not ready",
@@ -306,6 +316,7 @@ const LABELS: Record<string, string> = {
   "nested-frame": "frame in a frame",
   "corners-nest": "corners do not nest",
   "squircle-paint": "paint outside a squircle",
+  "hard-corner": "hard corner in a rounded theme",
   "doubled-line": "line drawn twice",
   "cut-off-edge": "content cut off mid-surface",
   "pane-edge": "pane edge without a surface step",
@@ -347,6 +358,7 @@ const LABELS: Record<string, string> = {
   "off-theme": "off the theme",
   "off-scale": "spacing off the scale",
   "hero-dark-art": "hero without night art",
+  "theme-tree": "tree changes with the theme",
   "disabled-no-reason": "disabled, no reason",
   decision: "decision no longer holds",
   "pointer-not-control": "pointer on no control",
@@ -375,6 +387,9 @@ const LABELS: Record<string, string> = {
 const RULES = Object.keys(LABELS);
 // The exit codes every Ouro tool shares (the Ouro AX kit's table: 0 ok, 1 error, 2 usage), and this tool's own 3. A
 // copy rather than an import: the kit installs where the app keeps its lib, and this file runs from scripts/ouro/check.
+// The calibration: a fixed loop, timed in a blank tab. Healthy runners take a few ms.
+const CALIBRATION = "(() => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e6; i++) x += Math.sqrt(i); return x < 0 ? 0 : performance.now() - t; })()";
+const RUNNER_CALIBRATION = { baselineMs: 15, factor: 6 };
 const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 // What usually causes a finding, for the person who fixes it.
 const HINTS: Record<string, string> = {
@@ -386,6 +401,7 @@ const HINTS: Record<string, string> = {
   "nested-frame": "drop the inner border and use a step between theme surface tokens; for mismatched corners, make the inner radius the outer one less the inset",
   "corners-nest": "make each inner corner a squircle with the outer radius less its inset",
   "squircle-paint": "clip every painted layer to the squircle's corner curve",
+  "hard-corner": "round it on the theme's radius steps (rounded-ouro-*), and give the theme a --radius whose steps draw rounded corners",
   "doubled-line": "keep one line: drop the inner divider where a frame or another divider already separates, or give the two room apart",
   "cut-off-edge": "separate the scroll surface from what surrounds it with a step between theme surface tokens",
   "pane-edge": "remove the dividing line and give the panes different theme surface tokens",
@@ -414,6 +430,7 @@ const HINTS: Record<string, string> = {
   "label-clip": "size the box to its text, or reveal the text on the same transition, so the label is never cut off while the box moves",
   "dropped-frames": "keep a press's handler to a few milliseconds: defer work with startTransition or after the transition, and don't read layout in a loop",
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
+  "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
@@ -428,6 +445,7 @@ const HINTS: Record<string, string> = {
   "off-theme": "take the value from the token the finding names (its var() or its Tailwind class), so a theme change reaches it",
   "off-scale": "take the spacing from the step the finding names (its Tailwind class, or a layout component's gap)",
   "hero-dark-art": "pass picture={{ light, dark }}, the same scene by day and at night",
+  "theme-tree": "pair it with a twin of the same name for the other scheme, or aria-hidden, and keep the order the same in every scheme",
   decision: "restore what the decision names, or, if the person decided otherwise, change the decision in ouro-check.json to say so",
   "disabled-no-reason": "say why beside it and tie the words to it with aria-describedby, or give it a title",
   "pointer-not-control": "make it a Button or a Link if pressing it does something, or take cursor: pointer off it",
@@ -496,7 +514,7 @@ const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
-const PAINT_SLICE = 250;
+const PAINT_SLICE = 1000;
 // How many paint scans run at once in a shard, across its pages and their slices: each is screenshot-bound CPU work in a browser, so more than the machine has cores only makes every one of them slower.
 export const turnsOf = (slots: number) => {
   let free = Math.max(1, slots);
@@ -516,16 +534,16 @@ export const turnsOf = (slots: number) => {
 /**
  * Deals units of work to `n` shards by weight, heavier units going first to the shard with the lighter load. Ties go to
  * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
- * A unit without a weight weighs the median of the known ones.
+ * A unit without a weight weighs the median of the known ones; a unit's own `weight` scales its page's weight.
  */
-export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
+export const dealUnits = (units: Array<{ page: string; weight?: number }>, weights: Record<string, number>, n: number): number[] => {
   const known = Object.values(weights).sort((a, b) => a - b);
   const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
-  const weigh = (page: string) => weights[page] ?? median;
+  const weigh = (unit: { page: string; weight?: number }) => (weights[unit.page] ?? median) * (unit.weight ?? 1);
   const load = Array.from({ length: n }, () => 0);
   const dealt = Array.from({ length: units.length }, () => 0);
   units
-    .map((unit, i) => ({ i, w: weigh(unit.page) }))
+    .map((unit, i) => ({ i, w: weigh(unit) }))
     .sort((a, b) => b.w - a.w || a.i - b.i)
     .forEach(({ i, w }) => {
       const to = load.indexOf(Math.min(...load));
@@ -591,6 +609,77 @@ interface FreezeCdp {
   off(event: string, listener: (payload: unknown) => void): void;
   detach(): Promise<unknown>;
 }
+
+/** A page-level CDP session (Chromium only), reused across one painted-corner slice's clip captures. */
+interface PaintCdp {
+  send(
+    method: "Page.captureScreenshot",
+    params: {
+      format: "png";
+      clip: { x: number; y: number; width: number; height: number; scale: number };
+      captureBeyondViewport: false;
+      optimizeForSpeed: true;
+    },
+  ): Promise<{ data: string }>;
+  detach(): Promise<unknown>;
+}
+
+/** Captures one viewport clip as a base64 PNG through a persistent CDP session, failing after `timeoutMs`. */
+async function cdpPaintCapture(cdp: PaintCdp, clip: PaintClip, timeoutMs = PAINT_CAPTURE_MS): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timeout ${timeoutMs}ms exceeded`)), timeoutMs);
+  });
+  try {
+    const { data } = await Promise.race([
+      cdp.send("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: clip.pageX ?? clip.x, y: clip.pageY ?? clip.y, width: clip.width, height: clip.height, scale: 1 },
+        captureBeyondViewport: false,
+        optimizeForSpeed: true,
+      }),
+      timeout,
+    ]);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Freezes running animations for one Chromium paint slice (finishing finite ones, cancelling infinite ones and
+// resuming them afterwards), once per slice instead of on every screenshot as Playwright's animations option does.
+const PAUSE_PAINT_ANIMATIONS = `(() => {
+  const roots = [];
+  const collect = (root) => {
+    roots.push(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    do { if (walker.currentNode instanceof Element && walker.currentNode.shadowRoot) collect(walker.currentNode.shadowRoot); } while (walker.nextNode());
+  };
+  collect(document);
+  const resume = new Set();
+  const stop = (a) => {
+    if (!a.effect || a.playbackRate === 0 || a.timeline !== document.timeline || resume.has(a)) return;
+    if (Number.isFinite(a.effect.getComputedTiming().endTime)) { try { a.finish(); } catch {} }
+    else { try { a.cancel(); resume.add(a); } catch {} }
+  };
+  const cleanups = [];
+  for (const root of roots) {
+    const freeze = () => { for (const a of root.getAnimations()) stop(a); };
+    freeze();
+    root.addEventListener("transitionrun", freeze);
+    root.addEventListener("animationstart", freeze);
+    cleanups.push(() => {
+      root.removeEventListener("transitionrun", freeze);
+      root.removeEventListener("animationstart", freeze);
+    });
+  }
+  window.__ouroResumePaintAnimations = () => {
+    for (const undo of cleanups) undo();
+    for (const a of resume) { try { a.play(); } catch {} }
+    delete window.__ouroResumePaintAnimations;
+  };
+})()`;
+const RESUME_PAINT_ANIMATIONS = `window.__ouroResumePaintAnimations?.()`;
 
 interface ProcessSample {
   type: string;
@@ -718,10 +807,11 @@ const setMark = (key: string, where: string) => {
 };
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
-// browser refuses.
+// browser refuses. A bad selector is the config's mistake, not one page's, so it stops the run rather than naming a page.
+class ConfigError extends Error {}
 const anyListed = (press: string[], all: boolean) => `document.querySelector(${JSON.stringify([...press, "[data-ouro-check-press]", ...(all ? [AUTO_PRESS] : [])].join(", "))}) !== null`;
 const refused = (problem: Error): never => {
-  throw new Error(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
+  throw new ConfigError(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
 };
 // The 75th percentile of some numbers, 0 for none.
 const p75 = (samples: number[]) => [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * 0.75) - 1] ?? 0;
@@ -754,21 +844,47 @@ const fileName = (text: string) => {
 };
 const caption = (f: Finding) =>
   `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
-/** The animations still running on the page, as a sentence for an error. */
+/**
+ * The time-driven animations still running on the page, as a sentence for an error. Scroll-driven animations stay in
+ * `"running"` at rest and are left out.
+ *
+ * @claim "Scroll-driven animations stay in" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > UNSETTLED and PAUSE_PAINT_ANIMATIONS ignore CSS scroll-driven animations while handling time-driven ones)
+ */
 export const UNSETTLED = `(() => {
-  const running = document.getAnimations().filter((a) => a.playState !== "finished");
+  const running = document.getAnimations().filter((a) => a.playState !== "finished" && a.timeline === document.timeline);
   const name = (a) => (a.transitionProperty ?? a.animationName ?? "animation") + " on " + (a.effect?.pseudoElement ?? (a.effect?.target?.tagName?.toLowerCase() ?? "?") + (a.effect?.target?.className ? "." + String(a.effect.target.className).split(" ")[0] : ""));
   return running.length + " running: " + running.slice(0, 5).map(name).join(", ");
 })()`;
 
-/** Photographs the page; a capture that times out names the animations still running. */
-export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
+const diagnosing = new WeakSet<object>();
+const compositorFrozen = new WeakSet<object>();
+const stepOf = new WeakMap<object, (step: string) => void>();
+
+/** Photographs the page; a capture that times out names the animations still running and, with `browser`, its freeze diagnosis on the first line. */
+export async function snap(
+  page: Page,
+  options: Parameters<Page["screenshot"]>[0],
+  browser?: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
+): Promise<Buffer> {
+  stepOf.get(page)?.("taking a screenshot");
   try {
     return await page.screenshot(options);
   } catch (error) {
     if ((error as Error).name !== "TimeoutError") throw error;
-    const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
-    (error as Error).message += `. The page had ${running}.`;
+    diagnosing.add(page);
+    try {
+      const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
+      const rawDiagnosis = browser ? await diagnoseFreeze(page, browser) : "";
+      if (rawDiagnosis.startsWith("eval=no-frame")) compositorFrozen.add(error as object);
+      const diagnosis = rawDiagnosis ? ` (${rawDiagnosis}, ${memoryFree()})` : "";
+      const message = (error as Error).message;
+      const nl = message.indexOf("\n");
+      const head = (nl < 0 ? message : message.slice(0, nl)).replace(/\.$/, "");
+      const tail = nl < 0 ? "" : message.slice(nl);
+      (error as Error).message = `${head}. The page had ${running}${diagnosis}.${tail}`;
+    } finally {
+      diagnosing.delete(page);
+    }
     throw error;
   }
 }
@@ -777,7 +893,7 @@ const raw = (file: string) => file.replace(/\.png$/, "-raw.png");
 // the box it took. Never a full-page shot: its size is the root scroller's, which a clipped overflow, a scroll lock or
 // an app shell's own scroller makes smaller than the page, and a box outside it fails. An element above or left of the
 // page, or a fix that made the page smaller, gives the nearest part of the screen instead.
-async function shoot(page: Page, path: string, box: Box): Promise<Box> {
+async function shoot(page: Page, path: string, box: Box, browser?: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<Box> {
   // The element in the middle of the screen, clear of a bar fixed to its top or side, and at once: a page that scrolls
   // smoothly would still be on its way.
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -785,7 +901,7 @@ async function shoot(page: Page, path: string, box: Box): Promise<Box> {
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
-  await snap(page, { path, clip, scale: "css" });
+  await snap(page, { path, clip, scale: "css" }, browser);
   return { x: clip.x + at.sx, y: clip.y + at.sy, width: clip.width, height: clip.height };
 }
 
@@ -978,11 +1094,12 @@ function listenForRuntime(page: Page, url: string): () => PageIssue[] {
   return () => [...found.values()];
 }
 
-// Lets the page's finite animations run to their end, for up to 2 s, so no rule judges it part way through one: a toast
-// fading in would read as low contrast, and a panel sliding in as out of place.
+// Lets the page's running finite time animations run to their end, for up to 2 s, so no rule judges it part way
+// through one: a toast fading in would read as low contrast, and a panel sliding in as out of place. Scroll-driven
+// and paused animations do not advance with time, so waiting on them would always burn the full cap.
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
-    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
+    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.playState === "running" && a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
   );
 }
 
@@ -1004,7 +1121,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1020,8 +1137,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   while (gcd(stride, n) !== 1) stride++;
   // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
   const diagonal = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
+  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // With measured page times, the triples are dealt by weight instead (every shard computes the same deal).
-  const triples = list.flatMap((t, p) => sizes.flatMap((_, s) => themes.map((_, h) => ({ page: t.page, p, s, h }))));
+  // The inpAt visit also runs press, transit, walk, off-theme and fragment-focus (~5x the other visits), so
+  // weighing it higher keeps an even shard count from putting every light visit on odd shards and every dark one on even.
+  const triples = list.flatMap((t, p) =>
+    sizes.flatMap(([w, h], s) =>
+      themes.map((theme, hIdx) => ({ page: t.page, p, s, h: hIdx, weight: inpAt === `${w}x${h} ${theme}` ? 5 : 1 })),
+    ),
+  );
   const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
   const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
@@ -1053,9 +1178,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const pictured = new Set<string>();
   const allowed = new Set<string>();
   const closeUps = new Map(list.map((t) => [t, 0]));
-  const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
-  const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
   const panelsAt = `${narrowest![0]}x${narrowest![1]} ${themes[0]}`;
@@ -1097,6 +1220,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     return opened;
   };
+  const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
@@ -1105,12 +1229,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
-    pictured.add(key);
-    closeUps.set(target, closeUps.get(target)! + 1);
+    const next = closeUps.get(target)! + 1;
+    closeUps.set(target, next);
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
-    f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
-    f.box = await shoot(page, join(out, raw(f.closeUp)), box);
+    const file = `findings/${target.name}-${next}.png`;
+    f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
+    f.closeUp = file;
+    pictured.add(key);
     await page.evaluate(outline, { ref, on: false });
   };
   // inp: presses each listed control in turn, a few times, and Escape after each press, to close what it opened. A
@@ -1237,7 +1363,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const { corners, clip } = await page.evaluate(shownCorners, media.ref);
       // The rule needs two corners on the screen; a media scrolled out of view in a strip of its own shows none.
       if (corners.length < 2) continue;
-      const shot = await snap(page, { clip, scale: "css" });
+      const shot = await snap(page, { clip, scale: "css" }, cdpBrowser);
       readings.push({ ref: media.ref, element: media.element, radius: media.radius, behind: media.behind, own: media.own, corners, shot: `data:image/png;base64,${shot.toString("base64")}` });
     }
     return readings;
@@ -1247,6 +1373,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // budget, or every run forces more than MAX_FORCED layouts or shifts the page more than MAX_STEP_SHIFT, so one slow
   // run on a busy machine does not make a finding. A step whose target a run cannot reach (even after WALK_WAIT_MS) is
   // not judged at all, rather than judged on fewer runs.
+  // A fixed amount of work in a blank tab, timed: a runner starved of CPU for the shard reads far over its baseline, and
+  // then a slow page is the runner's doing, so what it measured is not judged.
+  let slowedBy: string | null = null;
+  const runnerSlowness = async (): Promise<string | null> => {
+    const context = await browser.newContext();
+    try {
+      const tab = await context.newPage();
+      const ms = (await tab.evaluate(CALIBRATION)) as number;
+      return ms > calibration.baselineMs * calibration.factor ? `runner slow (calibration ${Math.round(ms)} ms vs baseline ${calibration.baselineMs} ms)` : null;
+    } finally {
+      await context.close();
+    }
+  };
   const aim = async (page: Page, ref: string): Promise<{ x: number; y: number } | null> => {
     try {
       const handle = await page.waitForFunction(pressPoint, { ref, never: "[data-ouro-check-never-walk]" }, { timeout: WALK_WAIT_MS, polling: 100 });
@@ -1257,22 +1396,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       return null;
     }
   };
-  // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
-  // the page loads, not again under each popup the runner opens.
-  const panelsSeen = new Set<string>();
-  const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
+  // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
+  const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
+  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
     let found = 0;
-    for (const issue of await page.evaluate(findPanelIssues, {})) {
+    const panelIssues = [...judgeAccessibleNames(await page.evaluate(collectAccessibleNames))];
+    for (const rule of panelRules) panelIssues.push(...(await page.evaluate(rule, {})));
+    for (const issue of panelIssues) {
       const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
       if (panelsSeen.has(key)) continue;
       panelsSeen.add(key);
       found++;
-      await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+      await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
     return found;
   };
   // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
     let found = 0;
     for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
       await page.mouse.move(0, 0);
@@ -1280,13 +1420,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
       await page.waitForTimeout(400);
-      found += await judgePanels(page, target, step.element, width, height, theme);
+      found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>, panelsSeen: Set<string>) => {
     let found = 0;
     const jumped = new Set<string>();
     // At rest first, before anything is hovered or opened.
@@ -1297,6 +1437,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     const settle = () => page.waitForTimeout(400);
     for (const step of await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })) {
+      const take = async (again: boolean): Promise<MotionReading[]> => {
       const runs: MotionReading[] = [];
       for (let n = 0; n < WALK_RUNS; n++) {
         // Away from everything, and two frames for the page to settle back, so each run starts from rest and aims at the
@@ -1317,13 +1458,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             await settle();
             // One finding a step: the same jump in each run is the same finding.
             for (const issue of await page.evaluate(findPopupJumps)) {
-              if (n > 0 || jumped.has(step.ref)) continue;
+              if (n > 0 || again || jumped.has(step.ref)) continue;
               jumped.add(step.ref);
               found++;
               await record(page, target, issue, width, height, theme);
             }
             // The panel rules on what it opened, once a step.
-            if (n === 0) found += await judgePanels(page, target, step.element, width, height, theme);
+            if (n === 0 && !again) found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
             await page.keyboard.press("Escape");
           } else if (step.kind === "pan") {
             await page.mouse.move(point.x, point.y);
@@ -1338,8 +1479,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           return page.evaluate(readMotion);
         }));
       }
+      return runs;
+      };
+      let runs = await take(false);
       if (runs.length < WALK_RUNS) continue;
-      const frame = [...runs.map((r) => r.longestFrameMs)].sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
+      const medianOf = (readings: MotionReading[]) => [...readings.map((r) => r.longestFrameMs)].sort((a, b) => a - b)[Math.floor(readings.length / 2)]!;
+      // An over-budget step is measured once more, but only on a runner the calibration finds healthy: on a starved one
+      // the reading says nothing about the page, so the step is left unjudged and the check fails as unjudged.
+      if (medianOf(runs) > budgets.jank) {
+        const slowness = await runnerSlowness();
+        if (slowness) {
+          slowedBy = slowness;
+          continue;
+        }
+        const again = await take(true);
+        if (again.length === WALK_RUNS) runs = again;
+      }
+      const frame = medianOf(runs);
       const forced = Math.min(...runs.map((r) => r.forcedLayouts));
       const shift = Math.min(...runs.map((r) => r.shift));
       const over = [
@@ -1401,6 +1557,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
+    // The panel rules on the panels open now, each finding once a visit: a panel open at rest is judged as
+    // the page loads, not again under each popup the runner opens.
+    const panelsSeen = new Set<string>();
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
@@ -1418,7 +1577,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation and corner
       // checks (18), plus the ones that run only sometimes.
-      rulesRun = 18 + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      rulesRun = 18 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1454,27 +1613,44 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
+      // One capture callback per tab: a persistent CDP Page.captureScreenshot session with fast PNG encoding on
+      // Chromium (animations paused once per slice), and Playwright's screenshot on WebKit.
+      const captureOf = new WeakMap<Page, (clip: PaintClip) => Promise<string>>();
+      const bindPaint = (tab: Page) =>
+        tab.exposeBinding("__ouroPaintCapture", ({ page: current }, clip: PaintClip) => captureOf.get(current)!(clip));
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean) => {
+      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean): Promise<PageIssue[]> => {
+        let cdp: PaintCdp | undefined;
+        let result: PageIssue[];
         try {
           await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
-          // The page itself already has the capture, from the count.
-          if (!inPlace)
-            await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-              (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+          if (engine === "chromium") {
+            cdp = (await tab.context().newCDPSession(tab)) as unknown as PaintCdp;
+            const session = cdp;
+            await tab.evaluate(PAUSE_PAINT_ANIMATIONS);
+            captureOf.set(tab, (clip) => cdpPaintCapture(session, clip));
+          } else {
+            captureOf.set(tab, async (clip) =>
+              (await tab.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
             );
-          return await tab.evaluate(findSquirclePaint, slice);
+          }
+          // The page itself already has the binding, from the count.
+          if (!inPlace) await bindPaint(tab);
+          result = await tab.evaluate(findSquirclePaint, slice);
         } catch (error) {
           // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
           const reason = (error as Error).message.split("\n")[0]!;
-          return [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }] as PageIssue[];
+          result = [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }];
         }
+        if (cdp) {
+          await race(tab.evaluate(RESUME_PAINT_ANIMATIONS), 1000, undefined);
+          await race(cdp.detach(), 1000, undefined);
+        }
+        return result;
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
-        // The count runs in this page, which needs the host's capture like a scan's tab does.
-        await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-          (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-        );
+        // The count runs in this page, which needs the host's capture binding like a scan's tab does.
+        await bindPaint(page);
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         const scanStart = Date.now();
@@ -1494,7 +1670,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }, inPlace), () => ticksOf(key), frozenAfter));
               if (found instanceof RendererFroze) {
                 const where = paintMarks.get(key) as string;
-                const diagnosis = await diagnoseFreeze(tab, browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> });
+                const diagnosis = await diagnoseFreeze(tab, cdpBrowser);
                 if (inPlace) {
                   // The page's own renderer is frozen: the rest of its checks run on a fresh load of it.
                   const frozen = page;
@@ -1523,6 +1699,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
         }));
       }
+      // The paint scan scrolls the page in place; return every scroller to its start so text and layout rules judge the top.
+      await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -1535,7 +1713,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
-      for (const issue of await page.evaluate(findPanelIssues, { clip: false })) {
+      // hard-corner and accessible-name join the panel rules, so a popup the walk opens is judged too.
+      for (const issue of [
+        ...(await page.evaluate(findPanelIssues, { clip: false })),
+        ...judgeAccessibleNames(await page.evaluate(collectAccessibleNames)),
+        ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : []),
+      ]) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
@@ -1570,7 +1753,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
     await page.evaluate("window.scrollTo(0, 0)");
-    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
+    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
     let pressed = 0;
@@ -1589,13 +1772,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
+    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme, panelsSeen);
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
-      const tab = await own.newPage();
-      await reach(tab, target);
-      walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
-      await own.close();
+      try {
+        const tab = await own.newPage();
+        await reach(tab, target);
+        walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)), panelsSeen);
+      } finally {
+        await own.close();
+      }
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
@@ -1611,17 +1797,53 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       }
     }
+    // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
+    // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
+    // light-before-dark comparisons (dark-art) stay deterministic and race-free.
+    type Step = { settled: boolean; promise: Promise<void> };
+    const tasks: { width: number; height: number; theme: string; target: Target; after: Step | undefined; finish: () => void }[] = [];
+    const lastForTarget = new Map<Target, Step>();
     for (const [s, [width, height]] of sizes.entries()) {
       for (const [t, theme] of themes.entries()) {
-        const active = list.filter((_, p) => unit(s, t, p));
-        if (!active.length) continue;
-        const queue = [...active];
-        // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
-        // banner) reaches no other and no state starts from another's.
-        await Promise.all(
-          Array.from({ length: Math.min(TABS, active.length) }, async () => {
-            for (let target = queue.shift(); target; target = queue.shift()) {
-              log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
+        for (const [p, target] of list.entries()) {
+          if (!unit(s, t, p)) continue;
+          let resolve!: () => void;
+          const step: Step = { settled: false, promise: new Promise<void>((done) => { resolve = done; }) };
+          tasks.push({
+            width,
+            height,
+            theme,
+            target,
+            after: lastForTarget.get(target),
+            finish: () => {
+              step.settled = true;
+              resolve();
+            },
+          });
+          lastForTarget.set(target, step);
+        }
+      }
+    }
+    const queue = [...tasks];
+    const nextTask = () => {
+      const ready = queue.findIndex((task) => !task.after || task.after.settled);
+      return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
+    };
+    // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
+    // banner) reaches no other and no state starts from another's.
+    await Promise.all(
+      Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
+        for (let next = nextTask(); next; next = nextTask()) {
+          const { width, height, theme, target, after, finish } = next;
+          try {
+            if (after) await after.promise;
+            log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
+            const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
+            // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
+            // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
+            // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
+            for (let attempt = 1; ; attempt++) {
+              const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
@@ -1629,32 +1851,66 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
                 const tab = await context.newPage();
-                // What the page was last asked to do, so a page that hangs is named with the rule it hung in.
+                // What the page was last asked to do, so a page that hangs or throws is named with its step.
                 let doing = "opening the page";
+                stepOf.set(tab, (step) => {
+                  doing = step;
+                });
                 const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
                 (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                  doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
                   return evaluate(fn, arg);
                 };
                 const work = checkPage(tab, target, width, height, theme, clock);
                 void Promise.allSettled([work]);
-                if ((await Promise.race([work, deadline])) === hung) {
+                // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
+                // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
+                let stopped: string | undefined;
+                let froze = false;
+                const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+                  if (problem instanceof ConfigError) throw problem;
+                  froze = compositorFrozen.has(problem as object);
+                  stopped = (problem as Error).message.split("\n")[0];
+                  return hung;
+                });
+                if (froze && attempt === 1) {
+                  for (let i = findings.length - 1; i >= 0; i--) {
+                    const f = findings[i]!;
+                    if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
+                      findings.splice(i, 1);
+                      if (f.closeUp) pictured.delete(keyOf(f));
+                    }
+                  }
+                  closeUps.set(target, prevCloseUps);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
+                  continue;
+                }
+                const slowness = outcome === hung ? await runnerSlowness() : null;
+                if (slowness) {
+                  slowedBy = slowness;
+                  log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
+                } else if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                  const detail = stopped
+                    ? `stopped in ${doing}: ${stopped}`
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }
+                break;
               } finally {
                 clearTimeout(timer);
                 // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
                 await Promise.allSettled([context.close()]);
               }
             }
-          }),
-        );
-      }
-    }
+          } finally {
+            finish();
+          }
+        }
+      }),
+    );
 
     inSweepOrder(findings, sizes, themes, list);
     inSweepOrder(report.shots, sizes, themes, list);
@@ -1678,7 +1934,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const context = await contextFor(f.width, f.height, f.theme);
       const page = await context.newPage();
       await reach(page, target);
-      await shoot(page, join(out, candidate.after), f.box);
+      await shoot(page, join(out, candidate.after), f.box, cdpBrowser);
       await context.close();
       candidates.push(candidate);
     }
@@ -1689,7 +1945,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   }
   report.scanned = coverageOf(report.shots, report.pages.length, sizes.length, themes.length);
   await write(out, report);
-  return { ...report, gated: findings.filter((f) => f.gated) };
+  return { ...report, gated: findings.filter((f) => f.gated), ...(slowedBy ? { unjudged: slowedBy } : {}) };
 }
 
 // The composites: a captioned close-up per pictured finding, a captioned before and after per fixed finding, and a
@@ -2116,10 +2372,14 @@ interface Env {
 // Playwright's words for a browser it has not downloaded yet.
 const NOT_DOWNLOADED = /Executable doesn't exist/;
 
+// Chromium flags that stop macOS popping a "Chromium Safe Storage" Keychain dialog during unattended runs.
+const CHROMIUM_KEYCHAIN_ARGS = ["--use-mock-keychain", "--password-store=basic"] as const;
+
 // Chromium for the sweep. On a first run Playwright has none yet, so it is downloaded once and the check goes on,
 // rather than stopping and costing the person (or agent) a turn to run the download themselves.
 async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
-  const options = { headless: true, ...(executablePath ? { executablePath } : {}) };
+  const args = chromium.name?.() === "webkit" ? undefined : [...CHROMIUM_KEYCHAIN_ARGS];
+  const options = { headless: true, ...(args ? { args } : {}), ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
   } catch (problem) {
@@ -2173,11 +2433,12 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets, corners }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
   if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true; omit it now that corner checks run by default.';
+  if (corners !== undefined && corners !== "rounded") return '"corners" takes "rounded", for a theme that draws rounded corners; leave it out for one with square corners.';
   if (skipPaint !== undefined && !(typeof skipPaint === "object" && skipPaint !== null && !Array.isArray(skipPaint) &&
     Object.values(skipPaint).every((reason) => typeof reason === "string" && reason.trim() !== "")))
     return '"skipPaint" takes pages, each with the reason its painted-corner scan is skipped, such as {"/docs/guardrails/": "its hundreds of squircles take minutes to scan"}.';
@@ -2249,7 +2510,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
   // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
-  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", ...CHROMIUM_KEYCHAIN_ARGS];
   const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
   const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
@@ -2296,6 +2557,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         chromium,
         engine: args.engine,
         ...executable,
+        ...(env.OURO_CHECK_RUNNER_BASELINE_MS ? { calibration: { baselineMs: Number(env.OURO_CHECK_RUNNER_BASELINE_MS), factor: RUNNER_CALIBRATION.factor } } : {}),
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
@@ -2304,6 +2566,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         throw refusal("no-pages", "check", `No pages to check in ${args.targets.join(", ")}${args.pages === undefined ? "" : ` matching ${args.pages}`}`, null);
     }
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, summary(result));
+    if (result.unjudged) throw new AxError({ code: "unjudged", exit: EXIT.error, thing: "check", problem: `unjudged: ${result.unjudged}`, fix: "run the check again on a runner that is not starved" });
     const lines: string[] = [];
     if (args.handoff) {
       await writeFile(join(out, "handoff.md"), handoff(result, config.usability));

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { html, judge, markdown } from "../feel/report.ts";
 import { feelProbeScript } from "./registry.mts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const probe = feelProbeScript(fileURLToPath(new globalThis.URL("..", import.meta.url)));
 const sheet = `<style>
@@ -29,7 +30,7 @@ test("Ouro Feel chrome details survive judging and all report formats with their
 
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   test(`Ouro Feel chrome fixtures in ${engine}: budget, sliced content and a clean pane`, async () => {
-    const browser = await browserType.launch();
+    const browser = await launchBrowser(browserType);
     async function measure(markup, prepare) {
       const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
       try {
@@ -50,7 +51,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
       const budget = await measure(`<div id="pane"><header id="chrome" style="height:101px">Meeting</header>${rows}</div>`);
       assert.equal(budget.measures.chromeBudgetOver, 1);
       assert.equal(budget.measures.chromeOcclusion, 0, "flow reserves space for the header");
-      for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
+      for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence", "opaqueScrollShelf", "ghostAvatarGutter", "floatingPlaneTangent"]) {
         assert.equal(typeof budget.measures[name], "number", `${name} remains registered alongside reading-pane measures`);
         assert.ok(Array.isArray(budget.evidence[name]));
       }
@@ -250,6 +251,96 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         <button style="position:absolute;top:20px;left:0;height:100px;z-index:3">Toolbar</button></header>${rows}</div>`);
       assert.equal(extended.measures.chromeBudgetOver, 1, "chrome extending past a parent spends its own interval");
       assert.ok(extended.measures.chromeOcclusion > 0);
+
+      const opaqueShelf = await measure(`<div style="display:flex;flex-direction:column;width:300px;height:400px;background:white">
+        <div style="height:48px;flex:0 0 auto;background:white"><button>Sidebar</button></div>
+        <div id="pane" style="flex:1;min-height:0;height:auto;background:white">${rows}</div>
+      </div>`);
+      assert.equal(opaqueShelf.measures.opaqueScrollShelf, 1, "an opaque same-color shelf with no separator above a scrollport fails");
+      assert.equal(opaqueShelf.evidence.opaqueScrollShelf[0].measurements.opaqueShelf, 1);
+
+      const pushedPills = await measure(`<div style="display:flex;flex-direction:column;width:300px;height:400px;background:white">
+        <div style="height:48px;flex:0 0 auto;background:white"><button>Sidebar</button></div>
+        <div style="position:relative;flex:1;min-height:0">
+          <header style="position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;padding:12px;z-index:2">
+            <div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Room</div>
+          </header>
+          <div id="pane" style="height:100%;background:white">${rows}</div>
+        </div>
+      </div>`);
+      assert.equal(pushedPills.measures.opaqueScrollShelf, 1, "a shelf pushing floating glass pills down merges both signatures into one finding");
+      assert.equal(pushedPills.evidence.opaqueScrollShelf[0].measurements.opaqueShelf, 1);
+      assert.equal(pushedPills.evidence.opaqueScrollShelf[0].measurements.pushedFloatingPills, 1);
+
+      const borderedShelf = await measure(`<div style="display:flex;flex-direction:column;width:300px;height:400px;background:white">
+        <div style="height:48px;flex:0 0 auto;background:white;border-bottom:1px solid #d4d4d8"><button>Toolbar</button></div>
+        <div id="pane" style="flex:1;min-height:0;height:auto;background:white">${rows}</div>
+      </div>`);
+      assert.equal(borderedShelf.measures.opaqueScrollShelf, 0, "a bordered toolbar above a scrollport passes");
+
+      const floatingOverPane = await measure(`<div style="position:relative;width:300px;height:400px;background:white">
+        <header style="position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;padding:12px;z-index:2">
+          <div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Room</div>
+        </header>
+        <div id="pane" style="height:100%;background:white">${rows}</div>
+      </div>`);
+      assert.equal(floatingOverPane.measures.opaqueScrollShelf, 0, "floating glass pills directly over a full-bleed scrollport pass");
+
+      const ghostGutter = await measure(`<div data-ouro="message-list" style="width:360px;height:300px">
+        <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+          <div data-ouro-message-list-content="" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+            <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;gap:8px;height:auto">
+              <span data-ouro-message-gutter="" style="display:flex;width:32px;flex-shrink:0"></span>
+              <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+            </article>
+            <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+              <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+            </article>
+          </div>
+        </div>
+      </div>`);
+      assert.equal(ghostGutter.measures.ghostAvatarGutter, 1, "an empty avatar gutter in an avatarless list fails");
+      assert.equal(ghostGutter.evidence.ghostAvatarGutter[0].measurements.asymmetryPx, 40);
+
+      const tangentComposer = await measure(`<div style="position:relative;width:360px;height:300px">
+        <div data-ouro="message-list" style="height:100%">
+          <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+            <div data-ouro-message-list-content="" style="padding:16px 16px 88px;display:flex;flex-direction:column;gap:12px">
+              <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+              </article>
+              <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div style="position:absolute;left:16px;right:16px;bottom:12px">
+          <div data-ouro-composer-frame="" style="height:44px;border:1px solid #ccc;border-radius:16px;background:white"></div>
+        </div>
+      </div>`);
+      assert.equal(tangentComposer.measures.floatingPlaneTangent, 1, "a floating composer flush with painted bubbles fails");
+      assert.equal(tangentComposer.evidence.floatingPlaneTangent[0].measurements.tangentOrWider, 1);
+
+      const insetComposer = await measure(`<div style="position:relative;width:360px;height:300px">
+        <div data-ouro="message-list" style="height:100%">
+          <div id="pane" data-ouro-message-list-scroller="" style="width:100%;height:100%">
+            <div data-ouro-message-list-content="" style="padding:16px 16px 88px;display:flex;flex-direction:column;gap:12px">
+              <article class="row" data-ouro="message" data-role="assistant" data-variant="chat" style="display:flex;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#eee">Incoming</div>
+              </article>
+              <article class="row" data-ouro="message" data-role="user" data-variant="chat" style="display:flex;flex-direction:row-reverse;height:auto">
+                <div data-ouro-message-content="" style="padding:8px 12px;background:#06c;color:#fff">Outgoing</div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div style="position:absolute;left:32px;right:32px;bottom:12px">
+          <div data-ouro-composer-frame="" style="height:44px;border:1px solid #ccc;border-radius:16px;background:white"></div>
+        </div>
+      </div>`);
+      assert.equal(insetComposer.measures.ghostAvatarGutter, 0, "an avatarless list without empty gutters passes");
+      assert.equal(insetComposer.measures.floatingPlaneTangent, 0, "a symmetrically inset floating composer passes");
     } finally {
       await browser.close();
     }

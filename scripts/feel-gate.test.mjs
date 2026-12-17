@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+import { engines, feelGatePlan, fullShards, shardsForPlan, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, stabilityWorkers, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,6 +42,27 @@ test("the Feel gate sweeps a changed component's stories and those of every comp
   assert.ok(wide.shards > 1 && wide.shards <= fullShards, String(wide.shards));
 });
 
+test("the Feel gate gives a pull request's slow components the jobs their measured motion sweep needs, not only their story count", async () => {
+  const gated = Object.values(gatedMotion).flat();
+  const seconds = Object.fromEntries(gated.map((component) => [component, 10]));
+  const perJob = (gated.length * 10) / fullShards;
+  // A few stories, but a motion sweep that takes three jobs' time.
+  seconds.composer = Math.round(perJob * 2.5);
+  assert.deepEqual(shardsForPlan(3, ["composer"], seconds).shards, 3);
+  // A story file the motion sweep does not gate costs only its stories.
+  assert.deepEqual(shardsForPlan(3, ["not-gated"], { ...seconds, "not-gated": perJob * 9 }).shards, 1);
+  // Many fast stories still take the jobs their count needs.
+  assert.deepEqual(shardsForPlan(storiesPerShard * 2 + 1, ["composer"], { ...seconds, composer: 1 }).shards, 3);
+  // Never more jobs than a full sweep's.
+  assert.deepEqual(shardsForPlan(1, ["composer"], { ...seconds, composer: perJob * 1000 }).shards, fullShards);
+  // A component not measured yet costs the median.
+  assert.deepEqual(shardsForPlan(1, ["composer"], Object.fromEntries(gated.filter((component) => component !== "composer").map((component) => [component, 10]))).shards, 1);
+  // Popover renders across overlays and pickers: their motion sweep takes more jobs than their story count alone.
+  const popover = await feelGatePlan(["registry/ouro/components/ouro/popover/popover.tsx"]);
+  assert.ok(popover.shards > 1, String(popover.shards));
+  assert.ok(popover.reasons.some((reason) => / s of motion sweep at \d+ s a job$/.test(reason)), popover.reasons.join("; "));
+});
+
 test("the Feel gate does not run for a change no story renders", async () => {
   for (const path of ["changes/resizable-ring-inside.md", "registry/ouro/components/ouro/resizable/resizable.test.tsx", "docs/guides/claims.md"]) {
     const plan = await feelGatePlan([path]);
@@ -50,10 +71,13 @@ test("the Feel gate does not run for a change no story renders", async () => {
 });
 
 test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
-  assert.deepEqual(gatedMeasures, ["focusRingDrops"]);
+  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
+  assert.equal(stabilityWorkers, 3);
+  assert.equal(fullShards, 12);
+  assert.equal(storiesPerShard, 65);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
@@ -82,11 +106,11 @@ test("the Feel gate plans a full run with nothing installed, as on a push whose 
 
 test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
   assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
-  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "message-list", "time-grid"], out: "o" });
+  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "not-a-story", "time-grid"], out: "o" });
   assert.deepEqual(more, []);
-  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--out", "o/motionSettleJumps"]);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--out", "o/motionSettleJumps"]);
   // A planned story file no motion measure gates starts no motion sweep.
-  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["message-list", "conversation-find"], out: "o" }), []);
+  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["not-a-story"], out: "o" }), []);
   // The jobs share the components out whole, each once: a component's stories all run in one job.
   const stems = (job) => job.flatMap((sweep) => sweep.filter((_, index) => sweep[index - 1] === "--story"));
   const jobs = Array.from({ length: 3 }, (_, index) => motionSweepArgs({ engine: "chromium", shard: `${index + 1}/3`, stories: [], out: "o" }));
@@ -116,10 +140,9 @@ test("the Feel gate's job summary lists the components a motion measure does not
     assert.deepEqual(Object.keys(components).filter((component) => gatedMotion[measure].includes(component)), [], measure);
     for (const issue of Object.values(components)) assert.match(issue, /^#\d+$/, measure);
   }
-  const summary = notCoveredSummary();
-  assert.match(summary, /^### Not covered by the motionSettleJumps gate$/m);
-  assert.match(summary, /^\| message-list \| #5667 \|$/m);
-  assert.match(summary, /^\| combobox \| #5671 \|$/m);
+  // A measure that covers every component has no section.
+  assert.deepEqual(motionNotCovered.motionSettleJumps, {});
+  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motionSettleJumps gate$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
@@ -127,7 +150,7 @@ test("each layout-stability measure gates every story file it does not list as w
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
   assert.deepEqual(Object.keys(gatedStability), ["bootGeometryJumps", "bootScrollJumps"]);
-  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" } };
+  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: {} };
   for (const [measure, files] of Object.entries(gatedStability)) {
     assert.deepEqual(files, [...new Set(files)].sort(), measure);
     assert.deepEqual(files.filter((file) => !stems.includes(file)), [], measure);
@@ -142,7 +165,7 @@ test("each layout-stability measure gates every story file it does not list as w
   }
 });
 
-test("each gated motion component is a story file, named once and in order, and MessageList and ConversationFind wait for #5667", () => {
+test("each gated motion component is a story file, named once and in order, and every story file is gated", () => {
   const dir = join(root, "registry/ouro/components/ouro");
   const stems = new Set(readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, ""))));
@@ -150,5 +173,5 @@ test("each gated motion component is a story file, named once and in order, and 
     assert.deepEqual(components, [...new Set(components)].sort(), measure);
     assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
   }
-  assert.ok(!gatedMotion.motionSettleJumps.includes("message-list") && !gatedMotion.motionSettleJumps.includes("conversation-find"));
+  assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
 });

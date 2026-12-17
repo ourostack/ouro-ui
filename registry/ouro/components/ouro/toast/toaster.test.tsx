@@ -310,14 +310,63 @@ describe("Toaster", () => {
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     // A bottom toaster `avoid` lifted past the middle (an inline bottom) stays at the bottom.
     viewport()!.style.bottom = `${window.innerHeight / 2 + 40}px`;
+    const synchronous = vi.spyOn(viewport()!, "getBoundingClientRect");
     window.dispatchEvent(new Event("resize"));
+    expect(synchronous).not.toHaveBeenCalled();
+    synchronous.mockRestore();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     viewport()!.style.bottom = "";
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
     // A resize reads the edge again: a viewport whose top edge is at the middle counts as the bottom.
     viewport()!.style.top = "50vh";
     window.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+  });
+
+  it("defers ResizeObserver edge reads to the next animation frame and cancels them on unmount", async () => {
+    const OrigRO = window.ResizeObserver;
+    const observers: { cb: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      function WrappedRO(cb: ResizeObserverCallback) {
+        const rec = { cb, targets: [] as Element[] };
+        observers.push(rec);
+        const ro = new OrigRO(cb);
+        const observe = ro.observe.bind(ro);
+        ro.observe = (target: Element, options?: ResizeObserverOptions) => {
+          rec.targets.push(target);
+          return observe(target, options);
+        };
+        return ro;
+      } as unknown as typeof ResizeObserver,
+    );
+    try {
+      const { unmount } = await render(<Toaster />);
+      held?.release();
+      held = undefined;
+      const bar = viewport()!;
+      const vpObserver = observers.find((o) => o.targets.includes(bar));
+      expect(vpObserver).toBeDefined();
+      bar.removeAttribute("data-edge");
+      const reads = vi.spyOn(bar, "getBoundingClientRect");
+      // Invoking the observer callback must not read layout or write data-edge synchronously mid-delivery.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      expect(reads).not.toHaveBeenCalled();
+      expect(bar.getAttribute("data-edge")).toBeNull();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      expect(bar.getAttribute("data-edge")).toBe("bottom");
+      // Unmounting while a deferred edge read is queued cancels it without reading the detached viewport.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      await unmount();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockRestore();
+    } finally {
+      vi.stubGlobal("ResizeObserver", OrigRO);
+    }
   });
 
   // Prospective cast lets the RED browser run reach unchanged pre-className runtime.
@@ -2022,9 +2071,15 @@ describe("Toaster avoid", () => {
   it("covers the same control without avoid, as it always has", async () => {
     await page.viewport(1280, 800);
     const join = corner("right");
+    // Without avoid, the selector does not include literal "undefined" (a valid CSS tag selector).
+    const undef = document.createElement("undefined");
+    undef.style.cssText = "position: fixed; bottom: 16px; right: 16px; width: 140px; height: 44px; z-index: 0";
+    document.body.append(undef);
+    mounted.push(undef);
     await render(<Toaster />);
     const item = await show("Recording saved", { duration: Infinity });
     expect(overlaps(item.getBoundingClientRect(), join.getBoundingClientRect())).toBe(true);
+    expect(overlaps(item.getBoundingClientRect(), undef.getBoundingClientRect())).toBe(true);
   });
 
   it("stays where it is for a matched control away from its column or in the window's top half", async () => {
@@ -2056,6 +2111,14 @@ describe("Toaster avoid", () => {
     expect(overlaps(item.getBoundingClientRect(), join.getBoundingClientRect())).toBe(true);
     await act(async () => root.render(<Toaster avoid="[data-call]" />));
     await until(() => above(item, join), 8);
+  });
+
+  it("attaches no body MutationObserver while no toasts are showing, and starts watching once one arrives", async () => {
+    const observed = vi.spyOn(MutationObserver.prototype, "observe");
+    await render(<Toaster avoid="[data-keep-clear]" />);
+    expect(observed.mock.calls.filter(([target]) => target === document.body)).toEqual([]);
+    await show("Recording saved", { duration: Infinity });
+    expect(observed.mock.calls.filter(([target]) => target === document.body).length).toBeGreaterThan(0);
   });
 
   it("lets go of the page and the window when avoid goes", async () => {
@@ -2354,10 +2417,10 @@ describe("keyboard focus under the stack", () => {
       const boxes = stack();
       const animations = bar.getAnimations({ subtree: true }).map((animation) => `${(animation as CSSTransition).transitionProperty ?? (animation as CSSAnimation).animationName} ${animation.playState}`);
       const state = `Focus on ${focused()} (focus-visible ${document.activeElement?.matches(":focus-visible")}), Before at ${Math.round(box.top)} to ${Math.round(box.bottom)}, the stack at ${Math.round(Math.min(...boxes.map((item) => item.top)))} to ${Math.round(Math.max(...boxes.map((item) => item.bottom)))}, scrolled ${Math.round(scrollY)}, the viewport ${marks.join(" ")}, opacity ${getComputedStyle(bar).opacity}, animations ${animations.join("; ") || "none"}`;
-      // Whether the keeper missed the focus or saw it and kept the stack (#1764): told the focus came again, does it move?
+      // Whether the keeper missed the focus or saw it and kept the stack (#1764): told the focus came again, does it start moving?
       caseOf("before").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      throw new Error(`${error.message}. ${state}. Told the focus again, the stack is ${moved() ?? "back at the bottom"}`, { cause: error });
+      await frames(3);
+      throw new Error(`${error.message}. ${state}. Told the focus again, fading is ${bar.hasAttribute("data-ouro-toaster-fading")} and the stack is ${moved() ?? "back at the bottom"}`, { cause: error });
     });
     await pressTab();
     await pressTab();

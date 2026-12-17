@@ -99,6 +99,7 @@ export const InAConversation: Story = {
                 steps={12}
                 duration={64}
                 open={openId === "research"}
+                controls="research-thread"
                 onOpen={() => setOpenId("research")}
               />
               <SubagentThread
@@ -109,13 +110,14 @@ export const InAConversation: Story = {
                 steps={allowed ? 3 : 2}
                 duration={12}
                 open={openId === "shopping"}
+                controls="shopping-thread"
                 onOpen={() => setOpenId("shopping")}
               />
             </div>
           }
           thread={
             openId === "research" ? (
-              <ThreadRail label="Research helper's thread" title="Research helper" detail="Find three weeknight dinners" meta="12 steps" onClose={close}>
+              <ThreadRail id="research-thread" label="Research helper's thread" title="Research helper" detail="Find three weeknight dinners" meta="12 steps" onClose={close}>
                 <div style={{ padding: 12, display: "grid", gap: 4, alignContent: "start", overflow: "auto" }}>
                   <ToolCall name="Searched recipes" detail="weeknight, under 40 minutes" status="done" duration={2.1} />
                   <ToolCall name="Read file" detail="recipes/roast.md" status="done" duration={0.3} />
@@ -124,7 +126,7 @@ export const InAConversation: Story = {
                 </div>
               </ThreadRail>
             ) : openId === "shopping" ? (
-              <ThreadRail label="Shopping helper's thread" title="Shopping helper" detail="Build the grocery list" meta="2 steps" onClose={close}>
+              <ThreadRail id="shopping-thread" label="Shopping helper's thread" title="Shopping helper" detail="Build the grocery list" meta="2 steps" onClose={close}>
                 <div style={{ padding: 12, display: "grid", gap: 8, alignContent: "start", overflow: "auto" }}>
                   <ToolCall name="Read file" detail="lists/pantry.md" status="done" duration={0.2} />
                   <PermissionPrompt

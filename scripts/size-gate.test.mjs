@@ -7,8 +7,12 @@ import { join } from "node:path";
 import { badRaise, fold } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes as judgeWith, mainBreaches as breachesWith, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
 import * as sizeGate from "./size-gate.mjs";
+
+// These tests judge made-up sizes, so they never read the raise files of the pull request they run in.
+const judgeSizes = (sizes, options) => judgeWith(sizes, { raises: {}, own: {}, exact: false, ...options });
+const mainBreaches = (sizes, raises = {}) => breachesWith(sizes, raises);
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -137,7 +141,7 @@ test("on main, the sizes a commit's tree measured are read from its artifacts, a
     if (url.endsWith("/actions/artifacts/7/zip")) return new globalThis.Response(zip("closure.json", JSON.stringify(docs(192_051))));
     return new globalThis.Response("not found", { status: 404 });
   };
-  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch });
+  const found = await treeBreaches({ checks: ["closure", "patterns"], sha: "main", repo: "o/r", api: "https://api", token: "t", fetch, raises: {} });
   assert.deepEqual(found, { breaches: ["docs initial JavaScript, gzip bytes: 192051 bytes, over its ceiling of 192003"], missing: ["size-patterns-maintree"] });
 });
 
@@ -258,9 +262,16 @@ test("a raise that matches the run's measurement to the byte passes", () => {
   assert.equal(judgeSizes(docs(192_103), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: true }).ok, true);
 });
 
+test("a raise that only buys growth past the budget is exact at the growth it needs, even far under the ceiling", () => {
+  const base = { [named]: { bytes: 196_804, ceiling: 200_000, budget: 512, raise: 0 } };
+  const run = (raise) => judgeSizes(docs(197_340, 200_000), { mode: "pull", base, raises: { [named]: raise }, exact: true });
+  assert.equal(run(24).ok, true, "536 grown over a 512 budget needs +24");
+  assert.deepEqual(run(25).failures, [`${named}: 197340 bytes, under the ceiling of 200025 this pull request raised by 25: 1 bytes of slack. Set the raise to +24, the exact figure this run measured`]);
+});
+
 test("a raise a pull request did not need at all fails, and says to drop it", () => {
   const verdict = judgeSizes(docs(191_990), { mode: "pull", base: recorded(191_980, 0), raises: { [named]: 100 }, exact: true });
-  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 113 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
+  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 100 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
 });
 
 test("only this pull request's own raise is judged: the raises its base already carried are not", () => {
@@ -285,11 +296,65 @@ test("exact raises are judged on a pull request's own run only, not in the merge
   assert.equal(sizeGate.exactRaise({}), false);
 });
 
-test("a base report that records no raise, or was measured commits back, leaves a raise unjudged", () => {
-  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, exact: true }).ok, true, "a report from before raises were recorded");
-  const behind = recorded(192_003, 0);
-  Object.defineProperty(behind, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
-  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: behind, raises: { [named]: 100 }, exact: true }).ok, true, "the commits between may have raised it too");
+// About 4% of pull request runs have a base report that cannot say the pull request's own raise: it predates raise
+// recording, or was measured commits back. The raise files the pull request adds or edits say it instead.
+const behind = () => {
+  const base = recorded(192_003, 0);
+  Object.defineProperty(base, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
+  return base;
+};
+
+test("a base report that records no raise, or was measured commits back, leaves a raise unjudged when the pull request's raise files add none", () => {
+  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "a report from before raises were recorded");
+  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: behind(), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "the commits between may have raised it too");
+  assert.deepEqual(sizeGate.ownRaises({ [named]: 100 }, { [named]: 100 }), {}, "no raise file added or edited: no raise of its own");
+});
+
+test("when the base report cannot say, the raise files the pull request adds name its own raise, and slack under it fails", () => {
+  for (const base of [docs(192_003), behind()]) {
+    const verdict = judgeSizes(docs(192_101), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: true });
+    assert.deepEqual(verdict.failures, [`${named}: 192101 bytes, under the ceiling of 192103 this pull request raised by 100: 2 bytes of slack. Set the raise to +98, the exact figure this run measured`]);
+  }
+  const own = sizeGate.ownRaises({ [named]: 150 }, { [named]: 50 });
+  assert.deepEqual(own, { [named]: 100 }, "the raise its base already carried is not its own");
+  assert.equal(judgeSizes(docs(192_152), { mode: "pull", base: docs(192_052), raises: { [named]: 150 }, own, exact: true }).ok, false, "own raise 100, measured 99");
+});
+
+test("when the base report cannot say, a raise the pull request's raise files make exact passes", () => {
+  for (const base of [docs(192_003), behind()]) {
+    assert.equal(judgeSizes(docs(192_103), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: true }).ok, true);
+  }
+});
+
+test("in a merge group a raise with slack passes, whatever the pull request's raise files say", () => {
+  for (const base of [docs(192_003), behind()]) {
+    assert.equal(judgeSizes(docs(192_101), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: false }).ok, true);
+  }
+});
+
+test("a pull request's own raises are read from the raise files it adds or edits since the commit it merges into", () => {
+  const into = "b".repeat(40);
+  const files = {
+    [into]: { "ceiling-raises/a.md": `ceiling-raise: ${named} +50 Card\n` },
+    HEAD: { "ceiling-raises/a.md": `ceiling-raise: ${named} +50 Card\nceiling-raise: ${named} +30 Menu\n`, "ceiling-raises/b.md": `ceiling-raise: ${named} +70 Thumb\n` },
+  };
+  const calls = [];
+  const git = (args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "cat-file" && args[1] === "-e") return "";
+    // A shallow checkout of the merge commit has no history to find a merge base in, but its commit names its parents.
+    if (args[0] === "merge-base") throw new Error("no merge base");
+    if (args[0] === "cat-file" && args[1] === "-p") return `tree t\nparent ${into}\nparent ${"c".repeat(40)}\n\nMerge\n`;
+    if (args[0] === "diff") return "ceiling-raises/a.md\nceiling-raises/b.md\n";
+    if (args[0] === "show") {
+      const [commit, path] = args[1].split(":");
+      if (!(path in files[commit])) throw new Error("no such path");
+      return files[commit][path];
+    }
+    throw new Error(`unexpected git ${args.join(" ")}`);
+  };
+  assert.deepEqual(sizeGate.gitOwnRaises(into, git), { [named]: 100 });
+  assert.ok(calls.includes(`diff --name-only ${into} HEAD -- ceiling-raises/`), calls.join("\n"));
 });
 
 test("a report records each size's raises beside its ceiling, so the next pull request's base knows them", () => {

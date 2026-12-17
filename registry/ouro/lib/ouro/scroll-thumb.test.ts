@@ -363,6 +363,11 @@ describe("drawScrollThumbs", () => {
     expect(box(y).height).toBeCloseTo(24, 0);
   });
 
+  it("draws a thumb whose length is whole pixels where the share in view is not", async () => {
+    const { y } = await scroller({ width: 100, height: 333 });
+    expect(box(y).height).toBe(Math.round(box(y).height));
+  });
+
   it("sits on the inline-end edge and runs from the inline start, right to left too", async () => {
     const { element, y, x } = await scroller({ width: 800, height: 400 }, "direction: rtl");
     const at = box(element);
@@ -428,6 +433,20 @@ describe("drawScrollThumbs", () => {
     expect(element.scrollTop).toBe(100);
     expect(y.style.cssText).toBe(drawn);
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  });
+
+  it("follows a change only to its content's padding, or to its own, that leaves each observed box its size (#5815)", async () => {
+    const { element, inner, y } = await scroller({ width: 100, height: 200 }, "box-sizing: border-box");
+    expect(box(y).height).toBeCloseTo(96 / 2, 0);
+    // As MessageList makes room under its last message for a floating composer that grows as the person types: the
+    // content's own box keeps its size, and only its padding grows.
+    inner.style.boxSizing = "content-box";
+    inner.style.paddingBottom = "120px";
+    await expect.poll(() => box(y).height).toBeCloseTo((96 * 100) / 320, 0);
+    // The scroller's own padding grows what it scrolls inside a border box that keeps its size.
+    element.style.paddingBottom = "60px";
+    expect(element.scrollHeight).toBeGreaterThan(320);
+    await expect.poll(() => box(y).height).toBeCloseTo((96 * 100) / element.scrollHeight, 0);
   });
 
   it("drops the frames it was waiting for when it is stopped", async () => {
