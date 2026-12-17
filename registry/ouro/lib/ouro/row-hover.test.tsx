@@ -208,7 +208,9 @@ describe("useRowHover", () => {
     // is still the click above), shows nothing: only a keyboard-driven focus does.
     await act(async () => row("r1").focus());
     expect(layers()).toHaveLength(0);
-    // A key press makes the next focus a keyboard one.
+    // A key press makes the next focus a keyboard one: a bare modifier does not itself show the layer, so focus
+    // is off the row when it lands.
+    await act(async () => row("r1").blur());
     await userEvent.keyboard("{Shift}");
     await act(async () => row("r1").focus());
     expect(layerIn("r1")).not.toBeNull();
