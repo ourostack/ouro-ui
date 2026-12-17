@@ -1,5 +1,6 @@
 "use client";
 
+import { glideTiming, moveFrames, widthFrames } from "@/registry/ouro/lib/ouro/glide-timing";
 import { useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -271,6 +272,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const reaction: Partial<Reaction> & ReactionOption = entry;
         const described = reaction.tooltip ? `${id}-${index}` : undefined;
         const counted = reaction.count !== undefined;
+        const slot = `:${reaction.key}`;
         // A counted reaction that is not the reader's own looks the same soft, borderless pill as a
         // quick one: only the tint on `mine` sets a reaction apart, with an edge of its own under
         // forced colours (`soft`'s own contrast-more:[--ouro-bd:currentColor]).
@@ -285,7 +287,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             <Badge
               data-ouro-control="reaction-bar"
               data-ouro-part={counted ? "reaction" : "quick"}
-              data-glide={`:${reaction.key}`}
+              data-glide={slot}
               {...look}
               aria-pressed={reaction.mine === true}
               aria-describedby={[described, reasoned && reasonId].filter(Boolean).join(" ") || undefined}
@@ -304,7 +306,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             </Badge>
           </Tooltip>
         ) : (
-          <Badge key={reaction.key} data-glide={`:${reaction.key}`} {...look}>
+          <Badge key={reaction.key} data-glide={slot} {...look}>
             {emoji}
             {name}
             {count}
@@ -384,33 +386,26 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
     for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
     const read = (item: HTMLElement): Box => ({ left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart });
-    const style = getComputedStyle(own);
-    const duration = parseDuration(style.getPropertyValue("--ouro-duration-base"));
-    // Stryker disable next-line MethodExpression: a custom property reads back already trimmed, so trim() changes nothing a page can see.
-    const easing = style.getPropertyValue("--ouro-ease-out").trim() || "ease-out";
+    const { duration, easing } = glideTiming(getComputedStyle(own));
     const before = last.current;
     const next = new Map(items.map((item) => [item.dataset.glide!, read(item)]));
     last.current = next;
-    if (reduced || duration <= 0) return;
+    if (reduced) return;
     const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
     const staying = items.flatMap((item) => {
       const old = before.get(item.dataset.glide!);
       return old ? [{ item, old, now: next.get(item.dataset.glide!)! }] : [];
     });
     // Widths first, so the position read next is the one the glide starts from.
-    // Stryker disable next-line EqualityOperator: a width that differs by exactly half a pixel is invisible either way.
-    for (const { item, old, now } of staying) if (Math.abs(old.width - now.width) >= 0.5) run(item, [{ width: `${old.width}px` }, { width: `${now.width}px` }]);
+    for (const { item, old, now } of staying) {
+      const frames = widthFrames(old.width, now.width);
+      if (frames) run(item, frames);
+    }
     for (const { item, old } of staying) {
-      const dx = old.left - item.offsetLeft;
-      const dy = old.top - item.offsetTop;
-      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) run(item, [{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }]);
+      const frames = moveFrames(old.left - item.offsetLeft, old.top - item.offsetTop);
+      if (frames) run(item, frames);
     }
   });
-}
-
-function parseDuration(value: string): number {
-  const text = value.trim();
-  return text.endsWith("ms") ? Number.parseFloat(text) : text.endsWith("s") ? Number.parseFloat(text) * 1000 : 0;
 }
 
 /** The reactions with the person's reaction to `reaction` made `mine` or not; a list that already says so comes back as it is, so a change stays right when the app updates its list first. */

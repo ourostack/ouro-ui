@@ -119,4 +119,16 @@ describe("ReactionBar glide", () => {
     expect(step(frames)).toBeGreaterThan(8);
     expect(overlap(frames)).toBeLessThan(0);
   });
+
+  it("hands its element to a function ref and to an object ref", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const received: (HTMLDivElement | null)[] = [];
+    const object = { current: null as HTMLDivElement | null };
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={[{ key: "party", count: 1, mine: false }]} ref={(node) => void received.push(node)} />));
+    expect(received[0]).toBe(host.querySelector('[data-ouro="reaction-bar"]'));
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={[{ key: "party", count: 1, mine: false }]} ref={object} />));
+    expect(object.current).toBe(host.querySelector('[data-ouro="reaction-bar"]'));
+  });
 });
