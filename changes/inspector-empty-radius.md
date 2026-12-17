@@ -1,1 +1,1 @@
-- Fixed: X-ray no longer throws when the engine reports no corner radius, as in a DOM test without layout.
+- Fixed: X-ray now draws a plain frame when the engine reports a blank corner radius, as a DOM test without layout does.
