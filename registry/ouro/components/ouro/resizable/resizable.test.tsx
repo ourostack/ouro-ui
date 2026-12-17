@@ -707,6 +707,31 @@ describe("Resizable handle (window splitter)", () => {
     }
   });
 
+  it("reports the closed size on the handle when a release lands between the commit that closed the panel and its passive effects", async () => {
+    const screen = await render(<Closing />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x - 2, y], steps: 2, durationMs: 40, hold: true });
+      const observer = new MutationObserver(() => {
+        if (!screen.panels[0]!.hasAttribute("data-collapsed")) return;
+        observer.disconnect();
+        handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: x - 88, clientY: y, pointerId }));
+      });
+      observer.observe(screen.group, { attributes: true, subtree: true });
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, clientX: x - 88, clientY: y, pointerId }));
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+      observer.disconnect();
+      expect(handle.getAttribute("aria-valuenow")).toBe("0");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
   it("opens a panel that closed mid-drag through the panels' own sizes when the same drag brings it back", async () => {
     const screen = await render(<Closing />);
     const handle = screen.handles[0]!;
