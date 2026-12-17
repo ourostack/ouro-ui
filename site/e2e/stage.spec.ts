@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { allCrewLines, LOG, OPENING_LOG, SPEAKER, STAGE_CONTROLS, STAGE_COPY, TANKS } from "../src/voyage/stage/copy";
 import { diagnostics } from "./diagnostics";
 import { watchToasts } from "./toasts";
-import { open, scene, bringUp, swimming, porthole, lastLog, FORE, MIDDLE, AFT, tank, diveButton, settled, scrollAtRest, changesThePicture, recordAnimations, fillTanks } from "./stage-helpers";
+import { open, openStage, scene, bringUp, swimming, porthole, lastLog, FORE, MIDDLE, AFT, tank, diveButton, settled, scrollAtRest, changesThePicture, recordAnimations, fillTanks } from "./stage-helpers";
 
 // The porthole stage against the production build (site-design.md, "Verification in CI"): each
 // control in STAGE_CONTROLS has a test named "control: <id>" that operates it and asserts what it
@@ -18,7 +18,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: xray outlines every HX component on the page, only when pressed", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     await expect(page.locator("[data-ouro-inspector-outline]")).toHaveCount(0);
     // real clock: the hero's line, which stays.
     await expect(page.getByText(STAGE_COPY.real)).toBeVisible();
@@ -29,7 +29,7 @@ test.describe("each control on the stage", () => {
 
   test("control: depth takes the porthole down through the three waters", async ({ page }) => {
     const errors = diagnostics(page);
-    await open(page);
+    await openStage(page);
     const slider = page.getByRole("slider", { name: STAGE_COPY.depth });
     await expect(scene(page)).toHaveAttribute("data-band", "sunlit");
     await changesThePicture(page, async () => {
@@ -47,7 +47,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: tank-fore floods the forward tank, its gauge reads full, and the Nautilus sits lower", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     await changesThePicture(page, () => tank(page, FORE.name).click());
     await expect(scene(page)).toHaveAttribute("data-tanks", "1");
     await expect(page.locator("[data-stage-control='tank-fore'] .stage-gauge")).toHaveAttribute("data-full", "");
@@ -56,7 +56,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: tank-middle floods the middle tank, and the Nautilus sits lower", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     await changesThePicture(page, () => tank(page, MIDDLE.name).click());
     await expect(scene(page)).toHaveAttribute("data-tanks", "1");
     await expect(lastLog(page)).toContainText(LOG.tankFull(MIDDLE.noun, 1).text);
@@ -67,7 +67,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: tank-aft floods the aft tank, and the third full tank frees the Dive button", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     await tank(page, FORE.name).click();
     await tank(page, MIDDLE.name).click();
     await expect(lastLog(page)).toContainText(LOG.tankFull(MIDDLE.noun, 2).text);
@@ -81,7 +81,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: dive takes the Nautilus and the porthole down, and Surface brings them up", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     await expect(diveButton(page)).toBeDisabled();
     await fillTanks(page);
     await changesThePicture(page, () => diveButton(page).click());
@@ -117,7 +117,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: lights shine the lantern, and in the deep find who lives there", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     const lights = page.getByRole("switch", { name: STAGE_COPY.lights });
     await changesThePicture(page, () => lights.click());
     await expect(scene(page)).toHaveAttribute("data-lights", "");
@@ -133,7 +133,7 @@ test.describe("each control on the stage", () => {
   test("control: log unfolds the crew's lines", async ({ page }) => {
     // Still, so the lines are the presses' own: a slow screen's still water would add the captain's.
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
+    await openStage(page);
     const fold = page.getByRole("button", { name: /^Ship's log \(/ });
     // At rest the captain's welcome shows under the porthole, and the log holds it.
     await expect(fold).toHaveAccessibleName(STAGE_COPY.logAll(1));
@@ -155,7 +155,7 @@ test.describe("each control on the stage", () => {
 
   test("every crew line wears its speaker's painted face, under the porthole and in the log", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
+    await openStage(page);
     const face = (name: string) => new RegExp(`/crew/${name}-96\\.webp$`);
     await expect(page.locator("[data-stage-crew] [data-ouro='avatar'] img")).toHaveAttribute("src", face("nemo"));
     await page.getByRole("radio", { name: "Full" }).click();
@@ -168,7 +168,7 @@ test.describe("each control on the stage", () => {
   });
 
   test("control: bell rings, the crew answers in its own line with no toast, and rings go through the water", async ({ page }) => {
-    await open(page);
+    await openStage(page);
     const started = await recordAnimations(page);
     const toasts = await watchToasts(page);
     await page.getByRole("button", { name: STAGE_COPY.bell }).click();
@@ -208,6 +208,7 @@ for (const viewport of [
     const control = page.locator("[data-stage-control='depth'] [data-ouro-slider-control]");
     // As a reader would: scroll the console up under the porthole until the lever is in view.
     await control.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await expect(page.locator("#stage[data-stage-hydrated]")).toBeAttached();
     const box = await control.boundingBox();
     if (box) await page.touchscreen.tap(box.x + box.width - 2, box.y + box.height / 2);
     else {
@@ -294,7 +295,7 @@ test("without reduced motion, each payoff moves: bubbles, the needles, the Ready
 
 test("the deep glows: in midnight water the lanternfish's lamps and the deep jelly pulse, and rest off screen", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page);
+  await openStage(page);
   const glowing = () => page.locator(".stage-band-midnight .stage-glow").evaluateAll((elements) => elements.flatMap((element) => element.getAnimations()).filter((animation) => (animation as CSSAnimation).animationName === "stage-glow" && animation.playState === "running").length);
   expect(await glowing()).toBe(0);
   await page.getByRole("slider", { name: STAGE_COPY.depth }).focus();
@@ -344,7 +345,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
 
   test("each tank floods visibly: its glass fills, the pipe fills a third, and the crew says so", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await open(page);
+    await openStage(page);
     // A busy machine can style the page before its stylesheet arrives, and the glasses and the pipe
     // then drain from unstyled (full) to empty through their transitions. Measure them at rest.
     await settled(page);
@@ -363,7 +364,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
 
   test("under reduced motion a flooded glass's water fades in instead of rising", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
+    await openStage(page);
     const water = page.locator("[data-stage-control='tank-aft'] .stage-gauge-water");
     await expect(water).toHaveCSS("opacity", "0");
     await tank(page, AFT.name).click();
@@ -399,7 +400,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`under forced colours (${colorScheme}) a flooded sight glass shows its water`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active", colorScheme, reducedMotion: "reduce" });
-      await open(page);
+      await openStage(page);
       const glass = page.locator("[data-stage-control='tank-aft'] .stage-gauge-glass");
       await settled(page);
       const empty = await glass.screenshot({ animations: "disabled" });
@@ -413,7 +414,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
 
   test("full tanks make Dive the panel's one bright button, ringed and breathing", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
+    await openStage(page);
     const background = (locator: ReturnType<Page["locator"]>) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
     const solid = await background(page.locator(".site-console").getByRole("link", { name: "Come aboard" }));
     expect(await background(diveButton(page))).not.toBe(solid);
@@ -426,7 +427,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
 
   test("the bell sends sonar through the water, the creatures start, and the crew answers", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await open(page);
+    await openStage(page);
     const started = await recordAnimations(page);
     await page.getByRole("button", { name: STAGE_COPY.bell }).click();
     await expect(scene(page)).toHaveAttribute("data-ring", "a");
@@ -441,7 +442,7 @@ test.describe("the ballast manifold and the bell's payoffs", () => {
 
   test("under reduced motion the bell's creatures flicker instead of starting", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
+    await openStage(page);
     const started = await recordAnimations(page);
     await page.getByRole("button", { name: STAGE_COPY.bell }).click();
     await expect(scene(page)).toHaveAttribute("data-ring", "a");
@@ -538,6 +539,7 @@ for (const mode of ["light", "dark"] as const) {
       window.scrollBy({ top: element.getBoundingClientRect().top - header, behavior: "instant" });
     });
     await scrollAtRest(page);
+    await expect(page.locator("#stage[data-stage-hydrated]")).toBeAttached();
     const rest = await layout();
     inFlow(rest);
     expect(rest.slider.bottom).toBeLessThanOrEqual(rest.height);
