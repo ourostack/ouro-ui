@@ -44,6 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fadeStyle.remove();
   handle?.release();
   handle = undefined;
@@ -134,6 +135,17 @@ const stateOf = (bar: HTMLElement) => ({
   fading: bar.hasAttribute("data-ouro-toaster-fading"),
   edge: bar.getAttribute("data-edge"),
 });
+
+const realRect = Element.prototype.getBoundingClientRect;
+/** Counts the boxes read from toasts, until the test's mocks are restored. */
+function countToastReads(): { count: number } {
+  const reads = { count: 0 };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches('[data-ouro="toast"]')) reads.count++;
+    return realRect.call(this);
+  });
+  return reads;
+}
 
 const padding = () => document.documentElement.style.scrollPaddingBottom;
 const movedTop = (bar: HTMLElement) => bar.style.getPropertyValue("--ouro-toaster-moved-top");
@@ -1191,12 +1203,62 @@ describe("keepFocusClear", () => {
       expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
     });
 
+    it("measures a window resize after the page has laid out, not inside the listener, once for a burst", async () => {
+      setup();
+      await frames(4);
+      const toastReads = countToastReads();
+      await frames(2);
+      expect(toastReads.count).toBe(0);
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("resize"));
+      expect(toastReads.count).toBe(0);
+      await expect.poll(() => toastReads.count).toBe(2);
+      await frames(2);
+      expect(toastReads.count).toBe(2);
+      // Once the one-shot observer fires it disconnects, so later document resizes without a window resize do not refresh.
+      const prevMinHeight = document.documentElement.style.minHeight;
+      document.documentElement.style.minHeight = "2000px";
+      try {
+        await frames(2);
+        expect(toastReads.count).toBe(2);
+      } finally {
+        document.documentElement.style.minHeight = prevMinHeight;
+      }
+      // A subsequent window resize arms a fresh one-shot observation.
+      window.dispatchEvent(new Event("resize"));
+      expect(toastReads.count).toBe(2);
+      await expect.poll(() => toastReads.count).toBe(4);
+    });
+
+    it("cancels a pending resize observation when it is released", async () => {
+      setup();
+      await frames(4);
+      const toastReads = countToastReads();
+      window.dispatchEvent(new Event("resize"));
+      handle!.release();
+      await frames(3);
+      expect(toastReads.count).toBe(0);
+      window.dispatchEvent(new Event("resize"));
+      await frames(3);
+      expect(toastReads.count).toBe(0);
+    });
+
+    it("measures a window resize inside the listener where there is no ResizeObserver", () => {
+      vi.stubGlobal("ResizeObserver", undefined);
+      setup();
+      const toastReads = countToastReads();
+      window.dispatchEvent(new Event("resize"));
+      vi.unstubAllGlobals();
+      expect(toastReads.count).toBeGreaterThan(0);
+    });
+
     it("stops listening to focus, the window's size and the viewport's transitions when it is released", async () => {
       document.documentElement.style.scrollPaddingBottom = "7px";
       const bar = setup();
       handle!.release();
       window.dispatchEvent(new Event("resize"));
       bar.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName: "opacity" }));
+      await frames(2);
       expect(padding()).toBe("7px");
       control("covered", COVERED);
       await tab("covered");
