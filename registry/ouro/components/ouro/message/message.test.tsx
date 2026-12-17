@@ -2874,6 +2874,35 @@ describe("Message actions", () => {
     expect(barOf(message).querySelector('[data-ouro-message-action="edit"]')!.getAttribute("aria-keyshortcuts")).toBe("Meta+E");
   });
 
+  it("leaves out an action an app hides with display none, so the Tab stop and the arrow keys skip it", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+    document.head.append(style);
+    try {
+      const { message } = await render(
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Jonah Vale"
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+            { key: "share", label: "Share", icon: "*", onClick: () => {} },
+          ]}
+        >
+          Agenda
+        </Message>,
+      );
+      const action = (key: string) => barOf(message).querySelector<HTMLElement>(`[data-ouro-message-action="${key}"]`)!;
+      await expect.poll(() => [action("like").tabIndex, action("reply").tabIndex]).toEqual([-1, 0]);
+      await act(async () => action("reply").focus());
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(document.activeElement).toBe(action("share"));
+    } finally {
+      style.remove();
+    }
+  });
+
   it("shows each action's shortcut in its tooltip and under its reaction in the menu, and gives it to screen readers", async () => {
     const { message } = await render(
       <Message
