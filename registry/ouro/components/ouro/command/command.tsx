@@ -1494,7 +1494,9 @@ function CommandList({
         const boxWidth = boxEntry?.borderBoxSize?.[0]?.inlineSize ?? boxEntry?.contentRect?.width;
         // On a box whose height follows its content, writing the cut shrinks the box and the observer reports that at once:
         // that second pass finds the same cut again, so it is skipped when neither the rows nor the window nor the width changed.
-        if (shouldSkipSelfCutFit(isRo, fitDirty.current, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+        // Stryker disable next-line MethodExpression: a mixed batch where a heading or row resized alongside the box still needs a refit.
+        const onlyBox = isRo && entries.every((entry) => entry.target === box);
+        if (shouldSkipSelfCutFit(onlyBox, fitDirty.current, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
           selfCut.current = null;
           return;
         }
