@@ -301,7 +301,9 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
         screenHeight = viewportHeight;
         paddingBottom = parseFloat(getComputedStyle(viewport).paddingBottom);
       }
+      // Stryker disable next-line all: reading borderBoxSize from the ResizeObserver entry only avoids an offsetHeight reflow; falling back to popup.offsetHeight produces the same height.
       const popupEntry = Array.isArray(entries) ? entries.find((entry) => entry.target === popup) : undefined;
+      // Stryker disable next-line all: borderBoxSize equals offsetHeight; falling back to popup.offsetHeight produces the same height.
       const height = popupEntry?.borderBoxSize?.[0]?.blockSize ?? popup.offsetHeight;
       const natural = popup.offsetTop - (parseFloat(popup.style.top) || 0);
       const lowest = viewportHeight - paddingBottom - height;
