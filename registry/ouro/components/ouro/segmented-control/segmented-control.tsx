@@ -1,11 +1,11 @@
 "use client";
 
-import { Toggle } from "@base-ui/react/toggle";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { devThrow, devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -119,12 +119,13 @@ function Segment(props: {
   // Stryker disable next-line OptionalChaining: an absent count cannot pass the magnitude check and is not rendered.
   const compactCount = Math.abs(item.count ?? 0) < 1000 ? fullCount : item.count?.toLocaleString(locale, { notation: "compact", useGrouping: "always", maximumFractionDigits: 1 });
   const segment = (
-    <Toggle
-      pressed={selected}
+    <NativeButton
+      role="radio"
+      aria-checked={selected}
+      data-pressed={selected ? "" : undefined}
       // Pressing the checked segment would leave none checked. Keep it.
-      onPressedChange={(next) => {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: only the checked segment reports false, and choose ignores the checked value
-        if (next && !reason.off) choose(item.value);
+      onClick={() => {
+        if (!selected && !reason.off) choose(item.value);
       }}
       disabled={disabled || (item.disabled && !reason.off)}
       {...(reason.off ? { "data-disabled": "" } : {})}
@@ -134,8 +135,6 @@ function Segment(props: {
       className={segmentClass}
       aria-describedby={reason.describedBy}
       aria-disabled={reason.off || undefined}
-      // A radio, not a toggle button: pressing the checked one does not uncheck it.
-      render={(segmentProps, state) => <button {...segmentProps} role="radio" aria-checked={state.pressed} aria-pressed={undefined} />}
       // The checked segment is the one Tab lands on, as in a radio group.
       tabIndex={tabStop ? 0 : -1}
       onFocus={() => {
@@ -159,7 +158,7 @@ function Segment(props: {
         </span>
       )}
       {reason.note}
-    </Toggle>
+    </NativeButton>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{segment}</Tooltip> : segment;
 }
@@ -301,9 +300,10 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (process.env.NODE_ENV !== "production") {
       const group = document.querySelector<HTMLElement>(`[aria-labelledby="${labelId}"]`)!;
       const observer = new ResizeObserver(() => {
-        // The group grows to its labels' width; the component's root is the room it has.
+        // The group grows to its labels' width; the component's root is the room it has. A root 0px wide has not been
+        // laid out yet (or is hidden), so nothing spills from it: the next observation, with real room, decides.
         const [need, room] = [group.offsetWidth, group.parentElement!.clientWidth];
-        if (need <= room) return;
+        if (room === 0 || need <= room) return;
         // Stryker disable next-line EqualityOperator: of two labels as long as each other, either makes the example
         const longest = items.reduce((a, b) => (b.label.length > a.label.length ? b : a));
         devWarn(

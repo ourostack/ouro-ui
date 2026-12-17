@@ -387,6 +387,13 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
   // The message a bar beside its bubble is on measures its width (100cqw) while the bar is there, and only then: the browser
   // styles a container's insides as it lays the container out, which a list paid for each message it drew as it opened.
   const [contained] = useState<{ row: HTMLElement | null }>(() => ({ row: null }));
+  // The pointer left: the bar stays in the message it was on while it fades, and goes when its transition ends (at once when none runs).
+  // Stryker disable next-line ConditionalExpression: forcing shown !== null to true only matters while shown is actually null, before any
+  // bar has ever rendered; the layout effect it lets through then finds an unattached, childless host with no animations, so it only
+  // schedules an early setParked(true) that the first real hover clears (on !== null && parked resets it) before anything paints.
+  const ending = shown !== null && on === null && !parked;
+  // A fading bar is still on its message, which stays its container until the bar is gone, so the bar beside the bubble holds its place.
+  const active = on ?? (ending ? shown : null);
   useLayoutEffect(() => {
     /* istanbul ignore if @preserve -- server only */
     // Stryker disable next-line ConditionalExpression: the host is null only where there is no document (a server's render), and layout effects run only in a browser.
@@ -411,13 +418,8 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
         bar.removeAttribute("data-starting-style");
       }
     }
-    contain(contained, on !== null && on.data.beside !== undefined ? on.row : null);
+    contain(contained, active !== null && active.data.beside !== undefined ? active.row : null);
   });
-  // The pointer left: the bar stays in the message it was on while it fades, and goes when its transition ends (at once when none runs).
-  // Stryker disable next-line ConditionalExpression: forcing shown !== null to true only matters while shown is actually null, before any
-  // bar has ever rendered; the layout effect it lets through then finds an unattached, childless host with no animations, so it only
-  // schedules an early setParked(true) that the first real hover clears (on !== null && parked resets it) before anything paints.
-  const ending = shown !== null && on === null && !parked;
   useLayoutEffect(() => {
     if (!ending) return;
     let current = true;

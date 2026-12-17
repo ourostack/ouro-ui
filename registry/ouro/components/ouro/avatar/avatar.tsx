@@ -348,7 +348,7 @@ const biteSizes = {
   "2xl": ["5.7px", "13.6px"],
   "3xl": ["8.9px", "21.1px"],
 } as const;
-// Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
+// Below 40px the dot's marks are drawn bolder, so they still read on an 8 or 9px dot.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
 
 // Each hue tints the surface and colors the initials: ouro-base mixes each hue toward the theme's
@@ -410,14 +410,17 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
     };
     const image = new window.Image();
     image.onload = () => {
-      rememberPicture(src, image);
-      settle("loaded");
+      // A picture with no width is one the browser cannot draw, so the initials stay.
+      if (image.naturalWidth > 0) {
+        rememberPicture(src, image);
+        settle("loaded");
+      } else settle("error");
     };
     image.onerror = () => settle("error");
     image.src = src;
     // Before paint, so a picture already in the browser's cache is there on the avatar's first frame.
-    // An image is complete as its address is set only when the browser holds that picture ready.
-    settle(image.complete ? "loaded" : "loading");
+    // An image is complete as its address is set only when the browser holds that picture ready; a failed one is complete too, with no width.
+    settle(image.complete && image.naturalWidth > 0 ? "loaded" : "loading");
     return () => {
       current = false;
     };
@@ -553,8 +556,8 @@ const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
-  // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
-  // 40px up: at the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
+  // Every state draws its mark at every size, not just from 40px up (ourostack/ouro-ui#3805 for
+  // available and away): a bare ring at 8 or 9px reads as an empty checkbox. At the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
   // 16-unit viewBox's units so it still anti-aliases to a crisp, bold edge rather than fading, as
   // measured on the actual 8px and 9px dots; 40px and up, where the thinner weight already reads
   // clearly, keeps the original weight so its baseline stays unchanged. Do not disturb's bar is a
@@ -584,13 +587,13 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
       {presence === "offline" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
-          {!plain && <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />}
+          <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />
         </>
       )}
       {presence === "out-of-office" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
-          {!plain && <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />}
+          <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />
         </>
       )}
     </svg>

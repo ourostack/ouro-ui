@@ -31,6 +31,7 @@ export function createGitHub({ token, scheme = "token", fetch: doFetch = globalT
     let last;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       let status = 0;
+      let reading = false;
       let message;
       let response;
       try {
@@ -47,14 +48,24 @@ export function createGitHub({ token, scheme = "token", fetch: doFetch = globalT
         });
         status = response.status;
         if (status < 400) {
-          if (raw) return Buffer.from(await response.arrayBuffer());
+          if (raw) {
+            reading = true;
+            const bytes = await response.arrayBuffer();
+            reading = false;
+            return Buffer.from(bytes);
+          }
           if (status === 204) return null;
+          reading = true;
           const text = await response.text();
+          reading = false;
           return text ? JSON.parse(text) : null;
         }
         message = await response.text();
       } catch (error) {
-        message = error.message;
+        // A GET whose connection drops while streaming a 2xx body is a dropped connection, not a 200 refusal;
+        // JSON.parse errors happen after reading = false, and non-GET mutations are not retried once accepted.
+        if (reading && method.toUpperCase() === "GET") status = 0;
+        message = String(error?.message ?? error);
       }
       last = new GitHubError(method, path, status, message.slice(0, 300));
       if (!retryable(status, message) || attempt === attempts) throw last;

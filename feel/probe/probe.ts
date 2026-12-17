@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps" | "transientDisappearances" | "textControlCollisions" | "controlOverlaps" | "containerEdgeEscapes" | "postSettleSnaps" | "unframedScrollClips" | "textOverSkeleton" | "fadeMaskedJumps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -634,6 +634,7 @@ function install(): OuroFeel {
   // engine has laid out and painted that frame, which is where the probe samples what the reader saw.
   const afterPaint = new MessageChannel();
   const paintWaiters: (() => void)[] = [];
+  const paintedWaiters: (() => void)[][] = [];
   let lastFrameAt = 0;
   let longestFrame = 0;
   let frames = 0;
@@ -676,9 +677,12 @@ function install(): OuroFeel {
     }
     lastFrameAt = at;
     if (watching !== undefined) quietly(sampleLabelFrame);
+    // Only waiters already registered before this frame resolve when its paint lands: a waiter
+    // that arrives after postMessage waits for the next frame instead of a stale message.
+    paintedWaiters.push(paintWaiters.splice(0));
     // The frame's own time goes with it: after a long task the next frame may begin before this one's sample runs.
     afterPaint.port2.postMessage(at);
-    if (watching !== undefined || paintWaiters.length > 0) requestAnimationFrame(frame);
+    if (watching !== undefined) requestAnimationFrame(frame);
     else looping = false;
   }
 
@@ -697,7 +701,7 @@ function install(): OuroFeel {
       moved = quietly(() => sample(options, event.data));
     }
     quietFrames = changed || moved ? 0 : quietFrames + 1;
-    for (const resolve of paintWaiters.splice(0)) resolve();
+    for (const resolve of paintedWaiters.shift()!) resolve();
   };
 
   /** Every row and its box. */
