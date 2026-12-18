@@ -123,6 +123,17 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep closes an open popup that covers a control with Escape, as a person does, and reaches the control", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["OpenMenuCovers"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("OpenMenuCovers", "exercise", motion);
+    assert.ok(!page.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    assert.ok(page.actions.Escape >= 1, JSON.stringify(page.actions));
+    const beside = Object.entries(page.controls).filter(([name]) => /button:1$/.test(name));
+    assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(page.controls));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

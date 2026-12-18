@@ -1011,6 +1011,20 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /**
+   * Whether an open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) covers the control's
+   * middle, so a person would close it, with Escape, to reach the control.
+   */
+  coveredByPopup: (target: string) => {
+    const element = find(target) ?? holdersOf.get(target)?.deref();
+    if (!element?.isConnected) return false;
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    if (!hit || element.contains(hit)) return false;
+    const open = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
+    const layer = hit.closest(open) ?? [...document.body.children].find((root) => root.contains(hit))?.querySelector(open);
+    return !!layer && !layer.contains(element);
+  },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
     const start = performance.now();

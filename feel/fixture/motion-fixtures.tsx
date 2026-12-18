@@ -125,6 +125,28 @@ function HiddenUntilFocus() {
   );
 }
 
+/**
+ * A story that renders with its menu open, as a "row menu" story does: the menu's layer covers the button beside it, and a
+ * person closes the menu with Escape to reach it.
+ */
+function OpenMenuCovers() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <button type="button">Beside</button>
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -1967,6 +1989,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

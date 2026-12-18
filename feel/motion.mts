@@ -767,6 +767,14 @@ for (const engine of engines) {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
+              const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
+              // An open popup the control is not in covers it (a story that renders with its menu open): a person closes the
+              // popup with Escape, once, and reaches the control behind it.
+              if (rested?.reachable || !await call<boolean>(service, "coveredByPopup", target)) return rested;
+              await page.keyboard.press("Escape");
+              count("Escape");
+              const closedBy = performance.now() + 1500;
+              do await paint(page); while (await call<boolean>(service, "coveredByPopup", target) && performance.now() < closedBy);
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
