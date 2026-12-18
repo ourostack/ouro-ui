@@ -125,6 +125,17 @@ function HiddenUntilFocus() {
   );
 }
 
+/** A field whose Clear button shows only once it holds text: typing reveals it, and the sweep visits it by typing again. */
+function TypedReveal() {
+  const [text, setText] = useState("");
+  return (
+    <div>
+      <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
+      {text ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -1893,6 +1904,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,

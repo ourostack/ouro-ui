@@ -123,6 +123,18 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TypedReveal"]);
+  for (const motion of ["normal", "reduced"]) {
+    const field = attempt("TypedReveal", "exercise", motion);
+    assert.deepEqual(field.incomplete, [], run.output);
+    const controls = Object.entries(field.controls);
+    assert.equal(controls.length, 2, JSON.stringify(field.controls));
+    assert.ok(controls.some(([, counts]) => counts.typing >= 1), JSON.stringify(field.controls));
+    assert.ok(controls.some(([, counts]) => counts.typing === undefined && counts.click >= 1), JSON.stringify(field.controls));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
