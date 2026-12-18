@@ -607,6 +607,7 @@ const STILL_MS = 1000;
 let bootOpen = false;
 
 const traced: string[] = [];
+const pillTrace: string[] = [];
 async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   bootOpen = false;
   const booting = () => [...document.querySelectorAll("[data-ouro-message-list-content]")].some((content) =>
@@ -930,10 +931,20 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
+    pillTrace.length = 0;
+    const t0 = performance.now();
+    let psig = "";
+    const sample = () => {
+      const here = `${document.querySelector("[data-ouro-message-list-jump]") ? 1 : 0}/${[...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((e) => e.scrollTop).join()}`;
+      if (here !== psig) { psig = here; pillTrace.push(`${Math.round(performance.now() - t0)}:${here}`); }
+      if (performance.now() - t0 < 4000) requestAnimationFrame(sample);
+    };
+    sample();
     const drew = await drawn();
     return { playError: playError ?? (name.includes("LongConversationFindOnly") ? `TRACE ${traced.join(" ")}` : undefined), drew, bootOpen };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
+  pillTraceOf: () => pillTrace.join(" "),
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
     const element = find(target);
     if (!element) return undefined;

@@ -791,6 +791,7 @@ for (const engine of engines) {
               rendered = true;
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
+              if (story.includes("LongConversationFindOnly") && !attempt.incomplete.some((x) => x.startsWith("PILL"))) attempt.incomplete.push(`PILL ${await call<string>(service, "pillTraceOf")}`);
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
