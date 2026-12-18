@@ -39,8 +39,8 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
-  /** Each boxed HTML element's untransformed layout box (offset position and size), which a transform does not move. */
-  layouts: Map<Element, string>;
+  /** In a panel-toggle sample with a transform animation running, each boxed element's box with that transform undone, or null where it cannot be (a rotation, nested transforms, percentages). */
+  layouts: Map<Element, Box | null>;
   /** Each boxed element's visible rectangle after ancestor overflow and clip-path clips. */
   visibleBoxes: Map<Element, Box>;
   /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
@@ -60,6 +60,8 @@ interface Snapshot {
   finiteAnimated: Set<Element>;
   /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
   transforming: Set<Element>;
+  /** Elements a transform animation (not a data-starting-style marker) is playing on or about to start on. */
+  transformers: Set<Element>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
@@ -1041,7 +1043,7 @@ function hasScrollBoundary(
 }
 function snapshot(phase: LayoutPhase): Snapshot {
   const boxes = new Map<Element, Box>();
-  const layouts = new Map<Element, string>();
+  const layouts = new Map<Element, Box | null>();
   const visibleBoxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
   const edges = new Map<Element, Map<string, number>>();
@@ -1064,6 +1066,43 @@ function snapshot(phase: LayoutPhase): Snapshot {
       rects.set(element, box);
     }
     return box;
+  };
+  // The box an element would have with the one transform animation above it undone, read at sample time so a fraction is
+  // kept: a scale-in's first and last steps change only how a box is drawn, where a layout box that moved still shows.
+  const layoutBox = (element: Element, box: Box): Box | null => {
+    let transformer: Element | null = null;
+    let count = 0;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = styleOf(node);
+      if (style.transform === "none" && style.translate === "none" && style.scale === "none" && style.rotate === "none") continue;
+      count += 1;
+      transformer ??= node;
+    }
+    if (count === 0) return box;
+    if (count > 1 || !transformer || !transformers.has(transformer)) return null;
+    const style = styleOf(transformer);
+    if (style.rotate !== "none" || style.translate.includes("%")) return null;
+    const matrix = new DOMMatrix();
+    if (style.translate !== "none") {
+      const [tx = 0, ty = 0] = style.translate.split(" ").map(parseFloat);
+      matrix.translateSelf(tx, ty);
+    }
+    if (style.scale !== "none") {
+      const [sx = 1, sy = sx] = style.scale.split(" ").map(parseFloat);
+      matrix.scaleSelf(sx, sy);
+    }
+    if (style.transform !== "none") matrix.multiplySelf(new DOMMatrix(style.transform));
+    const [ox = NaN, oy = NaN] = style.transformOrigin.split(" ").map(parseFloat);
+    if (!matrix.is2D || Math.abs(matrix.b) > 1e-6 || Math.abs(matrix.c) > 1e-6 || !(matrix.a > 1e-6) || !(matrix.d > 1e-6) || !Number.isFinite(ox) || !Number.isFinite(oy)) return null;
+    const outer = rectOf(transformer);
+    const originX = outer.x + matrix.a * ox - matrix.e;
+    const originY = outer.y + matrix.d * oy - matrix.f;
+    return {
+      x: (box.x - originX - matrix.e) / matrix.a + originX,
+      y: (box.y - originY - matrix.f) / matrix.d + originY,
+      width: box.width / matrix.a,
+      height: box.height / matrix.d,
+    };
   };
   const contexts = new Map<Element, { transparent: boolean; transformed: boolean; opacity: number; displayHidden: boolean; fixed: Element | null }>();
   function context(element: Element, suppliedStyle?: CSSStyleDeclaration): { transparent: boolean; transformed: boolean; opacity: number; displayHidden: boolean; fixed: Element | null } {
@@ -1147,6 +1186,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const moving = new Set<Element>();
   const finiteAnimated = new Set<Element>();
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
+  const transformers = new Set<Element>();
   const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
@@ -1220,7 +1260,10 @@ function snapshot(phase: LayoutPhase): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
-    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) {
+      transforming.add(target);
+      transformers.add(target);
+    }
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
@@ -1309,7 +1352,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
       continue;
     }
     boxes.set(element, box);
-    if (element instanceof HTMLElement) { let [left, top] = [0, 0]; for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) { left += node.offsetLeft; top += node.offsetTop; } layouts.set(element, `${left},${top},${element.offsetWidth},${element.offsetHeight}`); }
+    if (phase === "panel-toggle" && transformers.size > 0) layouts.set(element, layoutBox(element, box));
     if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     texts.set(element, element.textContent ?? "");
     const clips = clipsCached(element);
@@ -1485,7 +1528,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   }
   return {
     boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, moving, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -1659,16 +1702,17 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const element = named.get(move.element);
       if (!element) continue;
       if (hidden && hidden[0].has(element) && hidden[1].has(element)) continue;
-      // A box a transform animation scales or moves, whose own layout box did not change between the samples, only drew differently:
-      // the first or last step of a scale-in is a visual change, where a displaced layout box still counts.
+      // A box a transform animation scales or moves, whose own layout box held within the threshold between the samples, only
+      // drew differently: the first or last step of a scale-in is a visual change, where a displaced layout box still counts.
       if (transformed) {
         const [was, is] = transformed;
         const drawn = (snapshot: Snapshot) => {
-          for (let node: Element | null = element; node; node = node.parentElement) if (snapshot.transforming.has(node)) return true;
+          for (let node: Element | null = element; node; node = node.parentElement) if (snapshot.transformers.has(node)) return true;
           return false;
         };
-        const [layoutBefore, layoutAfter] = [was.layouts.get(element), is.layouts.get(element)];
-        if ((drawn(was) || drawn(is)) && layoutBefore !== undefined && layoutBefore === layoutAfter) continue;
+        const layoutOf = (snapshot: Snapshot) => (snapshot.layouts.has(element) ? snapshot.layouts.get(element) : snapshot.boxes.get(element));
+        const [layoutBefore, layoutAfter] = [layoutOf(was), layoutOf(is)];
+        if ((drawn(was) || drawn(is)) && layoutBefore && layoutAfter && moves(new Map([[element, layoutBefore]]), new Map([[element, layoutAfter]]), 0, 0, () => "").length === 0) continue;
       }
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;

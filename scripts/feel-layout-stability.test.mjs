@@ -1770,39 +1770,53 @@ test("text-control overlaps: re-reads the text range and control back to back wh
   }
 });
 
-test("a scale-in that goes from its pending first frame straight to rest is not a jump, and a layout box that moves beside the same transform is, in Chromium and WebKit", async () => {
-  const html = '<div id="pop" style="width:200px;transform-origin:top left"><div id="row" style="height:40px;width:200px">Row</div><p id="tail" style="margin:0;height:40px">Tail</p></div>';
+const fakePending = `const fake = new Animation(new KeyframeEffect(pop, [{ transform: "scale(0.96)" }, { transform: "none" }], 100000), document.timeline);
+  Object.defineProperties(fake, { pending: { get: () => true }, playState: { get: () => "running" } });
+  const timing = fake.effect.getComputedTiming.bind(fake.effect);
+  fake.effect.getComputedTiming = () => ({ ...timing(), progress: 0, direction: "normal", currentIteration: 0 });
+  document.getAnimations = () => [fake];
+  pop.style.transform = "scale(0.96)";
+  await frames(3);
+  document.getAnimations = () => [];
+  pop.style.transform = "none";`;
+const popHtml = '<div id="pop" style="width:200px;transform-origin:top left"><div id="row" style="height:40px;width:200px">Row</div><p id="tail" style="margin:0;height:40px">Tail</p></div>';
+const composerHtml = '<div id="pop" style="width:300px"><div id="above" style="height:40px">Above</div><div id="bar" style="height:40px">Bar</div></div>';
+const scaleCases = [
+  ["scale pending, then rest, layout unchanged", popHtml, `${fakePending} await frames(3);`, false, 0],
+  ["scale pending, then rest, a row's layout moved 30px", popHtml, `${fakePending} pop.style.paddingTop = "30px"; await frames(3);`, true, 29],
+  ["scale pending, then rest, layout moved 0.75px", popHtml, `${fakePending} pop.style.paddingTop = "0.75px"; await frames(3);`, true, 0.5],
+  ["marker only: data-starting-style on the box, then a 30px move", popHtml, `pop.setAttribute("data-starting-style", ""); await frames(3); pop.removeAttribute("data-starting-style"); pop.style.paddingTop = "30px"; await frames(3);`, true, 29],
+  ["unrelated discrete transform on a row beside a pending scale", popHtml, `${fakePending} document.getElementById("row").style.transform = "translateY(10px)"; await frames(3);`, true, 9],
+  [
+    "composer-shaped: a real translateY animation on the toolbar, paused and reversed, with a 108px layout move",
+    composerHtml,
+    `const bar = document.getElementById("bar");
+    const anim = bar.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 100000, fill: "both" });
+    anim.pause();
+    anim.currentTime = 0;
+    anim.reverse();
+    anim.pause();
+    await frames(3);
+    pop.style.paddingTop = "108px";
+    await frames(3);`,
+    true,
+    100,
+  ],
+];
+
+test("a scale-in's first and last steps are not a jump, and a layout box that moves beside a transform is, in Chromium and WebKit", async () => {
   const report = [];
   for (const engine of [chromium, webkit]) {
     const browser = await launchBrowser(engine);
     try {
       const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
-      for (const [label, displaced, expected] of [
-        ["scale 0.96 pending, then rest with the layout unchanged", false, false],
-        ["scale 0.96 pending, then rest with a row's layout box moved 30px", true, true],
-      ]) {
+      for (const [label, html, body, expected, least] of scaleCases) {
         try {
-          const result = await watchScript(
-            tab,
-            html,
-            `watch.phase("panel-toggle");
-            const pop = document.getElementById("pop");
-            const fake = new Animation(new KeyframeEffect(pop, [{ transform: "scale(0.96)" }, { transform: "none" }], 100000), document.timeline);
-            Object.defineProperties(fake, { pending: { get: () => true }, playState: { get: () => "running" } });
-            const timing = fake.effect.getComputedTiming.bind(fake.effect);
-            fake.effect.getComputedTiming = () => ({ ...timing(), progress: 0, direction: "normal", currentIteration: 0 });
-            document.getAnimations = () => [fake];
-            pop.style.transform = "scale(0.96)";
-            await frames(3);
-            document.getAnimations = () => [];
-            pop.style.transform = "none";
-            ${displaced ? 'pop.style.paddingTop = "30px";' : ""}
-            await frames(3);`,
-        );
+          const result = await watchScript(tab, html, `watch.phase("panel-toggle"); const pop = document.getElementById("pop"); ${body}`);
           const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
           const counted = found.length > 0;
-          const big = found.some((d) => d.valuePx >= 29);
-          report.push({ engine: engine.name(), label, expected, counted, big, ok: counted === expected && (!expected || big), found: found.map((d) => `${d.element} ${d.valuePx}`) });
+          const big = found.some((d) => d.valuePx >= least);
+          report.push({ engine: engine.name(), label, expected, counted, ok: counted === expected && (!expected || big), found: found.map((d) => `${d.element} ${d.valuePx}`) });
         } catch (error) {
           report.push({ engine: engine.name(), label, expected, ok: false, error: String(error) });
         }
@@ -1813,4 +1827,21 @@ test("a scale-in that goes from its pending first frame straight to rest is not 
     }
   }
   assert.ok(report.every((r) => r.ok), JSON.stringify(report, null, 1));
+});
+
+test("sampler overhead: 1500 elements under a pending scale, timed in each engine", async () => {
+  const rows = Array.from({ length: 1500 }, (_, i) => `<div style="height:8px">r${i}</div>`).join("");
+  const report = [];
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const start = Date.now();
+      await watchScript(tab, `<div id="pop" style="width:200px;transform-origin:top left">${rows}</div>`, `watch.phase("panel-toggle"); const pop = document.getElementById("pop"); ${fakePending} await frames(10);`);
+      report.push({ engine: engine.name(), ms: Date.now() - start });
+    } finally {
+      await browser.close();
+    }
+  }
+  console.log("OVERHEAD " + JSON.stringify(report));
 });
