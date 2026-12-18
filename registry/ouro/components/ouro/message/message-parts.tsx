@@ -132,7 +132,7 @@ const ActionButton = memo(function ActionButton({
   platform: ReturnType<typeof usePlatform>;
   handlers: RefObject<Map<string, (event: MouseEvent<HTMLButtonElement>) => void>>;
 }): JSX.Element {
-  const click = (event: MouseEvent<HTMLButtonElement>) => handlers.current.get(actionKey)?.(event);
+  const click = (event: MouseEvent<HTMLButtonElement>) => handlers.current.get(actionKey)!(event);
   return (
     <Tooltip
       content={
