@@ -225,18 +225,25 @@ function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
 const recycledRows = { wrong: false };
 /**
  * Two rows of a windowed list in a scroller, each a MessageList slot that draws no box, sharing one action bar that follows
- * the pointer. Once row b's Act has been pressed, the next scroll recycles row b's node as row c, as a windowed list reuses
- * a row's node for another key. Hovering row c puts a Wrong button on the page for good, so a sweep that hovered the node
- * it found before scrolling, now row c, would find it.
+ * the pointer. Row b's Act scrolls the list away from row b, and from then on the next scroll recycles row b's node as row
+ * c, as a windowed list reuses a row's node for another key: bringing row b back into view to show its bar again gives its
+ * node to row c. Hovering row c puts a Wrong button on the page for good, so a sweep that hovered the node it found before
+ * scrolling, now row c, would find it.
  */
 function RecycledRows() {
   const [active, setActive] = useState<string | null>(null);
   const [recycled, setRecycled] = useState(false);
   const [wrong, setWrong] = useState(recycledRows.wrong);
   const armed = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const away = () => {
+    scroller.current!.scrollTop = 300;
+    // Armed once the scroll away has been delivered, so only a later scroll recycles the node.
+    requestAnimationFrame(() => requestAnimationFrame(() => { armed.current = true; }));
+  };
   return (
     <div>
-      <div style={{ height: 120, overflowY: "auto" }} onScroll={() => { if (armed.current) setRecycled(true); }}>
+      <div ref={scroller} style={{ height: 120, overflowY: "auto" }} onScroll={() => { if (armed.current) setRecycled(true); }}>
         <div onPointerLeave={() => setActive(null)}>
           {(recycled ? ["a", "c"] : ["a", "b"]).map((id, index) => (
             <div key={index} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
@@ -248,7 +255,7 @@ function RecycledRows() {
                 <button type="button">Row {id}</button>
                 {active === id ? (
                   <span>
-                    <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") armed.current = true; setActive(null); }}>Act</button>
+                    <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") away(); setActive(null); }}>Act</button>
                   </span>
                 ) : null}
               </div>
