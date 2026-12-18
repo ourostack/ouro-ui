@@ -178,6 +178,147 @@ function TypedElsewhere() {
   );
 }
 
+/**
+ * A story that renders with its menu open, as a "row menu" story does: the menu's layer covers the button beside it, and a
+ * person closes the menu with Escape to reach it.
+ */
+function OpenMenuCovers() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      {/* Before the trigger, so the sweep reaches it while the story's menu is still open, not after its own presses shut it. */}
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * Rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer, under a
+ * menu the story renders open, as a "row menu" story does: its backdrop covers the rows, and every fresh render opens it
+ * again. Row b's Dismiss takes row b away until a fresh render, so each key on it goes back through a fresh render and a
+ * hover of row b under the story's menu, which a person closes with Escape first.
+ */
+function SharedBarUnderMenu() {
+  const [active, setActive] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <div onPointerLeave={() => setActive(null)}>
+        {(dismissed ? ["a"] : ["a", "b"]).map((id) => (
+          <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+            <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }} onPointerOver={() => setActive(id)}>
+              <button type="button">Row {id}</button>
+              {active === id ? (
+                <span>
+                  <button type="button" data-ouro-control="fixture" data-ouro-part="dismiss" onClick={() => { if (id === "b") setDismissed(true); setActive(null); }}>Dismiss</button>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A plain layer over a button, while an unrelated menu stands open beside it without a backdrop: the layer is no popup's,
+ * so the sweep presses no Escape and says the button is covered.
+ */
+function UnrelatedPopupCover() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ position: "relative", width: 160, height: 60 }}>
+        <button type="button" style={{ width: 120, height: 40 }}>Covered</button>
+        <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />
+      </div>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * A dialog over the page, open as the story renders, that Toggle closes and opens again on the same node at once: once the
+ * sweep's press has reopened it, it is no longer the story's, and an Escape it then took would show "Wrong".
+ */
+function ReopenedPopup() {
+  const [open, setOpen] = useState(true);
+  const [wrong, setWrong] = useState(false);
+  const reopened = useRef(false);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (reopened.current) setWrong(true);
+      setOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, []);
+  const toggle = () => {
+    flushSync(() => setOpen(false));
+    flushSync(() => setOpen(true));
+    reopened.current = true;
+  };
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="toggle" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      {wrong ? <button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button> : null}
+      <div role="dialog" aria-label="Layer" data-open={open ? "" : undefined} style={{ position: "fixed", inset: 0, display: open ? "block" : "none" }} />
+    </div>
+  );
+}
+
+/** Layers over the whole page, each a dialog that Escape closes from the top, or, with `ignored`, one Escape never closes. */
+function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: boolean }) {
+  const [open, setOpen] = useState(layers);
+  useEffect(() => {
+    if (ignored) return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen((count) => Math.max(0, count - 1));
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [ignored]);
+  return (
+    <div>
+      <button type="button">Beside</button>
+      <button type="button">Below</button>
+      {Array.from({ length: open }, (_, index) => (
+        <div key={index} role="dialog" aria-label={`Layer ${index + 1}`} data-open="" style={{ position: "fixed", inset: 0, background: "transparent" }} />
+      ))}
+    </div>
+  );
+}
+
 // Per variant, and kept across fresh renders, as the page keeps them.
 const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
 /**
@@ -311,6 +452,43 @@ function ShiftingRow() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
+ * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
+ * hovered again, never pressed as if they opened one. In it, a button that says it opens a menu and never does.
+ */
+function MenuOpeners() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
+              <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, and before the submenu, whose trigger's presses close the menu. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
+              <BaseUiMenu.SubmenuRoot>
+                <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
+                <BaseUiMenu.Portal>
+                  <BaseUiMenu.Positioner side="right" sideOffset={4}>
+                    <BaseUiMenu.Popup className="feel-menu-popup">
+                      <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Inbox</BaseUiMenu.Item>
+                    </BaseUiMenu.Popup>
+                  </BaseUiMenu.Positioner>
+                </BaseUiMenu.Portal>
+              </BaseUiMenu.SubmenuRoot>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
     </div>
   );
 }
@@ -2251,6 +2429,49 @@ function ShiftingChips() {
   );
 }
 
+/** A notice disappears before the first open. On replay it is back, so the same trigger has a different sibling index. */
+function ShiftedOpener({ replay }: { replay?: "other" | "late" }) {
+  const hovers = useRef(0);
+  const [notice, setNotice] = useState(true);
+  const [open, setOpen] = useState<number>();
+  const [used, setUsed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const delayed = replay === "late" && notice && open === 0;
+  useEffect(() => {
+    if (!delayed) return;
+    // On reset the trigger expands immediately, but its options mount after the three quick presses.
+    let remaining = 12;
+    let next = requestAnimationFrame(draw);
+    function draw() {
+      if (--remaining > 0) next = requestAnimationFrame(draw);
+      else setReady(true);
+    }
+    return () => cancelAnimationFrame(next);
+  }, [delayed]);
+  return (
+    <div style={{ margin: 48 }}>
+      {notice && <span style={{ position: "absolute", top: 4 }}>Updated</span>}
+      {[0, 1].map((index) => (
+        <button key={index} type="button" aria-controls={`options-${index}`} aria-expanded={open === index}
+          onPointerEnter={() => { if (index === 0 && ++hovers.current === 2) setNotice(false); }}
+          onClick={() => { if (!used) setOpen(replay === "other" && notice ? 1 : index); }}>
+          Choose {index}
+        </button>
+      ))}
+      {open !== undefined && (!delayed || ready) && createPortal(
+        <div id={`options-${open}`} role="listbox">
+          {["Small", "Large"].map((label) => (
+            <button key={label} type="button" role="option" aria-selected={false} onClick={() => { setOpen(undefined); setUsed(true); }}>
+              {label}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -2288,11 +2509,18 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
+  "feel-reach-fixture/SharedBarUnderMenu": SharedBarUnderMenu,
+  "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
+  "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
+  "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,
+  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
   "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
   "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
   "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
@@ -2385,6 +2613,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredClear": CoveredClear,
   "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/ShiftingChips": ShiftingChips,
+  "feel-reach-fixture/ShiftedOpener": ShiftedOpener,
+  "feel-reach-fixture/LateOpener": () => <ShiftedOpener replay="late" />,
+  "feel-reach-fixture/OtherOpener": () => <ShiftedOpener replay="other" />,
   "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.

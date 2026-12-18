@@ -26,7 +26,7 @@ type Landing = { landed: boolean; wentTo?: string };
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
-type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
+type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
@@ -489,6 +489,8 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[] }[] = [];
+          // The popups an Escape left open in this exercise.
+          const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
@@ -521,6 +523,9 @@ for (const engine of engines) {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+            // The popups the story itself opened, as each fresh render leaves them: the only ones Escape may close for the
+            // sweep, never one its own presses opened (the fixture forgets a popup once anything closes or moves it).
+            await call(service, "markStoryPopups");
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
@@ -543,7 +548,26 @@ for (const engine of engines) {
              * hover earns the control.
              */
             async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
-              const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              type RowPoint = { x: number; y: number } | { missing: string; covered?: string } | null;
+              let row = await call<RowPoint>(service, "rowPoint", name);
+              // The story's own popup over the row (a menu a fresh render opens again) is closed with Escape first, as a
+              // person closes it to hover what lies behind, under the rules `uncover` keeps: up to three, each tried once.
+              const coveredBy = (at: RowPoint) => (at && "covered" in at ? at.covered : undefined);
+              const tried = new Set<string>();
+              for (let layer = coveredBy(row); layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3; layer = coveredBy(row)) {
+                tried.add(layer);
+                await page.keyboard.press("Escape");
+                count("Escape");
+                const closedBy = performance.now() + 1000;
+                do {
+                  await paint(page);
+                  row = await call<RowPoint>(service, "rowPoint", name);
+                } while (coveredBy(row) === layer && performance.now() < closedBy);
+                if (coveredBy(row) === layer) {
+                  escapeLeftOpen.add(layer);
+                  break;
+                }
+              }
               if (row) return "missing" in row ? undefined : row;
               const shower = hoverShownBy.get(name);
               if (shower === undefined) return undefined;
@@ -637,7 +661,8 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              return settled(await reset(target, ancestors, focus, rest));
+              // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.
+              return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest));
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
@@ -794,11 +819,33 @@ for (const engine of engines) {
              * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
              * pointer, so a person reaches the one behind. A control still covered stays unreached.
              */
-            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
+            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean, record: Attempt = attempt): Promise<Located | undefined> {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
-              return await call<Located | undefined>(service, "locate", target, focus, rest);
+              const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
+              // An open popup the control is not in, which the story opened itself, covers it (a story that renders with its
+              // menu open): a person closes the popup with Escape and reaches the control behind it, closing each popup a closed one uncovers in turn, up to
+              // three. A popup Escape leaves open is not tried again in this exercise, so one that ignores the key costs one
+              // wait, not one a control; one Escape uncovered is tried in its own right.
+              let reached = rested;
+              let layer = reached?.reachable ? null : await call<string | null>(service, "coveredByPopup", target);
+              const tried = new Set<string>();
+              while (layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3) {
+                tried.add(layer);
+                await page.keyboard.press("Escape");
+                record.actions.Escape = (record.actions.Escape ?? 0) + 1;
+                const closedBy = performance.now() + 1000;
+                let now: string | null;
+                do await paint(page); while ((now = await call<string | null>(service, "coveredByPopup", target)) === layer && performance.now() < closedBy);
+                if (now === layer) {
+                  escapeLeftOpen.add(layer);
+                  break;
+                }
+                reached = await call<Located | undefined>(service, "locate", target, focus, rest);
+                layer = reached?.reachable ? null : now;
+              }
+              return reached;
             }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
@@ -807,6 +854,7 @@ for (const engine of engines) {
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
+              await call(service, "markStoryPopups");
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
@@ -865,6 +913,33 @@ for (const engine of engines) {
                 }
               }
               const opened = ancestors.length > 0;
+              // A notice above a trigger can disappear before it opens its popup. On reset the notice is back.
+              // Follow only that trigger's observed move, keeping the entire path inside its popup, including the option index.
+              const step = ancestors.at(-1);
+              if (step?.shifted && step.shifted.revealed.has(target)) {
+                const { path, revealed } = step.shifted;
+                const openers = beforeLast.filter((item) => item.target === step.target && !item.undrawn);
+                if (openers.length !== 1) throw new Error("The popup opener was not uniquely identifiable on reset.");
+                const current = openers[0]!.moved ?? step.target;
+                if (current !== path) {
+                  const fresh = current + target.slice(path.length);
+                  await call(service, "appears", fresh);
+                  const shown = await look();
+                  // Restore the names of its other known choices too, or Tab discovers them again as new controls.
+                  const matches = new Map<string, string>();
+                  for (const item of shown) {
+                    if (item.undrawn || !item.target.startsWith(`${current}⇢`)) continue;
+                    const original = path + item.target.slice(current.length);
+                    if (!revealed.has(original)) continue;
+                    if (matches.has(original) || beforeLast.some((old) => old.target === item.target) || shown.some((other) => other.target === original)) {
+                      throw new Error(`The same opener did not reveal a unique match for ${item.target} on reset.`);
+                    }
+                    matches.set(original, item.target);
+                  }
+                  if (!matches.has(target)) throw new Error(`The same opener did not reveal ${fresh} on reset.`);
+                  for (const [original, name] of matches) await call(service, "alias", original, name);
+                }
+              }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
@@ -874,8 +949,8 @@ for (const engine of engines) {
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
-              // shape among the controls the last ancestor press just added.
-              if (found?.absent && ancestors.length > 0) {
+              // shape among the controls the last ancestor press just added. Never guess across a popup boundary.
+              if (found?.absent && ancestors.length > 0 && !target.includes("⇢")) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
@@ -1097,15 +1172,18 @@ for (const engine of engines) {
                     if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
+                    const moved = hovered.find((item) => item.target === target.target)?.moved;
+                    const opener: Step = { target: target.target };
+                    if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
                     if (state.selected === null) {
-                      await visit(revealed, [...ancestors, { target: target.target }]);
+                      await visit(revealed, [...ancestors, opener]);
                     } else {
                       const afterNames = new Set(after.map((item) => item.target));
                       const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
                       const briefRevealed = revealed.filter((item) => !afterNames.has(item.target));
                       const flipped = state.selected === "false" ? "true" : "false";
-                      if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { target: target.target, selected: state.selected }]);
-                      if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
+                      if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { ...opener, selected: state.selected }]);
+                      if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { ...opener, selected: flipped }]);
                     }
                   }
                   const lookedBeforeKeys = await look();
@@ -1270,6 +1348,7 @@ for (const engine of engines) {
             try {
               await page.mouse.move(0, 0);
               const again = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+              await call(service, "markStoryPopups");
               if (again.playError) frequent.incomplete.push(`Storybook play function failed: ${again.playError}`);
               await call<Finished>(service, "finish");
               await call(service, "beginFrequent", story);
@@ -1295,15 +1374,17 @@ for (const engine of engines) {
                   (frequent.skipped ??= []).push(`${target.target}: visually hidden, so no pointer hovers it`);
                   continue;
                 }
-                position = await uncover(target.target, position, false, true);
+                position = await uncover(target.target, position, false, true, frequent);
                 if (!position?.reachable) {
-                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
+                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does, and
+                  // close the story's own popup that render opens again, if it covers the control.
                   await page.mouse.move(0, 0);
                   const playError = await call<string | undefined>(service, "reset", story, !!again.drew);
+                  await call(service, "markStoryPopups");
                   frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
                   const failed = `Storybook play function failed on a fresh render: ${playError}`;
                   if (playError && !frequent.incomplete.includes(failed)) frequent.incomplete.push(failed);
-                  position = await call<Located | undefined>(service, "locate", target.target, false);
+                  position = await uncover(target.target, await call<Located | undefined>(service, "locate", target.target, false), false, true, frequent);
                 }
                 if (!position?.reachable) {
                   frequent.incomplete.push(`${target.target}: not reachable for repeated hover: ${why(position)}`);
@@ -1318,12 +1399,17 @@ for (const engine of engines) {
                       frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
+                    const shut = await call<string | null>(service, "expanded", target.target);
                     await call(service, "arm", target.target, i === 0);
                     await page.mouse.click(trigger.x, trigger.y);
                     await paint(page);
                     const got = await call<Landing>(service, "received");
                     if (got.landed) tally("menu", target.target);
                     else (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} went to ${got.wentTo}, not to it, so it is not counted`);
+                    // A press that landed on what says whether its menu is open, and left that as it was, opened or closed
+                    // nothing: said, so a count of presses is not read as a count of menus opened and closed.
+                    const now = got.landed && shut !== null ? await call<string | null>(service, "expanded", target.target) : null;
+                    if (now !== null && now === shut) (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} left it ${now === "true" ? "open" : "shut"}, so it opened or closed nothing`);
                   }
                 }
               }

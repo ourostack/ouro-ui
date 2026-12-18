@@ -10,6 +10,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
 import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
@@ -593,6 +594,27 @@ describe("Command width", () => {
     await userEvent.type(input(), "t");
     await expect.poll(options).toEqual(["Switch theme"]);
     expect(width(element)).toBe(512);
+  });
+});
+
+describe("Command option tokens", () => {
+  it("paints the highlighted command from --ouro-option-highlighted-bg and -outline, and keeps the accent fill with no outline without them", async () => {
+    await openPalette();
+    await expect.poll(() => document.querySelector("[data-ouro-command-value][data-highlighted]")).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>("[data-ouro-command-value][data-highlighted]")!;
+    const fill = getComputedStyle(highlighted).backgroundColor;
+    expect(getComputedStyle(highlighted).outlineStyle).toBe("none");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-bg", "rgb(1, 2, 3)");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-outline", "3px dashed rgb(4, 5, 6)");
+    try {
+      const style = getComputedStyle(highlighted);
+      expect(style.backgroundColor).toBe("rgb(1, 2, 3)");
+      expect([style.outlineWidth, style.outlineStyle, style.outlineColor]).toEqual(["3px", "dashed", "rgb(4, 5, 6)"]);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-bg");
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-outline");
+    }
+    expect(getComputedStyle(highlighted).backgroundColor).toBe(fill);
   });
 });
 
@@ -2669,19 +2691,9 @@ describe("Command kept mounted and closed (#4696)", () => {
   });
 
   it("applies font-metric centering padding to the command search input", async () => {
-    const prev = document.body.style.fontFamily;
-    document.body.style.fontFamily = '"OuroCommandCenterTest"';
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    try {
-      await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
-      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
-      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
-    } finally {
-      document.body.style.fontFamily = prev;
-    }
+    mockInputMetrics();
+    await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });
