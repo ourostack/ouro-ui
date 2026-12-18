@@ -10,6 +10,10 @@ The test suites and lanes beyond a component's own tests: the conformance matrix
 
 - Mutation testing (`pnpm mutation [<base>] [--only <file>] [--shard <i>/<n>]`, `scripts/mutation.mjs`, CI's `mutation` job on a pull request; [docs/guides/conformance.md](../docs/guides/conformance.md#tests-that-cannot-fail-mutation-testing)): Stryker changes each line the change added or altered in `registry/ouro/components/` and `registry/ouro/lib/ouro/` (not tests, stories or the test kit), one mutant at a time in each of its test runners (two side by side on four cores or more), and runs the mutated file's own tests in Chromium, then, for a mutant they miss, the tests of the components that import that `lib/` file (`scripts/mutation/plugins.mjs`, a Stryker runner over one Vitest instance).[^conformance-mutation-run] A mutant no test fails on fails the run, named by file, line, mutator and replacement: add a test that fails on it, or, for a change that cannot alter behaviour, write `// Stryker disable next-line <Mutator>: <why>` on the line before; any other Stryker comment a change adds fails the run, and so does a rise in the disable count the change does not show.[^conformance-mutation-disables] Tailwind classes in class positions (`className`, `cn()`/`cva()` arguments, `*Class` constants) and the `process.env.NODE_ENV` development check are not mutated; attribute names, selectors and markers are.
 
+When a docs pin changes only the version in the install command and its matching test, mutation testing first runs that test file without the mutation and then with it. Only a confirmed kill of the command's string mutant by a passing baseline test finishes this short run. Otherwise the regular run includes the importers, without reusing the short run's results.[^pin-mutation]
+
+[^pin-mutation]: scripts/mutation.mjs verify:testExists(scripts/mutation.test.mjs::only a synchronized install-command pin and its exact test qualify for the short mutation pass) verify:testExists(scripts/mutation.test.mjs::a pin needs its single string mutant killed by a passing baseline test, not missing or partial evidence)
+
 ## Ratchets
 
 - Ratchet property tests (`scripts/kits/ratchets.test.mjs`, fast-check from a fixed seed; [docs/guides/conformance.md](../docs/guides/conformance.md#ratchets-that-cannot-be-talked-around-property-tests)): whatever edit a generated case makes to the scan, the settings, the baselines, a rename or a removal, the census and source-rules ratchets never let a count rise, or a file go unread, without a recorded reason.[^conformance-ratchets] When a property fails, add the case fast-check shrank the failure to into the kit's own tests with the fix.
@@ -25,10 +29,6 @@ The test suites and lanes beyond a component's own tests: the conformance matrix
 ## Links
 
 - Links: `node scripts/links.mjs` (in `pnpm test:scripts`, and again over `site/dist` in CI) fails when a link in the README, the docs, a guide or an install message opens no page, letter case included, or when a `docs/*.md` file has no page on the site.[^a-links] Hand-written guides live in `docs/guides/` (`installing.md`, `testing.md`, `forms.md`); `pnpm run docs` lists them, and every export's page, in `site/src/docs/pages.json`, and writes the README's item list between the `items` markers.[^a-guides]
-
-When a docs pin changes only the version in the install command and its matching test, mutation testing first runs that test file without the mutation and then with it. Only a confirmed kill of the command’s string mutant by a passing baseline test finishes this short run. Otherwise the regular run includes the importers, without reusing the short run’s results.[^pin-mutation]
-
-[^pin-mutation]: scripts/mutation.mjs verify:testExists(scripts/mutation.test.mjs::only a synchronized install-command pin and its exact test qualify for the short mutation pass) verify:testExists(scripts/mutation.test.mjs::a pin needs its single string mutant killed by a passing baseline test, not missing or partial evidence)
 
 ## Story-wide tests
 
