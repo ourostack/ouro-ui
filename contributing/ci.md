@@ -17,7 +17,7 @@ How Ouro UI's CI decides a pull request: the required `ci` check and its jobs, t
 
 [^hx-keyboard-ci]: scripts/ci-relevance.test.mjs verify:testExists(scripts/ci-relevance.test.mjs::standalone HX keyboard tests keep full browser coverage without starting installs, the heavy tier or Feel)
 
-`fresh-main` checks the CSS of the live demo, MessageList, ComposedSurface and accessibility evidence pages as well as the index, Badge, the shared shell and the voyage pages. It measures the built merge with main. To check a proposed queue order, build each combined tree and run `SIZE_GATE=pull node scripts/size-budget.mjs site/dist` on it: gzip sizes of separate changes do not add up reliably.[^docs-page-css]
+`fresh-main` checks the CSS of the live demo, MessageList, ComposedSurface and accessibility evidence pages as well as the index, Badge, the shared shell and the voyage pages on the built merge with main.[^docs-page-css] To check a proposed queue order, build each combined tree and run `SIZE_GATE=pull node scripts/size-budget.mjs site/dist` on it instead of adding up separate gzip measurements.
 
 [^docs-page-css]: scripts/size-budget.mjs; site/e2e/catalog.spec.ts verify:testExists(scripts/size-budget.test.mjs::fresh-main catches a demo-only CSS breach and counts each docs page's linked and inline CSS like the catalog) verify:fileLine(.github/workflows/ci.yml, /node scripts\/size-budget\.mjs site\/dist/)
 

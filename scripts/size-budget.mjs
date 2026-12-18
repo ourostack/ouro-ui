@@ -65,8 +65,9 @@ export function measure(dist, ceilings) {
     const html = readFileSync(resolve(dist, file), "utf8");
     // The closure check counts unique requests. The catalog's shell check counts each link in the head.
     const links = check === "shell-css" ? linkedStyles(html.slice(0, html.indexOf("</head>"))) : [...new Set(linkedStyles(html))];
-    const sheets = sheet ? links.filter((path) => sheet.test(path)) : links;
-    if (!sheets.length) throw new Error(`${file}: no stylesheet found for ${name}`);
+    if (!links.length) throw new Error(`${file}: no stylesheet found for ${name}`);
+    if (sheet && !sheet.test(links[0])) throw new Error(`${file}: first stylesheet must be the docs-shell sheet`);
+    const sheets = sheet ? [links[0]] : links;
     const sheetBytes = sheets.reduce((sum, path) => sum + gzipSync(readFileSync(resolve(dist, path))).byteLength, 0);
     const inline = sheet ? "" : inlineStyles(html);
     const bytes = sheetBytes + (inline ? gzipSync(inline).byteLength : 0);

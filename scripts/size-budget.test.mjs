@@ -66,6 +66,13 @@ test("fresh-main catches a demo-only CSS breach and counts each docs page's link
   assert.equal(over.ok, false);
   assert.deepEqual(over.lines.filter((line) => line.includes("over its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
   assert.equal(judge({ "docs-demo CSS, gzip bytes": 1 }).ok, true);
+  const shell = '<link rel="stylesheet" href="/docs-shell-1.css">';
+  write("docs/badge/index.html", `<head>${shell}${shell}</head>`);
+  const duplicate = measure(dist, {});
+  assert.equal(duplicate.find((row) => row.name === "badge").bytes, 2 * bytes(sheet));
+  assert.equal(duplicate.find((row) => row.name === "docs-shell").bytes, bytes(sheet));
+  write("docs/badge/index.html", `<head><link rel="stylesheet" href="/extra.css">${shell}</head>`);
+  assert.throws(() => measure(dist, {}), /first stylesheet.*docs-shell/);
   write("docs/demo/index.html", "<head></head>");
   assert.throws(() => measure(dist, {}), /no stylesheet found for docs-demo/);
 });
