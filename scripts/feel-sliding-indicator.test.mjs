@@ -115,7 +115,8 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
       await sleep(150);
       framesAfter = await page.evaluate(() => globalThis.__rafCalls);
     }
-    return { obs, result, framesAfter };
+    const sampledInBetween = await page.evaluate(() => globalThis.__sampledInBetween === true);
+    return { obs, result, framesAfter, sampledInBetween };
   } finally {
     await page.close();
   }
@@ -315,7 +316,7 @@ for (const scale of SCALES) {
       assert.equal(result.findings[0].kind, "misaligned");
     });
     test(`a main thread stalled past the observation limit shows the arrival in a late frame, which still reads clean at ${scale}x`, async () => {
-      const { result } = await runIndicatorFixture(
+      const { result, sampledInBetween } = await runIndicatorFixture(
         "good-late-arrival",
         scale,
         tabsShell({
@@ -326,7 +327,10 @@ for (const scale of SCALES) {
             place(tab, true);
             // The stall starts once the slide has been seen under way, so the frames before it hold an in-between box however early the first frame lands.
             const stall = () => {
-              if (Math.abs(ind.getBoundingClientRect().x - from) < 20 && performance.now() - began < 100) {
+              const x = ind.getBoundingClientRect().x;
+              const under = Math.abs(x - from) >= 20 && Math.abs(x - tab.getBoundingClientRect().x) > 4;
+              if (under) globalThis.__sampledInBetween = true;
+              if (!under && performance.now() - began < 100) {
                 requestAnimationFrame(stall);
                 return;
               }
@@ -337,6 +341,7 @@ for (const scale of SCALES) {
         }),
       );
       assert.deepEqual(result.findings, [], JSON.stringify(result));
+      assert.equal(sampledInBetween, true, "the slide was never seen in between before the stall");
     });
 
     const crossingAfterStall = (name, missingEvidence) => async () => {
