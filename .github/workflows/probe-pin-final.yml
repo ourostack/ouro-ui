@@ -1,0 +1,40 @@
+name: Check the pin mutation runner at its release revision
+on:
+  push:
+    branches: [probe/pin-final-5cb78dc2]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: verify
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' > revision.log
+          pnpm i --frozen-lockfile
+          node --test --test-reporter=spec scripts/mutation.test.mjs scripts/pin-only.test.mjs scripts/latest-release.test.mjs > tests.log 2>&1
+          pnpm claims:check > claims.log 2>&1
+          pnpm exec eslint scripts/pin-only.mjs scripts/mutation.mjs scripts/mutation.test.mjs
+          pnpm typecheck > typecheck.log 2>&1
+      - if: always()
+        run: |
+          echo "Checks ${{ steps.verify.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pin-qualification
+          path: "*.log"
+          retention-days: 1
