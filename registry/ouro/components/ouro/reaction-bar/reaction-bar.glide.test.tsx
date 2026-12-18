@@ -181,4 +181,23 @@ describe("ReactionBar glide", () => {
     await act(async () => root!.render(null));
     expect(log).toEqual(["cleanup"]);
   });
+  it("detaches each kind of ref when replaced and when the bar unmounts", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const reactions = [{ key: "party", count: 1, mine: false }];
+    const received: (HTMLDivElement | null)[] = [];
+    const log: string[] = [];
+    const object = { current: null as HTMLDivElement | null };
+    const plain = (node: HTMLDivElement | null) => void received.push(node);
+    const withCleanup = () => () => void log.push("cleanup");
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={reactions} ref={plain} />));
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={reactions} ref={withCleanup} />));
+    expect(received.at(-1)).toBeNull();
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={reactions} ref={object} />));
+    expect(log).toEqual(["cleanup"]);
+    expect(object.current).not.toBeNull();
+    await act(async () => root!.render(null));
+    expect(object.current).toBeNull();
+  });
 });

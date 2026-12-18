@@ -8,6 +8,7 @@ import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styl
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -213,6 +214,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   } = props;
   const id = useId();
   const bar = useRef<HTMLDivElement | null>(null);
+  const mergedRef = useMergedRef(ref, bar);
   const reduced = useReducedMotion();
   useGlide(bar, reduced);
   const given: readonly (Reaction | CatalogueReaction)[] = reactions ?? [];
@@ -345,17 +347,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   return (
     <div
       {...rest}
-      ref={(node) => {
-        bar.current = node;
-        const cleanup = typeof ref === "function" ? ref(node) : undefined;
-        if (ref && typeof ref !== "function") (ref as { current: HTMLDivElement | null }).current = node;
-        return () => {
-          bar.current = null;
-          if (typeof cleanup === "function") cleanup();
-          else if (typeof ref === "function") ref(null);
-          else if (ref) (ref as { current: HTMLDivElement | null }).current = null;
-        };
-      }}
+      ref={mergedRef}
       role="group"
       aria-label={label}
       aria-busy={settled.pending || undefined}
