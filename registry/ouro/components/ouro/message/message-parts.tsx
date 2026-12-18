@@ -205,7 +205,7 @@ export function MessageActionBar({
     });
     return () => observerRef.current!.disconnect();
   }, []);
-  const watched = keys.join("\n");
+  const watched = JSON.stringify(keys);
   useEffect(() => {
     const observer = observerRef.current!;
     const bar = barRef.current!;
