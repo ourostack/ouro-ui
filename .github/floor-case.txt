@@ -1,0 +1,40 @@
+it("records the Keyboard floor's paint, clipping and contribution to the range", async () => {
+  const { Keyboard } = await import("./message-list.stories");
+  const { root, host } = mountHost();
+  flushSync(() => root.render(Keyboard.render()));
+  const scroller = host.querySelector("[data-ouro-message-list-scroller]");
+  const floor = host.querySelector("[data-ouro-message-list-floor]");
+  const article = host.querySelector("article");
+  const view = () => {
+    const m = floor.getBoundingClientRect(), s = scroller.getBoundingClientRect(), css = getComputedStyle(floor);
+    return {
+      held:floor.getAttribute("data-ouro-message-list-floor"),top:floor.style.top,
+      box:[m.width,m.height],bounds:[m.top-s.top,m.bottom-s.top],clientHeight:scroller.clientHeight,
+      visibleHeight:Math.max(0, Math.min(m.bottom,s.bottom)-Math.max(m.top,s.top)),overflow:getComputedStyle(scroller).overflowY,
+      background:css.backgroundColor,bgImage:css.backgroundImage,border:css.borderTopWidth,shadow:css.boxShadow,
+      pointer:css.pointerEvents,position:css.position,children:floor.childNodes.length,hidden:floor.getAttribute("aria-hidden"),
+      scroll:scroller.scrollTop,range:scroller.scrollHeight,article:article.getBoundingClientRect().top,
+      articleOffsets:[...host.querySelectorAll("article")].map(a=>a.getBoundingClientRect().top-s.top),
+    };
+  };
+  await frame(); await frame();
+  const opening=view();
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+  try {
+    const event=new Promise(done=>scroller.addEventListener("scroll",done,{once:true}));
+    article.focus();
+    article.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse"}));
+    article.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerType:"mouse"}));
+    article.click();
+    await event;
+    await frame();
+    const before=view();
+    scroller.dispatchEvent(new Event("scrollend"));
+    vi.advanceTimersByTime(80);
+    const after=view();
+    expect({opening,before,after}).toMatchInlineSnapshot();
+    expect(before.articleOffsets).toEqual(after.articleOffsets);
+    expect(after.scroll).toBe(before.scroll);
+    expect(after.range).toBe(before.range);
+  } finally { vi.useRealTimers(); }
+});

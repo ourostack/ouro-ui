@@ -149,6 +149,31 @@ it.each(["wheel", "move", "jump", "return", "later write"])("takes fresh anchors
   }
 });
 
+it.each(["scrollTo", "scrollBy", "keydown", "pointerdown", "touchstart"])("keeps a same-position %s before the opening event from using stale row heights", async (input) => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(false, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const newest = host.querySelector<HTMLElement>("#m39")!;
+  const top = scroller.scrollTop;
+  const range = scroller.scrollHeight;
+  actions.current!.stay();
+  if (input === "scrollTo") scroller.scrollTo(0, top);
+  else if (input === "scrollBy") scroller.scrollBy(0, 0);
+  else scroller.dispatchEvent(new Event(input, { bubbles: true }));
+  // Two rows changed height in opposite directions. Neither the scroll range nor the
+  // reported position distinguishes this frame from the one the list opened at.
+  host.querySelector<HTMLElement>("#m0")!.style.height = "40px";
+  newest.style.height = "120px";
+  expect(scroller.scrollHeight).toBe(range);
+  expect(scroller.scrollTop).toBe(top);
+  const before = newest.getBoundingClientRect().top;
+  scroller.dispatchEvent(new Event("scroll"));
+  actions.current!.holdPlace();
+  expect(newest.getBoundingClientRect().top).toBe(before);
+  expect(scroller.scrollTop).toBe(top);
+});
+
 it("takes fresh anchors after a jump to the newest message, even though the list wrote the scroll", async () => {
   const { root, host } = mountHost();
   const actions = createRef<MessageListActions>();
