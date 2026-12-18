@@ -1393,6 +1393,17 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
         assert.equal(result.unmeasured?.postSettleSnaps, undefined, name);
         if (expected) {
           assert.ok(result.measures.postSettleSnaps >= 1, `${name} ${JSON.stringify(result)}`);
+          for (const d of found) {
+            const t = d.trace;
+            assert.ok(t && (t.route === "immediate" || t.route === "watch"), `${name} ${JSON.stringify(d)}`);
+            assert.equal(typeof t.opener.id, "number", name);
+            assert.match(t.opener.tag, /^[a-z0-9-]+$/, name);
+            assert.equal(typeof t.sibling, "boolean", name);
+            assert.ok(t.sampledFinish || t.event || t.motion, `${name} ${JSON.stringify(t)}`);
+            assert.ok(t.baselineFrame >= 1 && t.baselineFrame <= d.frame && t.rebases >= 0, `${name} ${JSON.stringify(t)}`);
+            assert.ok(Array.isArray(t.animations), name);
+            assert.doesNotMatch(JSON.stringify(t), /#box|#sib|Sibling/, name);
+          }
           assert.ok(found.some((d) => targetRe.test(d.element) && d.measurement === measurement && d.valuePx >= (measurement === "post-settle-border-snap" ? 0.5 : 1) && d.before && d.after), `${name} ${JSON.stringify(found)}`);
         } else {
           assert.equal(result.measures.postSettleSnaps, 0, `${name} ${JSON.stringify(found)}`);
