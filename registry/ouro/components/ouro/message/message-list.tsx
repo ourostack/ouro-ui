@@ -2507,12 +2507,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => keyIs(node.getAttribute(SLOT)!, name));
         return slot && topItems(slot)[0];
       };
-      const byId = topItems(content).find((item) => item.id === id);
-      if (byId || !findKeyOnly.current) return byId ?? keyed(id);
-      // A find's message with no id of its own: its slot names it only when the slot holds nothing else.
-      const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => node.getAttribute(SLOT) === id);
-      const only = slot && topItems(slot);
-      return only?.length === 1 ? only[0] : undefined;
+      // A find's message with no id of its own: its slot names it only when the slot holds nothing else, and no other row's id wins.
+      if (findKeyOnly.current) {
+        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => node.getAttribute(SLOT) === id);
+        const only = slot && topItems(slot);
+        return only?.length === 1 ? only[0] : undefined;
+      }
+      return topItems(content).find((item) => item.id === id) ?? keyed(id);
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or
     // beyond it, so the list was clamped there and sits at its end.
