@@ -109,6 +109,46 @@ it("handles a reader move coalesced with the opening scroll before the first fra
   expect(stop.getBoundingClientRect().top).toBe(before);
 });
 
+it.each(["wheel", "move", "jump", "return", "later write"])("takes fresh anchors for a %s instead of reusing the opening snapshot", async (change) => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(false, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const read = scroller.getClientRects.bind(scroller);
+  let samples = 0;
+  const spy = vi.spyOn(scroller, "getClientRects").mockImplementation(() => {
+    if (window.event?.type === "scroll" && new Error().stack?.includes("keepAnchor")) samples++;
+    return read();
+  });
+  try {
+    if (change === "later write") {
+      await frame();
+      await frame();
+      samples = 0;
+    }
+    const event = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+    if (change === "wheel") scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    else if (change === "later write") {
+      host.querySelector<HTMLElement>("#m39")!.style.height = "180px";
+      actions.current!.holdPlace();
+    } else {
+      const bottom = scroller.scrollTop;
+      scroller.scrollTop = 800;
+      actions.current!.holdPlace();
+      if (change === "jump") actions.current!.jumpToNewest();
+      if (change === "return") {
+        // Return to the original write before the browser reports the intermediate place we held.
+        scroller.scrollTop = bottom;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+    }
+    await event;
+    expect(samples).toBeGreaterThan(0);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it("takes fresh anchors after a jump to the newest message, even though the list wrote the scroll", async () => {
   const { root, host } = mountHost();
   const actions = createRef<MessageListActions>();
