@@ -327,6 +327,33 @@ for (const scale of SCALES) {
     test(`a slide that crosses its target while the thread stalls past the limit still reads unsettled at ${scale}x`, crossingAfterStall("bad-crossing-after-stall", false));
     test(`a crossing slide with no animation evidence at all still reads unsettled at ${scale}x`, crossingAfterStall("bad-crossing-no-evidence", true));
 
+    const lateSettle = (name, stallMs, durationMs) => async () => {
+      const { result } = await runIndicatorFixture(
+        name,
+        scale,
+        tabsShell({
+          transitionCss: "transition: none;",
+          onClickJs: `
+            requestAnimationFrame(() => {
+              const end = performance.now() + ${stallMs};
+              while (performance.now() < end);
+              const from = tab.offsetLeft - 120;
+              const startAt = performance.now();
+              const move = () => {
+                const t = Math.min((performance.now() - startAt) / ${durationMs}, 1);
+                ind.style.transform = "translateX(" + (from + 120 * t) + "px)";
+                ind.style.width = tab.offsetWidth + "px";
+                if (t < 1) requestAnimationFrame(move);
+              };
+              move();
+            });`,
+        }),
+      );
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    };
+    test(`a script-driven slide that moves into place only after the limit reads unsettled at ${scale}x`, lateSettle("bad-script-settles-after-limit", 0, 1400));
+    test(`a stalled thread whose slide moves into place only after the limit reads unsettled at ${scale}x`, lateSettle("bad-stall-then-settles", 900, 400));
+
     test(`a slide still running at the limit reads unsettled, though it would end on target just after at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
         "bad-ends-after-limit",

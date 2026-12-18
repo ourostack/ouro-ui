@@ -568,6 +568,7 @@ export async function probeSlidingIndicatorOnPage(
             globalThis.requestAnimationFrame(step);
             return;
           }
+          const prevBoxBeforeStep = prevBox;
           if (prevBox && box) {
             const delta = Math.max(
               Math.abs(box.x - prevBox.x),
@@ -611,6 +612,19 @@ export async function probeSlidingIndicatorOnPage(
               return;
             }
             pastLimit += 1;
+            // Moving again after the deadline is the slide still going, however near the target it is.
+            if (pastLimit > 1 && prevBoxBeforeStep && box) {
+              const moved = Math.max(
+                Math.abs(box.x - prevBoxBeforeStep.x),
+                Math.abs(box.y - prevBoxBeforeStep.y),
+                Math.abs(box.width - prevBoxBeforeStep.width),
+                Math.abs(box.height - prevBoxBeforeStep.height),
+              );
+              if (moved > 0.25) {
+                finish();
+                return;
+              }
+            }
           }
           // A frame that arrives only after the limit (a stalled thread) shows where the slide ended, not that it stopped: take a
           // few more frames, so the last two can tell the motion ending from the observation ending.
