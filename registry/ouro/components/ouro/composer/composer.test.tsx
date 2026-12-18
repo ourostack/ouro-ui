@@ -2402,8 +2402,10 @@ describe("Composer expanded motion", () => {
       expect(fading(), `turn ${turn}`).toEqual(parts.map(() => "running"));
     }
     await moves.at(-1)!.playing;
+    // The collapse it ends on takes the toolbar away; every other part is there as it was.
+    expect(parts.map((part) => part.isConnected)).toEqual(parts.map((part) => !part.hasAttribute("data-ouro-composer-toolbar")));
     expect(parts.map((part) => part.getAttribute("style"))).toEqual(styles);
-    expect(fading()).toEqual(parts.map(() => "running"));
+    expect(fading().filter((_, index) => parts[index]!.isConnected)).toEqual(parts.filter((part) => part.isConnected).map(() => "running"));
   });
 
   it.each([

@@ -246,8 +246,16 @@ describe("Composer's expand and collapse, in painted frames", () => {
     expect(stalled).toBeGreaterThanOrEqual(150);
     const results = strays(tracked, Object.keys(parts));
     // The frames saw the move: some of them with the edge part of the way.
-    expect(results.filter((frame) => frame.progress > 0.05 && frame.progress < 0.95).length).toBeGreaterThan(3);
-    const astray = results.filter((frame) => !Object.values(frame.off).every(within));
+    const moving = results.filter((frame) => frame.progress > 0 && frame.progress < 1);
+    expect(moving.filter((frame) => frame.progress > 0.05 && frame.progress < 0.95).length).toBeGreaterThan(3);
+    // A box at rest is drawn on whole pixels and one on its way at fractions of one, as is the ring along the clip's edge, so
+    // each part's offset while it moves is read as a steady part, at most a pixel, and what strays from that, at most a
+    // pixel in every frame: a part the compositor runs ahead of the clip strays by tens of pixels.
+    const astray = Object.keys(parts).flatMap((name) => {
+      const offs = moving.map((frame) => frame.off[name] ?? Number.NaN);
+      const steady = offs.reduce((sum, off) => sum + off, 0) / offs.length;
+      return [steady, ...offs.map((off) => off - steady)].some((value) => !within(value)) ? [{ name, steady, offs }] : [];
+    });
     expect(astray, JSON.stringify(results)).toEqual([]);
   });
 
