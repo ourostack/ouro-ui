@@ -1,0 +1,5 @@
+Recover only the opening-read part of [#6157](https://github.com/ourostack/ouro-ui/pull/6157). Reuse the anchors when the list's own scroll reports the position already measured. Keep processing the scroll itself, including a reader move before the first frame or a jump that moved the view.[^open]
+
+[MessageList](https://ui.ouroboros.bot/docs/message-list/) · [Opening measurements on the parent](https://github.com/ourostack/ouro-ui/actions/runs/50396432124)
+
+[^open]: registry/ouro/components/ouro/message/message-list.first-place.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.first-place.test.tsx::reuses the anchor boxes already read for the opening scroll, windowing %s) verify:testExists(registry/ouro/components/ouro/message/message-list.first-place.test.tsx::handles a reader move coalesced with the opening scroll before the first frame) verify:testExists(registry/ouro/components/ouro/message/message-list.first-place.test.tsx::takes fresh anchors after a jump to the newest message, even though the list wrote the scroll)
