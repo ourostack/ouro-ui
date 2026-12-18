@@ -96,7 +96,6 @@ interface Attempt {
   /** The same actions, by the control they were made on: the controls the attempt visited. */
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
-  trace?: string[];
   skipped?: string[];
   /** How long the attempt took, in milliseconds. */
   ms?: number;
@@ -1138,7 +1137,6 @@ for (const engine of engines) {
                     count(key, target.target);
                     await paint(page);
                     await drawnOut();
-                    await snap(`${target.target} after ${key}`);
                     for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
@@ -1175,13 +1173,6 @@ for (const engine of engines) {
               }
             }
             const first = await look();
-            const snap = async (label: string, found?: Target[]) => {
-              if (!story.includes("LongConversationFind")) return;
-              const items = found ?? (await look());
-              const rows = items.map((item) => item.target).filter((name) => /\$\d+/.test(name));
-              (attempt.trace ??= []).push(`${label}: drew=${prepared.drew} bootOpen=${prepared.bootOpen} targets=${items.length} rows=${rows.length} ${rows.slice(0, 3).join(",")}..${rows.slice(-3).join(",")}`);
-            };
-            await snap("initial", first);
             for (const name of await call<string[]>(service, "closing")) (attempt.skipped ??= []).push(`${name}: in a popup on its way out, so not visited`);
             if (first.length === 0) {
               // A story with something a person could operate, none of which the sweep can, proves nothing.
