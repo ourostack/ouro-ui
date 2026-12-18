@@ -1,0 +1,45 @@
+name: Switch media preference after a completed AgentChange fade
+on:
+  push:
+    branches: [probe/agent-media-red-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: test
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %T' > revision.log
+          pnpm i --frozen-lockfile
+          pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx -t 'does not flash a finished highlight' > test.log 2>&1
+      - if: always()
+        run: |
+          echo "Live media ${{ steps.test.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+          tail -30 test.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: media
+          path: "*.log"
+          retention-days: 2
