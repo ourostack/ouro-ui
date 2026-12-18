@@ -184,8 +184,21 @@ function ownerOf(node: Element): Element | undefined {
 }
 
 /**
- * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings; from
- * the nearest panel a control owns, the owner's place instead of the panel's (`<owner>⇢panel>…`).
+ * Which row of a long list an element is, where the list says so: a MessageList's slot (its child's key) or a windowed
+ * ConversationList's row (its conversation's id). Such a list draws only the rows near its view, so a row sits among
+ * different siblings each time it scrolls, and a fresh render draws its rows a frame at a time.
+ */
+function rowIdentity(node: Element): string | undefined {
+  const slot = node.getAttribute("data-ouro-message-list-slot");
+  if (slot !== null) return slot;
+  if (node.tagName === "LI" && node.hasAttribute("aria-posinset")) return node.querySelector(":scope > [data-chat-id]")?.getAttribute("data-chat-id") ?? undefined;
+  return undefined;
+}
+
+/**
+ * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings, or a
+ * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's place instead of the
+ * panel's (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
@@ -212,6 +225,12 @@ function place(element: Element): string {
     }
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
+    const row = rowIdentity(node);
+    if (row !== undefined) {
+      // What would end the segment or the name (`>`, `⇢`, a `~2`) is written escaped.
+      parts.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}@${row.replace(/[%>~⇢\s]/gu, (mark) => encodeURIComponent(mark))}`);
+      continue;
+    }
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
     // toast that comes and goes does not rename a menu beside it.
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
@@ -324,6 +343,14 @@ function whereWent(first: Element | undefined): string {
 function label(element: Element): string {
   const part = element.getAttribute("data-ouro-part") ?? element.getAttribute("data-slot");
   return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
+}
+
+/** Whether a control's middle is out of view: outside the window, or clipped by a box around it. */
+function outOfView(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || clippedBy(element, x, y) !== undefined;
 }
 
 /** The first box around `control` whose overflow clips the point (x, y), or undefined when none does. */
@@ -650,6 +677,33 @@ async function settleRunning(): Promise<boolean> {
 
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
+
+/**
+ * Waits, up to `REST_MS`, for focus to stay where it is for 3 frames. A popup places its own focus a frame or two after it
+ * opens (a filterable menu's search, Base UI's initial focus), so a control in it is focused only once the popup has. A
+ * popup playing its exit gives focus back as the exit ends (a lightbox to its thumbnail, whatever has focus by then), so
+ * the wait starts once no popup is leaving, or nothing has moved for 2 frames, up to `REST_MS` as well.
+ */
+async function focusRests(): Promise<void> {
+  const leaving = performance.now();
+  for (let idle = 0; idle < 2 && document.querySelector("[data-ending-style]") && performance.now() - leaving < REST_MS;) {
+    if (await settleRunning()) idle = 0;
+    else {
+      await frame();
+      idle++;
+    }
+  }
+  const start = performance.now();
+  let at = document.activeElement;
+  for (let still = 0; still < 3 && performance.now() - start < REST_MS;) {
+    await frame();
+    if (document.activeElement === at) still++;
+    else {
+      at = document.activeElement;
+      still = 0;
+    }
+  }
+}
 const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
@@ -834,13 +888,20 @@ function targetInfo(element: Control) {
   return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
+declare global {
+  interface Window {
+    /** The layout animations each component keeps, from scripts/layout-animation-allowed.json (feel/layout-allowed.mts). */
+    ouroFeelLayoutAllowed?: Record<string, string[]>;
+  }
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name });
+    feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
     return { playError, drew };
   },
@@ -878,7 +939,7 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     holding = false;
-    feel.watchMotion({ case: name, frequent: true });
+    feel.watchMotion({ case: name, frequent: true, allowed: window.ouroFeelLayoutAllowed });
   },
   /**
    * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
@@ -1085,7 +1146,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus) {
+  async locate(target: string, focus: boolean, rest = !focus, opened = false) {
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1093,6 +1154,14 @@ const calls = {
     if (!element) {
       await frame();
       await settleRunning();
+      element = find(target);
+    }
+    // A control the sweep's press just opened the way to is focused once the popup it opened has placed its own focus, as a
+    // person's key finds it: a filterable menu's list, focused before its search takes focus, keeps it, but hands focus
+    // back to the search once it has, so no key reaches the list (#6616). One focused while a popup is still playing its
+    // exit is focused once that popup has given focus back, which would take it from the control (#6642).
+    if (element && focus && (opened || document.querySelector("[data-ending-style]"))) {
+      await focusRests();
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
@@ -1129,6 +1198,15 @@ const calls = {
         while (!rest && element.closest("[data-starting-style]") && performance.now() - start < REST_MS) await frame();
         moving = !(await rests(element));
         point = moving ? undefined : reachablePoint(element);
+        // One that what holds it carried out of view while it came to rest (a row whose list took back the scroll that
+        // showed it, as a MessageList holds its reader's place) is brought into view again, as a person scrolls back to
+        // it, and judged once it rests there.
+        for (let again = 0; !moving && !point && outOfView(element) && again < 2; again++) {
+          bringIntoView(element);
+          await frame();
+          moving = !(await rests(element));
+          point = moving ? undefined : reachablePoint(element);
+        }
       }
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
@@ -1161,7 +1239,7 @@ const calls = {
     element.setAttribute("data-feel-motion-target", "");
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element) });
+    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element), allowed: window.ouroFeelLayoutAllowed });
     return true;
   },
   async finish(): Promise<RunResult & { stillMoving: string[] }> {

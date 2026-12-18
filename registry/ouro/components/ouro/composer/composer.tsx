@@ -265,7 +265,7 @@ export interface ComposerOwnProps {
    * @claim "Escape collapses it, and that Escape" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > collapses on Escape, and that Escape goes no further)
    * @claim "The box takes its new height at once" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > moves one way in steps the curve allows, with no layout of the page around it, and ends on one line)
    * @claim "its border and focus ring drawn whole along the clip's edge in every frame" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways)
-   * @claim "nothing is clipped and the toolbar only fades in" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > only fades the toolbar in with reduced motion, and clips nothing)
+   * @claim "nothing is clipped and the toolbar only fades in" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > only fades the toolbar in with reduced motion, on the ease-out token as an entry does, and clips nothing)
    */
   expanded?: boolean | undefined;
   /** Whether it starts expanded, for an uncontrolled composer that the expand button opens; `false` to start small. */
@@ -532,7 +532,7 @@ const resizeLineClass =
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
   "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both] " +
+  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse]";
 
 // The quote: a box on the muted surface with a hairline, which fades in when it appears after the
@@ -704,9 +704,8 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
-function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
-  const text = frame?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  if (!text) return undefined;
+function textMetrics(frame: HTMLElement): { line: number; offset: number; now: number } {
+  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
   const style = getComputedStyle(text);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 1.5;
@@ -1528,16 +1527,16 @@ export function Composer(props: ComposerProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
-    const next = textMetrics(frameRef.current);
+    const next = textMetrics(frameRef.current!);
     // Stryker disable next-line ConditionalExpression: a changed offset alone is re-read by the next dependency change, and only a restyle between renders could tell.
-    if (next && (metrics?.line !== next.line || metrics.offset !== next.offset)) setMetrics(next);
+    if (metrics?.line !== next.line || metrics.offset !== next.offset) setMetrics(next);
   }, [resizable, metrics, baseRows, ownHeight, heldHeight]);
-  // Stryker disable next-line ObjectLiteral: the text is drawn whenever the edge is, so the fallback only keeps a read or press before the first paint from throwing.
-  const edgeMetrics = () => textMetrics(frameRef.current) ?? { line: 24, offset: 0, now: 0 };
+  // The edge reads only once the frame is drawn: its first read waits for the passive effects.
+  const edgeMetrics = () => textMetrics(frameRef.current!);
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const room = tallest && frameRef.current ? tallest(frameRef.current) : null;
+    const room = tallest ? tallest(frameRef.current!) : null;
     const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };

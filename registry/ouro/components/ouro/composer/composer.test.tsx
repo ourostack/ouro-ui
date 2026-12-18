@@ -2154,7 +2154,7 @@ describe("Composer expanded motion", () => {
     }
   });
 
-  it("only fades the toolbar in with reduced motion, and clips nothing", async () => {
+  it("only fades the toolbar in with reduced motion, on the ease-out token as an entry does, and clips nothing", async () => {
     const { root, frame } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} onSend={() => {}} />);
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
@@ -2162,8 +2162,10 @@ describe("Composer expanded motion", () => {
       await act(async () => expandButton()!.click());
       expect(frame.getAnimations().filter((animation) => (animation as CSSAnimation).animationName === "ouro-composer-reveal")).toEqual([]);
       expect(getComputedStyle(frame).clipPath).toBe("none");
-      const names = root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]')!.getAnimations().map((animation) => (animation as CSSAnimation).animationName);
+      const toolbar = root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]')!;
+      const names = toolbar.getAnimations().map((animation) => (animation as CSSAnimation).animationName);
       expect(names).toEqual(["ouro-composer-fade-in"]);
+      expect(getComputedStyle(toolbar).animationTimingFunction).toBe(getComputedStyle(document.documentElement).getPropertyValue("--ouro-ease-out").trim());
       await userEvent.click(expandButton()!);
       expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
     } finally {

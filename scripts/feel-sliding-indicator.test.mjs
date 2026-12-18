@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { webkit } from "playwright";
 import {
   judgeSlidingIndicator,
@@ -56,7 +57,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -67,17 +68,54 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
     await page.evaluate(
       () => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))),
     );
-    const obs = await probeSlidingIndicatorOnPage(page, {
-      id: `fixture#${name}`,
-      fromItemSelector: from,
-      toItemSelector: to,
-      indicatorSelector: "#indicator",
-    });
+    const slowClick = {
+      evaluate: (...args) => page.evaluate(...args),
+      click: async (selector) => {
+        if (preClickShift) {
+          await page.evaluate(() => { globalThis.document.querySelector("#indicator").style.marginLeft = "6px"; });
+          await sleep(250);
+          await page.evaluate(() => { globalThis.document.querySelector("#indicator").style.marginLeft = ""; });
+        }
+        await sleep(clickDelayMs);
+        if (click === "skip") return undefined;
+        if (click === "reject") throw new Error("click failed");
+        return page.click(selector);
+      },
+    };
+    if (countFrames) {
+      await page.evaluate(() => {
+        const raf = globalThis.requestAnimationFrame.bind(globalThis);
+        globalThis.__rafCalls = 0;
+        globalThis.requestAnimationFrame = (cb) => { globalThis.__rafCalls++; return raf(cb); };
+      });
+    }
+    let obs;
+    try {
+      obs = await probeSlidingIndicatorOnPage(slowClick, {
+        id: `fixture#${name}`,
+        fromItemSelector: from,
+        toItemSelector: to,
+        indicatorSelector: "#indicator",
+      });
+    } catch (error) {
+      if (countFrames) {
+        await page.evaluate(() => { globalThis.__rafCalls = 0; });
+        await sleep(150);
+        error.framesAfter = await page.evaluate(() => globalThis.__rafCalls);
+      }
+      throw error;
+    }
     const result = judgeSlidingIndicator([obs]);
     if (proofDir) {
       writeFileSync(join(proofDir, `sliding-indicator-${name}-${scale}x.png`), await page.screenshot({ animations: "disabled", caret: "hide" }));
     }
-    return { obs, result };
+    let framesAfter = 0;
+    if (countFrames) {
+      await page.evaluate(() => { globalThis.__rafCalls = 0; });
+      await sleep(150);
+      framesAfter = await page.evaluate(() => globalThis.__rafCalls);
+    }
+    return { obs, result, framesAfter };
   } finally {
     await page.close();
   }
@@ -115,6 +153,35 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     ]);
     assert.deepEqual(sameSpot.measures, {});
     assert.match(sameSpot.unmeasured.slidingIndicatorJumps, /below minimum/);
+  });
+
+  const slideFrames = (xs, running) =>
+    xs.map((x, frame) => ({
+      frame,
+      atMs: frame * 16,
+      box: { x, y: 4, width: 60, height: 32 },
+      opacity: 1,
+      visible: true,
+      ...(running === undefined ? {} : { running: frame === xs.length - 1 ? running : true }),
+    }));
+  const slideObs = (xs, running) => ({
+    id: "pure",
+    fromItemBox: { x: 10, y: 4, width: 60, height: 32 },
+    toItemBox: { x: 110, y: 4, width: 60, height: 32 },
+    baselineIndicatorBox: { x: 10, y: 4, width: 60, height: 32 },
+    frames: slideFrames(xs, running),
+  });
+
+  test("a late frame that repeats the last box does not hide motion that is still running", () => {
+    const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], true)]);
+    assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+  });
+
+  test("a slide that finished short of the target is misaligned, whatever the last two frames are", () => {
+    for (const running of [false, undefined]) {
+      const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], running)]);
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    }
   });
 });
 
@@ -217,6 +284,101 @@ for (const scale of SCALES) {
       assert.equal(result.measures.slidingIndicatorJumps, 1, JSON.stringify(result));
       assert.equal(result.findings[0].phase, "settle");
       assert.equal(result.findings[0].kind, "misaligned");
+    });
+    test(`a slow click does not use up the observation window: a clean slide still reads clean at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "good-slow-click",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: "place(tab, true);",
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.deepEqual(result.findings, [], JSON.stringify(result));
+    });
+
+    test(`a slow click still reports a misaligned settle at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-slow-click-misaligned",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: `
+            ind.style.transform = "translateX(" + (tab.offsetLeft - 18) + "px)";
+            ind.style.width = (tab.offsetWidth - 14) + "px";`,
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    });
+
+    test(`motion still running when the window after the input ends reads unsettled at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-never-settles",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 4000ms linear, width 4000ms linear;",
+          onClickJs: "place(tab, true);",
+        }),
+        { clickDelayMs: 650 },
+      );
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    });
+    test(`a slide that finished on target is not unsettled because a colour animation outlasts it at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "clean-colour-outlasts-slide",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out, background-color 4000ms linear;",
+          onClickJs: "place(tab, true); ind.style.backgroundColor = '#dbeafe';",
+        }),
+        { clickDelayMs: 100 },
+      );
+      assert.equal(result.findings.length, 0, JSON.stringify(result));
+    });
+    test(`layout movement before the click does not end the observation early at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-pre-click-shift",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out;",
+          onClickJs: `
+            ind.style.transform = "translateX(" + (tab.offsetLeft - 18) + "px)";
+            ind.style.width = (tab.offsetWidth - 14) + "px";`,
+        }),
+        { preClickShift: true, clickDelayMs: 100 },
+      );
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    });
+
+    test(`input that never reaches the page is unmeasured, and the recorder is gone at ${scale}x`, async () => {
+      const { obs, result, framesAfter } = await runIndicatorFixture(
+        "no-input",
+        scale,
+        tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
+        { click: "skip", countFrames: true },
+      );
+      assert.equal(framesAfter, 0, "the recorder kept asking for frames after it was stopped");
+      assert.deepEqual(obs.frames, []);
+      assert.deepEqual(result.measures, {});
+      assert.match(result.unmeasured.slidingIndicatorJumps, /./);
+    });
+
+    test(`a rejected click fails explicitly and stops the recorder at ${scale}x`, async () => {
+      await assert.rejects(
+        runIndicatorFixture(
+          "click-rejects",
+          scale,
+          tabsShell({ transitionCss: "transition: transform 200ms ease-out;", onClickJs: "place(tab, true);" }),
+          { click: "reject", countFrames: true },
+        ),
+        (error) => {
+          assert.match(error.message, /click failed/);
+          assert.equal(error.framesAfter, 0, "the recorder kept asking for frames after the click failed");
+          return true;
+        },
+      );
     });
   });
 }

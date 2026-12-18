@@ -441,10 +441,10 @@ test("every action is pinned to a full commit SHA, with its version in a comment
 
 const browserAction = readFileSync(join(actionsDir, "playwright-browsers/action.yml"), "utf8");
 
-test("CI downloads Playwright's browsers only through the cached action", () => {
-  for (const file of ["ci.yml", "agent-usability.yml", "visual-baselines.yml", "form-answer-proof.yml", "benchmark-v08-score.yml"]) {
-    const text = workflows.find((workflow) => workflow.file === file).text;
-    assert.doesNotMatch(text, /(pnpm exec|npx) playwright install(?!-deps)/, `${file} downloads browsers itself`);
+test("workflows outside the Playwright image download browsers through the cached action", () => {
+  for (const file of ["agent-benchmark.yml", "agent-usability.yml", "form-answer-proof.yml", "benchmark-v08-score.yml"]) {
+    const text = workflow(file);
+    assert.doesNotMatch(text, /\bplaywright\s+install\b/, `${file} downloads browsers itself`);
     assert.match(text, /uses: \.\/\.github\/actions\/playwright-browsers\n\s+with:\n\s+browsers: [a-z ]+\n/);
   }
   // Main's cache, which every other run can restore, holds each set the workflows install, on
@@ -522,12 +522,16 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
-test("CI's browser jobs run in Playwright's image at the version package.json pins, and only visual installs system packages on the runner", () => {
+test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+  const version = lock.match(/^ {6}'@playwright\/test':\n {8}specifier: .+\n {8}version: ([\d.]+)$/m)?.[1];
+  assert.equal(version, devDependencies["@playwright/test"]);
+  assert.equal(version, devDependencies.playwright);
   const tag = `v${devDependencies.playwright}-noble`;
   const jobs = ciJobs();
   const inImage = Object.entries(jobs).filter(([, job]) => /^ {4}container:/m.test(job)).map(([id]) => id);
-  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", "install-checks", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard"]);
+  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", "install-checks", "install-current", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard", "visual"]);
   for (const id of inImage) {
     // The browsers and their system packages are in the image: nothing is installed from Ubuntu's mirror.
     // Its digest's tag names the version package.json pins; the runner's zstd lets actions/cache there
@@ -540,9 +544,7 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
     assert.match(jobs[id], /^ {4}runs-on: ubuntu-24\.04$/m, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
-  // visual's screenshots were taken with the runner's fonts, which the image lacks: it keeps the
-  // runner, and the system packages from their cache (scripts/browser-deps.sh, through the action).
-  assert.deepEqual(Object.entries(jobs).filter(([, job]) => job.includes("uses: ./.github/actions/playwright-browsers")).map(([id]) => id), ["visual"]);
+  assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
   assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4\]$/m);
@@ -553,6 +555,23 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
   assert.match(jobs.ci, /"check-node=\$CHECK_NODE" "check-node-merge=\$CHECK_NODE_MERGE"/);
   assert.match(jobs["check-node"], /node scripts\/check-node-coverage\.mjs run "\$GROUP"/);
   assert.match(jobs["check-node-merge"], /node scripts\/check-node-coverage\.mjs merge \.tmp\/check-coverage/);
+});
+
+test("visual baselines are recorded and checked in the same pinned Linux renderer as CI", () => {
+  const { visual } = ciJobs();
+  const baselines = jobIn(workflow("visual-baselines.yml"), "baselines");
+  const renderer = (job) => job.match(/^ {4}container:\n(?: {6,}.*\n)+/m)?.[0];
+  assert.match(renderer(visual), /^ {8}- \/usr\/share\/fonts\/truetype\/dejavu:\/usr\/share\/fonts\/truetype\/dejavu:ro$/m);
+  assert.equal(renderer(visual), renderer(baselines));
+  for (const job of [visual, baselines]) {
+    assert.match(job, /^ {4}steps:\n {6}- run: test "\$\(fc-match -f '%\{family\}' system-ui\)" = "DejaVu Sans"$/m);
+  }
+  assert.match(baselines, /^ {4}runs-on: ubuntu-24\.04$/m);
+  assert.match(baselines, /^ {10}node-version: 24\n {10}cache: ""$/m);
+  assert.doesNotMatch(baselines, /playwright-browsers|browser-deps|\bplaywright\s+install\b|apt-get/);
+  assert.match(baselines, /^ {6}- run: pnpm test:visual --update\n {6}- run: pnpm test:visual$/m);
+  assert.match(visual, /^ {6}- run: pnpm test:visual$/m);
+  assert.doesNotMatch(visual, /--update/);
 });
 
 test("the browser action restores, downloads only what is missing with retries, saves on a miss, then installs system packages from their own cache", () => {
@@ -2604,7 +2623,7 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(runStep(changed, { EVENT: "push" }).output.run, "false");
   assert.equal(runStep(changed, { EVENT: "merge_group" }).output.run, "false");
   const later = block.slice(block.indexOf("name: Is any runtime source changed?")).split(/\n {6}- /).slice(1);
-  for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
+  for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true' \}\}|if: \$\{\{ always\(\) && steps\.changed\.outputs\.run == 'true' && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '' \}\})$/m, step);
   assert.match(block, /^ {8}name: Mutation testing\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
   assert.match(block, /^ {4}needs: \[plan, mutation-plan\]$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.mutation-plan\.outputs\.shards\) \}\}$/m);
@@ -2618,6 +2637,24 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.match(block, /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
   assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
+});
+
+test("a cancelled mutation shard can save its finished dry run but never partial mutant results", () => {
+  const steps = ciJobs()["mutation-shard"].split(/\n {6}- /);
+  const condition = (path) => steps.find((step) => step.includes(`path: .tmp/stryker-${path}.json`) && !step.includes("cache/restore@")).match(/^if: (.+)$/m)[1];
+  const check = (path, { changed = "true", key = "k", file = "hash" } = {}) =>
+    evaluate(condition(path).replace("needs.mutation-plan", "needs.plan"), {
+      always: () => true,
+      cancelled: () => true,
+      steps: { changed: { outputs: { run: changed } } },
+      needs: { plan: { outputs: { key } } },
+      hashFiles: (name) => name === ".tmp/stryker-dry-run.json" ? file : "",
+    });
+  assert.equal(check("dry-run"), true);
+  assert.equal(check("dry-run", { file: "" }), false);
+  assert.equal(check("dry-run", { key: "" }), false);
+  assert.equal(check("dry-run", { changed: "false" }), false);
+  assert.equal(check("incremental"), false);
 });
 
 test("the mutation job merges the shards' results and keeps them under the plan's key on a pull request, and never fails for the cache", () => {
@@ -3013,6 +3050,12 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   assert.doesNotMatch(image.stdout, /--with-deps|install-deps|slept/);
   assert.match(ciJobs()["install-shard"], /^ {8}OURO_SYSTEM_PACKAGES: image$/m);
   assert.doesNotMatch(ciJobs()["install-shard"], /OURO_BROWSER_DEPS|browser-deps/);
+  // install-current also runs in Playwright's image and skips --with-deps there so Ubuntu mirror throttles cannot time it out.
+  assert.match(ciJobs()["install-current"], /^ {8}OURO_SYSTEM_PACKAGES: image$/m);
+  assert.match(
+    readFileSync(join(root, "scripts/install-test.sh"), "utf8"),
+    /current_deps=\(\$\{CI:\+--with-deps\}\)\n {2}if \[ "\$\{OURO_SYSTEM_PACKAGES:-\}" = image \]; then\n {4}current_deps=\(\)\n {2}fi\n {2}npx playwright install \$\{current_deps\[@\]\+"\$\{current_deps\[@\]\}"\} chromium/,
+  );
   // In CI a shard's run adds the stall reporter, so a hang in the installed app fails in minutes and names what hung (#671).
   const watched = run({ CI: "1", OURO_SYSTEM_PACKAGES: "image", OURO_SHARD: "2/2" }, [...shipped, ...specs]);
   assert.equal(watched.status, 0, watched.stderr);

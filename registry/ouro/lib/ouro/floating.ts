@@ -119,7 +119,7 @@ const floatingPositionMethod = "fixed" satisfies "fixed";
  * Opens with a scale from 0.96 and a fade, from the side of the trigger it grows out of
  * (`--transform-origin`), on the ease-out token; a component sets `--ouro-floating-duration`
  * to change the length (200ms by default). Closes in the fast duration. Reduced motion
- * keeps only the fade.
+ * keeps only the fade, over the fast duration.
  *
  * @internal
  * @claim "Opens with a scale from 0.96" registry/ouro/lib/ouro/floating.test.ts verify:testExists(registry/ouro/lib/ouro/floating.test.ts::floatingMotionClass > eases on the ease-out token, never ease-in, and grows from the trigger)
@@ -130,7 +130,7 @@ const floatingMotionClass =
   "data-starting-style:[transform:scale(0.96)] data-starting-style:opacity-0 " +
   "data-ending-style:[transform:scale(0.96)] data-ending-style:opacity-0 " +
   "data-ending-style:duration-(--ouro-duration-fast) " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "motion-reduce:data-starting-style:[transform:none] motion-reduce:data-ending-style:[transform:none]";
 
 /**

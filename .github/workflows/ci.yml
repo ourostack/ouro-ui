@@ -42,8 +42,7 @@ env:
 # cache, 12 minutes; a pull request whose changed lines are many slow mutants, the Toaster's
 # announcer in #221, took a shard 18) and conformance-shard (15 minutes); browser-fallback (20
 # minutes, twice a full run's slowest browser shard); browser and e2e-shard, which a slow mirror took to
-# 50.6 and 38.9 minutes while still installing; and themes, visual and theme-install, where an apt
-# install stopped after 15 minutes and tried again still fits.
+# 50.6 and 38.9 minutes while still installing.
 # The jobs that run a browser run in Playwright's image, at the version package.json pins, by
 # digest: its browsers and their system packages are in it, so they install nothing from Ubuntu's
 # mirror (OURO_SYSTEM_PACKAGES=image). The image has no zstd, so actions/cache there used gzip and
@@ -2844,7 +2843,9 @@ jobs:
           path: .tmp/stryker-survivors.jsonl
           if-no-files-found: ignore
           retention-days: 7
-      - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
+      # A shard can time out testing mutants after its dry run passed. Keep that run for
+      # the same inputs on retry, but never publish an interrupted incremental report.
+      - if: ${{ always() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tmp/stryker-dry-run.json
@@ -2946,13 +2947,24 @@ jobs:
           echo "The mutation shards: $RESULT."
           [ "$RESULT" = success ]
   visual:
-    # Compares screenshots with the committed baselines, on the image that produced them
-    # (visual-baselines.yml). Kept apart from `ci` so that job can follow ubuntu-latest.
+    # Keep this renderer identical to the one in visual-baselines.yml.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+      # Without the runner's DejaVu fonts, system-ui falls back to WenQuanYi (#5299).
+      volumes:
+        - /usr/share/fonts/truetype/dejavu:/usr/share/fonts/truetype/dejavu:ro
     steps:
+      - run: test "$(fc-match -f '%{family}' system-ui)" = "DejaVu Sans"
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
@@ -2993,23 +3005,15 @@ jobs:
         continue-on-error: true
       - *pnpm-stalled
       - *pnpm-retry
-      - id: node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 3
-        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
-      - *node-stalled
-      - *node-retry
+          cache: ""
       - id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
       - run: pnpm test:visual
       - if: failure()
         uses: ./.github/actions/upload-artifact
@@ -4648,8 +4652,17 @@ jobs:
     # gain what this commit's ouro-base adds, and every installed file must equal this commit's source.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # In Playwright's image (see the note above jobs:).
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
     steps:
       # Its current variant fetches a release tag from origin and archives it, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -4689,15 +4702,10 @@ jobs:
         continue-on-error: true
       - *pnpm-stalled
       - *pnpm-retry
-      - id: node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 3
-        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
-      - *node-stalled
-      - *node-retry
+          cache: ""
       - id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
