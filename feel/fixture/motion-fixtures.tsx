@@ -150,8 +150,8 @@ function KeyShownUnderMenu() {
     <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 72 }}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} data-ouro-control="keyshown" data-ouro-part="trigger"
         onKeyDown={(event) => { if (event.key === " ") { setShown(true); setOpen(true); } }}
-        // A key's click (detail 0) leaves the popup its keydown opened.
-        onClick={(event) => { if (event.detail > 0) setOpen((was) => !was); }}>
+        // Only a pointer toggles the popup, so a key's click leaves the popup its keydown opened.
+        onPointerDown={() => setOpen((was) => !was)}>
         Menu
       </button>
       <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
