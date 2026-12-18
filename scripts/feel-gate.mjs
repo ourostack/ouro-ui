@@ -179,20 +179,17 @@ export function shardsForPlan(count, components, seconds) {
 }
 
 /**
- * Node-only claim-checking files that no browser story ever loads, filtered out before sharedPaths
- * and test-impact so a claims-only change does not sweep every story.
- */
-const noStoryPaths = [
-  [/^claims\.config\.json$/, "the claims configuration, which no story reads"],
-  [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which no story reads"],
-];
-
-/**
  * What the gate sweeps for `changedFiles`: `full` (every story, in `fullShards` jobs per engine), or the story file stems
  * of the components whose stories can render differently, in as many jobs per engine as they need; `run` is false when
  * no story can render differently. `reasons` says why.
  */
 export async function feelGatePlan(changedFiles, root = repoRoot) {
+  const { hxSpecTests } = await import("./ci-paths.mjs");
+  const noStoryPaths = [
+    [/^claims\.config\.json$/, "the claims configuration, which no story reads"],
+    [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which no story reads"],
+    [hxSpecTests.pattern, hxSpecTests.reason],
+  ];
   const full = (reasons) => ({ run: true, full: true, stories: [], shards: fullShards, reasons });
   const skippedReasons = [];
   const relevant = [];
@@ -314,7 +311,7 @@ export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.
 }
 
 function changedBetween(base, head, root) {
-  const diff = spawnSync("git", ["diff", "--name-only", base, head], { cwd: root, encoding: "utf8" });
+  const diff = spawnSync("git", ["diff", "--no-renames", "--name-only", base, head], { cwd: root, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff ${base} ${head} failed: ${diff.stderr}`);
   return diff.stdout.split("\n").filter(Boolean);
 }

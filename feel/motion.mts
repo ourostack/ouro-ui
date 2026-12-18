@@ -25,8 +25,8 @@ type Landing = { landed: boolean; wentTo?: string };
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 type Step = { target: string; selected?: string | null; key?: string };
-/** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
-const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
+/** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
+const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -222,6 +222,10 @@ function report() {
   const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
   const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
   const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  // A gated measure an attempt ran but could not see (an animated custom property, say) is not 0, so it fails the gate.
+  const blindOf = (a: Attempt) => a.error || !a.result ? [] : gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) &&
+    (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
+  const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
   const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
   for (const { engine, story } of selected) {
@@ -234,14 +238,17 @@ function report() {
   }
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
-  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && noneProven.length === 0;
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
-    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
+    "", "| Measure | Observed | Unmeasured | Findings |", "| --- | ---: | ---: | ---: |",
+    ...gate.filter((m) => !unknown.includes(m)).map((m) => `| ${m} | ${totals[m as Measure].observed} | ${totals[m as Measure].unmeasured} | ${totals[m as Measure].findings} |`), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
     ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
@@ -275,7 +282,7 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, blind: blind.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
     writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
@@ -525,6 +532,20 @@ for (const engine of engines) {
               if (prepared.drew) await call(service, "still");
             };
             /**
+             * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
+             * long list's row, since one bar that follows the pointer is that row's only while that row is hovered; what
+             * showed it otherwise. A named row that is gone, or that two rows claim, shows nothing, so no other row's
+             * hover earns the control.
+             */
+            async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
+              const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              if (row) return "missing" in row ? undefined : row;
+              const shower = hoverShownBy.get(name);
+              if (shower === undefined) return undefined;
+              const way = await call<Located | undefined>(service, "locate", shower, false, false);
+              return way?.reachable ? { x: way.x, y: way.y } : undefined;
+            }
+            /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
              */
@@ -563,10 +584,9 @@ for (const engine of engines) {
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
-              const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
-                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
-                if (way?.reachable) {
+              if (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
+                const way = await showerPoint(target);
+                if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
@@ -585,8 +605,8 @@ for (const engine of engines) {
                 const shower = hoverShownBy.get(step);
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
-                const way = fromAt?.reachable ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
-                if (way?.reachable) {
+                const way = fromAt?.reachable ? undefined : await showerPoint(step);
+                if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
