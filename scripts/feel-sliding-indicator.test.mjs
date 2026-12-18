@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { webkit } from "playwright";
 import {
   judgeSlidingIndicator,
@@ -71,11 +72,11 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
       evaluate: (...args) => page.evaluate(...args),
       click: async (selector) => {
         if (preClickShift) {
-          await page.evaluate(() => { document.querySelector("#indicator").style.marginLeft = "6px"; });
-          await new Promise((done) => setTimeout(done, 250));
-          await page.evaluate(() => { document.querySelector("#indicator").style.marginLeft = ""; });
+          await page.evaluate(() => { globalThis.document.querySelector("#indicator").style.marginLeft = "6px"; });
+          await sleep(250);
+          await page.evaluate(() => { globalThis.document.querySelector("#indicator").style.marginLeft = ""; });
         }
-        await new Promise((done) => setTimeout(done, clickDelayMs));
+        await sleep(clickDelayMs);
         if (click === "skip") return undefined;
         if (click === "reject") throw new Error("click failed");
         return page.click(selector);
@@ -99,7 +100,7 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
     } catch (error) {
       if (countFrames) {
         await page.evaluate(() => { globalThis.__rafCalls = 0; });
-        await new Promise((done) => setTimeout(done, 150));
+        await sleep(150);
         error.framesAfter = await page.evaluate(() => globalThis.__rafCalls);
       }
       throw error;
@@ -111,7 +112,7 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
     let framesAfter = 0;
     if (countFrames) {
       await page.evaluate(() => { globalThis.__rafCalls = 0; });
-      await new Promise((done) => setTimeout(done, 150));
+      await sleep(150);
       framesAfter = await page.evaluate(() => globalThis.__rafCalls);
     }
     return { obs, result, framesAfter };
