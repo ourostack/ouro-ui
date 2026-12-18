@@ -1760,7 +1760,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const inset = running ? clipTop(frame) : 0;
     const shown = running ? running.full - inset : frame.offsetHeight;
     // Where a move this one turns round has drawn the body and its buttons: their layout, moved by their translates now.
-    const drawn = running ? [running.top - inset + shiftOf(body), running.actions + shiftOf(actions)] : null;
+    const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(body), running.actions + shiftOf(actions)] : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
