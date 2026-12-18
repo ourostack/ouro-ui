@@ -941,6 +941,140 @@ describe("Command results that stream in", () => {
     }
   });
 
+  it("arms one timer for the count however fast the results change, and still says the last count after the last change", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const real = window.setTimeout;
+    let armed = 0;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (delay === 400) armed++;
+      return real(handler, delay, ...rest);
+    }) as typeof window.setTimeout);
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    expect(armed).toBe(1);
+    await expect.poll(() => region().textContent).toBe("1 result");
+  });
+
+  it("still says the count when the clock reads the same time throughout, as a page whose clock is fixed does", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const frozen = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(frozen);
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    await expect.poll(() => region().textContent).toBe("1 result");
+  });
+
+  /** Holds the count's timers so a test fires each at a clock it sets, with the delay each was armed for. */
+  const holdTimers = () => {
+    const held: { handler: () => void; delay: number }[] = [];
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number) => {
+      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) held.push({ handler: handler as () => void, delay });
+      return held.length;
+    }) as typeof window.setTimeout);
+    return held;
+  };
+
+  it("arms the timer again for what is left when it wakes before the last change was due, then says the count", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    expect(held.map((timer) => timer.delay)).toEqual([400]);
+    now += 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    now += 300;
+    await act(async () => held[0]!.handler());
+    expect(held.map((timer) => timer.delay)).toEqual([400, 100]);
+    expect(region().textContent).toBe("");
+    now += 50;
+    await act(async () => held[1]!.handler());
+    expect(held).toHaveLength(2);
+    expect(region().textContent).toBe("2 results");
+  });
+
+  it.each([
+    ["exactly when the last change was due", 500],
+    ["after the last change was due", 700],
+  ])("says the count at once, without arming again, when the timer wakes %s", async (_name, wake) => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const start = 1_000_000;
+    let now = start;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    now = start + 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    now = start + wake;
+    await act(async () => held[0]!.handler());
+    expect(held).toHaveLength(1);
+    expect(region().textContent).toBe("2 results");
+  });
+
+  it("cancels the count's pending timer when the search is cleared, so nothing is said for it", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_655;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 400 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await userEvent.clear(input());
+    expect(cleared).toHaveBeenCalledWith(id);
+  });
+
+  it("cancels the count's pending timer when the palette unmounts, so nothing is said after it", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_654;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 400 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cleared).toHaveBeenCalledWith(id);
+  });
+
+  it("reads what is left from the performance clock when the date clock has not moved since the timer was armed", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    let tick = 5_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => tick);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    tick += 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    tick += 50;
+    await act(async () => held[0]!.handler());
+    expect(held.map((timer) => timer.delay)).toEqual([400, 350]);
+    await act(async () => held[1]!.handler());
+    expect(held).toHaveLength(2);
+    expect(region().textContent).toBe("2 results");
+    clock.mockRestore();
+  });
+
   it("says nothing of an empty search's results, which are the palette's own list", async () => {
     const said = watchAnnouncements();
     try {

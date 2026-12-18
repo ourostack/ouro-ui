@@ -373,10 +373,10 @@ function stepTo(pieces: ReadonlyArray<{ key: string; day: number; start: number 
 
 /**
  * An event: its text from the top, and a bar in its tone on its start edge (each status sets the
- * border widths, `statusClass`). Keyboard focus is a ring outside the event, with a gap, as on
+ * border widths, `statusClass`). Keyboard focus is a ring outside the event, with a gap, drawn at once, as on
  * Ouro's other controls; the selected event is a deeper fill of its own colour instead of an
  * outline, so focus on it still shows apart from selection. Under forced colours every event keeps a border.
- * @claim "Keyboard focus is a ring outside the event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill)
+ * @claim "Keyboard focus is a ring outside the event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws keyboard focus apart from selection, at once: a ring outside the event, where selection is a deeper fill)
  * @claim "each status sets the" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /busy: "border-0 border-s-3"/)
  * @claim "Under forced colours every event" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /forced-colors:border forced-colors:border-s-3/)
  */
@@ -384,7 +384,7 @@ const eventClass =
   "m-0 box-border flex min-w-0 flex-col rounded-ouro-md border-solid px-1.5 py-0.5 " +
   "font-[inherit] text-start text-xs leading-4 text-foreground no-underline " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
+  "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) focus-visible:duration-0 " +
   "outline-ring outline-offset-2 focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-solid " +
   "aria-[current=true]:z-20 " +
   "aria-expanded:z-20 aria-expanded:outline-2 aria-expanded:outline-solid aria-expanded:outline-primary " +
@@ -503,7 +503,7 @@ const backgroundBarClass = "group/bar rounded-[2px] border-0 bg-transparent p-0 
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > gives a week's thin bar a hit area at least 24px square to a mouse from its top corner, without growing the bar)
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > gives a short event and an all-day one a hit area at least 24px tall, without drawing them taller)
  */
-const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-['']";
+const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-[''] pointer-coarse:before:top-1/2 pointer-coarse:before:start-1/2 pointer-coarse:before:z-0 pointer-coarse:before:size-[max(100%,44px)] pointer-coarse:before:-translate-y-1/2 pointer-coarse:before:-translate-x-1/2 rtl:pointer-coarse:before:translate-x-1/2";
 
 /**
  * The slim bar a week draws for a background event: 4px, and 6px under a mouse or while its popover is open, with no motion.
