@@ -1,7 +1,7 @@
-name: Attribute WebKit Switching settles
+name: Observe one induced long frame in WebKit Switching
 on:
   push:
-    branches: [probe/switch-75462-attribution]
+    branches: [probe/switch-75462-frame]
 permissions:
   contents: read
   packages: read
@@ -41,7 +41,7 @@ jobs:
             recovery) git checkout --detach 47a4684b1bb5c0e2e2982d30412339ec0ddecff7;;
           esac
       - run: pnpm install --frozen-lockfile
-      - name: Observe three independent full Switching exercises
+      - name: Observe a full exercise with one induced long frame at Mara's third-index row
         shell: bash
         run: |
           set -eu
@@ -49,7 +49,7 @@ jobs:
           git rev-parse HEAD > .tmp/switch/source
           node "$RUNNER_TEMP/attribute-switch.mjs" "${{ matrix.side }}"
           git diff -- feel/ registry/ > .tmp/switch/observations.diff
-          for n in 1 2 3; do
+          for n in 1; do
             rc=0
             node feel/motion.mts --engine webkit --story message-list/Switching --gate motionSettleJumps --gate motionReduced --modes normal,reduced --out ".tmp/switch/$n" --reuse-build > ".tmp/switch/$n.log" 2>&1 || rc=$?
             echo "exercise $n: exit $rc" | tee -a .tmp/switch/verdict

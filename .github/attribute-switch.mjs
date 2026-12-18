@@ -10,7 +10,8 @@ const insert = (path, needle, more) => {
 };
 
 insert(motion, "export function createMotionProbe(options: MotionOptions) {", `
-  const trace = { counts: {}, events: [], judgments: [] };
+  const trace = { counts: {}, events: [], judgments: [], endings: [] };
+  globalThis.__induced = false;
   const starts = new WeakMap();
   const identify = e => {
     if (!(e instanceof Element)) return null;
@@ -28,6 +29,9 @@ insert(motion, "export function createMotionProbe(options: MotionOptions) {", `
 `);
 insert(motion, "settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });", `
       starts.set(element, { at: performance.now(), eventIndex: trace.events.length, focus: identify(document.activeElement), actionId, released });
+`);
+insert(motion, "const path = settle.steps.reduce((sum, step) => sum + step.px, 0);", `
+    if (path >= 0.01) trace.endings.push({element:name(element),end,path,start:starts.get(element),at:performance.now(),endIndex:trace.events.length,steps:settle.steps});
 `);
 insert(motion, "const longFrame = settle.steps.some((step, index) => index > 0 && step.wait > SETTLE_LONG_FRAME_MS);", `
       trace.judgments.push({ element: name(element), path, largest, steps: settle.steps,
@@ -50,6 +54,15 @@ insert(fixture, 'if (focus) element.focus();', `
 `);
 insert(list, "if (kick !== 0 || push !== 0) {", `
       globalThis.__scrollEvent?.("spring", document.activeElement, { kick, push, scrolled, elapsed, top, finger });
+      if (kick === 198 && document.activeElement?.closest("article")?.id === "mara-2" && !globalThis.__induced) {
+        globalThis.__induced = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          globalThis.__scrollEvent("induced-start", document.activeElement);
+          const end = performance.now() + 90;
+          while (performance.now() < end) {}
+          globalThis.__scrollEvent("induced-end", document.activeElement);
+        }));
+      }
 `);
 for (const [needle, purpose] of [
   ['const setTop = (top: number) => {', "setter"],
