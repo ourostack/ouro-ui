@@ -138,6 +138,29 @@ function KeyShownPart() {
   );
 }
 
+/**
+ * Jump, as in `KeyShownPart`, shown by two keys: first Space on Menu, which also opens Menu's popup over Jump (as a message's
+ * menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. A press of Menu opens its popup too;
+ * the sweep closes no popup its own presses opened, so it reaches Jump through Scroll's key.
+ */
+function KeyShownUnderMenu() {
+  const [shown, setShown] = useState(false);
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 72 }}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} data-ouro-control="keyshown" data-ouro-part="trigger"
+        onKeyDown={(event) => { if (event.key === " ") { setShown(true); setOpen(true); } }}
+        // A key's click (detail 0) leaves the popup its keydown opened.
+        onClick={(event) => { if (event.detail > 0) setOpen((was) => !was); }}>
+        Menu
+      </button>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
+      {open ? <div role="menu" data-open="" style={{ position: "absolute", left: 0, top: 32, width: 220, height: 48, background: "var(--background)", border: "1px solid var(--border)" }}>Menu</div> : null}
+    </div>
+  );
+}
+
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
   const [focused, setFocused] = useState(false);
@@ -2521,6 +2544,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
+  "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

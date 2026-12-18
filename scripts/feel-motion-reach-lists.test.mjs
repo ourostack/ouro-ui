@@ -134,6 +134,16 @@ test("the motion sweep visits a component's part only a key shows, though the pa
   }
 });
 
+test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownUnderMenu", "exercise", motion);
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
+  }
+});
+
 test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TypedReveal"]);
   for (const motion of ["normal", "reduced"]) {
