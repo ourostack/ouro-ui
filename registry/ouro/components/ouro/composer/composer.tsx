@@ -811,10 +811,10 @@ const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPr
 const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "") || 0;
 
 /**
- * Starts the content's own easing for a move, held at its start like the clip's: each child of the frame (the resize edge
- * aside) from `body[0]` to `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the
- * move's duration and curve, so they keep in step with the clip's edge. A translate lays nothing out, and as a transition
- * it runs where the browser composites, restyling nothing as it goes. Returns what it moves, and the easings, paused.
+ * Starts the content's own easing for a move, held at its start like the clip's: the frame's children, but the resize edge,
+ * go from `body[0]` to `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's
+ * duration and curve, so they keep in step with the clip's edge. A translate lays nothing out. Returns what it moves, and
+ * the easings, paused.
  */
 function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly [number, number], inside: readonly [number, number]): { moved: HTMLElement[]; easings: Animation[] } {
   const shifts = new Map<HTMLElement, readonly [number, number]>();

@@ -2219,7 +2219,9 @@ describe("Composer expanded motion", () => {
     const gap = parseFloat(frame.style.getPropertyValue("--ouro-composer-gap"));
     const [from, to] = frame.getAttribute("data-ouro-moving") === "grow" ? [gap, 0] : [0, gap];
     const below = () => content(root).map((element) => belowEdge(root, element));
-    holdAt(root, duration);
+    // A millisecond short of the end, where the curve has all but arrived: a transition held at its very end is over, and
+    // the browser lets it go, so the holds after this one could no longer reach it.
+    holdAt(root, duration - 1);
     const end = below();
     for (const share of [0.05, 0.12, 0.25]) {
       holdAt(root, duration * share);
