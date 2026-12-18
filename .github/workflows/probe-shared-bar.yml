@@ -29,13 +29,11 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Shared-bar sweep report
+      - name: Shared-bar reach test
         continue-on-error: true
         run: |
           set +e
-          for engine in chromium webkit; do
-            node feel/motion.mts --engine $engine --fixtures --workers 2 --story feel-reach-fixture/SharedBarRows --story feel-reach-fixture/SharedBarAmbiguous --out out-$engine > sweep-$engine.txt 2>&1
-            echo "== $engine exit $?"
-            node -e 'const r=require("./out-'$engine'/motion-report.json");for(const a of r.attempts)console.log(JSON.stringify({story:a.story,i:a.interaction,m:a.motion,controls:a.controls,incomplete:a.incomplete,skipped:a.skipped,error:a.error}))'
-          done
+          node --test --test-name-pattern="shows a row's bar again" scripts/feel-motion-reach-lists.test.mjs > out.txt 2>&1
+          echo "== test exit $?"
+          grep -E "^# (pass|fail)|^not ok|^ok|reach-lists.test.mjs:[0-9]+" out.txt | head
           exit 0
