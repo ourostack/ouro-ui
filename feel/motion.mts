@@ -520,7 +520,7 @@ for (const engine of engines) {
           try {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
-            const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+            const prepared = await call<{ playError?: string; drew?: boolean; bootOpen?: boolean }>(service, "prepare", story);
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
@@ -531,6 +531,7 @@ for (const engine of engines) {
               return found;
             };
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            if (prepared.bootOpen) attempt.incomplete.push("A list was still holding its rows or owing its opening scroll when the first look had to be taken, so the rows it saw are not the list's own.");
             // In a story whose page drew controls of its own accord after its first paint (a long conversation filling in its
             // rows), what a press draws a frame at a time is all there before the sweep looks at or for a control.
             const drawnOut = async () => {
@@ -1154,6 +1155,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    await drawnOut();
                     for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
@@ -1175,6 +1177,7 @@ for (const engine of engines) {
                   // of a catalogue already queued (the rows a key scrolls to) is left to its sample.
                   const met = new Set(catalogues.values());
                   const metKinds = new Set(kinds.values());
+                  await drawnOut();
                   const moved = (await look())
                     .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
