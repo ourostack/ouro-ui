@@ -2276,7 +2276,7 @@ describe("Command server search", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const armed: (number | undefined)[] = [];
     const fake = window.setTimeout;
-    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+    const spy = vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
       armed.push(delay);
       return fake(handler, delay, ...rest);
     }) as typeof window.setTimeout);
@@ -2291,6 +2291,7 @@ describe("Command server search", () => {
       await act(async () => roots[0]!.render(jump(false)));
       expect(releases()).toBe(1);
     } finally {
+      spy.mockRestore();
       vi.useRealTimers();
     }
   });
