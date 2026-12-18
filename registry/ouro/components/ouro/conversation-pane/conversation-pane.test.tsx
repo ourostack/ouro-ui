@@ -8,6 +8,7 @@ import { ConversationPane, type ConversationPaneProps } from "@/registry/ouro/co
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const mounted: { host: HTMLDivElement; root: Root }[] = [];
 
@@ -155,7 +156,9 @@ describe("ConversationPane", () => {
     await rerender(<Chat height={260} pinned={pinned} />);
     expect(document.activeElement).toBe(join);
     expect(details(host).hidden).toBe(false);
-    await act(async () => details(host).querySelectorAll<HTMLButtonElement>("button")[1]!.focus());
+    const second = details(host).querySelectorAll<HTMLButtonElement>("button")[1]!;
+    await pressTab();
+    expect(document.activeElement).toBe(second);
     expect(details(host).hidden).toBe(false);
     await act(async () => host.querySelector<HTMLTextAreaElement>("textarea")!.focus({ preventScroll: true }));
     await expect.poll(() => details(host).hidden).toBe(true);
