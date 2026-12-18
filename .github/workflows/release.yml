@@ -21,9 +21,9 @@ run-name: Release v${{ inputs.version }}${{ inputs.sha && format(' ({0})', input
 # release in the site, llms.txt and the @ouro namespace) and last checks that the site's llms.txt
 # names this release (scripts/published-release.mjs) and that Pages serves every @ouro item byte
 # for byte as built from the tag (scripts/public-registry.mjs verify-live). The next release
-# refuses to start while changes/ lists no change the last release lacks. Rerunning is safe: a
+# refuses to start while changes/ lists no change the last release lacks. On a fresh run a
 # released tag exits cleanly, a tag without a release fails with the fix, and a failed run deletes
-# its branch. A tag out without Pages following opens an issue (the finish job).
+# its branch. Check an uncertain dispatch before any recovery (the finish job names the stage).
 # Recovery: contributing/releases.md, "Pages and releases".
 on:
   workflow_dispatch:
@@ -334,6 +334,8 @@ jobs:
     # minutes for a runner to run seconds of shell, and this job's scopes already cover both.
     needs: release
     if: ${{ needs.release.outputs.new != 'false' }}
+    outputs:
+      published: ${{ steps.published.outcome }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # deploy Pages
@@ -423,6 +425,7 @@ jobs:
           # from the tag.
           node scripts/public-registry.mjs verify-live "$TAG" --wait 900
       - name: Check what is published
+        id: published
         run: |
           # What people and agents read, the site's llms.txt: fail when an install command
           # there still names another release. It reads only node built-ins, and no token.
@@ -432,16 +435,21 @@ jobs:
         # the release that follows is started from here once the tag is out and published; a release
         # that failed before its tag starts nothing, so a failure cannot repeat itself, and the next
         # push's green CI starts the next. The run id says this run no longer counts as a release in
-        # progress.
+        # progress. Dispatch by filename directly: `gh workflow run` first looks up the workflow
+        # and that read alone can fail after publication (#6828). The versioned API returns the run URL.
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
+          url=$(gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release-auto.yml/dispatches" \
+            -H "X-GitHub-Api-Version: 2026-03-10" -f ref=main -f "inputs[after]=$GITHUB_RUN_ID" --jq .html_url)
+          prefix="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/"
+          if [[ "$url" != "$prefix"* || ! "${url#"$prefix"}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Release auto dispatch unconfirmed: no run URL. Check after=$GITHUB_RUN_ID before recovery."
+            exit 1
+          fi
+          echo "$url"
   finish:
-    # A release whose tag is out but whose main or Pages did not follow (a failed or cancelled job,
-    # a timeout included, after the tag): an issue says so, and the run fails. Nothing to do when
-    # no tag was pushed (the release job cleans up after itself) or the tag was already released.
+    # Report a failed publication separately from an unconfirmed handoff after both public checks passed.
     needs: [release, pages]
     if: ${{ always() && needs.release.outputs.new != 'false' && (needs.release.result != 'success' || needs.pages.result != 'success') }}
     runs-on: ubuntu-latest
@@ -454,6 +462,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
       RESULTS: "release: ${{ needs.release.result }}, pages: ${{ needs.pages.result }}"
+      PUBLISHED: ${{ needs.pages.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -465,12 +474,18 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Guard gh calls against Actions API rate limits (#5189)
         run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
-      - name: Report a release main and Pages did not follow
+      - name: Report a release failure
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1 || { echo "No $TAG tag was pushed; nothing is published."; exit 0; }
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="$TAG is tagged, but Pages did not follow ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
-          gh issue create --title "Release $TAG: main or Pages did not follow" --body "$body" || echo "::warning::Could not open the issue."
+          if [ "$PUBLISHED" = success ]; then
+            title="Release $TAG: Release auto dispatch unconfirmed"
+            body="Pages verified $TAG, including the registry and llms.txt: $url. Check Release auto for after=$GITHUB_RUN_ID. Do not redeploy Pages or repeat an uncertain dispatch."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1 || { echo "No $TAG tag was pushed; nothing is published."; exit 0; }
+            title="Release $TAG: main or Pages did not follow"
+            body="$TAG is tagged, but publication was not verified ($RESULTS): $url. Check the existing deployment before recovery (contributing/releases.md, \"Pages and releases\")."
+          fi
+          gh issue create --title "$title" --body "$body" || echo "::warning::Could not open the issue."
           echo "::error::$body"
           exit 1
   docs-pin:
