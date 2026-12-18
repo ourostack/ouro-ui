@@ -2,7 +2,7 @@
 name: Probe focus tip
 on:
   push:
-    branches: [probe/tip-green, probe/tip-red, probe/tip-red-name]
+    branches: [probe/tip-green, probe/tip-red, probe/tip-red-name, probe/tip-red-slow]
 permissions:
   contents: read
   packages: read

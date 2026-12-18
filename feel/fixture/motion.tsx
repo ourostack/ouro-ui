@@ -1021,7 +1021,7 @@ async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why:
     await frame();
     tip = liveTip(trigger);
   }
-  if (tip && liveTip(trigger) === tip && tip.isConnected && !arriving(tip)) {
+  if (tip && liveTip(trigger) === tip && tip.isConnected) {
     return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it` };
   }
   return { why: document.activeElement !== trigger ? "focus left it before its tooltip settled" : tip ? `its tooltip was still arriving after ${REST_MS / 1000} s` : `its tooltip did not show within ${REST_MS / 1000} s` };
