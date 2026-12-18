@@ -3729,7 +3729,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           setting.current = id;
           settingTransition.current = scrollTransition;
           // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
-          const applyBand = () => { ((window as any).__ml ??= []).push(`${Math.round(performance.now())} BAND ${keys[from]}-${keys[to]}`); setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) })); };
+          const applyBand = () => { ((window as any).__ml ??= []).push(`${Math.round(performance.now())} BAND ${keys[from]}-${keys[to]} ${new Error().stack!.split('\n').slice(1,7).map((l) => l.replace(/.*@/, '').replace(/message-list-[^:]*/, '')).join('<')}`); setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) })); };
           if (scrollTransition) startTransition(applyBand);
           else applyBand();
         }
