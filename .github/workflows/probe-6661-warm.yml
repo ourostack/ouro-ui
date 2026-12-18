@@ -1,0 +1,153 @@
+name: Check strict pin qualification and cold importer fallback from a warm cache
+on:
+  push:
+    branches: [probe/6661-warm-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+  issues: read
+jobs:
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        mode: [pin, warm, broken, description]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -eo pipefail
+          harness=$(git rev-parse HEAD^1)
+          git config user.name 'Fixture'
+          git config user.email 'fixture@example.invalid'
+          for ref in 7867c2c3e1 c8c87a0788; do
+            git switch --detach "$ref"
+            git restore --source="$harness" --staged --worktree -- scripts/mutation.mjs scripts/mutation.test.mjs scripts/pin-only.mjs
+            if test '${{ matrix.mode }}' = warm; then
+              # The synthetic base and head have the same non-killing assertion. No test is skipped.
+              sed -i 's/expect(warn.mock.calls).toEqual(\[\[MESSAGE\]\]);/expect(warn).toHaveBeenCalledTimes(1);/' registry/ouro/lib/ouro/dev.test.ts
+              cat >> registry/ouro/components/ouro/accordion/accordion.test.tsx <<'TEST'
+
+          import { checkTheme as exercisePin } from "@/registry/ouro/lib/ouro/dev";
+          import { vi as pinSpy, it as pinCase, expect as verifyPin } from "vitest";
+          pinCase("importer checks the command after the own test misses", () => {
+            const spy = pinSpy.spyOn(console, "warn").mockImplementation(() => {});
+            const key = Symbol.for("ouro-ui.theme-checked");
+            const style = document.documentElement.style;
+            const original = style.getPropertyValue("--ouro-layer");
+            try {
+              delete window[key];
+              style.setProperty("--ouro-layer", "initial");
+              exercisePin();
+              verifyPin(spy.mock.calls[0][0]).toContain("npx shadcn@latest add ourostack/ouro-ui/ouro-base#");
+            } finally {
+              style.setProperty("--ouro-layer", original);
+              delete window[key];
+              spy.mockRestore();
+            }
+          });
+          TEST
+              # Seed both files at the actual hash before classification. The production runner must discard both sentinels.
+              sed -i '/^  if (pin) {$/a\    for (const path of [process.env.OURO_MUTATION_DRYRUN_FILE,join(root,".tmp/stryker-pin-dry-run.json")]) writeFileSync(path,JSON.stringify({key:process.env.OURO_MUTATION_DRYRUN_KEY,tests:[{name:"sentinel",id:"sentinel",status:0,timeSpentMs:1,fileName:"sentinel.ts"}]}));' scripts/mutation.mjs
+              git add registry/ouro/lib/ouro/dev.test.ts registry/ouro/components/ouro/accordion/accordion.test.tsx scripts/mutation.mjs
+            fi
+            if test '${{ matrix.mode }}' = broken; then
+              echo 'it("throws in the unmutated baseline", () => { throw new Error("intentional baseline failure"); });' >> registry/ouro/lib/ouro/dev.test.ts
+              git add registry/ouro/lib/ouro/dev.test.ts
+            fi
+            if test "$ref" = c8c87a0788 && test '${{ matrix.mode }}' = description; then
+              sed -i 's/React components for coding agents/Changed description/' package.json
+              git add package.json
+            fi
+            if test "$ref" = 7867c2c3e1; then
+              base=$(git commit-tree "$(git write-tree)" -p "$ref" -m 'Fixture base')
+            else
+              trial=$(git commit-tree "$(git write-tree)" -p "$base" -m 'Fixture head')
+            fi
+            git switch --detach "$(git rev-parse --verify HEAD)"
+            git restore --worktree --staged --source=HEAD -- scripts/mutation.mjs scripts/mutation.test.mjs scripts/pin-only.mjs registry/ouro/lib/ouro/dev.test.ts registry/ouro/components/ouro/accordion/accordion.test.tsx package.json
+          done
+          git switch --detach "$trial"
+          git diff --stat HEAD^ HEAD > diff.log
+          if test '${{ matrix.mode }}' = pin; then
+            diff <(git diff 7867c2c3e1 c8c87a0788) <(git diff HEAD^ HEAD)
+          fi
+          pnpm i --frozen-lockfile
+          mkdir -p .tmp
+          git diff --exit-code HEAD
+      - id: mutate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          started=$(date +%s)
+          rc=0
+          pnpm mutation HEAD^1 --shard 1/1 > mutation.log 2>&1 || rc=$?
+          echo "status=$rc seconds=$(($(date +%s)-started))" > timing.log
+          cat timing.log
+          grep -E 'Checking the release|command mutant|No proven|initial test run|Initial test run|Instrumented|test file|dev.ts .*100|Every one|NoCoverage|survived|Survived|failed no test' mutation.log | tail -16
+          case '${{ matrix.mode }}' in
+            pin) test "$rc" = 0 && grep -q 'release command mutant was killed by checkTheme' mutation.log ;;
+            description) test "$rc" = 0 && ! grep -q 'Checking the release command' mutation.log && grep -q '3418 tests' mutation.log ;;
+            broken) test "$rc" != 0 && grep -q 'intentional baseline failure' mutation.log && ! grep -q 'release command mutant was killed' mutation.log ;;
+            warm)
+              test "$rc" = 0
+              grep -q 'No proven release command kill' mutation.log
+              grep -q 'Ran 9 tests' mutation.log
+              grep -q '3419 tests' mutation.log
+              test ! -e .tmp/stryker-pin-dry-run.json
+              node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('.tmp/stryker-incremental.json'));
+          const m=r.files['registry/ouro/lib/ouro/dev.ts'].mutants;
+          assert.equal(m.length,1);
+          assert.equal(m[0].status,'Killed');
+          const tests=r.testFiles['registry/ouro/components/ouro/accordion/accordion.test.tsx'].tests;
+          assert(tests.some(t=>m[0].killedBy.includes(t.id)&&t.name.includes('importer checks the command')));
+          NODE
+              ;;
+          esac
+      - id: checks
+        if: always() && steps.setup.outcome == 'success' && matrix.mode == 'pin'
+        run: |
+          node scripts/pin-only.mjs HEAD^ HEAD
+          node scripts/latest-release.mjs check
+          node --test --test-reporter=spec scripts/mutation.test.mjs scripts/pin-only.test.mjs > tests.log 2>&1
+      - if: always()
+        run: |
+          echo "Setup ${{ steps.setup.outcome }}; ${{ matrix.mode }} ${{ steps.mutate.outcome }}; checks ${{ steps.checks.outcome }}" > verdict.log
+          cat verdict.log >> "$GITHUB_STEP_SUMMARY"
+          if test -f timing.log; then cat timing.log >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pin-${{ matrix.mode }}
+          path: |
+            *.log
+            .tmp/stryker-incremental.json
+            .tmp/stryker-survivors.jsonl
+          include-hidden-files: true
+          retention-days: 1
