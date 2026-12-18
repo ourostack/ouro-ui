@@ -316,6 +316,43 @@ function ShiftingRow() {
 }
 
 /**
+ * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
+ * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
+ * hovered again, never pressed as if they opened one. In it, a button that says it opens a menu and never does.
+ */
+function MenuOpeners() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
+              <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, and before the submenu, whose trigger's presses close the menu. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
+              <BaseUiMenu.SubmenuRoot>
+                <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
+                <BaseUiMenu.Portal>
+                  <BaseUiMenu.Positioner side="right" sideOffset={4}>
+                    <BaseUiMenu.Popup className="feel-menu-popup">
+                      <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Inbox</BaseUiMenu.Item>
+                    </BaseUiMenu.Popup>
+                  </BaseUiMenu.Positioner>
+                </BaseUiMenu.Portal>
+              </BaseUiMenu.SubmenuRoot>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
  * Ouro's tooltip content wrapper beside two controls that also sit at `tabindex="-1"`: the wrapper, which Base UI makes
  * focusable only to manage focus and which has no semantics of its own, is pointed at and pressed but takes no keys; the
  * same markup given a role of its own, or marked as an Ouro control without a role, and a plain button role, are real
@@ -2293,6 +2330,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,

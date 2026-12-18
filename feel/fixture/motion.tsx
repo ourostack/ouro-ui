@@ -873,7 +873,14 @@ function targetInfo(element: Control) {
     element instanceof HTMLSelectElement || ["range", "number", "radio"].includes(input);
   // A separator that takes focus is a splitter or a resize edge a pointer can drag (WAI-ARIA's window splitter).
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
-  const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
+  // What opens a menu, by positive evidence: it says so (`aria-haspopup` "menu" or "true"), or it is a menu's own trigger,
+  // bar trigger or submenu trigger. A menu's items, checkbox and radio items, and close and back controls act or leave
+  // instead. A navigation menu's link opens nothing; it keeps the repeated presses it always had, as the one exception.
+  const ouroControl = element.getAttribute("data-ouro-control") ?? "";
+  const ouroPart = element.getAttribute("data-ouro-part") ?? "";
+  const menu = ["menu", "true"].includes(element.getAttribute("aria-haspopup") ?? "") ||
+    (/menu/.test(ouroControl) && ["trigger", "bar-trigger", "submenu-trigger"].includes(ouroPart)) ||
+    (ouroControl === "navigation-menu" && ouroPart === "link");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
   const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
   // Ouro's tooltip content wrapper, by its own markup: Base UI makes it focusable only to manage focus, and it has no
