@@ -63,7 +63,7 @@ export const Playground: Story = {};
 
 /** Two panels side by side with a handle between. */
 export const SideBySide: Story = {
-  parameters: { screenshot: { name: "resizable" } },
+  parameters: { screenshot: { name: "resizable", forcedColors: true } },
 };
 
 /** Three stacked panels. */
