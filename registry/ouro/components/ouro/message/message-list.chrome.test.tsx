@@ -188,6 +188,17 @@ describe("MessageList inline chrome", () => {
     expect(Math.abs((message.top + message.bottom) / 2 - (view.top + view.bottom) / 2)).toBeLessThanOrEqual(2);
   });
 
+  it("reserves the older-loading row invisibly while more history exists, and draws none once it ends", async () => {
+    const { rerender } = await render(<Chat hasOlder />);
+    const row = () => element("[data-ouro-message-list-older] span");
+    expect(row().classList.contains("invisible")).toBe(true);
+    expect(row().getAttribute("aria-hidden")).toBe("true");
+    await rerender(<Chat hasOlder loadingOlder />);
+    expect(row().classList.contains("invisible")).toBe(false);
+    await rerender(<Chat />);
+    expect(host.querySelector("[data-ouro-message-list-older]")).toBeNull();
+  });
+
   it("works without a foot, including a short conversation and a later switch from floating chrome", async () => {
     const { scroller, rerender } = await render(<Chat chrome="floating" count={2} footHeight={80} />);
     await expect.poll(() => scroller.style.scrollPaddingBottom).toBe("80px");
