@@ -523,6 +523,7 @@ for (const engine of engines) {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+            console.error(`RESIDUE prepare ${engine} ${story} ${motion} ${JSON.stringify(await call(service, "residue"))}`);
             // The popups the story itself opened, as each fresh render leaves them: the only ones Escape may close for the
             // sweep, never one its own presses opened (the fixture forgets a popup once anything closes or moves it).
             await call(service, "markStoryPopups");
@@ -979,6 +980,7 @@ for (const engine of engines) {
               return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
+              for (const item of targets) if (item.target.startsWith("div{}")) console.error(`RESIDUE seen ${engine} ${story} ${motion} ${item.target} via ${JSON.stringify(ancestors.map((step) => step.target))} ${JSON.stringify(await call(service, "who", item.target))} ${JSON.stringify(await call(service, "residue"))}`);
               for (const item of targets) {
                 queued.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);

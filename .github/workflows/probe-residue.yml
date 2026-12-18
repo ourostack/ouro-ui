@@ -1,0 +1,81 @@
+# Probe only, never merged: where reduced mode's extra story-popup control comes from, and how often Sheet's keyboard finding shows. Ends green.
+name: Probe residue
+on:
+  push:
+    branches: [probe/residue]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  residue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        order: ["reduced", "normal,reduced", "reduced,normal"]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Residue
+        continue-on-error: true
+        env:
+          ORDER: ${{ matrix.order }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set +e
+          node feel/motion.mts --engine "$ENGINE" --workers 1 --modes "$ORDER" --story model-picker/InComposer --story model-picker/SearchAtOnce --story-timeout 300 --out out > sweep.txt 2>&1
+          echo "== sweep exit $?"
+          grep '^RESIDUE' sweep.txt | cut -c1-2500
+          node -e 'const r=require("./out/motion-report.json"); for (const a of r.attempts) console.log("##", a.story, a.motion, a.interaction, a.error ?? "", JSON.stringify(Object.fromEntries(Object.entries(a.controls ?? {}).filter(([n]) => n.startsWith("div{}")))))'
+          exit 0
+  sheet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Sheet keyboard rate
+        continue-on-error: true
+        run: |
+          set +e
+          for i in 1 2 3 4 5 6; do
+            for order in normal normal,reduced; do
+              node feel/motion.mts --engine webkit --workers 1 --modes "$order" --story emoji-picker/Sheet --story-timeout 300 --out "out-$i-$order" > /dev/null 2>&1
+              node -e 'const r=require("./'"out-$i-$order"'/motion-report.json"); for (const a of r.attempts) if (a.motion==="normal") console.log("SHEET", process.argv[1], a.interaction, a.error ?? "", (a.result?.measures?.motionKeyboard ?? "-"), JSON.stringify((a.result?.motionDetails ?? []).filter((d) => d.measure === "motionKeyboard")).slice(0, 600))' "$i $order"
+            done
+          done
+          exit 0

@@ -28,6 +28,13 @@ for (const [name, Story] of Object.entries(fixtures)) {
 
 const host = document.getElementById("root")!;
 let root: Root | undefined;
+// Probe only: which render created each body-level node, and when.
+let renderGen = 0;
+const bornAt = new WeakMap<Element, { gen: number; ms: number }>();
+new MutationObserver((records) => {
+  for (const record of records) for (const node of record.addedNodes) if (node instanceof Element && !bornAt.has(node)) bornAt.set(node, { gen: renderGen, ms: Math.round(performance.now()) });
+}).observe(document.body, { childList: true });
+const bodyInfo = (node: Element) => ({ tag: node.tagName.toLowerCase(), born: bornAt.get(node), html: node.outerHTML.replace(/\s+/g, " ").slice(0, 500) });
 document.addEventListener("click", (event) => (event.target as Element | null)?.closest?.("a[href]") && event.preventDefault());
 // Before any handler: a form that stops its submit at the form (Ouro's Form does, so a sheet's form never submits the one it
 // sits in) would otherwise post the page away, and the probe's watch with it.
@@ -674,6 +681,7 @@ async function render(name: string): Promise<string | undefined> {
   const story = stories.get(name);
   if (!story) throw new Error(`No story ${name}.`);
   holding = false;
+  renderGen++;
   forgetNames();
   root?.unmount();
   // The old tree's cleanups run before the new one mounts, so a store it held (a timer's) lets go and reads afresh.
@@ -965,6 +973,14 @@ function storyPopupOver(element: Element): Element | null {
 
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
+  residue: () => ({ gen: renderGen, ms: Math.round(performance.now()), body: [...document.body.children].filter((node) => node !== host && node.tagName !== "SCRIPT").map(bodyInfo) }),
+  who: (target: string) => {
+    const element = find(target);
+    if (!element) return { absent: true };
+    let top: Element = element;
+    while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
+    return { gen: renderGen, element: element.outerHTML.replace(/\s+/g, " ").slice(0, 400), top: bodyInfo(top), active: document.activeElement?.outerHTML.slice(0, 160) };
+  },
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
