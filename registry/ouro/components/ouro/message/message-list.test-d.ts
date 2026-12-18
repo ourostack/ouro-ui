@@ -15,6 +15,9 @@ expectTypeOf<{ label: "Conversation"; children: null; maxWidth: 960 }>().toExten
 expectTypeOf<{ label: "Conversation"; children: null; pageKeys: false }>().toExtend<MessageListProps>();
 expectTypeOf<{ label: "Conversation"; children: null; estimatedItemHeight: 56 }>().toExtend<MessageListProps>();
 expectTypeOf<{ label: "Conversation"; children: null; hasOlder: true; loadingOlder: true }>().toExtend<MessageListProps>();
+expectTypeOf<{ label: "Conversation"; children: null; chrome: "inline" }>().toExtend<MessageListProps>();
+expectTypeOf<{ label: "Conversation"; children: null; chrome: "floating" }>().toExtend<MessageListProps>();
+expectTypeOf<{ label: "Conversation"; children: null; chrome: "overlay" }>().not.toExtend<MessageListProps>();
 expectTypeOf<ComponentProps<typeof MessageList>>().toEqualTypeOf<MessageListProps>();
 
 // label is required; the scrolling switches other kits have name the fix.
