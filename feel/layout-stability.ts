@@ -39,6 +39,8 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
+  /** Each boxed HTML element's untransformed layout box (offset position and size), which a transform does not move. */
+  layouts: Map<Element, string>;
   /** Each boxed element's visible rectangle after ancestor overflow and clip-path clips. */
   visibleBoxes: Map<Element, Box>;
   /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
@@ -1039,6 +1041,7 @@ function hasScrollBoundary(
 }
 function snapshot(phase: LayoutPhase): Snapshot {
   const boxes = new Map<Element, Box>();
+  const layouts = new Map<Element, string>();
   const visibleBoxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
   const edges = new Map<Element, Map<string, number>>();
@@ -1306,6 +1309,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
       continue;
     }
     boxes.set(element, box);
+    if (element instanceof HTMLElement) layouts.set(element, `${element.offsetLeft},${element.offsetTop},${element.offsetWidth},${element.offsetHeight}`);
     if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     texts.set(element, element.textContent ?? "");
     const clips = clipsCached(element);
@@ -1480,7 +1484,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
     escapes = edgeEscapes([...controls, ...lines], new Set(lines));
   }
   return {
-    boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
+    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
     animated, moving, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
@@ -1579,6 +1583,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     texts?: { before: Map<Element, string>; after: Map<Element, string> },
     seenOnly = false,
     hidden?: [Set<Element>, Set<Element>],
+    transformed?: [Snapshot, Snapshot],
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
@@ -1654,6 +1659,17 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const element = named.get(move.element);
       if (!element) continue;
       if (hidden && hidden[0].has(element) && hidden[1].has(element)) continue;
+      // A box a transform animation scales or moves, whose own layout box did not change between the samples, only drew differently:
+      // the first or last step of a scale-in is a visual change, where a displaced layout box still counts.
+      if (transformed) {
+        const [was, is] = transformed;
+        const drawn = (snapshot: Snapshot) => {
+          for (let node: Element | null = element; node; node = node.parentElement) if (snapshot.transforming.has(node)) return true;
+          return false;
+        };
+        const [layoutBefore, layoutAfter] = [was.layouts.get(element), is.layouts.get(element)];
+        if ((drawn(was) || drawn(is)) && layoutBefore !== undefined && layoutBefore === layoutAfter) continue;
+      }
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
       if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
@@ -2469,7 +2485,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample, (snapshot) => snapshot.moving);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden], [previous, sample]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);

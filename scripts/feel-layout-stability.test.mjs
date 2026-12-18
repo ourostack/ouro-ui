@@ -1769,3 +1769,41 @@ test("text-control overlaps: re-reads the text range and control back to back wh
     }
   }
 });
+
+test("a scale-in that goes from its pending first frame straight to rest is not a jump, and a layout box that moves beside the same transform is, in Chromium and WebKit", async () => {
+  const html = '<div id="pop" style="width:200px;transform-origin:top left"><div id="row" style="height:40px;width:200px">Row</div><p id="tail" style="margin:0;height:40px">Tail</p></div>';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, displaced, expected] of [
+        ["scale 0.96 pending, then rest with the layout unchanged", false, false],
+        ["scale 0.96 pending, then rest with a row's layout box moved 30px", true, true],
+      ]) {
+        const result = await watchScript(
+          tab,
+          html,
+          `watch.phase("panel-toggle");
+          const pop = document.getElementById("pop");
+          const fake = new Animation(new KeyframeEffect(pop, [{ transform: "scale(0.96)" }, { transform: "none" }], 100000), document.timeline);
+          Object.defineProperties(fake, { pending: { get: () => true }, playState: { get: () => "running" } });
+          const timing = fake.effect.getComputedTiming.bind(fake.effect);
+          fake.effect.getComputedTiming = () => ({ ...timing(), progress: 0, direction: "normal", currentIteration: 0 });
+          document.getAnimations = () => [fake];
+          pop.style.transform = "scale(0.96)";
+          await frames(3);
+          document.getAnimations = () => [];
+          pop.style.transform = "none";
+          ${displaced ? 'document.getElementById("row").style.marginTop = "30px";' : ""}
+          await frames(3);`,
+        );
+        const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+        assert.equal(found.length > 0, expected, `${engine.name()} ${label} ${JSON.stringify(found)}`);
+        if (expected) assert.ok(found.some((d) => d.element.includes("#row") && d.valuePx >= 29), `${engine.name()} ${label}`);
+      }
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
