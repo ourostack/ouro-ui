@@ -509,6 +509,18 @@ for (const engine of engines) {
           const commandMenus = new Map<string, Set<string>>();
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
+          {
+            const mouse = page.mouse as unknown as { move: (x: number, y: number, o?: unknown) => Promise<void>; __wrapped?: boolean };
+            if (!mouse.__wrapped) {
+              const orig = mouse.move.bind(mouse);
+              mouse.__wrapped = true;
+              mouse.move = async (x: number, y: number, o?: unknown) => {
+                const hit = await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest("[data-ouro-message-list-slot]")?.getAttribute("data-ouro-message-list-slot") ?? "", [x, y]).catch(() => "");
+                if (hit === "c") (attempt.skipped ??= []).push(`DEBUG move onto c at ${Math.round(x)},${Math.round(y)} from ${String(new Error().stack).split("\n").slice(2, 7).map((line) => line.trim().replace(/^at /, "").replace(/\(?file:.*motion\.mts:/, "@")).join(" | ")}`);
+                return orig(x, y, o);
+              };
+            }
+          }
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
