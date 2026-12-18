@@ -271,7 +271,7 @@ test("the motion sweep visits once what first appears after its last step, a row
   const fresh = entries.filter(([name]) => name.includes("@b>") && name.includes("[fixture:move]")).map(([, counts]) => counts);
   assert.ok(fresh.length === 1 && fresh[0].click >= 1 && fresh[0].Tab >= 1 && fresh[0].Enter >= 1 && fresh[0].Space >= 1, JSON.stringify(page.controls));
   assert.ok(!page.incomplete.some((entry) => /@b>.*\[fixture:move\]/.test(entry)), run.output);
-  // Archive, which that visit draws from the next fresh render on, is left unvisited and said to be.
+  // Archive, which Space on that Move draws, is left to the last look, which says it was never visited.
   assert.ok(!entries.some(([name]) => name.includes("[fixture:archive]")), JSON.stringify(page.controls));
   assert.ok(page.incomplete.some((entry) => /\[fixture:archive\].*: appeared after the sweep's last step and was never visited$/.test(entry)), run.output);
 });
