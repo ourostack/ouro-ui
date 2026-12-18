@@ -850,8 +850,9 @@ function targetInfo(element: Control) {
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
   const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
   // Ouro's tooltip content wrapper, by its own markup: Base UI makes it focusable only to manage focus, and it has no
-  // semantics of its own, so a pointer reaches it but no key does (its trigger's keys open it).
-  const tooltipContent = element.matches('div[data-ouro="tooltip"][data-slot="tooltip-content"][tabindex="-1"]:not([role], [aria-haspopup], [contenteditable])');
+  // semantics of its own, so a pointer reaches it but no key does (its trigger's keys open it). One marked as a control of
+  // its own (an Ouro control, a drag handle, a tooltip's trigger) keeps its keys.
+  const tooltipContent = element.matches('div[data-ouro="tooltip"][data-slot="tooltip-content"][tabindex="-1"]:not([role], [aria-haspopup], [contenteditable], [data-ouro-control], [data-feel-drag], [data-base-ui-tooltip-trigger])');
   // A popup in the body that holds no control of an Ouro component (a tooltip), whatever its name.
   let top: Element | null = element;
   while (top && top.parentElement !== document.body) top = top.parentElement;
