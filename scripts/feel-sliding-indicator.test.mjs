@@ -285,6 +285,20 @@ for (const scale of SCALES) {
       assert.equal(result.findings[0].phase, "settle");
       assert.equal(result.findings[0].kind, "misaligned");
     });
+    test(`a main thread stalled past the slide shows its arrival in one late frame, which still reads clean at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "good-late-arrival",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 120ms ease-out, width 120ms ease-out;",
+          onClickJs: `
+            place(tab, true);
+            requestAnimationFrame(() => { const end = performance.now() + 400; while (performance.now() < end); });`,
+        }),
+      );
+      assert.deepEqual(result.findings, [], JSON.stringify(result));
+    });
+
     test(`a slow click does not use up the observation window: a clean slide still reads clean at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
         "good-slow-click",

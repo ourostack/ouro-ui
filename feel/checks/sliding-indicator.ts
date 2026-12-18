@@ -1,4 +1,6 @@
 /** Bounding box in CSS pixels. */
+const LATE_FRAME_MS = 50;
+
 export interface Box {
   x: number;
   y: number;
@@ -363,7 +365,11 @@ export function judgeSlidingIndicator(
 
     // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
     const stillRunning = last.running === true;
-    if (tailMove > 0.5 || stillRunning) {
+    // A frame that arrives long after the one before it, on the target with nothing animating, is the slide's arrival seen
+    // late, not motion that carries on: the observation ended before a second settled frame.
+    const arrivedLate =
+      !stillRunning && maxSettleErr <= options.maxSettleErrorPx && last.atMs - prev.atMs > LATE_FRAME_MS;
+    if ((tailMove > 0.5 && !arrivedLate) || stillRunning) {
       findings.push({
         measure: "slidingIndicatorJumps",
         target: obs.id,
