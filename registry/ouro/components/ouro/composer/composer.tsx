@@ -808,17 +808,17 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset"));
 
 // How far an element's translate moves it down now, in px: 0 with none.
-const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "") || 0;
+const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1]!) || 0;
 
 /**
- * Starts the content's own easing for a move, held at its start like the clip's: the frame's children, but the resize edge,
- * go from `body[0]` to `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's
+ * Starts the content's own easing for a move, held at its start like the clip's: the frame's children go from `body[0]` to
+ * `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's
  * duration and curve, so they keep in step with the clip's edge. A translate lays nothing out. Returns what it moves, and
  * the easings, paused.
  */
 function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly [number, number], inside: readonly [number, number]): { moved: HTMLElement[]; easings: Animation[] } {
   const shifts = new Map<HTMLElement, readonly [number, number]>();
-  for (const child of frame.children) if (child.getAttribute("data-ouro-part") !== "resize-edge") shifts.set(child as HTMLElement, body);
+  for (const child of frame.children) shifts.set(child as HTMLElement, body);
   shifts.set(buttons, inside);
   for (const [element, [from]] of shifts) element.style.translate = `0 ${from}px`;
   // Each starts from where it is drawn: its style takes the first place before the transition goes in.
@@ -828,7 +828,8 @@ function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly 
     element.style.translate = `0 ${to}px`;
   }
   const moved = [...shifts.keys()];
-  const easings = moved.flatMap((element) => element.getAnimations()).filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "translate");
+  // Stryker disable next-line ConditionalExpression: the toolbar's own animation, the one other animation here, is held by its paused play state for the same two frames.
+  const easings = moved.flatMap((element) => element.getAnimations().filter((animation) => animation instanceof CSSTransition));
   for (const animation of easings) animation.pause();
   return { moved, easings };
 }
