@@ -49,8 +49,7 @@ const step = (widths: number[]) => Math.max(...widths.slice(1).map((width, index
 
 // The glide is paused and set to chosen points on its own timeline, so a late frame cannot skip part of it: every pair is a progress and the width the conversation had there.
 const points = Array.from({ length: 21 }, (_, index) => index / 20);
-const widthAt = (fractions: number[]) => {
-  const animation = glide();
+const widthAt = (fractions: number[], animation = glide()) => {
   const duration = Number(animation.effect!.getTiming().duration);
   return fractions.map((fraction) => {
     animation.currentTime = fraction * duration;
@@ -63,8 +62,9 @@ const describePairs = (pairs: { fraction: number; width: number }[]) => pairs.ma
 describe("ThreadLayout opening", () => {
   it("narrows the conversation by under 250px between every twentieth of the glide, from the width before opening to the width after it settles", async () => {
     const before = (await open(false, { "--ouro-duration-base": "5s" }, "900px", true))[0]!;
-    const pairs = widthAt(points);
-    glide().finish();
+    const animation = glide();
+    const pairs = widthAt(points, animation);
+    animation.finish();
     const settled = conversationWidth();
     const edges = [{ fraction: -1, width: before }, ...pairs, { fraction: 2, width: settled }];
     expect(pairs[0]!.width, describePairs(edges)).toBeGreaterThan(pairs.at(-1)!.width + 300);
