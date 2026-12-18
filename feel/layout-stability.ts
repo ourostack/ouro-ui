@@ -1233,11 +1233,15 @@ function snapshot(): Snapshot {
     }
     // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
-    // An animation still pending before its first tick has not moved anything yet: a box that jumps in that frame was not
-    // moved by it (WebKit paints a collapse's first frame with its animations pending), so it does not excuse the frame.
-    // One that already has effect progress (a reversal, or a negative delay, whose currentTime is 0) or fills backwards does.
+    // An animation still pending, with its effect at its first keyframe, has not moved anything yet: a box that jumps in that
+    // frame was not moved by it (WebKit paints a collapse's first frame with its animations pending, and a reversed one
+    // starts at progress 1, which is its first keyframe). One with travel already (a reversal part-way, a negative delay,
+    // whose currentTime is 0) excuses the frame.
     const timing = effect.getComputedTiming();
-    const unstarted = animation.pending && !((timing.progress ?? 0) > 0) && timing.fill !== "backwards" && timing.fill !== "both";
+    const iteration = timing.currentIteration ?? 0;
+    const reversed = timing.direction === "reverse" || (timing.direction === "alternate" && iteration % 2 === 1) || (timing.direction === "alternate-reverse" && iteration % 2 === 0);
+    const travelled = timing.progress === null ? 0 : reversed ? 1 - timing.progress : timing.progress;
+    const unstarted = animation.pending && travelled === 0;
     if (isGeometry && !unstarted) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
