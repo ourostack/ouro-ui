@@ -550,6 +550,13 @@ for (const engine of engines) {
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
              */
             async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
+              const t0 = performance.now(), r0 = attempt.actions.reset ?? 0;
+              const result = await locateInner(target, ancestors, focus, rest);
+              const took = performance.now() - t0;
+              if (took > 800) (attempt.skipped ??= []).push(`DEBUG locate ${Math.round(took)}ms focus=${focus} resets+${(attempt.actions.reset ?? 0) - r0} reached=${!!result?.reachable || !!result?.focused} ${target.slice(-60)}`);
+              return result;
+            }
+            async function locateInner(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
@@ -1045,10 +1052,14 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await look();
+                    const dbg_hover = performance.now();
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
+                    if (performance.now() - dbg_hover > 800) (attempt.skipped ??= []).push(`DEBUG hover ${Math.round(performance.now() - dbg_hover)}ms ${target.target.slice(-60)}`);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
+                    const dbg_press = performance.now();
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
+                    if (performance.now() - dbg_press > 800) (attempt.skipped ??= []).push(`DEBUG press ${Math.round(performance.now() - dbg_press)}ms ${target.target.slice(-60)}`);
                     // What the presses draw a frame at a time (the rows a list draws where they scrolled it) is all there
                     // before the looks that name what they revealed, as it is when a press opens the way to it again.
                     await drawnOut();
@@ -1070,7 +1081,9 @@ for (const engine of engines) {
                     // hovers end before its open delay, and the tooltip would go unvisited. One whose tooltip the hovers or
                     // presses showed is visited as it stands.
                     const showedNone = ![...hovered, ...pressedAwayTargets].some((item) => plain(item) && !shownNames.has(item.target));
+                    const dbg_rest = performance.now();
                     const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
+                    if (performance.now() - dbg_rest > 800) (attempt.skipped ??= []).push(`DEBUG rest ${Math.round(performance.now() - dbg_rest)}ms ${target.target.slice(-60)}`);
                     if (restedNow && restedNow.landed) count("hover", target.target);
                     else if (restedNow) (attempt.skipped ??= []).push(`${target.target}: its resting hover went to ${restedNow.wentTo}, not to it, so it is not counted`);
                     const after = await look();
