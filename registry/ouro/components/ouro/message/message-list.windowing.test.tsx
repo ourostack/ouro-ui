@@ -5045,11 +5045,11 @@ describe("MessageList windowing", () => {
     expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     await scrollTo(scroller, 10_000);
     expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
-    // Nested [data-ouro-message-list-item] elements are excluded by topItems' ancestor walk without calling closest(items).
+    // A tall outer message fills the view. Its nested reply is neither another row nor a separate anchor.
     const closestSpy = vi.spyOn(Element.prototype, "closest");
     const nested = await render(
       <MessageList label="Nested" windowing={false} style={{ height: 300, width: 360 }}>
-        <article key="a" id="top-a" data-ouro-message-list-item="" data-role="assistant">
+        <article key="a" id="top-a" data-ouro-message-list-item="" data-role="assistant" style={{ minHeight: 800 }}>
           <span data-ouro-message-author="">Ouro</span>
           <p data-ouro-message-content="">Outer A</p>
           <article id="inner-a" data-ouro-message-list-item="" data-role="assistant">
@@ -5062,11 +5062,16 @@ describe("MessageList windowing", () => {
         </article>
       </MessageList>,
     );
-    expect(document.getElementById("top-a")!.getAttribute("aria-posinset")).toBe("1");
+    await scrollTo(nested.scroller, 120);
+    const outer = document.getElementById("top-a")!;
+    const view = nested.scroller.getBoundingClientRect();
+    expect(outer.getBoundingClientRect().top).toBeLessThan(view.top);
+    expect(outer.getBoundingClientRect().bottom).toBeGreaterThan(view.bottom);
+    expect(outer.getAttribute("aria-posinset")).toBe("1");
     expect(document.getElementById("top-b")!.getAttribute("aria-posinset")).toBe("2");
     expect(document.getElementById("inner-a")!.getAttribute("aria-posinset")).toBeNull();
     expect(nested.scroller.querySelectorAll('[aria-posinset]').length).toBe(2);
-    expect(closestSpy.mock.calls.some(([selector]) => selector === "[data-ouro-message-list-item]")).toBe(false);
+    expect(closestSpy.mock.calls.some(([selector]) => selector.includes("[data-ouro-message-list-item]"))).toBe(false);
     closestSpy.mockRestore();
   });
 

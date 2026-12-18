@@ -2350,9 +2350,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           scrollBoxes?.set(node, entry);
           return entry;
         };
-        // Laid out, the messages' tops only grow down the page (one inside another starts within it), so the first whose top
-        // is in view is found by halving, and only the messages near the view are read: a long conversation, scrolled, costs
-        // what a short one does.
+        // Find the first top in view by halving, so only messages near the view need measuring.
         // Stryker disable next-line EqualityOperator: a message whose top meets the view's edge to the pixel is the same anchor either way.
         const first = halveShown(nodes, (node) => read(node) !== null, (node) => read(node)![0] < viewTop);
         // The messages whose top is in view, so not one partly above the view, whose growth the reader is not reading. When none
@@ -2369,13 +2367,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         };
         take(first, viewBottom);
         if (held.length === 0) {
-          // Back from the first below the view's top, those that reach into the view, through to a message that is inside no other.
+          // These are top-level rows, so only the preceding visible row can extend into the view.
           for (let at = first - 1; at >= 0; at--) {
             const box = read(nodes[at]!);
             if (box === null) continue;
             // Stryker disable next-line EqualityOperator: a message that ends exactly at the view's top is out of view either way, and one below follows it.
             if (box[1] > viewTop) held.unshift({ node: nodes[at]!, at: box[0] });
-            if (!content.contains(nodes[at]!.parentElement!.closest(items))) break;
+            break;
           }
           take(first, viewBottom + viewHeight);
           // A windowed list may draw only messages far below the view, as it is moved to a place not yet drawn: they hold it.
