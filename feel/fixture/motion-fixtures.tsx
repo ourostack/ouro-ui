@@ -127,10 +127,10 @@ const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, 
 // What each variant's items' presses used up, kept across fresh renders, as the page keeps it.
 const reopened = { plain: { late: false, once: false }, once: { late: false, once: false } };
 /**
- * A real menu whose Stays item is in it at every open; whose Late item, once pressed, a timer mounts 400 ms after each later
- * open, with nothing else changing meanwhile (as a lazy import does); and, with `once`, whose Once item is gone for good once
- * pressed, as a choice a press used up. An item's press closes the menu, so each key on an item comes after the way to it
- * opens the menu again: Stays and Late are back, Late only after its wait, and Once is gone.
+ * Actions opens a panel whose Stays item is in it at every open; whose Late item, once pressed, a timer mounts 400 ms after
+ * each later open, with nothing else changing meanwhile (as a lazy import does); and, with `once`, whose Once item is gone
+ * for good once pressed, as a choice a press used up. An item's press closes the panel, so each key on an item comes after
+ * the way to it opens the panel again: Stays and Late are back, Late only after its wait, and Once is gone.
  */
 function ReopenedMenu({ once }: { once: boolean }) {
   const used = reopened[once ? "once" : "plain"];
@@ -141,19 +141,18 @@ function ReopenedMenu({ once }: { once: boolean }) {
     const timer = setTimeout(() => setLateIn(true), 400);
     return () => clearTimeout(timer);
   }, [open, used]);
+  const close = () => { setOpen(false); setLateIn(false); };
   return (
-    <BaseUiMenu.Root modal={false} open={open} onOpenChange={(next) => { setOpen(next); setLateIn(false); }}>
-      <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
-      <BaseUiMenu.Portal>
-        <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
-          <BaseUiMenu.Popup className="feel-menu-popup">
-            <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="stays">Stays</BaseUiMenu.Item>
-            {!used.late || lateIn ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="late" onClick={() => { used.late = true; }}>Late</BaseUiMenu.Item> : null}
-            {once && !used.once ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="once" onClick={() => { used.once = true; }}>Once</BaseUiMenu.Item> : null}
-          </BaseUiMenu.Popup>
-        </BaseUiMenu.Positioner>
-      </BaseUiMenu.Portal>
-    </BaseUiMenu.Root>
+    <div>
+      <button type="button" aria-expanded={open} data-ouro-control="fixture" data-ouro-part="actions" onClick={() => { setOpen(!open); setLateIn(false); }}>Actions</button>
+      {open ? (
+        <div style={{ display: "flex", gap: 8, paddingTop: 8 }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="stays" onClick={close}>Stays</button>
+          {!used.late || lateIn ? <button type="button" data-ouro-control="fixture" data-ouro-part="late" onClick={() => { used.late = true; close(); }}>Late</button> : null}
+          {once && !used.once ? <button type="button" data-ouro-control="fixture" data-ouro-part="once" onClick={() => { used.once = true; close(); }}>Once</button> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
