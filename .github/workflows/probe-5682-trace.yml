@@ -1,0 +1,95 @@
+name: Measure AgentChange against direct parents and trace replay discovery
+on:
+  push:
+    branches: [probe/5682-trace-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - name: family
+            ref: 98cf64d735e64ca7a159850cf79522f0aa80b89c
+          - name: current
+            ref: f5d7f432b76dc60197cc05d766486bfbd37162fc
+          - name: candidate
+            ref: c3d2734a740a0eebe1c0abc3a7580d90964f3301
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        run: |
+          git log -1 --format='%H %T' > revision.log
+          pnpm i --frozen-lockfile
+      - id: measure
+        run: |
+          pnpm site:build > build.log 2>&1
+          node --input-type=module > sizes.log <<'NODE'
+          import {readFileSync,copyFileSync} from 'node:fs';
+          import {measure, pages, readCeilings,readMargin,linkedStyles} from './scripts/size-budget.mjs';
+          import {readRaises,judgeSizes} from './scripts/size-gate.mjs';
+          pages.push({name:'docs-demo',kind:'docs',file:'docs/demo/index.html'}, {name:'composed-surface',kind:'docsPage',file:'docs/composed-surface/index.html'});
+          const spec=readFileSync('site/e2e/catalog.spec.ts','utf8'),raises=readRaises();
+          const sizes={};
+          for(const {name,bytes,ceiling} of measure('site/dist',readCeilings(spec))) {
+            const label=name+' CSS, gzip bytes';
+            sizes[label]={bytes,ceiling,budget:readMargin(spec)};
+            const cap=ceiling+(raises[label]??0);
+            console.log(name,bytes,cap,bytes-cap);
+          }
+          console.log(judgeSizes(sizes,{mode:'pull',base:null,raises,exact:false}).failures);
+          for(const p of pages.filter(p=>p.name==='docs'||p.name==='docs-demo')){
+            const sheet=linkedStyles(readFileSync('site/dist/'+p.file,'utf8'))[0];
+            console.log(p.name,sheet); copyFileSync('site/dist/'+sheet,p.name+'.css');
+          }
+          NODE
+      - id: trace
+        if: always() && matrix.name == 'candidate' && steps.setup.outcome == 'success'
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          let src=readFileSync('feel/motion.mts','utf8');
+          src=src.replace('stdio: ["ignore", "ignore", "pipe", "ipc"]','stdio: ["ignore", "inherit", "pipe", "ipc"]');
+          for(const [key,line] of [
+            ['await call(service, "alias", target, fresh);',`console.log("ALIAS",target,"from",fresh, "shown",shown.map(i=>i.target).join(","));`],
+            ['for (const entry of keyRevealed.values()) keyedLater.push',`if(keyRevealed.size)console.log("DISCOVER",target.target,JSON.stringify([...keyRevealed.values()].map(e=>[e.item.target,e.key,queued.has(e.item.target)])));`],
+            ['if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);',`console.log("DRAIN",item.target,JSON.stringify(steps),seen.has(item.target),queued.has(item.target));`],
+            ['const exercised = sample(targets);',`console.log("VISIT",JSON.stringify(ancestors),targets.map(t=>t.target).join(","));`]
+          ]) { if (!src.includes(key)) throw new Error(key); src=src.replace(key,line+'\n              '+key); }
+          writeFileSync('feel/trace.mts',src);
+          NODE
+          node feel/trace.mts --engine chromium --fixtures --story feel-reach-fixture/LateOpener --story feel-reach-fixture/ShiftedOpener --workers 1 --modes normal --out .tmp/trace > trace.log 2>&1
+          cp .tmp/trace/motion-report.json trace.json
+      - if: always()
+        run: |
+          echo "Setup ${{ steps.setup.outcome }}; sizes ${{ steps.measure.outcome }}; trace ${{ steps.trace.outcome }}" > verdict.log
+          cat verdict.log revision.log sizes.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parent-${{ matrix.name }}
+          path: |
+            *.log
+            trace.json
+            docs*.css
+          retention-days: 1
