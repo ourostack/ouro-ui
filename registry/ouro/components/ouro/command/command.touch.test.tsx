@@ -108,17 +108,17 @@ describe("Command on a phone", () => {
   it("takes the sheet's scrolled body back to the top at once when the search changes", async () => {
     const element = await openFromTap();
     const content = element.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    let before = 0;
     await act(async () => {
       content.scrollTop = 600;
-    });
-    expect(content.scrollTop).toBeGreaterThan(0);
-    await act(async () => {
+      before = content.scrollTop;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       set.call(input(), "Recipe 1");
       input().dispatchEvent(new Event("input", { bubbles: true }));
     });
+    expect(before).toBeGreaterThan(0);
     expect(content.scrollTop).toBe(0);
-    expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(10);
+    await expect.poll(() => content.scrollHeight > content.clientHeight).toBe(true);
   });
 });
 
