@@ -1955,7 +1955,6 @@ describe("Inspector", () => {
   }, 15_000);
 
   it("opens with a scan down the screen that shows the outlines as it passes, and at once with reduced motion", async () => {
-    const sweep = 2 * parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-slow"));
     await render(<Page open={false} />);
     for (const reduced of [false, true]) {
       await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
@@ -1963,6 +1962,9 @@ describe("Inspector", () => {
       const opened = layer()!;
       const outlines = opened.querySelector<HTMLElement>('[data-ouro-part="outlines"]')!;
       const scan = opened.querySelector<HTMLElement>('[data-ouro-part="scan"]')!;
+      // A named token the layer sets, which Ouro Feel reads as the sweep's duration.
+      const sweep = parseDuration(getComputedStyle(outlines).getPropertyValue("--ouro-duration-scan"));
+      expect(sweep).toBe(600);
       if (reduced) {
         await Promise.all([
           expectNoMotion(outlines, { stem: "inspector", state: "data-starting-style", reduced }),
