@@ -1,0 +1,124 @@
+name: Current released add on the docs pin
+on:
+  push:
+    branches: [probe/installer-6661-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
+jobs:
+  install-current:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - id: observe
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node scripts/latest-release.mjs)" = v1.3.1285
+          test -z "$(git tag --list v1.3.1285)"
+          git log -1 --format='%H %T' | tee "$RUNNER_TEMP/result.txt"
+          cat > "$RUNNER_TEMP/observe.mjs" <<'NODE'
+          import { subscribe } from "node:diagnostics_channel";
+          import { appendFileSync } from "node:fs";
+          import { createHash } from "node:crypto";
+          if (process.env.OURO_CURRENT_SHA) {
+            const sha = process.env.OURO_CURRENT_SHA;
+            let queries = 0, manifests = 0, sources = 0, other = 0;
+            const paths = new Set();
+            subscribe("child_process", ({process:child}) => child.once("spawn", () => {
+              const args = child.spawnargs;
+              if (args.includes("ls-remote") && args.includes("https://github.com/ourostack/ouro-ui.git")) queries++;
+            }));
+            subscribe("undici:request:create", ({request}) => {
+              if (String(request.origin) !== "https://raw.githubusercontent.com") return;
+              const prefix = `/ourostack/ouro-ui/${sha}/`;
+              if (!request.path.startsWith(prefix)) { other++; return; }
+              const path = decodeURIComponent(request.path.slice(prefix.length));
+              if (path === "registry.json") manifests++;
+              else { sources++; paths.add(path); }
+            });
+            process.on("exit", () => {
+              if (!queries && !sources && !manifests && !other) return;
+              const pathHash = createHash("sha256").update([...paths].sort().join("\n")).digest("hex");
+              appendFileSync(process.env.RUNNER_TEMP+"/counts.jsonl",JSON.stringify({sha,queries,manifests,sources,other,distinct:paths.size,pathHash})+"\n");
+            });
+          }
+          NODE
+      - id: current
+        env:
+          NODE_OPTIONS: --import=${{ runner.temp }}/observe.mjs
+          GIT_TRACE2_EVENT: ${{ runner.temp }}/git-events.jsonl
+        run: scripts/install-test.sh current "$RUNNER_TEMP/app"
+      - id: evidence
+        if: always() && steps.observe.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(git rev-parse 'refs/tags/v1.3.1285^{commit}')
+          test "$tag" = 2085c9bd661b2e1ad746eba6c6b2d5916c5261b4
+          git show "$tag:registry.json" > "$RUNNER_TEMP/registry.json"
+          node --input-type=module <<'NODE' | tee -a "$RUNNER_TEMP/result.txt"
+          import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
+          import assert from "node:assert/strict";
+          const get = name=>readFileSync(process.env.RUNNER_TEMP+"/"+name,"utf8").trim();
+          const queries=get("git-events.jsonl").split("\n").map(JSON.parse).filter(e=>e.event==="start" && e.argv?.includes("ls-remote") && e.argv.includes("https://github.com/ourostack/ouro-ui.git"));
+          const registry=JSON.parse(get("registry.json"));
+          const items = new Map(registry.items.map(i=>[i.name,i]));
+          const names=new Set(["ouro-base",...registry.items.filter(i=>i.type==="registry:ui").map(i=>i.name)]);
+          const roots=names.size, files=new Set();
+          for(const name of names){
+            const item=items.get(name);
+            for(const dep of item.registryDependencies??[]) {
+              assert.match(dep,/^ourostack\/ouro-ui\/[^#]+#v1\.3\.1285$/);
+              names.add(dep.split("/")[2].split("#")[0]);
+            }
+            for(const f of item.files??[]) files.add(f.path);
+          }
+          const expected=createHash("sha256").update([...files].sort().join("\n")).digest("hex");
+          const reads=get("counts.jsonl").split("\n").map(JSON.parse);
+          console.log(JSON.stringify({roots,items:names.size,files:files.size,expected,liveGit:queries.length,reads}));
+          assert.equal(reads.length,1);
+          assert.equal(reads[0].sha,"2085c9bd661b2e1ad746eba6c6b2d5916c5261b4");
+          assert.equal(reads[0].pathHash,expected);
+          assert.equal(reads[0].other,0);
+          assert.equal(reads[0].manifests,1);
+          assert.ok(reads[0].queries >= names.size);
+          assert.equal(queries.length,1);
+          NODE
+      - if: always()
+        shell: bash
+        run: |
+          echo 'Install: ${{ steps.current.outcome }}. Release coverage and request counts: ${{ steps.evidence.outcome }}.' >> "$RUNNER_TEMP/result.txt"
+          cat "$RUNNER_TEMP/result.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: current-result
+          path: ${{ runner.temp }}/result.txt
+          retention-days: 7
