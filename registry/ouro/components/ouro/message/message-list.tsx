@@ -1673,17 +1673,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const keys = useMemo(() => all.map((child, index) => String(keyOf(child) ?? index)), [all]);
   // A find opened before its code is here still opens at its match: the message the find's current match lies in is where the
   // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
-  // brings the match itself into view. Read once, as the list opens.
-  const findOpen = useRef<string | undefined>(undefined);
-  const [openKey] = useState(() => {
-    if (find === undefined || initialAnchor !== undefined || findLoaded !== undefined) return undefined;
+  // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
+  // code already, so the first range does not depend on whether the code is here. Only a message with an id of its own is named,
+  // so a slot of several messages never opens at its first.
+  const [opening] = useState(() => {
+    if (find === undefined || initialAnchor !== undefined) return undefined;
     const spec = { query: find.query, fold: find.fold, locale: find.locale };
-    return locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0)?.key;
+    const target = locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0);
+    const index = target === undefined ? -1 : keys.indexOf(target.key);
+    const id = index < 0 ? undefined : (all[index] as { props?: { id?: unknown } } | null)?.props?.id;
+    return typeof id === "string" && id !== "" ? { index, id } : undefined;
   });
-  const findOpening = useRef(openKey);
+  const findOpening = useRef(opening);
   useLayoutEffect(() => {
-    findOpen.current = findOpening.current;
-    anchorFor.current = initialAnchor ?? findOpen.current;
+    anchorFor.current = initialAnchor ?? findOpening.current?.id;
   });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
@@ -1844,8 +1847,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const opensAt = initialAnchor ?? findOpening.current;
-      const anchorIdx = opensAt === undefined ? -1 : childNamed(all, keys, opensAt);
+      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (findOpening.current?.index ?? -1);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
