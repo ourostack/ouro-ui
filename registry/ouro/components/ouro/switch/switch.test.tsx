@@ -808,7 +808,42 @@ describe("Switch turned by a key", () => {
     expect(slides).toContain("translate");
   });
 
-  it("lands a change from elsewhere at once after any key, and slides it again once a mouse moves", async () => {
+  it("lands a key's turn though the mouse moves between Space going down and coming up", async () => {
+    const rest = await restingPlaces();
+    const { track, thumb, label } = await render(<Switch label="Wi-Fi" />);
+    await settled(thumb);
+    const slides = watchSlides(thumb);
+    const landings = watchLandings(track, thumb);
+    track.focus();
+    await userEvent.keyboard("[Space>]");
+    await userEvent.hover(label);
+    await userEvent.hover(track);
+    await userEvent.keyboard("[/Space]");
+    await frames();
+    expect(track.getAttribute("aria-checked")).toBe("true");
+    expect(landings).toHaveLength(1);
+    expect(landings[0]).toBeCloseTo(rest.on, 0);
+    expect(slides).not.toContain("translate");
+  });
+
+  it("lands the change a key asked for though the mouse moves before it arrives", async () => {
+    const rest = await restingPlaces();
+    const { track, thumb, label } = await render(<Delayed />);
+    await settled(thumb);
+    const slides = watchSlides(thumb);
+    const landings = watchLandings(track, thumb);
+    track.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.hover(label);
+    await userEvent.hover(track);
+    await expect.poll(() => track.getAttribute("aria-checked")).toBe("true");
+    await frames();
+    expect(landings).toHaveLength(1);
+    expect(landings[0]).toBeCloseTo(rest.on, 0);
+    expect(slides).not.toContain("translate");
+  });
+
+  it("lands a change from elsewhere at once after any key, though the mouse moves, and slides it again once a pointer presses", async () => {
     const view = await render(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);
     await settled(view.thumb);
     const rest = await restingPlaces();
@@ -816,13 +851,14 @@ describe("Switch turned by a key", () => {
     const landings = watchLandings(view.track, view.thumb);
     view.track.focus();
     await userEvent.keyboard("{ArrowDown}");
+    await userEvent.hover(view.track);
+    await userEvent.hover(view.label);
     await view.rerender(<Switch label="Wi-Fi" checked onCheckedChange={() => {}} />);
     await frames();
     expect(landings).toHaveLength(1);
     expect(landings[0]).toBeCloseTo(rest.on, 0);
     expect(slides).not.toContain("translate");
-    await userEvent.hover(view.track);
-    await userEvent.hover(view.label);
+    await userEvent.click(view.label);
     await view.rerender(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);
     await frames();
     expect(slides).toContain("translate");

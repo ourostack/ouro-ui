@@ -8,7 +8,7 @@ import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-st
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
-import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { FieldOwnerContext, useField, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -143,8 +143,8 @@ function SwitchTrack(props: {
         data-slot="switch-thumb"
         data-ouro-switch-thumb=""
         className={thumbClass}
-        // Read as the thumb draws each change: one made while a key was the page's last input lands at once.
-        style={() => (lastInput() === "keyboard" ? { transition: "none" } : undefined)}
+        // Read as the thumb draws each change: one made while a key was the last press on the page's document lands at once.
+        style={() => (lastPress() === "keyboard" ? { transition: "none" } : undefined)}
       />
       {reason.note}
     </BaseSwitch.Root>
