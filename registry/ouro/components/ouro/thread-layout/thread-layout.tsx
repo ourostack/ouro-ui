@@ -128,10 +128,10 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
     if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
     const { duration, easing } = glideTiming(getComputedStyle(box));
     box.animate([{ maxWidth: "0px", overflow: "hidden" }, { maxWidth: `${box.offsetWidth}px`, overflow: "hidden" }], { duration, easing });
-    // The conversation's gap to the rail grows with it, so its content narrows over the same frames, not in the first.
-    const content = pane.current!.firstElementChild;
-    const gap = content instanceof HTMLElement ? getComputedStyle(content).paddingInlineEnd : "0px";
-    if (content instanceof HTMLElement && parseFloat(gap) > 0) gapGlide.current = content.animate([{ paddingInlineEnd: "0px" }, { paddingInlineEnd: gap }], { duration, easing });
+    // The conversation's gap to the rail grows with it, so its content narrows over the same frames, not in the first. A box
+    // narrower than the container's wide breakpoint takes the whole row and returned above, so the gap here is always set.
+    const content = pane.current!.firstElementChild as HTMLElement;
+    gapGlide.current = content.animate([{ paddingInlineEnd: "0px" }, { paddingInlineEnd: getComputedStyle(content).paddingInlineEnd }], { duration, easing });
   }, [open, reduced]);
   const remember = (event: FocusEvent<HTMLElement>) => void (lastFocused.current = event.target);
 
