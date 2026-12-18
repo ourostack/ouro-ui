@@ -1,0 +1,88 @@
+name: Check the same receipt when the device returns to normal motion
+on:
+  push:
+    branches: [probe/agent-motion-return-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    continue-on-error: true
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        ref: [f0d18996e0, 3e4b069e02]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: test
+        run: |
+          git switch --detach ${{ matrix.ref }}
+          git log -1 --format='%H %T' > revision.log
+          pnpm i --frozen-lockfile
+          file=registry/ouro/components/ouro/agent-change/agent-change.test.tsx
+          sed -i 's/import { userEvent } from "vitest\/browser"/import { commands, userEvent } from "vitest\/browser"/' "$file"
+          cat >> "$file" <<'TEST'
+          it.each(["initial", "during-hold"])("motion return: %s", async (when) => {
+            const values = [];
+            function Observe({ value }) {
+              values.push(value);
+              return <input readOnly value={value} aria-label="Text size" />;
+            }
+            const media=async (mode)=>commands.emulateMedia({reducedMotion:mode});
+            await media(when==="initial"?"reduce":"no-preference");
+            try {
+              await render(<AgentChange change={{...textSize,id:"same"}} onDismiss={()=>{}}>
+                <AgentChangeTarget name="Text size" before="medium" after="large">{value=><Observe value={value} />}</AgentChangeTarget>
+              </AgentChange>);
+              if(when!=="initial"){
+                expect(field("Text size").value).toBe("medium");
+                await media("reduce");
+              }
+              await expect.poll(()=>field("Text size").value).toBe("large");
+              const target=row("Text size");
+              const reducedValues=values.slice();
+              values.length=0;
+              await media("no-preference");
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const atReturn=field("Text size").value;
+              await expect.poll(()=>field("Text size").value).toBe("large");
+              const result={when,reducedValues,atReturn,afterReturn:values,sameRow:target===row("Text size")};
+              await commands.saveTimeline("rollback-"+when+"-"+(navigator.userAgent.includes("Chrome")?"chromium":"webkit"),JSON.stringify(result));
+              expect(values).not.toContain("medium");
+            } finally {
+              await media("no-preference");
+            }
+          });
+          TEST
+          pnpm exec vitest run --project ouro-chromium --project ouro-webkit "$file" -t 'motion return:' > test.log 2>&1
+      - if: always()
+        run: |
+          echo "Value preserved ${{ steps.test.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+          tail -30 test.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: media-${{ matrix.ref }}
+          path: |
+            *.log
+            .vitest/timelines/rollback-*.json
+          include-hidden-files: true
+          retention-days: 2
