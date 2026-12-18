@@ -1136,6 +1136,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    await drawnOut();
                     for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
@@ -1157,6 +1158,7 @@ for (const engine of engines) {
                   // of a catalogue already queued (the rows a key scrolls to) is left to its sample.
                   const met = new Set(catalogues.values());
                   const metKinds = new Set(kinds.values());
+                  await drawnOut();
                   const moved = (await look())
                     .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
