@@ -616,6 +616,8 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   let still = 0;
   let drew = false;
   let held = false;
+  const scrolls = () => [...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((scroller) => scroller.scrollTop).join();
+  let scrolled = scrolls();
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
     // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
@@ -625,11 +627,12 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
       last = now;
       since = performance.now();
       still = 0;
-    } else if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
+    } else if (last && now.length === last.length && now.every((element, index) => element === last![index]) && scrolls() === scrolled) {
       still += 1;
       if (still >= 3 && performance.now() - since >= quiet) return drew || held;
     } else {
-      if (last) drew = true;
+      scrolled = scrolls();
+      if (last && now.length !== last.length || last?.some((element, index) => element !== now[index])) drew = true;
       last = now;
       since = performance.now();
       still = 0;
