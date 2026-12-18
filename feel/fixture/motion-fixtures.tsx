@@ -135,6 +135,49 @@ function HiddenUntilFocus() {
   );
 }
 
+/**
+ * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key. Reset,
+ * pressed after the field, empties it, so the sweep reaches Clear only by rendering afresh and typing on the field again.
+ */
+function TypedReveal() {
+  const [text, setText] = useState("");
+  return (
+    <div>
+      <div>
+        <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
+        {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      </div>
+      {/* A paragraph, not a div like Clear's, so the sweep does not take Clear for one more of Reset's kind. */}
+      <p><button type="button" onClick={() => setText("")}>Reset</button></p>
+    </div>
+  );
+}
+
+/**
+ * Two fields and a Clear that shows once either holds more than spaces. The first hands focus to the second, which the sweep
+ * never visits on its own, when it is focused without a pointer press since it mounted, as the sweep's replay focuses it:
+ * typing there would reveal the same Clear from the wrong field, so the sweep must not credit the first field's typing with it.
+ * Reset, pressed after the fields, empties both, so Clear is reached only through that replay.
+ */
+function TypedElsewhere() {
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const pressed = useRef(false);
+  const other = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input type="text" aria-label="First" value={first} onChange={(event) => setFirst(event.target.value)}
+        onPointerDown={() => { pressed.current = true; }}
+        onFocus={() => { if (!pressed.current) other.current?.focus(); }} />
+      <div aria-hidden="true">
+        <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
+      </div>
+      {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
+      <p><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></p>
+    </div>
+  );
+}
+
 // Per variant, and kept across fresh renders, as the page keeps them.
 const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
 /**
@@ -2098,6 +2141,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/TypedReveal": TypedReveal,
+  "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
   "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,

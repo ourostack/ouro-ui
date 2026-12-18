@@ -888,13 +888,20 @@ function targetInfo(element: Control) {
   return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
+declare global {
+  interface Window {
+    /** The layout animations each component keeps, from scripts/layout-animation-allowed.json (feel/layout-allowed.mts). */
+    ouroFeelLayoutAllowed?: Record<string, string[]>;
+  }
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name });
+    feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
     return { playError, drew };
   },
@@ -932,7 +939,7 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     holding = false;
-    feel.watchMotion({ case: name, frequent: true });
+    feel.watchMotion({ case: name, frequent: true, allowed: window.ouroFeelLayoutAllowed });
   },
   /**
    * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
@@ -1256,7 +1263,7 @@ const calls = {
     element.setAttribute("data-feel-motion-target", "");
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element) });
+    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element), allowed: window.ouroFeelLayoutAllowed });
     return true;
   },
   async finish(): Promise<RunResult & { stillMoving: string[] }> {
