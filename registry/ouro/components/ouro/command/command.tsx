@@ -969,9 +969,8 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
-        // A new search starts at the top. The offset is read here, not tracked from scroll events, which arrive a frame late.
-        const scroller = listNodeRef.current;
-        if (scroller && scroller.scrollTop > 0) scroller.scrollTop = 0;
+        // A new search starts at the top. The offset is set, never read: a read would measure layout on every key, and a scroll event arrives a frame late.
+        if (listNodeRef.current) listNodeRef.current.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;

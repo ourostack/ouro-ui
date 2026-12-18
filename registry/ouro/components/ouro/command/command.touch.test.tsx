@@ -113,7 +113,7 @@ describe("Command on a phone", () => {
       content.scrollTop = 600;
       before = content.scrollTop;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      set.call(input(), "Recipe 1");
+      set.call(input(), "Recipe");
       input().dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(before).toBeGreaterThan(0);
