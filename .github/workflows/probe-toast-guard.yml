@@ -1,0 +1,126 @@
+name: Compare first Tab on clean installed WebKit trees
+on:
+  push:
+    branches: [probe/toast-guard-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  focus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    continue-on-error: true
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        include:
+          - name: parent
+            rev: 6c72df2bc0
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch --detach ${{ matrix.rev }}
+          mkdir reports
+          git log -1 --format='%H %P %T' > reports/revision.log
+          pnpm i --frozen-lockfile > reports/deps.log 2>&1
+          OURO_PREPARE_ONLY=1 scripts/install-test.sh shadcn "$RUNNER_TEMP/clean" > reports/install.log 2>&1
+      - id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          results="$PWD/reports"
+          cd "$RUNNER_TEMP/clean"
+          export testfile=src/components/ouro/toast/toaster.cold.test.tsx
+          export parts=src/components/ouro/toast/toaster-parts.ts
+          sha256sum "$testfile" "$parts" src/components/ouro/toast/toaster.tsx src/lib/ouro/testing/tab.ts >> "$results/revision.log"
+          run() {
+            rc=0
+            node_modules/.bin/vitest run --project ouro-webkit --reporter=verbose "$testfile" > "$results/$1.log" 2>&1 || rc=$?
+            echo "$1 exit=$rc" >> "$results/revision.log"
+            if test -e .vitest/timelines/first-tab.json; then mv .vitest/timelines/first-tab.json "$results/$1.json"; fi
+          }
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const {testfile,parts}=process.env;
+          function replace(path,from,to){
+            const text=fs.readFileSync(path,'utf8');
+            assert(text.includes(from),from);
+            fs.writeFileSync(path,text.replace(from,to));
+          }
+          replace(testfile,'    function Example()',`    const events=[];
+              const trace=globalThis.focusTrace=(type,event?)=>{
+                const active=document.activeElement;
+                const undo=document.querySelector('[data-ouro-part="action"]');
+                events.push({type,at:performance.now(),active:active?.tagName==='BUTTON'?active.textContent:active?.tagName,
+                  dialog:!!active?.closest('[role="dialog"][data-open]'),modal:!!document.querySelector('[data-ouro-modal]'),
+                  undoVisible:!!undo?.getClientRects().length,hidden:!!undo?.closest('[inert],[aria-hidden="true"]'), prevented:event?.defaultPrevented});
+              };
+              let release;
+              globalThis.holdHandler = true;
+              if(globalThis.holdHandler) globalThis.handlerLatch=new Promise(resolve=>release=resolve);
+              for(const type of ["keydown","keyup","focusin"])window.addEventListener(type,(e)=>trace(type,e),true);
+              trace('start');
+              function Example()`);
+          replace(testfile,'    await pressTab();',`    trace("before-tab");
+              await pressTab();
+              trace("after-tab");`);
+          replace(testfile,'    expect(document.activeElement?.textContent).toBe("Undo");',`    try {
+                expect(document.activeElement?.textContent).toBe("Undo");
+              } finally {
+                trace("assertion-finished");
+                await new Promise(resolve=>requestAnimationFrame(resolve));
+                trace("guard-frame");
+                release?.();
+                await commands.saveTimeline("first-tab", JSON.stringify(events));
+              }`);
+          replace(parts,'document.addEventListener(',`globalThis.focusTrace?.("module-ready");
+          if(globalThis.handlerLatch) await globalThis.handlerLatch;
+          globalThis.focusTrace?.("install-listener");
+          document.addEventListener(`);
+          replace(parts,'if (event.key !== "Tab"',`globalThis.focusTrace?.("handler",event);
+              if (event.key !== "Tab"`);
+          NODE
+          run held
+          test "$rc" = 1
+          node --input-type=module - "$results/held.json" <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const events=JSON.parse(fs.readFileSync(process.argv[2]));
+          assert.equal(events.filter(e=>e.type==='keydown').length,1);
+          assert.equal(events.find(e=>e.type==='keydown').active,'Close');
+          assert.equal(events.find(e=>e.type==='guard-frame').active,'Pick');
+          assert(!events.some(e=>e.type==='handler'));
+          NODE
+      - if: always()
+        run: |
+          mkdir -p reports
+          echo "Setup ${{ steps.setup.outcome }}; collection ${{ steps.compare.outcome }}" >> reports/revision.log
+          cat reports/revision.log >> "$GITHUB_STEP_SUMMARY"
+          for f in reports/*.json; do if test -f "$f"; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi; done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-tab-${{ matrix.name }}
+          path: reports/
+          retention-days: 2
