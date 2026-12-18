@@ -103,7 +103,8 @@ export function ConversationPane({
     className,
     process.env.NODE_ENV !== "production"
       ? 'remove appearance classes; ConversationPane reads the theme'
-      : /* istanbul ignore next @preserve -- production only */ "",
+      : // Stryker disable next-line StringLiteral: production only; the check never runs there.
+        /* istanbul ignore next @preserve -- production only */ "",
   );
   useDevWarnings(
     "ConversationPane",

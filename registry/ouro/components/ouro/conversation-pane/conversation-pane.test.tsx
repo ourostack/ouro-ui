@@ -1,5 +1,6 @@
 import { createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -282,5 +283,22 @@ describe("ConversationPane", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await render(<Chat {...({ label: undefined } as unknown as Partial<ConversationPaneProps>)} />);
     expect(warn).toHaveBeenCalledWith('[ouro-ui] ConversationPane: label is missing. Fix: <ConversationPane label="Crew" header={header} composer={composer}>.');
+  });
+
+  it("names the header and composer regions by default", async () => {
+    const { host } = await render(<Chat />);
+    expect(host.querySelector('[data-slot="conversation-pane-header"] [aria-label="Conversation header"]')).not.toBeNull();
+    expect(host.querySelector('[data-slot="conversation-pane-composer"] [aria-label="Message composer"]')).not.toBeNull();
+  });
+
+  it("names an appearance class and the fix", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await render(<Chat className="bg-red-500" />);
+    expect(warn).toHaveBeenCalledWith('[ouro-ui] ConversationPane: "bg-red-500" sets appearance, and className is for layout only. Fix: remove appearance classes; ConversationPane reads the theme.');
+  });
+
+  it("renders the pin closed on the server, so a pin that does not fit never flashes open", () => {
+    const html = renderToString(<Chat />);
+    expect(html).toMatch(/aria-expanded="false"/);
   });
 });
