@@ -4795,9 +4795,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
             "peer relative min-h-0 flex-1 overflow-y-auto bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
             inline && "border-y border-border",
           )}
-          // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
           style={{
             touchAction: "pan-y pinch-zoom",
+            // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
             ...(overlayFootHeight > 0 || inline ? { scrollPaddingBottom: Math.max(overlayFootHeight, inline ? 4 : 0) } : null),
           }}
         >
