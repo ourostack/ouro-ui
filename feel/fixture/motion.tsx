@@ -940,6 +940,29 @@ declare global {
   }
 }
 
+/**
+ * The story's own open popup (a menu, a listbox, a dialog or a positioned popup) that covers an element's middle and does
+ * not hold it, so a person would close it, with Escape, to reach the element; null when none does. The popup covers it
+ * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+ * layer is no popup's, whatever else is open.
+ */
+function storyPopupOver(element: Element): Element | null {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  if (!hit || element.contains(hit)) return null;
+  const backdropOf = (backdrop: Element) => {
+    for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
+      const popup = next.matches(openPopup) ? next : next.querySelector(openPopup);
+      if (popup) return popup;
+    }
+    return null;
+  };
+  const layer = hit.closest(openPopup) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
+  // Changes not yet delivered to the observer count too: a close and reopen a moment ago already made it not the story's.
+  if (storyWatch) forgetChanged(storyWatch.takeRecords());
+  return layer && !layer.contains(element) && storyPopups.has(layer) ? layer : null;
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
@@ -1100,30 +1123,17 @@ const calls = {
    */
   coveredByPopup: (target: string): string | null => {
     const element = find(target) ?? holdersOf.get(target)?.deref();
-    if (!element?.isConnected) return null;
-    const rect = element.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    if (!hit || element.contains(hit)) return null;
-    const open = openPopup;
-    const backdropOf = (backdrop: Element) => {
-      for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
-        const popup = next.matches(open) ? next : next.querySelector(open);
-        if (popup) return popup;
-      }
-      return null;
-    };
-    const layer = hit.closest(open) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
-    // Changes not yet delivered to the observer count too: a close and reopen a moment ago already made it not the story's.
-    if (storyWatch) forgetChanged(storyWatch.takeRecords());
-    return layer && !layer.contains(element) && storyPopups.has(layer) ? describe(layer) : null;
+    const layer = element?.isConnected ? storyPopupOver(element) : null;
+    return layer ? describe(layer) : null;
   },
   /**
    * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
    * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
    * hover can stand in for it. Null when the name names no row. A row that draws no box of its own (a MessageList slot, which
-   * is `display: contents`) is hovered on what it draws.
+   * is `display: contents`) is hovered on what it draws. A row the story's own popup covers names it (`covered`), so the
+   * sweep can close it first.
    */
-  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string } | null> {
+  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string; covered?: string } | null> {
     const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
     if (segment === undefined) return null;
     const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
@@ -1165,7 +1175,8 @@ const calls = {
       const hit = point && document.elementFromPoint(point.x, point.y);
       if (point && hit && row.contains(hit)) return point;
     }
-    return { missing: `row ${key} is not reachable by pointer` };
+    const cover = storyPopupOver(drawn[0]!);
+    return cover ? { missing: `row ${key} is under ${describe(cover)}`, covered: describe(cover) } : { missing: `row ${key} is not reachable by pointer` };
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {

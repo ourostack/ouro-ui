@@ -548,7 +548,26 @@ for (const engine of engines) {
              * hover earns the control.
              */
             async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
-              const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              type RowPoint = { x: number; y: number } | { missing: string; covered?: string } | null;
+              let row = await call<RowPoint>(service, "rowPoint", name);
+              // The story's own popup over the row (a menu a fresh render opens again) is closed with Escape first, as a
+              // person closes it to hover what lies behind, under the rules `uncover` keeps: up to three, each tried once.
+              const coveredBy = (at: RowPoint) => (at && "covered" in at ? at.covered : undefined);
+              const tried = new Set<string>();
+              for (let layer = coveredBy(row); layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3; layer = coveredBy(row)) {
+                tried.add(layer);
+                await page.keyboard.press("Escape");
+                count("Escape");
+                const closedBy = performance.now() + 1000;
+                do {
+                  await paint(page);
+                  row = await call<RowPoint>(service, "rowPoint", name);
+                } while (coveredBy(row) === layer && performance.now() < closedBy);
+                if (coveredBy(row) === layer) {
+                  escapeLeftOpen.add(layer);
+                  break;
+                }
+              }
               if (row) return "missing" in row ? undefined : row;
               const shower = hoverShownBy.get(name);
               if (shower === undefined) return undefined;
