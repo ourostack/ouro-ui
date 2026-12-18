@@ -19,7 +19,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -1128,7 +1128,9 @@ for (const engine of engines) {
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
-                  const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
+                  // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
+                  if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
+                  const keys = target.tooltipContent ? [] : ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
                     if (located?.unjudged) {
