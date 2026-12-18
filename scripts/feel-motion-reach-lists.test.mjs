@@ -123,6 +123,26 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep waits the whole time for a reopened popup's control, and replays no way back that already ended without it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ReopenedMenu", "ReopenedMenuOnce"]);
+  const plain = attempt("ReopenedMenu", "exercise", "normal");
+  const page = attempt("ReopenedMenuOnce", "exercise", "normal");
+  // Stays, back in the menu each fresh render reopens, and Late, which a timer mounts 400 ms after the menu opens with
+  // nothing else changing, take every key in both.
+  for (const exercise of [plain, page]) {
+    for (const part of ["stays", "late"]) {
+      const [counts] = Object.entries(exercise.controls).filter(([name]) => name.includes(`[fixture:${part}]`)).map(([, value]) => value);
+      assert.ok(counts?.click >= 1 && counts?.Tab >= 1 && counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(exercise.controls));
+    }
+  }
+  // Once, which no reopened menu shows, is gone before each key, as before; its way back is replayed for Tab alone.
+  for (const key of ["Tab", "Enter", "Space"]) assert.ok(page.incomplete.some((entry) => entry.includes("[fixture:once]") && entry.endsWith(`gone before ${key}`)), run.output);
+  assert.ok((page.skipped ?? []).some((entry) => entry.includes("[fixture:once]") && entry.endsWith("so that way was not replayed for its later keys")), JSON.stringify(page.skipped));
+  // A replay of that way for Enter and Space would add a fresh render and the whole 1.5 s wait each over the menu without
+  // Once.
+  assert.ok(page.ms - plain.ms < 5000, `${page.ms} ms with Once, ${plain.ms} ms without`);
+});
+
 test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TypedReveal"]);
   for (const motion of ["normal", "reduced"]) {

@@ -124,6 +124,39 @@ function ReducedTransform() {
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
+// Kept across fresh renders, as the page keeps it.
+const reopened = { opened: false };
+/**
+ * A real menu whose Stays item is in it at every open, whose Late item a timer mounts 400 ms after each open with nothing
+ * else changing meanwhile (as a lazy import does), and, with `once`, a Once item only at the page's first open, as a menu
+ * whose choice a press used up shows no more. An item's press closes the menu, so each key on an item comes after a fresh
+ * render that opens the menu again: Stays and Late are back, and Once is gone for good.
+ */
+function ReopenedMenu({ once }: { once: boolean }) {
+  const [first] = useState(() => once && !reopened.opened);
+  const [open, setOpen] = useState(false);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setLate(true), 400);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <BaseUiMenu.Root modal={false} open={open} onOpenChange={(next) => { setOpen(next); setLate(false); if (next) reopened.opened = true; }}>
+      <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+      <BaseUiMenu.Portal>
+        <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+          <BaseUiMenu.Popup className="feel-menu-popup">
+            <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="stays">Stays</BaseUiMenu.Item>
+            {late ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="late">Late</BaseUiMenu.Item> : null}
+            {first ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="once">Once</BaseUiMenu.Item> : null}
+          </BaseUiMenu.Popup>
+        </BaseUiMenu.Positioner>
+      </BaseUiMenu.Portal>
+    </BaseUiMenu.Root>
+  );
+}
+
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
   const [focused, setFocused] = useState(false);
@@ -2506,6 +2539,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/ReopenedMenu": () => <ReopenedMenu once={false} />,
+  "feel-reach-fixture/ReopenedMenuOnce": () => <ReopenedMenu once />,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
