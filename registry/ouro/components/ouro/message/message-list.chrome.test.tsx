@@ -94,6 +94,7 @@ describe("MessageList inline chrome", () => {
     expect(targetBox.bottom).toBeLessThanOrEqual(rail.bottom);
     expect(element("[data-ouro-message-list-older]").getBoundingClientRect().bottom).toBeLessThanOrEqual(view.top);
     expect(element("[data-ouro-message-list-foot]").getBoundingClientRect().top).toBeGreaterThanOrEqual(rail.bottom);
+    expect(element('[data-slot="message-list-foot-inline"]')).toBe(element("[data-ouro-message-list-foot]").parentElement);
     for (const message of scroller.querySelectorAll('[data-ouro="message"]')) {
       const box = message.getBoundingClientRect();
       if (box.top >= view.top && box.bottom <= view.bottom) expect(box.bottom).toBeLessThanOrEqual(targetBox.top);
