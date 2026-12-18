@@ -188,6 +188,24 @@ describe("MessageList inline chrome", () => {
     expect(Math.abs((message.top + message.bottom) / 2 - (view.top + view.bottom) / 2)).toBeLessThanOrEqual(2);
   });
 
+  it("keeps the rail's area at latest with the jump hidden from everyone, and shows it operable in history", async () => {
+    const { scroller } = await render(<Chat />);
+    const jump = () => element("[data-ouro-message-list-jump]");
+    const rail = element("[data-ouro-message-list-jump-rail]").getBoundingClientRect();
+    expect(rail.height).toBeGreaterThan(0);
+    expect(jump().inert).toBe(true);
+    expect(jump().getAttribute("aria-hidden")).toBe("true");
+    expect(jump().classList.contains("invisible")).toBe(true);
+    expect(getComputedStyle(jump()).visibility).toBe("hidden");
+    await history(scroller);
+    expect(jump().inert).toBe(false);
+    expect(jump().hasAttribute("aria-hidden")).toBe(false);
+    expect(jump().classList.contains("invisible")).toBe(false);
+    expect(getComputedStyle(jump()).visibility).toBe("visible");
+    await expect.poll(() => getComputedStyle(jump()).opacity).toBe("1");
+    expect(element("[data-ouro-message-list-jump-rail]").getBoundingClientRect().height).toBe(rail.height);
+  });
+
   it("reserves the older-loading row invisibly while more history exists, and draws none once it ends", async () => {
     const { rerender } = await render(<Chat hasOlder />);
     const row = () => element("[data-ouro-message-list-older] span");
