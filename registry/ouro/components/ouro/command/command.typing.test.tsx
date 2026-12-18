@@ -67,6 +67,20 @@ describe("Command typing", () => {
     await userEvent.keyboard("1");
     await expect.poll(() => list.scrollTop).toBe(0);
   });
+  it("takes the list to its top when the key arrives in the same turn as the scroll, before its scroll event", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    await expect.poll(() => list.scrollHeight > list.clientHeight).toBe(true);
+    await userEvent.click(input());
+    await act(async () => {
+      list.scrollTop = 200;
+      const field = input();
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(field, "1");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect.poll(() => list.scrollTop).toBe(0);
+  });
   it("chooses the highlighted command with Enter after typing", async () => {
     const onSelect = vi.fn();
     await render(<Command title="Go to" open onOpenChange={() => {}} items={[{ label: "Place 1", onSelect }, { label: "Other", onSelect: () => {} }]} />);

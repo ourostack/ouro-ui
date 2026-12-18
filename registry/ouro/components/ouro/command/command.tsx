@@ -970,9 +970,11 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
-        // A new search starts at the top; the list says when it has been scrolled, so an unscrolled key reads no layout.
-        if (listScrolled.current && listNodeRef.current) {
-          listNodeRef.current.scrollTop = 0;
+        // A new search starts at the top. The scroll event is deferred, so a scroll in the same turn as this key has not set the flag:
+        // the offset is read as well, one property on a list that has just been laid out.
+        const scroller = listNodeRef.current;
+        if (scroller && (listScrolled.current || scroller.scrollTop > 0)) {
+          scroller.scrollTop = 0;
           listScrolled.current = false;
         }
         suppressListMetrics.current = true;
