@@ -572,8 +572,11 @@ export function createMotionProbe(options: MotionOptions) {
     animations: Set<Animation>;
     iterations: number;
     targets: CustomTarget[];
-    /** How many elements it holds, so a change to what it holds is seen. */
+    /** How many elements it holds, and which, in order, so a change to what it holds is seen. */
     held: number;
+    elements: Element[];
+    /** Each element's ::before and ::after, with its live style, and its target while it shows (`content` other than none). */
+    pseudos: { element: Element; pseudo: string; style: CSSStyleDeclaration; target?: CustomTarget | undefined }[];
     custom: string[];
     start: number;
     at: number;
@@ -700,6 +703,32 @@ export function createMotionProbe(options: MotionOptions) {
     const period = Math.max(...running.map((animation) => Number(animation.effect?.getComputedTiming().duration) || 0));
     return loops && now - watch.start >= period + CUSTOM_GAP_MS / 2;
   };
+  /** Whether the element holds the same elements, in the same order, as when its watch began. */
+  const sameElements = (watch: CustomWatch) => {
+    const now = watch.source.getElementsByTagName("*");
+    for (let index = 0; index < now.length; index++) if (now[index] !== watch.elements[index + 1]) return false;
+    return true;
+  };
+  /**
+   * A ::before or ::after that starts to show while the watch runs is read from then on, its first reading the one later
+   * frames are compared with; one that stops showing draws nothing more, so it is no longer read.
+   */
+  const followPseudos = (watch: CustomWatch) => {
+    for (const entry of watch.pseudos) {
+      const shows = !["none", "normal"].includes(entry.style.content);
+      if (shows && !entry.target) {
+        const target: CustomTarget = { element: entry.element, pseudo: entry.pseudo, values: [], style: entry.style };
+        target.values = readTarget(target);
+        entry.target = target;
+        watch.targets.push(target);
+        if (target.values.some((value) => value.includes("paint("))) watch.problem ??= `${targetName(target)} is painted by a worklet, whose drawing its styles cannot show`;
+      } else if (!shows && entry.target) {
+        const gone = entry.target;
+        watch.targets = watch.targets.filter((target) => target !== gone);
+        entry.target = undefined;
+      }
+    }
+  };
   /** Reads each watched element's styles once a frame, and puts each change down to its custom property, or to nothing. */
   const sampleCustom = () => {
     if (!customWatches.size) return;
@@ -710,9 +739,9 @@ export function createMotionProbe(options: MotionOptions) {
         if (!watch.source.isConnected) watch.problem = "it was removed during the animation";
         else if (customSampling.ms + performance.now() - started > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
         else if (started - watch.at > CUSTOM_GAP_MS) watch.problem = `${Math.round(started - watch.at)} ms passed between two of its samples, which could hide a change`;
-        else if (watch.source.getElementsByTagName("*").length + 1 !== watch.held || watch.targets.some((target) => !target.element.isConnected)) {
+        else if (watch.source.getElementsByTagName("*").length + 1 !== watch.held || watch.targets.some((target) => !target.element.isConnected) || !sameElements(watch)) {
           watch.problem = "the elements it holds changed during the animation, so what changed in them has no single cause";
-        }
+        } else followPseudos(watch);
       }
       if (!watch.problem) {
         const previous = watch.custom;
@@ -782,8 +811,8 @@ export function createMotionProbe(options: MotionOptions) {
       customSampling.watches++;
       const held = [source, ...source.querySelectorAll("*")];
       const watch: CustomWatch = {
-        source, properties: [], evidence: new Map(), animations: new Set(), iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started,
-        frame: Number(document.timeline?.currentTime ?? Number.NaN), sampled: false,
+        source, properties: [], evidence: new Map(), animations: new Set(), iterations: 1, targets: [], held: held.length, elements: held, pseudos: [],
+        custom: [], start: started, at: started, frame: Number(document.timeline?.currentTime ?? Number.NaN), sampled: false,
       };
       const hidden = held.find((element) => element.shadowRoot || /^(canvas|iframe|object|embed|video)$/.test(element.localName));
       const lag = Number(animation.currentTime ?? 0) - Number(animation.effect?.getTiming().delay ?? 0);
@@ -794,10 +823,14 @@ export function createMotionProbe(options: MotionOptions) {
       else {
         for (const element of held) {
           for (const pseudo of [null, "::before", "::after"]) {
-            if (pseudo && ["none", "normal"].includes(getComputedStyle(element, pseudo).content)) continue;
-            const target: CustomTarget = { element, pseudo, values: [] };
+            const style = getComputedStyle(element, pseudo);
+            const entry: CustomWatch["pseudos"][number] | undefined = pseudo ? { element, pseudo, style } : undefined;
+            if (entry) watch.pseudos.push(entry);
+            if (pseudo && ["none", "normal"].includes(style.content)) continue;
+            const target: CustomTarget = { element, pseudo, values: [], style };
             target.values = readTarget(target);
             watch.targets.push(target);
+            if (entry) entry.target = target;
           }
         }
         const painted = watch.targets.find((target) => target.values.some((value) => value.includes("paint(")));

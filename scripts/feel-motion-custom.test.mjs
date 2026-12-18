@@ -47,8 +47,15 @@ const fixture = `<style>
 #late > span { display: inline-block; padding-inline: calc(max(0, var(--t-y) - 10) * 1px); }
 #late > span.wide { width: 50px; outline: 2px solid; }
 #idle { width: 40px; }
+.host { display: inline-block; vertical-align: top; width: 40px; height: 40px; transition: --t-y 600ms linear; background-image: linear-gradient(color-mix(in srgb, currentColor calc(var(--t-y) * 1%), transparent) 0 0); }
+.host.on { --t-y: 20; }
+.host > span { position: relative; display: block; width: 10px; height: 10px; }
+.host > span.grow::before { content: ""; position: absolute; left: 0; top: 0; height: 4px; width: calc(var(--t-y) * 1px); }
+.host > span.tint::before { content: ""; position: absolute; left: 0; top: 0; height: 4px; width: 4px; background-color: color-mix(in srgb, currentColor calc(var(--t-y) * 1%), transparent); }
+.host > i { display: block; width: 10px; height: 4px; }
+.host > i.driven { width: calc(var(--t-y) * 1px); }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="late"><span>I</span></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="late"><span>I</span></div><div class="host" id="pgrow"><span></span></div><div class="host" id="ptint"><span></span></div><div class="host" id="sdriven"><i></i></div><div class="host" id="splain"><i></i></div><div id="parking"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -68,6 +75,20 @@ async function attempts(page, ids, { move = false } = {}) {
       if (id === "late") {
         for (let i = 0; i < 20; i++) await frame();
         el.firstElementChild.classList.add("wide");
+      }
+      // Halfway, a child's ::before starts to show (its width, or only its colour, following the custom property), or a child
+      // is swapped for a new one (whose width follows it, or not) while the old one moves elsewhere in the page.
+      if (["pgrow", "ptint", "sdriven", "splain"].includes(id)) {
+        for (let i = 0; i < 20; i++) await frame();
+        const child = el.firstElementChild;
+        if (id === "pgrow") child.classList.add("grow");
+        else if (id === "ptint") child.classList.add("tint");
+        else {
+          const fresh = document.createElement("i");
+          if (id === "sdriven") fresh.className = "driven";
+          el.replaceChild(fresh, child);
+          document.getElementById("parking").append(child);
+        }
       }
       if (["gone", "beside", "fade", "gap"].includes(id)) {
         await frame();
@@ -166,6 +187,33 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(colour.measures.motionProperties, 0, engine);
       assert.deepEqual(colour.customProperties.map(({ verdict }) => verdict), ["allowed"], engine);
       assert.match(overlap.unmeasured.motionProperties, /div#overlap: backgroundImage on div#overlap follows --t-[cd] and --t-[cd] at once, so what each drives cannot be told apart/, engine);
+    });
+  });
+
+  test("follows what a watched element holds when a pseudo-element starts to show or a child is swapped mid-watch, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      const results = await attempts(page, ["pgrow", "ptint", "sdriven", "splain"]);
+      for (const [id, result] of Object.entries(results)) {
+        t.diagnostic(`${engine} ${id}: ${JSON.stringify({
+          measures: result.measures.motionProperties ?? null,
+          unmeasured: result.unmeasured.motionProperties ?? null,
+          details: result.motionDetails.filter((d) => d.measure === "motionProperties").map((d) => `${d.element}: ${d.detail}`),
+          custom: result.customProperties.map(({ element, verdict, changed, reason }) => ({ element, verdict, changed, reason: reason ?? null })),
+        })}`);
+      }
+      const { pgrow, ptint, sdriven, splain } = results;
+      // The ::before that appeared grows with the custom property: a finding, on it.
+      assert.equal(pgrow.unmeasured.motionProperties, undefined, engine);
+      assert.match(detail(pgrow, "motionProperties", "div#pgrow > span:nth-child(1)"), /animated properties: .*\bwidth\b.* on ::before \(driven by --t-y on div#pgrow\)$/, engine);
+      // The ::before that appeared only takes the custom property's colour: still measured, and allowed.
+      assert.equal(ptint.unmeasured.motionProperties, undefined, engine);
+      assert.equal(ptint.measures.motionProperties, 0, engine);
+      assert.deepEqual(ptint.customProperties.map(({ verdict }) => verdict), ["allowed"], engine);
+      // A child swapped for another is a change to what the element holds, whether or not the new one follows the property.
+      for (const [id, result] of Object.entries({ sdriven, splain })) {
+        assert.equal(result.measures.motionProperties, undefined, `${engine} ${id}`);
+        assert.match(result.unmeasured.motionProperties ?? "", new RegExp(`--t-y\\) on div#${id}: the elements it holds changed during the animation`), `${engine} ${id}`);
+      }
     });
   });
 
