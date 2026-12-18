@@ -129,8 +129,8 @@ test("the motion sweep visits a component's part only a key shows, though the pa
     const page = attempt("KeyShownPart", "exercise", motion);
     // Jump, which only Space on Scroll shows, is visited through that key, by pointer and by every key that reaches it.
     const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
-    assert.ok(jump?.click >= 1 && jump?.Tab >= 1, JSON.stringify(page.controls));
-    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]") && entry.endsWith("appeared after the sweep's last step and was never visited")), run.output);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
   }
 });
 
@@ -139,7 +139,7 @@ test("the motion sweep goes back to what a key showed through a key that opens n
   for (const motion of ["normal", "reduced"]) {
     const page = attempt("KeyShownUnderMenu", "exercise", motion);
     const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
-    assert.ok(jump?.click >= 1 && jump?.Tab >= 1, JSON.stringify(page.controls));
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
     assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
   }
 });
