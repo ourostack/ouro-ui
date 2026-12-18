@@ -514,6 +514,7 @@ for (const engine of engines) {
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
           const count = (name: string, target?: string) => {
+            ((attempt as unknown as { timeline?: [number, string, string][] }).timeline ??= []).push([Math.round(performance.now() - started), name, target ?? "-"]);
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
             const on = ((attempt.controls ??= {})[target] ??= {});
