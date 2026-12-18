@@ -1035,7 +1035,7 @@ function hasScrollBoundary(
   }
   return false;
 }
-function snapshot(): Snapshot {
+function snapshot(phase: LayoutPhase): Snapshot {
   const boxes = new Map<Element, Box>();
   const visibleBoxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
@@ -2497,12 +2497,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
       readyResolve();
       return;
     }
-    update(hooks.quietly(snapshot), performance.now() - started);
+    update(hooks.quietly(() => snapshot(phase)), performance.now() - started);
     readyResolve();
     while (active) {
       await hooks.painted();
       if (!active) break;
-      const current = hooks.quietly(snapshot);
+      const current = hooks.quietly(() => snapshot(phase));
       update(current, performance.now() - started);
     }
   }
@@ -2521,7 +2521,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       endedTransitions.clear();
       if (previous !== undefined) {
         prevPrev = undefined;
-        previous = hooks.quietly(snapshot);
+        previous = hooks.quietly(() => snapshot(phase));
         for (const [element, state] of previous.visibility) {
           if (isClearlyVisible(state)) transientTrack.set(element, { status: "visible", beforeBox: state.visible });
         }
