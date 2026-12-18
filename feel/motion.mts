@@ -584,13 +584,17 @@ for (const engine of engines) {
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
-              if (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
+              const hoveredOn = hoverShownBy.get(target);
+              if (hoveredOn !== undefined) (attempt.skipped ??= []).push(`DEBUG hoverback ${hoverNotShownAgain.has(target) ? "given-up" : "try"} shower=${hoveredOn.slice(-50)} for ${target.slice(-50)}`);
+              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
                 const way = await showerPoint(target);
+                (attempt.skipped ??= []).push(`DEBUG hoverback way ${way ? "found" : "none"}`);
                 if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  (attempt.skipped ??= []).push(`DEBUG hoverback after hover reached=${reached(found)} absent=${found?.absent ?? "-"} blocked=${found?.blocked ?? "-"}`);
                   if (reached(found)) return found;
                   hoverNotShownAgain.add(target);
                 }
