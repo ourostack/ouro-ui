@@ -11,6 +11,7 @@ import { Combobox, type ComboboxItem, type ComboboxProps } from "@/registry/ouro
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Form } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
@@ -2638,22 +2639,10 @@ describe("Combobox first frame", () => {
   });
 
   it("applies font-metric centering padding to its input in picker and custom-value modes", async () => {
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    const picker = await render(
-      <div style={{ font: '400 14px "OuroComboboxCenterTest"' }}>
-        <Combobox label="Herb" items={herbs} />
-      </div>,
-    );
+    mockInputMetrics();
+    const picker = await render(<Combobox label="Herb" items={herbs} />);
     expect(getComputedStyle(picker.input).paddingBlockEnd).toBe("2px");
-    const custom = await render(
-      <div style={{ font: '400 14px "OuroComboboxCustomValueCenterTest"' }}>
-        <Combobox label="Tag" items={herbs} allowCustomValue />
-      </div>,
-    );
+    const custom = await render(<Combobox label="Tag" items={herbs} allowCustomValue />);
     expect(getComputedStyle(custom.input).paddingBlockEnd).toBe("2px");
   });
 });
