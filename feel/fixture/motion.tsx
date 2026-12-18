@@ -606,6 +606,7 @@ const STILL_MS = 1000;
  */
 let bootOpen = false;
 
+const traced: string[] = [];
 async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   bootOpen = false;
   const booting = () => [...document.querySelectorAll("[data-ouro-message-list-content]")].some((content) =>
@@ -619,8 +620,12 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   const scrolls = () => [...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((scroller) => scroller.scrollTop).join();
   let scrolled = scrolls();
   let scrolling = false;
+  traced.length = 0;
+  let sig = "";
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
+    const here = `${document.querySelector("[data-ouro-message-list-jump]") ? 1 : 0}/${scrolls()}/${now.length}/${booting() ? 1 : 0}`;
+    if (here !== sig) { sig = here; traced.push(`${Math.round(performance.now() - start)}:${here}`); }
     // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
     // are not yet the first look's, whatever the controls it shows so far.
     if (booting()) {
@@ -926,7 +931,7 @@ const calls = {
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
-    return { playError, drew, bootOpen };
+    return { playError: playError ?? (name.includes("LongConversationFindOnly") ? `TRACE ${traced.join(" ")}` : undefined), drew, bootOpen };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
