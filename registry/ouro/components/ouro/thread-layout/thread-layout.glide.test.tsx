@@ -8,12 +8,13 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-let gaps: number[] = [];
 afterEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
   await act(async () => root?.unmount());
   host?.remove();
 });
+
+const conversationWidth = () => host!.querySelector<HTMLElement>("[data-test-conversation]")!.parentElement!.parentElement!.getBoundingClientRect().width;
 
 async function open(reduced: boolean, style: Record<string, string> = {}, hostWidth = "900px") {
   await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
@@ -25,18 +26,14 @@ async function open(reduced: boolean, style: Record<string, string> = {}, hostWi
   root = createRoot(host);
   const draw = (thread: boolean) => root!.render(<ThreadLayout conversation={<p data-test-conversation="">Chat</p>} thread={thread ? <p>Thread</p> : null} />);
   await act(async () => draw(false));
-  const width = () => host!.querySelector<HTMLElement>("[data-test-conversation]")!.parentElement!.parentElement!.getBoundingClientRect().width;
+  const width = conversationWidth;
   const widths = [width()];
-  const times = [performance.now()];
   await act(async () => draw(true));
   widths.push(width());
-  times.push(performance.now());
   for (let frame = 0; frame < 30; frame++) {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     widths.push(width());
-    times.push(performance.now());
   }
-  gaps = times.slice(1).map((time, index) => time - times[index]!);
   return widths;
 }
 
@@ -45,17 +42,37 @@ const glide = () => threadBox().getAnimations().find((animation) => !(animation 
 
 const step = (widths: number[]) => Math.max(...widths.slice(1).map((width, index) => Math.abs(width - widths[index]!)));
 
-// A frame the browser delivered late skips part of the glide, so only the first sample, taken in the same task as the render, and samples a normal frame apart show whether the width stepped.
-const onTime = 40;
-const framedSteps = (widths: number[]) => widths.slice(1).map((width, index) => ({ step: Math.abs(width - widths[index]!), gap: gaps[index]! })).filter((sample, index) => index === 0 || sample.gap <= onTime);
+// The glide is paused and set to chosen points on its own timeline, so a late frame cannot skip part of it: every pair is a progress and the width the conversation had there.
+const points = Array.from({ length: 21 }, (_, index) => index / 20);
+const widthAt = (fractions: number[]) => {
+  const animation = glide();
+  animation.pause();
+  const duration = Number(animation.effect!.getTiming().duration);
+  return fractions.map((fraction) => {
+    animation.currentTime = fraction * duration;
+    return { fraction, width: conversationWidth() };
+  });
+};
+const largestStep = (pairs: { fraction: number; width: number }[]) => Math.max(...pairs.slice(1).map((pair, index) => Math.abs(pair.width - pairs[index]!.width)));
+const describePairs = (pairs: { fraction: number; width: number }[]) => pairs.map((pair) => `${pair.fraction}:${pair.width}`).join(" ");
 
 describe("ThreadLayout opening", () => {
-  it("narrows the conversation over several frames", async () => {
-    const widths = await open(false);
-    expect(widths.at(-1)!).toBeLessThan(widths[0]! - 300);
-    const framed = framedSteps(widths);
-    expect(framed.filter((sample) => sample.step > 0).length).toBeGreaterThan(2);
-    expect(Math.max(...framed.map((sample) => sample.step))).toBeLessThan(250);
+  it("narrows the conversation by under 250px between every twentieth of the glide, from its first edge to its last", async () => {
+    await open(false, { "--ouro-duration-base": "5s" });
+    const pairs = widthAt(points);
+    expect(pairs[0]!.width, describePairs(pairs)).toBeGreaterThan(pairs.at(-1)!.width + 300);
+    expect(largestStep(pairs), describePairs(pairs)).toBeLessThan(250);
+  });
+
+  it("reads a real jump as one: the first and last edges alone are further apart than 250px", async () => {
+    await open(false, { "--ouro-duration-base": "5s" });
+    const pairs = widthAt([0, 1]);
+    expect(largestStep(pairs), describePairs(pairs)).toBeGreaterThan(250);
+  });
+
+  it("reads one large step among small ones as a jump, whatever the time between frames", () => {
+    const steady = [900, 899, 898, 897, 580, 579, 578].map((width, index) => ({ fraction: index / 6, width }));
+    expect(largestStep(steady)).toBeGreaterThan(250);
   });
 
   it("narrows the conversation at once under reduced motion", async () => {
