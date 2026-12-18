@@ -49,6 +49,7 @@ jobs:
         shell: bash
         env:
           STORIES: ${{ inputs.stories }}
+          FEEL_SPLIT_MODES: "1"
         run: |
           selection=()
           for stem in $STORIES; do selection+=(--story "$stem"); done

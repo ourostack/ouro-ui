@@ -304,9 +304,9 @@ const probe = internal || (values["reuse-build"] && existsSync(built) && existsS
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
-  async function isolated(engine: string, story?: string): Promise<{ reply?: ChildReply; error?: string }> {
+  async function isolated(engine: string, story?: string, only?: string[], deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", modes.join(",")];
+      story === undefined ? "--internal-discover" : "--internal-story", "--modes", (only ?? modes).join(",")];
     if (values.fixtures) args.push("--fixtures");
     if (story !== undefined) args.push("--story", story);
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
@@ -329,7 +329,7 @@ if (!internal) {
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
         finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
-      }, storyTimeout);
+      }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
     });
@@ -352,6 +352,22 @@ if (!internal) {
     selected.push(...names.map((story) => ({ engine, story })));
     report();
     let next = 0, completed = 0;
+    // Diagnostic only: each story's motion modes in separate workers side by side, taking the slots together, under one
+    // deadline from their launch.
+    if (process.env.FEEL_SPLIT_MODES && modes.length > 1 && workers >= modes.length) {
+      for (const story of names) {
+        const deadline = Date.now() + storyTimeout;
+        const started = Date.now();
+        const results = await Promise.all(modes.map((mode) => isolated(engine, story, [mode], deadline)));
+        for (const [index, result] of results.entries()) {
+          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+          else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
+            error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
+        }
+        console.log(`${engine}: ${story} split wall ${Date.now() - started} ms`);
+        completed++;
+      }
+    } else
     await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
       while (next < names.length) {
         const story = names[next++]!;
