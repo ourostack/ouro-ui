@@ -26,7 +26,7 @@ type Landing = { landed: boolean; wentTo?: string };
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
-type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
+type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
@@ -913,6 +913,33 @@ for (const engine of engines) {
                 }
               }
               const opened = ancestors.length > 0;
+              // A notice above a trigger can disappear before it opens its popup. On reset the notice is back.
+              // Follow only that trigger's observed move, keeping the entire path inside its popup, including the option index.
+              const step = ancestors.at(-1);
+              if (step?.shifted && step.shifted.revealed.has(target)) {
+                const { path, revealed } = step.shifted;
+                const openers = beforeLast.filter((item) => item.target === step.target && !item.undrawn);
+                if (openers.length !== 1) throw new Error("The popup opener was not uniquely identifiable on reset.");
+                const current = openers[0]!.moved ?? step.target;
+                if (current !== path) {
+                  const fresh = current + target.slice(path.length);
+                  await call(service, "appears", fresh);
+                  const shown = await look();
+                  // Restore the names of its other known choices too, or Tab discovers them again as new controls.
+                  const matches = new Map<string, string>();
+                  for (const item of shown) {
+                    if (item.undrawn || !item.target.startsWith(`${current}⇢`)) continue;
+                    const original = path + item.target.slice(current.length);
+                    if (!revealed.has(original)) continue;
+                    if (matches.has(original) || beforeLast.some((old) => old.target === item.target) || shown.some((other) => other.target === original)) {
+                      throw new Error(`The same opener did not reveal a unique match for ${item.target} on reset.`);
+                    }
+                    matches.set(original, item.target);
+                  }
+                  if (!matches.has(target)) throw new Error(`The same opener did not reveal ${fresh} on reset.`);
+                  for (const [original, name] of matches) await call(service, "alias", original, name);
+                }
+              }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
@@ -922,8 +949,8 @@ for (const engine of engines) {
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
-              // shape among the controls the last ancestor press just added.
-              if (found?.absent && ancestors.length > 0) {
+              // shape among the controls the last ancestor press just added. Never guess across a popup boundary.
+              if (found?.absent && ancestors.length > 0 && !target.includes("⇢")) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
@@ -1145,15 +1172,18 @@ for (const engine of engines) {
                     if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
+                    const moved = hovered.find((item) => item.target === target.target)?.moved;
+                    const opener: Step = { target: target.target };
+                    if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
                     if (state.selected === null) {
-                      await visit(revealed, [...ancestors, { target: target.target }]);
+                      await visit(revealed, [...ancestors, opener]);
                     } else {
                       const afterNames = new Set(after.map((item) => item.target));
                       const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
                       const briefRevealed = revealed.filter((item) => !afterNames.has(item.target));
                       const flipped = state.selected === "false" ? "true" : "false";
-                      if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { target: target.target, selected: state.selected }]);
-                      if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
+                      if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { ...opener, selected: state.selected }]);
+                      if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { ...opener, selected: flipped }]);
                     }
                   }
                   const lookedBeforeKeys = await look();
