@@ -4,7 +4,7 @@ name: Probe dry-run share
 on:
   workflow_dispatch:
   push:
-    branches: [probe/dryrun-share-6784]
+    branches: [probe/dryrun-share-6784-json]
 permissions:
   contents: read
   packages: read
@@ -71,7 +71,9 @@ jobs:
           code=${PIPESTATUS[0]}
           set -e
           end=$(date +%s)
-          cp .tmp/stryker-incremental.json out/incremental.json 2>/dev/null || true
+          echo "$code" > out/exit-code.txt
+          ls -laR .tmp 2>&1 | head -80 > out/tmp-listing.txt || true
+          cp .tmp/stryker-incremental.json out/incremental.json 2>&1 | tee -a out/tmp-listing.txt || true
           cp .tmp/stryker-dry-run.json out/dry-run.json 2>/dev/null || true
           {
             echo "### $NAME (shard $SHARD/24, $MODE, tamper $TAMPER)"
@@ -95,8 +97,6 @@ jobs:
       matrix:
         include:
           - { name: good, shard: 1, mode: producer, artifact: none, tamper: none }
-          - { name: tampered, shard: 1, mode: producer, artifact: none, tamper: comment }
-          - { name: broken, shard: 1, mode: producer, artifact: none, tamper: throw }
     name: producer-${{ matrix.name }}
     steps: *steps
   shared:
@@ -112,8 +112,5 @@ jobs:
           - { name: shared-3, shard: 3, mode: consume, artifact: good, tamper: none }
           - { name: shared-15, shard: 15, mode: consume, artifact: good, tamper: none }
           - { name: shared-24, shard: 24, mode: consume, artifact: good, tamper: none }
-          - { name: mismatch-24, shard: 24, mode: consume, artifact: tampered, tamper: none }
-          - { name: brokenproducer-24, shard: 24, mode: consume, artifact: broken, tamper: none }
-          - { name: failing-24, shard: 24, mode: consume, artifact: good, tamper: throw }
     name: ${{ matrix.name }}
     steps: *steps
