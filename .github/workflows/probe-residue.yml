@@ -43,6 +43,6 @@ jobs:
           set +e
           node feel/motion.mts --engine "$ENGINE" --workers 1 --modes "$ORDER" --story model-picker/InComposer --story-timeout 300 --out out > sweep.txt 2>&1
           echo "== sweep exit $?"
-          cat residue.log | cut -c1-3000
+          cat residue.log
           node -e 'const r=require("./out/motion-report.json"); for (const a of r.attempts) console.log("##", a.story, a.motion, a.interaction, a.error ?? "", JSON.stringify(Object.fromEntries(Object.entries(a.controls ?? {}).filter(([n]) => n.startsWith("div{}")))))'
           exit 0

@@ -47,10 +47,19 @@ for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, (
   }
 }, true);
 let lastPointer = "";
+const pointerAt = { x: 0, y: 0 };
+document.addEventListener("pointermove", (event) => { pointerAt.x = event.clientX; pointerAt.y = event.clientY; }, true);
 document.addEventListener("pointerdown", (event) => { lastPointer = `${event.pointerType} gen ${renderGen} at ${Math.round(performance.now())}`; }, true);
 const bornAt = new WeakMap<Element, { gen: number; ms: number }>();
 new MutationObserver((records) => {
-  for (const record of records) for (const node of record.addedNodes) if (node instanceof Element && !bornAt.has(node)) bornAt.set(node, { gen: renderGen, ms: Math.round(performance.now()) });
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node instanceof Element && !bornAt.has(node)) bornAt.set(node, { gen: renderGen, ms: Math.round(performance.now()) });
+    if (node instanceof Element && node.getAttribute("data-ouro") === "tooltip-portal") {
+      const under = document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest("button, [role=button], [data-slot]");
+      const label = (element: Element | null | undefined) => element?.getAttribute("aria-label") ?? element?.getAttribute("data-slot") ?? element?.tagName;
+      residueNames.push({ tipOpen: true, gen: renderGen, ms: Math.round(performance.now()), text: node.textContent?.slice(0, 40), lastAction: lastAction.slice(0, 120), active: label(document.activeElement), activeFocusVisible: document.activeElement?.matches(":focus-visible"), under: label(under), pointerAt, lastInput: probeLastInput() });
+    }
+  }
 }).observe(document.body, { childList: true });
 const bodyInfo = (node: Element) => ({ tag: node.tagName.toLowerCase(), born: bornAt.get(node), html: node.outerHTML.replace(/\s+/g, " ").slice(0, 500) });
 document.addEventListener("click", (event) => (event.target as Element | null)?.closest?.("a[href]") && event.preventDefault());
