@@ -109,6 +109,64 @@ async function render(node: ReactNode) {
 }
 
 describe("MessageList carry and reach", () => {
+  it.each(["full", "partial", "slack"])("retakes the anchors after a %s payment and holds the next resize", async (kind) => {
+    const chat = (first: number) => (
+      <Chat items={conversation(40).map((item) => ({ ...item, tall: item.id ? 80 : first }))} windowing={false} springy={false} />
+    );
+    const { scroller, rerender } = await render(chat(300));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, kind === "slack" ? 100 : kind === "partial" ? 250 : 600);
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const read = scroller.getClientRects.bind(scroller);
+    const sampled: number[] = [];
+    vi.spyOn(scroller, "getClientRects").mockImplementation(() => {
+      if (window.event?.type === "scroll" && new Error().stack?.includes("keepAnchor")) sampled.push(scroller.scrollTop);
+      return read();
+    });
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    if (kind === "slack") {
+      await rerender(chat(20));
+      expect(content.style.marginBlockStart).toBe("180px");
+      await scrollTo(scroller, 600);
+    } else if (kind === "full") {
+      await rerender(chat(900));
+      expect(content.style.translate).not.toBe("");
+    }
+    const anchor = firstVisible(scroller);
+    const paid = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+    sampled.length = 0;
+    if (kind === "partial") {
+      const own = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => own.get!.call(scroller),
+        set: (value: number) => own.set!.call(scroller, (scroller.scrollTop + value) / 2),
+      });
+      try {
+        await rerender(chat(100));
+      } finally {
+        Object.defineProperty(scroller, "scrollTop", own);
+      }
+      expect(scroller.scrollTop).toBe(150);
+      expect(content.style.translate).not.toBe("");
+    } else {
+      now += 10_000;
+      vi.advanceTimersByTime(1000);
+    }
+    await paid;
+    const top = scroller.scrollTop;
+    expect(top).toBe(kind === "slack" ? 420 : kind === "partial" ? 150 : 1200);
+    expect(anchor.message.getBoundingClientRect().top).toBe(anchor.top);
+    const refreshed = sampled.includes(top);
+    const reading = firstVisible(scroller);
+    await rerender(chat(kind === "slack" ? 100 : kind === "partial" ? 180 : 980));
+    expect(reading.message.getBoundingClientRect().top).toBe(reading.top);
+    expect(refreshed).toBe(true);
+  });
+
   it("draws the content on a layer of its own only while the wheel carries it, so a carry repaints nothing, and gives the layer back once it is paid (#3785)", async () => {
     const { scroller, rerender } = await render(<Chat items={conversation(500)} />);
     await scrollTo(scroller, 3000);
