@@ -4,18 +4,23 @@ import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
-// A list that holds its rows hidden while its code loads, then shows them and owes its opening scroll: what MessageList does
-// for a find. Its rows are in no look until the hold has ended.
-function HeldList({ holdMs }: { holdMs: number }) {
-  const [held, setHeld] = useState(true);
+// A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
+// finishes: what MessageList does for a find. Its rows are in no look until the boot has ended. With `never`, it never ends.
+function HeldList({ holdMs, owedMs, never = false }: { holdMs: number; owedMs: number; never?: boolean }) {
+  const [phase, setPhase] = useState<"hidden" | "owed" | "done">("hidden");
   useEffect(() => {
-    const timer = setTimeout(() => setHeld(false), holdMs);
-    return () => clearTimeout(timer);
-  }, [holdMs]);
+    const first = setTimeout(() => setPhase("owed"), holdMs);
+    const second = setTimeout(() => setPhase(never ? "owed" : "done"), holdMs + owedMs);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(second);
+    };
+  }, [holdMs, owedMs, never]);
+  const rows = phase === "hidden" ? [1, 2, 3] : [1, 2, 3, 4, 5];
   return (
-    <div data-ouro-scroll-owed={held ? "" : undefined} style={{ height: 200, overflow: "auto" }}>
-      <div data-ouro-message-list-content style={{ visibility: held ? "hidden" : undefined }}>
-        {[1, 2, 3].map((row) => <button key={row} type="button" data-fixture="held-row">Row {row}</button>)}
+    <div data-ouro-scroll-owed={phase === "done" ? undefined : ""} style={{ height: 200, overflow: "auto" }}>
+      <div data-ouro-message-list-content style={{ visibility: phase === "hidden" ? "hidden" : undefined }}>
+        {rows.map((row) => <button key={row} type="button" data-fixture="held-row">Row {row}</button>)}
       </div>
     </div>
   );
@@ -2157,7 +2162,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
-  "feel-reach-fixture/HeldList": () => <HeldList holdMs={700} />,
+  "feel-reach-fixture/HeldList": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/HeldListNeverBoots": () => <HeldList holdMs={300} owedMs={0} never />,
   "feel-reach-fixture/SlowModalEscape": () => <SlowModalEscape stuck={false} />,
   "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
