@@ -133,8 +133,8 @@ test("the motion sweep shows a row's bar again by hovering that row, the one its
     const [pin] = inRow(rows, "b", "pin");
     assert.ok(pin?.Tab >= 1 && pin?.Enter >= 1 && pin?.Space >= 1, JSON.stringify(rows.controls));
   }
-  // Two rows that both say they are row b on every render after the first: neither stands in for the row b the first render
-  // showed, and the sweep says what it missed. Only the first exercise's first render draws one row b.
+  // Once Act is first pressed, a row c also says it is row b: neither stands in for the row b the bar was found in, and the
+  // sweep says what it missed.
   const ambiguous = attempt("SharedBarAmbiguous", "exercise", "normal");
   assert.ok(ambiguous.incomplete.some((entry) => /@b>.*\[fixture:(act|pin)\]/.test(entry)), run.output);
 });
