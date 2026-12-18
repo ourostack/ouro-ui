@@ -2,7 +2,7 @@ name: Orders timing probe
 # Probe (ourostack/ouro-ui#1735): times the Orders menu open: Event Timing, Long Animation Frames and a compositor trace, 1.9.0 tree. Instrumented evidence, never gate timing.
 on:
   push:
-    branches: [probe/orders-timing-1735]
+    branches: [probe/orders-raf-1735]
 permissions:
   contents: read
   packages: read
@@ -59,9 +59,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: orders-timing-${{ matrix.copy }}
+          name: orders-raf-${{ matrix.copy }}
           path: |
             orders-timing.json
             orders-trace.json
+            site/dist/assets/*.map
           if-no-files-found: ignore
           retention-days: 7

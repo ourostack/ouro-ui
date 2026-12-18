@@ -19,13 +19,21 @@ async function run(traced) {
     window.__menuAt = {};
     window.__timing = [];
     window.__loaf = [];
+    window.__raf = [];
+    const rawRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      const reg = performance.now();
+      const stack = (new Error().stack || "").split("\n").slice(2, 7).map((l) => l.trim()).join(" | ");
+      return rawRaf((ts) => {
+        const start = performance.now();
+        try { cb(ts); } finally { window.__raf.push({ reg, start, d: performance.now() - start, stack }); }
+      });
+    };
     window.addEventListener("click", (e) => {
       const n = ++window.__n;
       window.__t0[n] = e.timeStamp;
       performance.mark(`click-${n}`, { startTime: e.timeStamp });
-      const fr = (window.__frames[n] = []);
-      const tick = (ts) => { fr.push({ cb: ts, now: performance.now() }); if (fr.length < 14) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
+      window.__frames[n] = [];
       const mo = new MutationObserver(() => {
         if (document.querySelector("[role='menu']") && window.__menuAt[n] == null) {
           window.__menuAt[n] = performance.now();
@@ -61,7 +69,8 @@ async function run(traced) {
       return {
         timing: timing && { dur: timing.dur, processingStart: rel(timing.processingStart), processingEnd: rel(timing.processingEnd) },
         menuInsertedAt: window.__menuAt[n] == null ? null : rel(window.__menuAt[n]),
-        frames: window.__frames[n].map((f) => ({ cb: rel(f.cb), now: rel(f.now) })),
+        frames: [],
+        raf: window.__raf.filter((c) => c.start >= t0 - 50 && c.start < t0 + 300).map((c) => ({ reg: rel(c.reg), s: rel(c.start), d: c.d, stack: c.stack })),
         loaf: window.__loaf.filter((e) => e.start + e.dur >= t0 && e.start < t0 + 300).map((e) => ({ start: rel(e.start), dur: e.dur, renderStart: rel(e.renderStart), styleAndLayoutStart: rel(e.styleAndLayoutStart), blocking: e.blocking, first: e.first ? rel(e.first) : null, scripts: e.scripts.map((s) => ({ ...s, s: rel(s.s) })) })),
       };
     }, i);
@@ -76,7 +85,7 @@ async function run(traced) {
   return { presses, trace };
 }
 
-const round = (p) => ({ ...p, timing: p.timing && { ...p.timing, dur: p.timing.dur, processingStart: ms(p.timing.processingStart), processingEnd: ms(p.timing.processingEnd) }, menuInsertedAt: p.menuInsertedAt == null ? null : ms(p.menuInsertedAt), frames: p.frames.map((f) => ({ cb: ms(f.cb), now: ms(f.now) })), loaf: p.loaf.map((e) => ({ ...e, start: ms(e.start), dur: ms(e.dur), renderStart: ms(e.renderStart), styleAndLayoutStart: ms(e.styleAndLayoutStart), first: e.first == null ? null : ms(e.first), scripts: e.scripts.map((s) => ({ ...s, s: ms(s.s), d: ms(s.d) })) })) });
+const round = (p) => ({ ...p, timing: p.timing && { ...p.timing, dur: p.timing.dur, processingStart: ms(p.timing.processingStart), processingEnd: ms(p.timing.processingEnd) }, menuInsertedAt: p.menuInsertedAt == null ? null : ms(p.menuInsertedAt), raf: p.raf.map((c) => ({ ...c, reg: ms(c.reg), s: ms(c.s), d: ms(c.d) })), frames: [], loaf: p.loaf.map((e) => ({ ...e, start: ms(e.start), dur: ms(e.dur), renderStart: ms(e.renderStart), styleAndLayoutStart: ms(e.styleAndLayoutStart), first: e.first == null ? null : ms(e.first), scripts: e.scripts.map((s) => ({ ...s, s: ms(s.s), d: ms(s.d) })) })) });
 
 const plain = await run(false);
 const tr = await run(true);
