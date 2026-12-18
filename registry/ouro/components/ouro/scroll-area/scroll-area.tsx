@@ -107,9 +107,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, verti
     const viewport = viewportRef.current!;
     let hasFocusable: boolean | null = null;
     let prev = "";
-    // Seeded from the inline style, which outlives an Activity's hide and show, so a return at the same size writes nothing.
-    let prevStart = viewport.style.getPropertyValue("--scroll-area-overflow-y-start");
-    let prevEnd = viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    // Each property is seeded from the inline style on its first write; the style outlives an Activity's hide and show, so a return at the same size writes nothing.
     const written: Record<string, string> = {};
     const write = (name: string, value: string) => {
       written[name] ??= viewport.style.getPropertyValue(name);
@@ -189,10 +187,8 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, verti
       const eOn = scrolls && end > 1;
       if (viewport.hasAttribute("data-overflow-y-start") !== sOn) viewport.toggleAttribute("data-overflow-y-start", sOn);
       if (viewport.hasAttribute("data-overflow-y-end") !== eOn) viewport.toggleAttribute("data-overflow-y-end", eOn);
-      const startPx = `${s}px`;
-      const endPx = `${e}px`;
-      if (startPx !== prevStart) viewport.style.setProperty("--scroll-area-overflow-y-start", (prevStart = startPx));
-      if (endPx !== prevEnd) viewport.style.setProperty("--scroll-area-overflow-y-end", (prevEnd = endPx));
+      write("--scroll-area-overflow-y-start", `${s}px`);
+      write("--scroll-area-overflow-y-end", `${e}px`);
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
       const xsOn = xs > 1;
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
