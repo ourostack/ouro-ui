@@ -2201,24 +2201,30 @@ describe("Composer expanded motion", () => {
   /** How far below the clip's top edge an element's top is drawn: at rest the frame's own top. */
   const belowEdge = (root: HTMLElement, element: Element) => element.getBoundingClientRect().top - (frameOf(root).getBoundingClientRect().top + clipTop(frameOf(root)));
   const moveDuration = (root: HTMLElement) => parseDuration(getComputedStyle(frameOf(root)).animationDuration.split(",")[0]!);
+  /** The text and the send button: what a person reads and presses, whose place a move keeps. */
+  const content = (root: HTMLElement) => [root.querySelector("textarea")!, root.querySelector('[data-ouro-control="composer"][data-ouro-part="send"]')!];
+  const tops = (elements: Element[]) => elements.map((element) => element.getBoundingClientRect().top);
+  /** Whether each top is within 1px of the one it is compared with: `[]` when every one is. */
+  const offBy = (now: number[], then: number[]) => now.map((top, index) => Math.abs(top - then[index]!)).filter((difference) => difference >= 1);
   /**
    * Holds a move that has just started at its end and at points early in its time, where the curve has the edge a part of the way, and checks that the
-   * text keeps in step with the clip's edge: it goes from where it was drawn (`start`, below the edge) to where the move ends,
-   * in proportion to how far the edge has gone. Returns where the move ends it.
+   * text and the send button keep in step with the clip's edge: each goes from where it was drawn (`start`, below the edge) to where
+   * the move ends, in proportion to how far the edge has gone. Returns where the move ends them.
    */
-  const expectInStepWithEdge = (root: HTMLElement, text: Element, start: number) => {
+  const expectInStepWithEdge = (root: HTMLElement, start: number[]) => {
     const frame = frameOf(root);
     const duration = moveDuration(root);
     const gap = parseFloat(frame.style.getPropertyValue("--ouro-composer-gap"));
     const [from, to] = frame.getAttribute("data-ouro-moving") === "grow" ? [gap, 0] : [0, gap];
+    const below = () => content(root).map((element) => belowEdge(root, element));
     holdAt(root, duration);
-    const end = belowEdge(root, text);
+    const end = below();
     for (const share of [0.05, 0.12, 0.25]) {
       holdAt(root, duration * share);
       const progress = (clipTop(frame) - from) / (to - from);
       expect(progress).toBeGreaterThan(0.05);
       expect(progress).toBeLessThan(0.999);
-      expect(Math.abs(belowEdge(root, text) - (start + (end - start) * progress))).toBeLessThan(1);
+      expect(offBy(below(), start.map((top, index) => top + (end[index]! - top) * progress)), `at ${share} of the move`).toEqual([]);
     }
     return end;
   };
@@ -2228,26 +2234,26 @@ describe("Composer expanded motion", () => {
     ["collapses", true],
     ["expands", false],
   ] as const)("keeps the toolbar and the text where they were on the first frame it %s, then moves them with the clip's edge to where they rest", async (_, startExpanded) => {
-    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
     const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]');
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
-    const before = { edge: frame.getBoundingClientRect().top, text: textarea.getBoundingClientRect().top, toolbar: toolbar()?.getBoundingClientRect().top };
+    const before = { edge: frame.getBoundingClientRect().top, content: tops(content(root)), toolbar: toolbar()?.getBoundingClientRect().top };
     const release = holdFrames();
     try {
       await act(async () => expandButton()!.click());
       expect(frame.getAttribute("data-ouro-moving")).toBe(startExpanded ? "shrink" : "grow");
-      // The first frame the move paints: the clip's edge, the text and a toolbar that stays are each where they were.
+      // The first frame the move paints: the clip's edge, the text, the send button and a toolbar that stays are each where they were.
       expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge)).toBeLessThan(1);
-      expect(Math.abs(textarea.getBoundingClientRect().top - before.text)).toBeLessThan(1);
+      expect(offBy(tops(content(root)), before.content)).toEqual([]);
       if (startExpanded) expect(Math.abs(toolbar()!.getBoundingClientRect().top - before.toolbar!)).toBeLessThan(1);
-      const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
+      const end = expectInStepWithEdge(root, before.content.map((top) => top - before.edge));
       letRun(root);
       release();
       await moves[0]!.playing;
-      // Where the move ended the text is where it rests.
-      expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+      // Where the move ended them, the text and the send button rest.
+      expect(offBy(content(root).map((element) => belowEdge(root, element)), end)).toEqual([]);
     } finally {
       release();
     }
@@ -2257,26 +2263,26 @@ describe("Composer expanded motion", () => {
     ["a collapse", true],
     ["an expand", false],
   ] as const)("keeps the text where it was drawn each time %s turns round mid-way, twice, and moves it with the clip's edge from there", async (_, startExpanded) => {
-    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     await act(async () => expandButton()!.click());
     for (const turn of [1, 2]) {
       holdAt(root, moveDuration(root) / 4);
-      const before = { edge: frame.getBoundingClientRect().top + clipTop(frame), text: textarea.getBoundingClientRect().top };
+      const before = { edge: frame.getBoundingClientRect().top + clipTop(frame), content: tops(content(root)) };
       const release = holdFrames();
       try {
         await act(async () => expandButton()!.click());
         expect(frame.getAttribute("data-ouro-moving"), `turn ${turn}`).toBe((turn === 1) === startExpanded ? "grow" : "shrink");
         expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge), `turn ${turn}`).toBeLessThan(1);
-        expect(Math.abs(textarea.getBoundingClientRect().top - before.text), `turn ${turn}`).toBeLessThan(1);
-        const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
+        expect(offBy(tops(content(root)), before.content), `turn ${turn}`).toEqual([]);
+        const end = expectInStepWithEdge(root, before.content.map((top) => top - before.edge));
         if (turn === 2) {
           letRun(root);
           release();
           await moves[2]!.playing;
-          expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+          expect(offBy(content(root).map((element) => belowEdge(root, element)), end)).toEqual([]);
         }
       } finally {
         release();
@@ -2289,7 +2295,7 @@ describe("Composer expanded motion", () => {
     const composer = (expanded: boolean, withQuote: boolean) => (
       <Composer label="Reply" expanded={expanded} onExpandedChange={() => {}} toolbar={<span>Tools</span>} defaultValue={threeLines} quote={withQuote ? quote : undefined} onSend={() => {}} />
     );
-    const { host, root, textarea, rerender } = await render(composer(true, false));
+    const { host, root, rerender } = await render(composer(true, false));
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     for (const [expanded, withQuote] of [[false, false], [true, true]] as const) {
@@ -2298,12 +2304,12 @@ describe("Composer expanded motion", () => {
         await rerender(composer(!expanded, true));
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       }
-      const text = textarea.getBoundingClientRect().top;
+      const before = tops(content(root));
       const release = holdFrames();
       try {
         await rerender(composer(expanded, withQuote));
         expect(frameOf(root).hasAttribute("data-ouro-moving")).toBe(true);
-        expect(Math.abs(textarea.getBoundingClientRect().top - text), expanded ? "expand" : "collapse").toBeLessThan(1);
+        expect(offBy(tops(content(root)), before), expanded ? "expand" : "collapse").toEqual([]);
       } finally {
         release();
       }
@@ -2317,18 +2323,18 @@ describe("Composer expanded motion", () => {
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     const wide = textarea.getBoundingClientRect().top;
-    let text = 0;
+    let before: number[] = [];
     const release = holdFrames();
     try {
       await act(async () => {
         // The narrower box wraps the toolbar, which moves the text down with no render, in the press's own task.
         host.style.width = "240px";
-        text = textarea.getBoundingClientRect().top;
+        before = tops(content(root));
         expandButton()!.click();
       });
-      expect(text).toBeGreaterThan(wide + 10);
+      expect(before[0]!).toBeGreaterThan(wide + 10);
       expect(frameOf(root).getAttribute("data-ouro-moving")).toBe("shrink");
-      expect(Math.abs(textarea.getBoundingClientRect().top - text)).toBeLessThan(1);
+      expect(offBy(tops(content(root)), before)).toEqual([]);
     } finally {
       release();
     }
@@ -2365,7 +2371,7 @@ describe("Composer expanded motion", () => {
     ["no", 0],
     ["a small", 3],
   ] as const)("moves its content by finite amounts when the expanded and collapsed heights leave %s gap", async (_, gap) => {
-    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
     const tall = frame.getBoundingClientRect().height;
     const moves: ComposerMove[] = [];
@@ -2373,16 +2379,17 @@ describe("Composer expanded motion", () => {
     for (const direction of ["collapse", "expand"]) {
       // Both heights come within the gap of each other: the short one is held up by a minimum height.
       frame.style.minHeight = `${tall - gap}px`;
-      const text = textarea.getBoundingClientRect().top;
+      const before = tops(content(root));
       const release = holdFrames();
       try {
         await act(async () => expandButton()!.click());
         expect(parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")), direction).toBeCloseTo(gap, 0);
-        const drawn = () => [frame.getAttribute("style") ?? "", ...[...frame.children].map((child) => getComputedStyle(child).translate)].join(" ");
+        const moved = [...frame.children, root.querySelector("[data-ouro-composer-actions]")!];
+        const drawn = () => [frame.getAttribute("style") ?? "", ...moved.map((element) => getComputedStyle(element).translate)].join(" ");
         expect(drawn()).not.toMatch(/NaN|Infinity/);
-        expect(Number.isFinite(textarea.getBoundingClientRect().top)).toBe(true);
-        // With a gap to move through, the text starts where it was.
-        if (gap > 0) expect(Math.abs(textarea.getBoundingClientRect().top - text), direction).toBeLessThan(1);
+        expect(tops(content(root)).every(Number.isFinite)).toBe(true);
+        // With a gap to move through, the text and the send button start where they were.
+        if (gap > 0) expect(offBy(tops(content(root)), before), direction).toEqual([]);
         holdAt(root, moveDuration(root) / 2);
         expect(drawn()).not.toMatch(/NaN|Infinity/);
         letRun(root);
