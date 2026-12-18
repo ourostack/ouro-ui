@@ -99,6 +99,8 @@ const fail = () => userEvent.click(page.getByRole("button", { name: "Fail" }));
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  // Each test starts after a press, so no key a test before it pressed lands its thumb at once.
+  document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -805,46 +807,36 @@ describe("Switch turned by a key", () => {
     expect(slides).toContain("translate");
   });
 
-  it("still slides when its value changes from elsewhere after a key that turns nothing", async () => {
+  it("lands a change from elsewhere at once after any key, and slides it again once a mouse moves", async () => {
     const view = await render(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);
     await settled(view.thumb);
+    const rest = await restingPlaces();
+    const slides = watchSlides(view.thumb);
+    const landings = watchLandings(view.track, view.thumb);
     view.track.focus();
     await userEvent.keyboard("{ArrowDown}");
-    const slides = watchSlides(view.thumb);
     await view.rerender(<Switch label="Wi-Fi" checked onCheckedChange={() => {}} />);
+    await frames();
+    expect(landings).toHaveLength(1);
+    expect(landings[0]).toBeCloseTo(rest.on, 0);
+    expect(slides).toEqual([]);
+    await userEvent.hover(view.track);
+    await userEvent.hover(view.label);
+    await view.rerender(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);
     await frames();
     expect(slides).toContain("translate");
   });
 
-  it("listens for one pointer press however often a key turns it, and stops listening when it goes", async () => {
+  it("adds no listener of its own however often a key turns it, so none is left when it goes", async () => {
     const { track, thumb } = await render(<Switch label="Wi-Fi" />);
     await settled(thumb);
-    // The page's pointerdown listeners as the DOM keeps them: one per listener and phase.
-    const listening = new Set<string>();
-    const ids = new Map<unknown, number>();
-    const id = (listener: unknown, options: boolean | AddEventListenerOptions | undefined) =>
-      `${ids.get(listener) ?? ids.set(listener, ids.size).size - 1}:${typeof options === "boolean" ? options : !!options?.capture}`;
-    let added = 0;
-    const add = document.addEventListener.bind(document);
-    const remove = document.removeEventListener.bind(document);
-    vi.spyOn(document, "addEventListener").mockImplementation((type, listener, options) => {
-      if (type === "pointerdown") {
-        added++;
-        listening.add(id(listener, options));
-      }
-      add(type, listener, options);
-    });
-    vi.spyOn(document, "removeEventListener").mockImplementation((type, listener, options) => {
-      if (type === "pointerdown") listening.delete(id(listener, options));
-      remove(type, listener, options);
-    });
+    const added = vi.spyOn(track.ownerDocument, "addEventListener");
     track.focus();
     await userEvent.keyboard("   ");
     expect(track.getAttribute("aria-checked")).toBe("true");
-    expect(added).toBe(1);
-    expect(listening.size).toBe(1);
     await act(async () => roots.at(-1)!.unmount());
-    expect(listening.size).toBe(0);
+    // What a switch would listen for to tell a key's turn from a pointer's.
+    expect(added.mock.calls.map(([type]) => type).filter((type) => /^(pointer|key|mouse)/.test(type))).toEqual([]);
   });
 });
 

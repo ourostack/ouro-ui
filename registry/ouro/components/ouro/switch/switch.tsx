@@ -1,13 +1,14 @@
 "use client";
 
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { useEffect, useState, type JSX, type ReactNode, type Ref } from "react";
+import type { JSX, ReactNode, Ref } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
+import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { FieldOwnerContext, useField, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -117,15 +118,6 @@ function SwitchTrack(props: {
   const { onCheckedChange, describedBy, disabledProps, readOnly, ...rest } = props;
   const field = useField()!;
   const reason = useDisabledReason(disabledProps, mergeIds(field.describedBy, describedBy));
-  // A key's turn lands the thumb at once, until a pointer next presses in the switch's document.
-  const [keyedIn, setKeyedIn] = useState<Document | null>(null);
-  useEffect(() => {
-    if (!keyedIn) return;
-    const press = () => setKeyedIn(null);
-    // Captured, so a press whose event something stops on its way up still counts.
-    keyedIn.addEventListener("pointerdown", press, true);
-    return () => keyedIn.removeEventListener("pointerdown", press, true);
-  }, [keyedIn]);
   const track = (
     <BaseSwitch.Root
       data-slot="switch"
@@ -138,9 +130,6 @@ function SwitchTrack(props: {
       data-ouro-control="switch"
       data-ouro-part="track"
       onCheckedChange={onCheckedChange && ((checked) => onCheckedChange(checked))}
-      onKeyDown={(event) => {
-        if (event.key === " " || event.key === "Enter") setKeyedIn(event.currentTarget.ownerDocument);
-      }}
       required={field.required}
       // Set here, not left to Base UI's effects, so the server HTML names and describes the switch.
       aria-labelledby={field.labelId}
@@ -150,7 +139,13 @@ function SwitchTrack(props: {
       className={trackClass}
     >
       <TouchTarget />
-      <BaseSwitch.Thumb data-slot="switch-thumb" data-ouro-switch-thumb="" className={thumbClass} style={keyedIn ? { transition: "none" } : undefined} />
+      <BaseSwitch.Thumb
+        data-slot="switch-thumb"
+        data-ouro-switch-thumb=""
+        className={thumbClass}
+        // Read as the thumb draws each change: one made while a key was the page's last input lands at once.
+        style={() => (lastInput() === "keyboard" ? { transition: "none" } : undefined)}
+      />
       {reason.note}
     </BaseSwitch.Root>
   );
