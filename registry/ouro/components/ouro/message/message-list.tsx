@@ -3173,10 +3173,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether widen() is starting a bounded per-frame overscan expansion, and whether active drip slices belong to it.
   // Stryker disable next-line BooleanLiteral: initial value only matters before wide.current becomes true; widen() always sets chunked.current = true when setting wide.current = true.
   const chunked = useRef(false);
-  // Stryker disable next-line BooleanLiteral: widen() always sets widenSlice.current = true before adding widen keys to exposed, and reader scrolls always reset it to false before adding scroll-exposed keys.
   // A frame callback's time is on the document timeline, so a frame is compared with a time read there, which a page's own
   // clock (a test's, a tool's) cannot move past every frame.
   const frameClock = () => Number(document.timeline.currentTime ?? performance.now());
+  // Stryker disable next-line BooleanLiteral: widen() always sets widenSlice.current = true before adding widen keys to exposed, and reader scrolls always reset it to false before adding scroll-exposed keys.
   const widenSlice = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const widen = (after = -Infinity) => {
