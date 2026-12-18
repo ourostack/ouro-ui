@@ -1632,6 +1632,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const labelFor = useRef(newMessageLabel);
   const keyFor = useRef(onMessageKeyDown);
   const anchorFor = useRef(initialAnchor);
+  const findKeyOnly = useRef(false);
   const pagesFor = useRef(pageKeys);
   useLayoutEffect(() => {
     labelFor.current = newMessageLabel;
@@ -1675,18 +1676,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
   // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
   // code already, so the first range does not depend on whether the code is here. Only a message with an id of its own is named,
-  // so a slot of several messages never opens at its first.
+  // and one without an id of its own is found by its slot, when the slot holds that message alone.
   const [opening] = useState(() => {
     if (find === undefined || initialAnchor !== undefined) return undefined;
     const spec = { query: find.query, fold: find.fold, locale: find.locale };
     const target = locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0);
-    const index = target === undefined ? -1 : keys.indexOf(target.key);
-    const id = index < 0 ? undefined : (all[index] as { props?: { id?: unknown } } | null)?.props?.id;
-    return typeof id === "string" && id !== "" ? { index, id } : undefined;
+    const index = target == null ? -1 : keys.indexOf(target.key);
+    if (target == null || index < 0) return undefined;
+    const id = (all[index] as { props?: { id?: unknown } } | null)?.props?.id;
+    return { index, key: target.key, id: typeof id === "string" && id !== "" ? id : undefined };
   });
   const findOpening = useRef(opening);
   useLayoutEffect(() => {
-    anchorFor.current = initialAnchor ?? findOpening.current?.id;
+    findKeyOnly.current = initialAnchor === undefined && findOpening.current !== undefined && findOpening.current.id === undefined;
+    anchorFor.current = initialAnchor ?? findOpening.current?.id ?? findOpening.current?.key;
   });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
@@ -2504,7 +2507,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => keyIs(node.getAttribute(SLOT)!, name));
         return slot && topItems(slot)[0];
       };
-      return topItems(content).find((item) => item.id === id) ?? keyed(id);
+      const byId = topItems(content).find((item) => item.id === id);
+      if (byId || !findKeyOnly.current) return byId ?? keyed(id);
+      // A find's message with no id of its own: its slot names it only when the slot holds nothing else.
+      const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => node.getAttribute(SLOT) === id);
+      const only = slot && topItems(slot);
+      return only?.length === 1 ? only[0] : undefined;
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or
     // beyond it, so the list was clamped there and sits at its end.

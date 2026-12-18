@@ -123,4 +123,38 @@ describe("MessageList find, at the list's opening", () => {
     chunk.release();
     await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
   });
+  it("renders a find with no match without throwing", async () => {
+    const { root, host } = mount();
+    flushSync(() => root.render(
+      <MessageList label="Chat" style={{ height: 240 }} find={{ query: "zzzz", current: 0 }}>
+        <Message key="a" id="a" variant="chat" role="user" name="You">Hello</Message>
+      </MessageList>,
+    ));
+    expect(host.querySelector("#a")).not.toBeNull();
+  });
+
+  it("opens at a match whose message has no id of its own, found by its slot", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { root, host } = mount();
+    try {
+      flushSync(() => root.render(
+        <MessageList label="Chat" style={{ height: 240 }} find={{ query: "lunch", current: 0 }}>
+          {Array.from({ length: 300 }, (_, index) => (
+            <Message key={`k${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
+              {index === 12 ? "Lunch at noon?" : `Message ${index}`}
+            </Message>
+          ))}
+        </MessageList>,
+      ));
+      await act(async () => vi.advanceTimersByTime(300));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const view = scroller.getBoundingClientRect();
+      const match = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"))!.getBoundingClientRect();
+      expect(match.top).toBeGreaterThanOrEqual(view.top - 1);
+      expect(match.bottom).toBeLessThanOrEqual(view.bottom + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+    chunk.release();
+  });
 });
