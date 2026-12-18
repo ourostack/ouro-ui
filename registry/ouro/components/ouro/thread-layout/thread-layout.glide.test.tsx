@@ -16,7 +16,7 @@ afterEach(async () => {
 
 const conversationWidth = () => host!.querySelector<HTMLElement>("[data-test-conversation]")!.parentElement!.parentElement!.getBoundingClientRect().width;
 
-async function open(reduced: boolean, style: Record<string, string> = {}, hostWidth = "900px") {
+async function open(reduced: boolean, style: Record<string, string> = {}, hostWidth = "900px", pauseAtOpen = false) {
   await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
   host = document.createElement("div");
   host.style.width = hostWidth;
@@ -30,6 +30,11 @@ async function open(reduced: boolean, style: Record<string, string> = {}, hostWi
   const widths = [width()];
   await act(async () => draw(true));
   widths.push(width());
+  if (pauseAtOpen) {
+    glide().pause();
+    glide().currentTime = 0;
+    return widths;
+  }
   for (let frame = 0; frame < 30; frame++) {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     widths.push(width());
@@ -46,7 +51,6 @@ const step = (widths: number[]) => Math.max(...widths.slice(1).map((width, index
 const points = Array.from({ length: 21 }, (_, index) => index / 20);
 const widthAt = (fractions: number[]) => {
   const animation = glide();
-  animation.pause();
   const duration = Number(animation.effect!.getTiming().duration);
   return fractions.map((fraction) => {
     animation.currentTime = fraction * duration;
@@ -57,17 +61,30 @@ const largestStep = (pairs: { fraction: number; width: number }[]) => Math.max(.
 const describePairs = (pairs: { fraction: number; width: number }[]) => pairs.map((pair) => `${pair.fraction}:${pair.width}`).join(" ");
 
 describe("ThreadLayout opening", () => {
-  it("narrows the conversation by under 250px between every twentieth of the glide, from its first edge to its last", async () => {
-    await open(false, { "--ouro-duration-base": "5s" });
+  it("narrows the conversation by under 250px between every twentieth of the glide, from the width before opening to the width after it settles", async () => {
+    const before = (await open(false, { "--ouro-duration-base": "5s" }, "900px", true))[0]!;
     const pairs = widthAt(points);
-    expect(pairs[0]!.width, describePairs(pairs)).toBeGreaterThan(pairs.at(-1)!.width + 300);
-    expect(largestStep(pairs), describePairs(pairs)).toBeLessThan(250);
+    glide().finish();
+    const settled = conversationWidth();
+    const edges = [{ fraction: -1, width: before }, ...pairs, { fraction: 2, width: settled }];
+    expect(pairs[0]!.width, describePairs(edges)).toBeGreaterThan(pairs.at(-1)!.width + 300);
+    expect(largestStep(edges), describePairs(edges)).toBeLessThan(250);
   });
 
   it("reads a real jump as one: the first and last edges alone are further apart than 250px", async () => {
-    await open(false, { "--ouro-duration-base": "5s" });
+    await open(false, { "--ouro-duration-base": "5s" }, "900px", true);
     const pairs = widthAt([0, 1]);
     expect(largestStep(pairs), describePairs(pairs)).toBeGreaterThan(250);
+  });
+
+  it("finishes the glide on its own at the default duration, ending on the settled width", async () => {
+    const before = (await open(false, {}, "900px", true))[0]!;
+    const animation = glide();
+    animation.play();
+    await animation.finished;
+    const settled = conversationWidth();
+    expect(settled).toBeLessThan(before - 300);
+    expect(animation.playState).toBe("finished");
   });
 
   it("reads one large step among small ones as a jump, whatever the time between frames", () => {
