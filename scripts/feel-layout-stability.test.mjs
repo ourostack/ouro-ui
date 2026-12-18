@@ -1300,6 +1300,20 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           /#box:/,
         ],
         [
+          "a transition the sampler never saw run, because the page stalled past it, is not a post-settle snap",
+          baseHtml("transition:height 120ms linear 250ms"),
+          `const box = document.getElementById("box");
+           await frames(2);
+           box.style.height = "120px";
+           await frames(4);
+           const until = performance.now() + 600;
+           while (performance.now() < until);
+           await frames(4);`,
+          false,
+          null,
+          null,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
