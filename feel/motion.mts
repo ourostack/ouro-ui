@@ -508,7 +508,7 @@ for (const engine of engines) {
             const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
             // The popups the story itself opened, as each fresh render leaves them: the only ones Escape may close for the
             // sweep, never one its own presses opened (the fixture forgets a popup once anything closes or moves it).
-            await call(service, "markStoryPopups");
+            { const tm = performance.now(); await call(service, "markStoryPopups"); const tk = performance.now() - tm; if (tk > 300) (attempt.skipped ??= []).push(`DEBUG mark ${Math.round(tk)}ms`); }
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
@@ -780,6 +780,13 @@ for (const engine of engines) {
              * pointer, so a person reaches the one behind. A control still covered stays unreached.
              */
             async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
+              const tu = performance.now();
+              const result = await uncoverInner(target, found, focus, rest);
+              const tk = performance.now() - tu;
+              if (tk > 300) (attempt.skipped ??= []).push(`DEBUG uncover ${Math.round(tk)}ms reached=${!!result?.reachable} ${target.slice(-60)}`);
+              return result;
+            }
+            async function uncoverInner(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
@@ -814,7 +821,7 @@ for (const engine of engines) {
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
-              await call(service, "markStoryPopups");
+              { const tm = performance.now(); await call(service, "markStoryPopups"); const tk = performance.now() - tm; if (tk > 300) (attempt.skipped ??= []).push(`DEBUG mark ${Math.round(tk)}ms`); }
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
