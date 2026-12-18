@@ -15,12 +15,14 @@ function reports(dir: string): string[] {
 }
 
 /** A report found in a shard's artifact, with the artifact folder (`feel-motion-<engine>-<n>`) it came from. */
-export interface Found { shard: string; engines: string[] }
+export interface Found { shard: string; engines: string[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[] }
 
 /**
  * What is wrong with the set of reports against the shards the run expects: a shard with no report, a shard
  * with more than one, a report from another engine than its artifact names, and an artifact nobody expected.
- * Findings and reported story timeouts are not problems; a shard that measured nothing still reports.
+ * A report also has to show its work: a discovery that failed leaves no browser version, and a story assigned
+ * to the shard with no attempt (not even a recorded timeout) was never run. Findings and reported story
+ * timeouts are not problems; a shard assigned nothing after a successful discovery still reports.
  */
 export function completeness(found: Found[], expected: string[]): string[] {
   const problems: string[] = [];
@@ -33,6 +35,10 @@ export function completeness(found: Found[], expected: string[]): string[] {
     if (!expected.includes(f.shard)) problems.push(`${f.shard}: an unexpected shard report.`);
     const engine = /^feel-motion-([a-z]+)-\d+$/.exec(f.shard)?.[1];
     if (engine && (f.engines.length !== 1 || f.engines[0] !== engine)) problems.push(`${f.shard}: report covers ${f.engines.join(", ") || "no engine"}, expected only ${engine}.`);
+    if (engine && !(f.versions ?? []).some((v) => v.startsWith(`${engine} `))) problems.push(`${f.shard}: no browser version, so story discovery failed and nothing was run.`);
+    for (const { engine: e, story } of f.selected ?? []) {
+      if (!(f.attempts ?? []).some((a) => a.engine === e && a.story === story)) problems.push(`${f.shard}: ${story} (${e}) was assigned but has no attempt recorded.`);
+    }
   }
   return problems;
 }
@@ -59,17 +65,25 @@ export function merge(parts: { components: Components }[]) {
 if (process.argv[1]?.endsWith("motion-findings.mts")) {
   const [dir, out, ...rest] = process.argv.slice(2);
   if (!dir || !out) throw new Error("Usage: node feel/motion-findings.mts <shards dir> <output.json> [--engines chromium,webkit --shards 6]");
-  const option = (name: string) => rest[rest.indexOf(name) + 1];
-  const engines = option("--engines")?.split(",") ?? [];
-  const count = Number(option("--shards"));
-  if (engines.length > 0 && !(Number.isInteger(count) && count > 0)) throw new Error("--engines needs --shards <count>.");
+  const flags = new Map<string, string>();
+  for (let i = 0; i < rest.length; i += 2) {
+    const name = rest[i]!, value = rest[i + 1];
+    if ((name !== "--engines" && name !== "--shards") || value === undefined || value.startsWith("--") || flags.has(name)) throw new Error(`Unexpected argument "${name}"${value === undefined ? " with no value" : ""}. Usage: --engines chromium,webkit --shards <count>, both or neither.`);
+    flags.set(name, value);
+  }
+  if (flags.has("--engines") !== flags.has("--shards")) throw new Error("--engines and --shards go together.");
+  const engines = flags.get("--engines")?.split(",") ?? [];
+  const count = Number(flags.get("--shards"));
+  if (engines.some((e) => e !== "chromium" && e !== "webkit")) throw new Error("--engines takes chromium and webkit, separated by commas.");
+  if (engines.length > 0 && !(Number.isInteger(count) && count > 0)) throw new Error("--shards takes a positive whole number.");
   const files = reports(dir);
-  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; available?: { engine: string }[]; pass: boolean });
+  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; available?: { engine: string }[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[]; pass: boolean });
   const expected = engines.flatMap((engine) => Array.from({ length: count }, (_, i) => `feel-motion-${engine}-${i + 1}`));
-  const found = files.map((file, i) => ({ shard: relative(dir, file).split(sep)[0]!, engines: [...new Set((parts[i]!.available ?? []).map((a) => a.engine))] }));
+  const found = files.map((file, i) => ({ shard: relative(dir, file).split(sep)[0]!, engines: [...new Set((parts[i]!.available ?? []).map((a) => a.engine))], versions: parts[i]!.versions, selected: parts[i]!.selected, attempts: parts[i]!.attempts }));
   const problems = engines.length > 0 ? completeness(found, expected) : [];
   const merged = merge(parts);
-  writeFileSync(out, `${JSON.stringify(merged, null, 2)}\n`);
+  // An incomplete sweep's findings go to a file of their own, so the artifact to commit is only ever a whole sweep.
+  writeFileSync(problems.length > 0 ? out.replace(/(\.json)?$/, ".incomplete.json") : out, `${JSON.stringify(merged, null, 2)}\n`);
   const totals: Record<string, { findings: number; unmeasuredStories: number }> = {};
   for (const measures of Object.values(merged)) {
     for (const [measure, engines] of Object.entries(measures)) {

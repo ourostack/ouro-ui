@@ -82,3 +82,11 @@ jobs:
         with:
           name: feel-motion-findings
           path: feel-motion-findings.json
+          if-no-files-found: error
+      # The merge step above exits 1 on an incomplete sweep, which skips the upload above; this keeps what the other shards found, apart from the artifact to commit, and the job stays red.
+      - if: ${{ failure() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-motion-findings-incomplete
+          path: feel-motion-findings.incomplete.json
+          if-no-files-found: warn
