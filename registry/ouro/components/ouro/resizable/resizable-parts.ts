@@ -150,6 +150,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   return () => {
     // A slide that already ended still has its finished animations to clear when its effect goes.
     if (!live.on) return cleared ? undefined : end();
+    // Stryker disable next-line CallExpression: ending the animations below settles their finished promises, and the arrival handler then calls leave() itself a microtask later, so the row gets its position back either way and no test can see the difference before React's act flushes it.
     leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
     // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.

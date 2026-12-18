@@ -2480,6 +2480,30 @@ describe("Resizable slide", () => {
     for (const cancel of cancels) expect(cancel).not.toHaveBeenCalled();
   });
 
+  it("gives the row back its own position and overflow when a running slide's panel goes", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    const row = screen.group;
+    expect(row.style.position).toBe("relative");
+    await screen.unmount();
+    expect(row.style.position).not.toBe("relative");
+  });
+
   it("does not finish a later slide when an interrupted slide's animations settle", async () => {
     const four = (first: boolean, second: boolean) => (
       <Resizable>
