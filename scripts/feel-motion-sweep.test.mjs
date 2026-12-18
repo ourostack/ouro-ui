@@ -33,8 +33,8 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     assert.ok(existsSync(`${out}/motion-report.json`), `The sweep did not write its report:\n${run.output}`);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.pass, false);
-    assert.equal(report.selected.length, 9);
-    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 18);
+    assert.equal(report.selected.length, 10);
+    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 20);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
     assert.ok(report.attempts.filter((a) => a.story === "feel-fixture/Static").every((a) => a.result && a.actions.click === undefined));
     assert.ok(report.attempts.some((a) => a.story === "feel-fixture/Width" && a.result?.measures.motionProperties > 0), run.output);
@@ -87,7 +87,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   }
 });
 
-test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
+test("--gate fails the motion sweep only on findings for the measures it names, or on one it left unmeasured: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-gate-");
   const sweep = (args) => runMotion(args, out);
   const read = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
@@ -100,12 +100,25 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     assert.equal(passed.gated, 0);
     assert.ok(passed.totals.motionProperties.findings > 0, "a finding the gate leaves alone");
     assert.match(clean.output, /Ouro Feel motion gate \(motionSettleJumps\): pass/);
+    assert.match(clean.output, /\| motionSettleJumps \| [1-9]\d* \| 0 \| \d+ \| 0 \| 0 \|/, "observed, unmeasured, not applicable, findings and stories not proven, each counted");
     const failing = await sweep(["--story", "feel-fixture/SettleJump", "--gate", "motionSettleJumps"]);
     assert.equal(failing.status, 1, failing.output);
     assert.equal(read().pass, false);
     assert.ok(read().gated > 0);
     assert.match(failing.output, /Ouro Feel motion gate \(motionSettleJumps\): fail/);
     assert.match(failing.output, /feel-fixture\/SettleJump normal gesture.*motionSettleJumps = [1-9]/);
+    // A gated measure the probe could not see fails the gate, though it found nothing: unmeasured is never a pass.
+    const blind = await sweep(["--story", "feel-fixture/CustomProperty", "--gate", "motionProperties", "--gate", "motionKeyboard"]);
+    assert.equal(blind.status, 1, blind.output);
+    assert.equal(read().pass, false);
+    assert.equal(read().totals.motionProperties.findings, 0, blind.output);
+    assert.match(blind.output, /Ouro Feel motion gate \(motionProperties, motionKeyboard\): fail/);
+    assert.match(blind.output, /feel-fixture\/CustomProperty normal exercise.*: motionProperties unmeasured: animated custom properties \(--feel-tint\)/);
+    // Unmeasured is its own count, apart from attempts no measure judges: motionKeyboard leaves out the frequent hovers.
+    assert.match(blind.output, /\| motionProperties \| \d+ \| [1-9]\d* \| 0 \| 0 \| [1-9]\d* \|/);
+    const keyboard = read().totals.motionKeyboard;
+    assert.ok(keyboard.notApplicable > 0 && keyboard.unmeasured === 0, JSON.stringify(keyboard));
+    assert.match(blind.output, new RegExp(`\\| motionKeyboard \\| ${keyboard.observed} \\| 0 \\| ${keyboard.notApplicable} \\| ${keyboard.findings} \\| \\d+ \\|`));
     // A name that is no motion measure fails the gate: it can never be held to 0.
     const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
     assert.equal(unknown.status, 1, unknown.output);

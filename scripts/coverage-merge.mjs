@@ -177,6 +177,19 @@ export const reconcileDuplicateTails = (maps, labels) => {
   return { maps: reconciled, notes };
 };
 
+/** Where a file's statements and branch arms went unhit, as `line:column`, since a line can read covered while one of its statements or arms is not. */
+const unreachedPlaces = ({ s, statementMap, b, branchMap }) => [
+  ...Object.keys(s).filter((id) => s[id] === 0).map((id) => `statement ${statementMap[id].start.line}:${statementMap[id].start.column}`),
+  ...Object.keys(b).flatMap((id) =>
+    b[id].flatMap((hits, arm) => {
+      if (hits !== 0) return [];
+      // An implicit else has no coordinates of its own, so it takes its branch's.
+      const at = [branchMap[id].locations[arm], branchMap[id].loc].find((place) => Number.isInteger(place?.start?.line));
+      return [`${branchMap[id].type} arm ${arm} ${at ? `${at.start.line}:${at.start.column}` : "?"}${at === branchMap[id].locations[arm] ? "" : " (branch)"}`];
+    }),
+  ),
+];
+
 /**
  * The merged coverage of `maps` (istanbul coverage-final.json objects): its totals and every file
  * short of a threshold, with the lines no shard reached. With `labels` (one per map, same order),
@@ -196,7 +209,7 @@ export async function mergeCoverage(maps, labels) {
     const summary = coverage.toSummary();
     const metrics = Object.keys(thresholds).filter((metric) => summary[metric].pct < thresholds[metric]);
     if (metrics.length === 0) continue;
-    const entry = { file, metrics: Object.fromEntries(metrics.map((metric) => [metric, summary[metric].pct])), lines: coverage.getUncoveredLines() };
+    const entry = { file, metrics: Object.fromEntries(metrics.map((metric) => [metric, summary[metric].pct])), lines: coverage.getUncoveredLines(), places: unreachedPlaces(coverage.toJSON()) };
     if (labels) {
       entry.by = [];
       for (const [index, map] of maps.entries()) {
@@ -243,9 +256,9 @@ async function main([dir, flag, count]) {
     return 3;
   }
   if (result.short.length === 0) return 0;
-  for (const { file, metrics, lines, by } of result.short) {
+  for (const { file, metrics, lines, places, by } of result.short) {
     const byText = by.length > 0 ? `; by shard: ${by.map((one) => `${one.shard} (${Object.entries(one.metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")})`).join(", ")}` : "";
-    console.log(`${file}: ${Object.entries(metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")}${lines.length > 0 ? `; lines no test reached: ${lines.join(", ")}` : ""}${byText}`);
+    console.log(`${file}: ${Object.entries(metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")}${lines.length > 0 ? `; lines no test reached: ${lines.join(", ")}` : ""}${places.length > 0 ? `; unhit: ${places.join(", ")}` : ""}${byText}`);
   }
   console.log(`::error::Coverage is short of 100% in ${result.short.length} file${result.short.length === 1 ? "" : "s"} (above). Cover each line in the item's own tests.`);
   return 1;

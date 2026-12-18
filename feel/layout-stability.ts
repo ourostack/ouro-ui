@@ -225,6 +225,8 @@ const TRANSIENT_END_FRAME_MS = 6;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
+// A gap this long between samples means the page stalled, so a transition that ended in it was never seen running.
+const STALLED_SAMPLE_GAP_MS = 100;
 const POST_SETTLE_SHIFT_PX = 1;
 const POST_SETTLE_BORDER_PX = 0.5;
 const SCROLL_CLIP_OVERFLOW_PX = 2;
@@ -1499,6 +1501,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
   seenPhases.add(phase);
   let previous: Snapshot | undefined;
   let prevPrev: Snapshot | undefined;
+  let previousAtMs = 0;
+  let prevPrevAtMs = 0;
   let active = true;
   let inputSinceSample = false;
   let discreteInputSinceSample = false;
@@ -2252,7 +2256,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
-      const alreadyStable = !inTransform && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
+      const alreadyStable = !inTransform && !stalled && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
@@ -2467,6 +2472,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     discreteInputSinceSample = false;
     prevPrev = previous;
     previous = sample;
+    prevPrevAtMs = previousAtMs;
+    previousAtMs = atMs;
   }
 
   function everyFrameSuppressed(name: LayoutPhase): boolean {

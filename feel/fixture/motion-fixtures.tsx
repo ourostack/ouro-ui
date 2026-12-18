@@ -32,6 +32,16 @@ function Motion({ property }: { property: "width" | "opacity" }) {
   );
 }
 
+// Presses animate a custom property, whose visible effect the probe cannot see: motionProperties is unmeasured, never 0.
+function CustomProperty() {
+  return (
+    <button type="button" data-ouro-control="fixture"
+      onClick={(event) => event.currentTarget.animate([{ "--feel-tint": "0%" }, { "--feel-tint": "20%" }], { duration: 200 })}>
+      Tint
+    </button>
+  );
+}
+
 function Drag() {
   const start = useRef(0);
   return (
@@ -121,6 +131,49 @@ function HiddenUntilFocus() {
     <div>
       <a href="#main" style={focused ? {} : visuallyHidden} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>Skip to content</a>
       <button type="button" id="main">Main</button>
+    </div>
+  );
+}
+
+/**
+ * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key. Reset,
+ * pressed after the field, empties it, so the sweep reaches Clear only by rendering afresh and typing on the field again.
+ */
+function TypedReveal() {
+  const [text, setText] = useState("");
+  return (
+    <div>
+      <div>
+        <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
+        {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      </div>
+      {/* A paragraph, not a div like Clear's, so the sweep does not take Clear for one more of Reset's kind. */}
+      <p><button type="button" onClick={() => setText("")}>Reset</button></p>
+    </div>
+  );
+}
+
+/**
+ * Two fields and a Clear that shows once either holds more than spaces. The first hands focus to the second, which the sweep
+ * never visits on its own, when it is focused without a pointer press since it mounted, as the sweep's replay focuses it:
+ * typing there would reveal the same Clear from the wrong field, so the sweep must not credit the first field's typing with it.
+ * Reset, pressed after the fields, empties both, so Clear is reached only through that replay.
+ */
+function TypedElsewhere() {
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const pressed = useRef(false);
+  const other = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input type="text" aria-label="First" value={first} onChange={(event) => setFirst(event.target.value)}
+        onPointerDown={() => { pressed.current = true; }}
+        onFocus={() => { if (!pressed.current) other.current?.focus(); }} />
+      <div aria-hidden="true">
+        <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
+      </div>
+      {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
+      <p><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></p>
     </div>
   );
 }
@@ -359,6 +412,84 @@ function DrawnBetweenLooks() {
     <div>
       <button type="button" onClick={() => setPhase("gone")}>Open</button>
       {phase === "drawn" && <AlikeList count={14} />}
+    </div>
+  );
+}
+
+/**
+ * A Jump button over the first 10 rows of 30, each row in a slot that says which row it holds, as a MessageList's slot
+ * does: Jump draws rows 21 to 30 in the slots that held rows 1 to 10, as a long list draws the rows a jump brings into view.
+ */
+function SlotsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <div data-ouro="fixture-list">
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={from + n} data-ouro-message-list-slot={`.$${from + n}`} style={{ display: "contents" }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Row {from + n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same with a windowed ConversationList's rows: each row's place in the list (`aria-posinset`) and its conversation's
+ * id (`data-chat-id`) on the button in it.
+ */
+function ChatRowsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <ul data-ouro="fixture-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <li key={from + n} aria-posinset={from + n + 1} aria-setsize={30}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" data-chat-id={`chat-${from + n}`}>Chat {from + n + 1}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * 10 rows in a scroller that holds its reader's place at the top, as a MessageList holds it against a scroll it did not
+ * make: a scroll to a place more than 50 px down that it has not taken back before is taken back to the top two frames
+ * later, and the same scroll again is let through, as a person who scrolls there again means it. So the scroll that brings
+ * a row past the second into view is taken back while the sweep waits for the row to rest, and leaves the row below the
+ * scroller, clipped, over the story's padding.
+ */
+function HoldsItsPlace() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const own = useRef(false);
+  const taken = useRef(new Set<number>());
+  const onScroll = () => {
+    const element = scroller.current!;
+    const top = Math.round(element.scrollTop);
+    if (own.current) {
+      own.current = false;
+      return;
+    }
+    if (top <= 50 || taken.current.has(top)) return;
+    taken.current.add(top);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      own.current = true;
+      element.scrollTo({ top: 0, behavior: "instant" });
+    }));
+  };
+  return (
+    <div style={{ paddingBlock: 200 }}>
+      <div ref={scroller} data-ouro="fixture-scroller" onScroll={onScroll} style={{ height: 120, width: 160, overflowY: "auto" }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={n} style={{ height: 80 }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 80, width: "100%" }}>Row {n + 1}</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1958,6 +2089,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledRender": StalledRender,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
+  "feel-fixture/CustomProperty": CustomProperty,
   "feel-fixture/Static": () => <p>No controls</p>,
   "feel-fixture/NoMotion": () => <button type="button" data-ouro-control="fixture">No motion</button>,
   "feel-fixture/Drag": Drag,
@@ -1966,6 +2098,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/TypedReveal": TypedReveal,
+  "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
@@ -1996,6 +2130,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FillsAfterReset": FillsAfterReset,
   "feel-reach-fixture/FillsAfterPress": FillsAfterPress,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/SlotsTakenOver": SlotsTakenOver,
+  "feel-reach-fixture/ChatRowsTakenOver": ChatRowsTakenOver,
+  "feel-reach-fixture/HoldsItsPlace": HoldsItsPlace,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
