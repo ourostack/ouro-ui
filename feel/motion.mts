@@ -1255,8 +1255,10 @@ for (const engine of engines) {
             // What first appeared after the sweep's last step (the bar a fresh render drew in another row of a list) gets one
             // visit of its own, and the sweep looks once more: anything that visit leaves unvisited is said below, as before.
             const late = last.filter((item) => !item.undrawn && !seen.has(item.target) && !queued.has(item.target) && !(item.catalogue !== undefined && met.has(item.catalogue)));
+            (attempt.skipped ??= []).push(`DEBUG before late at ${Math.round(performance.now() - started)} ms: ${late.length} late: ${late.map((item) => item.target.slice(-60)).join(" | ")}`);
             if (late.length > 0) {
               await visit(late, []);
+              (attempt.skipped ??= []).push(`DEBUG after late at ${Math.round(performance.now() - started)} ms`);
               met = new Set(catalogues.values());
               last = await look();
             }
