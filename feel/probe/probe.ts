@@ -1006,17 +1006,18 @@ function install(): OuroFeel {
       // The input whose handler set the timer running now, or set the one it descends from.
       let running: number | undefined;
       window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        // A string timer is the browser's to run: it is passed on as it came, unwatched.
+        if (typeof handler !== "function") return nativeSetTimeout(handler, timeout, ...args);
         const set = nextOrder();
         const event = (globalThis as { event?: Event }).event;
         const input = running ?? (event && /^(pointer|mouse)/.test(event.type) ? event.timeStamp : undefined);
-        // As the native timer runs it: with the receiver the browser gives it and the arguments, or a string as global code.
+        // As the native timer runs it: with the receiver the browser gives it and the arguments.
         return nativeSetTimeout(function (this: unknown, ...given: unknown[]) {
           motionWatch?.timerFired(set, input);
           const outer = running;
           running = input;
           try {
-            if (typeof handler === "function") handler.apply(this, given);
-            else (0, eval)(handler);
+            handler.apply(this, given);
           } finally {
             running = outer;
           }

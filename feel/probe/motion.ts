@@ -751,6 +751,8 @@ export function createMotionProbe(options: MotionOptions) {
         if (!watch.problem) watch.targets.forEach((target, at) => { target.values = reads[at]!; });
       }
       watch.at = started;
+      // The sample just taken counts toward the budget: a watch it ends is judged only if the attempt is still within it.
+      if (!watch.problem && customSampling.ms + performance.now() - started > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
       if (watch.problem || customEnded(watch, started)) judgeCustom(watch);
     }
     customSampling.samples++;

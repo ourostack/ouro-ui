@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, ouroFeel, performance, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, performance, requestAnimationFrame, window */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
@@ -40,9 +40,11 @@ const fixture = `<style>
 .load.on { --t-c: 14%; }
 #steady { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
 #steady.on { --t-c: 14%; }
+#budget { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
+#budget.on { --t-c: 14%; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -251,6 +253,55 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(colour.measures.motionReduced, 1, engine);
       assert.match(detail(colour, "motionReduced", "div#mover"), /translate/, engine);
       assert.equal(colour.measures.motionProperties, 0, engine);
+    });
+  });
+
+  test("leaves custom properties unmeasured when the sample that ends a watch takes the attempt over its sampling budget, and measured under it, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      // The probe's clock moves `cost` ms during the one sample that finds the transition over, the watch's last: the reads
+      // before it cost what they really do, far under the budget of 1000 ms.
+      const run = (cost) => page.evaluate(async (cost) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const el = document.getElementById("budget");
+        const clock = performance.now.bind(performance);
+        const style = window.getComputedStyle;
+        let offset = 0;
+        let charged = false;
+        performance.now = () => clock() + offset;
+        window.getComputedStyle = function (element, pseudo) {
+          if (!charged && element === el && !pseudo && el.classList.contains("on") && el.getAnimations().length === 0) {
+            charged = true;
+            offset += cost;
+          }
+          return style.call(window, element, pseudo);
+        };
+        try {
+          for (let i = 0; i < 10; i++) await frame();
+          ouroFeel.watchMotion({ case: `budget-${cost}` });
+          el.classList.add("on");
+          const end = clock() + 600;
+          while (clock() < end) await frame();
+          return { charged, result: ouroFeel.stopMotion(true) };
+        } finally {
+          performance.now = clock;
+          window.getComputedStyle = style;
+          el.classList.remove("on");
+          for (let i = 0; i < 30; i++) await frame();
+        }
+      }, cost);
+      const over = await run(1100);
+      const under = await run(400);
+      log("over", over.result);
+      log("under", under.result);
+      const verdict = (result) => result.customProperties.filter(({ element }) => element === "div#budget").map(({ verdict }) => verdict);
+      assert.ok(over.charged && under.charged, engine);
+      assert.ok(over.result.customPropertySampling.ms > 1000, `${engine}: ${JSON.stringify(over.result.customPropertySampling)}`);
+      assert.match(over.result.unmeasured.motionProperties ?? "", /^animated custom properties \(--t-c\) on div#budget: the attempt's sampling budget of 1000 ms ran out$/, engine);
+      assert.deepEqual(verdict(over.result), ["unmeasured"], engine);
+      assert.ok(under.result.customPropertySampling.ms > 400 && under.result.customPropertySampling.ms < 1000, `${engine}: ${JSON.stringify(under.result.customPropertySampling)}`);
+      assert.equal(under.result.unmeasured.motionProperties, undefined, engine);
+      assert.equal(under.result.measures.motionProperties, 0, engine);
+      assert.deepEqual(verdict(under.result), ["allowed"], engine);
     });
   });
 });

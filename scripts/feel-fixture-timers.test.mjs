@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holdableSetInterval } from "../feel/fixture/timers.ts";
 
-test("the motion sweep's held setInterval keeps a strict callback's receiver and arguments, runs a string handler, and skips its turns while held", () => {
+test("the motion sweep's held setInterval keeps a strict callback's receiver and arguments, skips its turns while held, and leaves a string handler to the native function", () => {
   const receiver = { name: "the window" };
   const turns = [];
-  const native = (callback, timeout, ...args) => turns.push(() => callback.apply(receiver, args));
+  const given = [];
+  const native = (handler, timeout, ...args) => {
+    given.push(handler);
+    if (typeof handler === "function") turns.push(() => handler.apply(receiver, args));
+    return given.length;
+  };
   let held = false;
   const setInterval = holdableSetInterval(native, () => held);
   const seen = [];
@@ -13,10 +18,10 @@ test("the motion sweep's held setInterval keeps a strict callback's receiver and
     "use strict";
     seen.push({ receiver: this, args: [first, second] });
   }, 10, 1, "two");
-  setInterval("globalThis.fromString = (globalThis.fromString ?? 0) + 1", 10);
+  setInterval("tick()", 10);
   for (const turn of turns) turn();
   held = true;
   for (const turn of turns) turn();
   assert.deepEqual(seen, [{ receiver, args: [1, "two"] }]);
-  assert.equal(globalThis.fromString, 1);
+  assert.deepEqual(given.map((handler) => typeof handler === "string" ? handler : typeof handler), ["function", "tick()"]);
 });

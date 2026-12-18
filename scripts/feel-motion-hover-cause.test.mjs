@@ -177,21 +177,32 @@ describe("Feel motion's hover attribution", () => {
     await inEngines(t, check);
   });
 
-  test("keeps a timer callback's receiver and arguments, and runs a string handler, once the probe watches timers, in Chromium and WebKit", async () => {
+  test("keeps a timer callback's receiver and arguments, and leaves a string timer to the browser, once the probe watches timers, in Chromium and WebKit", async () => {
     for (const engine of ["chromium", "webkit"]) {
       const page = await browsers[engine].newPage();
       try {
         await page.setContent("<p>timers</p>");
+        // What reaches the page's own setTimeout, which the probe takes as it loads.
+        await page.evaluate(() => {
+          const native = window.setTimeout;
+          window.given = [];
+          window.setTimeout = function (handler, ...rest) {
+            window.given.push(handler);
+            return native.call(this, handler, ...rest);
+          };
+        });
         await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
         await page.evaluate(() => ouroFeel.watchTimers());
         const seen = await page.evaluate(() => new Promise((done) => {
+          window.given = [];
           setTimeout("window.fromString = typeof this", 0);
           setTimeout(function (first, second) {
             "use strict";
-            setTimeout(() => done({ receiver: this === window, args: [first, second], fromString: window.fromString }), 10);
+            const receiver = this === window;
+            setTimeout(() => done({ receiver, args: [first, second], fromString: window.fromString, given: window.given.slice(0, 2).map((handler) => typeof handler === "string" ? handler : typeof handler) }), 10);
           }, 0, 1, "two");
         }));
-        assert.deepEqual(seen, { receiver: true, args: [1, "two"], fromString: "object" }, engine);
+        assert.deepEqual(seen, { receiver: true, args: [1, "two"], fromString: "object", given: ["window.fromString = typeof this", "function"] }, engine);
       } finally { await page.close(); }
     }
   });
