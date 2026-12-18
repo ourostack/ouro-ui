@@ -854,7 +854,9 @@ for (const engine of engines) {
               rendered = true;
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
+              const resetStart = performance.now();
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
+              (attempt.skipped ??= []).push(`DEBUG reset ${Math.round(performance.now() - resetStart)}ms drew=${!!prepared.drew} ${(await call<string[]>(service, "takeDrawnLog")).join(" ; ")}`);
               await call(service, "markStoryPopups");
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps

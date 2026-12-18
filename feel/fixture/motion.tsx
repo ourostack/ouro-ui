@@ -637,18 +637,25 @@ const STILL_MS = 1000;
  * its first paint) is in the sweep's first look, not drawn later outside any step's look. Whether the controls changed
  * while it waited, so the page drew some of its own accord.
  */
+const drawnLog: string[] = [];
 async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   const start = performance.now();
   let last: Element[] | undefined;
   let since = start;
   let still = 0;
   let drew = false;
+  let changes: string[] = [];
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
     if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
       still += 1;
-      if (still >= 3 && performance.now() - since >= quiet) return drew;
+      if (still >= 3 && performance.now() - since >= quiet) { drawnLog.push(`drawn ${Math.round(performance.now() - start)}ms limit=${limit} quiet`); return drew; }
     } else {
+      if (last) {
+        const gone = last.filter((element) => !now.includes(element)).map((element) => describe(element).slice(-40));
+        const added = now.filter((element) => !last!.includes(element)).map((element) => (element.getAttribute("data-ouro-control") ?? element.tagName) + ":" + (element.getAttribute("data-ouro-part") ?? "") + ":" + (element.textContent ?? "").slice(0, 20));
+        if (changes.length < 6) changes.push(`-${gone.join(",")} +${added.join(",")}`);
+      }
       if (last) drew = true;
       last = now;
       since = performance.now();
@@ -656,6 +663,7 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
     }
     await frame();
   }
+  drawnLog.push(`drawn HIT LIMIT ${limit} changes ${changes.join(" | ")}`);
   return drew;
 }
 
@@ -986,6 +994,7 @@ const calls = {
    * page to finish drawing them as the first look did, so each control is named where the first look named it, not where
    * the page had drawn it so far.
    */
+  takeDrawnLog: () => drawnLog.splice(0),
   async reset(name: string, drew = false) {
     const playError = await mount(name);
     if (drew) await drawn();
