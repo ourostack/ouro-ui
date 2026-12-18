@@ -1,4 +1,4 @@
-/* global document, ouroFeel, PointerEvent, requestAnimationFrame, setTimeout */
+/* global document, ouroFeel, PointerEvent, requestAnimationFrame, setTimeout, window */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
@@ -138,5 +138,61 @@ describe("Feel motion's hover attribution", () => {
       for (const key of ["replayOnSwitch", "replayOnWrapper", "hoverItself", "hoverHandler", "fastTimerAsHover", "delayedPortal"]) assert.equal(results[key].unmeasured.motionFrequent, undefined, `${engine} ${key}`);
     };
     await inEngines(t, check);
+  });
+
+  test("finds or leaves unmeasured a slow response that the hover's own handler starts after a delay in the control, in Chromium and WebKit", async (t) => {
+    // A handler that waits 100 ms after the pointer arrives (a debounce), then turns the switch on: its thumb slides in place.
+    const debounce = (page) => page.evaluate(() => document.getElementById("track").addEventListener("pointerenter", () => {
+      setTimeout(() => document.getElementById("track").setAttribute("data-checked", ""), 100);
+    }, { once: true }));
+    const check = async (page, box) => {
+      const track = await box("track");
+      return {
+        delayedInPlace: await frequent(page, async () => {
+          await debounce(page);
+          await page.mouse.move(track.x, track.y);
+        }),
+        // The page also set timers before the hover that fire as the handler's does: either could have started the slide.
+        delayedInPlaceBesideEarlierTimers: await frequent(page, async () => {
+          await debounce(page);
+          await page.evaluate(() => { for (let delay = 60; delay <= 160; delay += 4) setTimeout(() => {}, delay); });
+          await page.mouse.move(track.x, track.y);
+        }),
+        // A timer that no handler of the hover set, after it, turns the switch on.
+        laterTimerOfNoHandler: await frequent(page, async () => {
+          await page.mouse.move(track.x, track.y);
+          await page.evaluate(() => setTimeout(() => document.getElementById("track").setAttribute("data-checked", ""), 100));
+        }),
+      };
+    };
+    check.assert = (results, engine) => {
+      assert.equal(results.delayedInPlace.measures.motionFrequent, 1, engine);
+      assert.equal(results.delayedInPlace.unmeasured.motionFrequent, undefined, engine);
+      assert.match(results.delayedInPlace.motionDetails.find((d) => d.measure === "motionFrequent")?.detail ?? "", /duration 400ms .*after a hover on (button#track|span#thumb)$/, engine);
+      for (const key of ["delayedInPlaceBesideEarlierTimers", "laterTimerOfNoHandler"]) {
+        assert.equal(results[key].measures.motionFrequent, undefined, `${engine} ${key}`);
+        assert.match(results[key].unmeasured.motionFrequent ?? "", /span#thumb began to move \d+ frames after the hover on (button#track|span#thumb), as a timer/, `${engine} ${key}`);
+      }
+    };
+    await inEngines(t, check);
+  });
+
+  test("keeps a timer callback's receiver and arguments, and runs a string handler, once the probe watches timers, in Chromium and WebKit", async () => {
+    for (const engine of ["chromium", "webkit"]) {
+      const page = await browsers[engine].newPage();
+      try {
+        await page.setContent("<p>timers</p>");
+        await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+        await page.evaluate(() => ouroFeel.watchTimers());
+        const seen = await page.evaluate(() => new Promise((done) => {
+          setTimeout("window.fromString = typeof this", 0);
+          setTimeout(function (first, second) {
+            "use strict";
+            setTimeout(() => done({ receiver: this === window, args: [first, second], fromString: window.fromString }), 10);
+          }, 0, 1, "two");
+        }));
+        assert.deepEqual(seen, { receiver: true, args: [1, "two"], fromString: "object" }, engine);
+      } finally { await page.close(); }
+    }
   });
 });

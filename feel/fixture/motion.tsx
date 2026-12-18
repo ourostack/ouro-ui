@@ -6,6 +6,7 @@ import "../../app.css";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
+import { holdableSetInterval } from "./timers";
 
 setProjectAnnotations([]);
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
@@ -40,11 +41,7 @@ let holding = false;
 // sweep's own waits keep the timer taken before.
 const setTimeoutNative = window.setTimeout.bind(window);
 window.ouroFeel?.watchTimers();
-const setIntervalNative = window.setInterval.bind(window);
-window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-  setIntervalNative(() => {
-    if (!holding && typeof handler === "function") handler(...args);
-  }, timeout)) as typeof window.setInterval;
+window.setInterval = holdableSetInterval(window.setInterval.bind(window), () => holding) as typeof window.setInterval;
 const selector = "[data-ouro-control], button, a[href], summary, input:not([type=hidden]), select, textarea, [contenteditable=true], [tabindex], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=slider], [role=spinbutton], [role=combobox], [role=separator], [role=treeitem], [role=scrollbar], [role=textbox], [role=searchbox], [data-feel-drag]";
 
 /** The body's children that hold a control a person can operate now, read once per task. */

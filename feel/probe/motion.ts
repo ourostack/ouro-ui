@@ -460,25 +460,40 @@ export function createMotionProbe(options: MotionOptions) {
   let actionTarget: Element | null = null;
   let actionKind = "hover";
   let appeared: Element[] = [];
-  // Frames sampled since the watch began, and the one the last hover or press came in, and its place in `nextOrder`; the action
-  // before it, while a hover's own first look runs; and, for each timer the page set (`watchTimers`), its place and the frame it fired in.
+  // Frames sampled since the watch began, and the one the last hover or press came in, its place in `nextOrder` and its input's
+  // time stamp; the action before it, while a hover's own first look runs; and, for each timer the page set (`watchTimers`), its
+  // place, the input whose handler set it, if one did, and the frame it fired in.
   let ticks = 0;
   let actionTick = 0;
   let actionOrder = 0;
-  interface Action { target: Element; kind: string; tick: number; order: number; appeared: Element[] }
+  let actionInput = -1;
+  interface Action { target: Element; kind: string; tick: number; order: number; input: number; appeared: Element[] }
   let previousAction: Action | undefined;
-  const pageTimers: { set: number; tick: number }[] = [];
-  /** Whether `action` started what moves `el`: `unsure` when a timer the page set before a hover fired as it landed. */
-  const causedBy = (action: Action, el: Element): "yes" | "no" | "unsure" => {
+  const pageTimers: { set: number; input: number | undefined; tick: number }[] = [];
+  /** Whether `action` started what moves `el`, or why that is uncertain. */
+  const causedBy = (action: Action, el: Element): "yes" | "no" | { unsure: string } => {
     // The control's own component: a hovered card link grows the card's picture, a hovered row shows the row's actions.
     // Plain content that is no control (a layout's padding the pointer crossed) answers for itself alone.
     const control = action.target.closest("[data-ouro-control]");
     const item = control?.getAttribute("data-ouro-control");
     const scope = (item ? control!.closest(`[data-ouro="${CSS.escape(item)}"]`) : null) ?? action.target;
-    if ((action.kind !== "hover" || ticks - action.tick <= HOVER_FRAMES) && scope.contains(el)) {
-      // A change the page timed itself that lands as the hover does (a replay of a setting) looks just like the hover's own.
+    if (scope.contains(el)) {
       if (action.kind !== "hover") return "yes";
-      return pageTimers.some((timer) => timer.set < action.order && timer.tick >= action.tick - 1) ? "unsure" : "yes";
+      const frames = ticks - action.tick;
+      // A change the page timed itself that lands as the hover does (a replay of a setting) looks just like the hover's own.
+      if (frames <= HOVER_FRAMES) {
+        return pageTimers.some((timer) => timer.set < action.order && timer.tick >= action.tick - 1)
+          ? { unsure: `a timer the page set before the hover on ${name(action.target)} fired as ${name(el)} began to move, so the hover may not have started it` }
+          : "yes";
+      }
+      // Later, the hover's own handler may have started it on a timer (a debounce): one it set fired in this frame or the last.
+      // A timer the page set before the hover alone (a replay) is not the hover's; one set after it by no handler of it may be.
+      const fired = pageTimers.filter((timer) => timer.tick >= ticks - 1);
+      const own = fired.filter((timer) => timer.set > action.order && timer.input === action.input);
+      if (own.length > 0 && own.length === fired.length) return "yes";
+      if (own.length > 0 || fired.some((timer) => timer.set > action.order)) {
+        return { unsure: `${name(el)} began to move ${frames} frames after the hover on ${name(action.target)}, as ${own.length > 0 ? "a timer its handler set fired beside another" : "a timer that no handler of the hover set fired after it"}, so the hover may have started it` };
+      }
     }
     // What the control names (a menu it controls, a tooltip that describes it), and a popup that opened since, in a portal.
     const naming = action.target.closest("[aria-controls], [aria-describedby], [aria-owns]");
@@ -487,12 +502,12 @@ export function createMotionProbe(options: MotionOptions) {
   };
   /** The hover or press that started what moves `el`, if one did. */
   const caused = (el: Element): Action | undefined => {
-    const actions = [...(actionTarget ? [{ target: actionTarget, kind: actionKind, tick: actionTick, order: actionOrder, appeared }] : []), ...(previousAction ? [previousAction] : [])];
+    const actions = [...(actionTarget ? [{ target: actionTarget, kind: actionKind, tick: actionTick, order: actionOrder, input: actionInput, appeared }] : []), ...(previousAction ? [previousAction] : [])];
     const verdicts = actions.map((action) => causedBy(action, el));
     const cause = actions[verdicts.indexOf("yes")];
     if (cause) return cause;
-    const unsure = actions[verdicts.indexOf("unsure")];
-    if (unsure) unmeasured.motionFrequent ??= `a timer the page set before the hover on ${name(unsure.target)} fired as ${name(el)} began to move, so the hover may not have started it`;
+    const unsure = verdicts.find((verdict) => typeof verdict === "object");
+    if (unsure) unmeasured.motionFrequent ??= unsure.unsure;
     return undefined;
   };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
@@ -958,6 +973,7 @@ export function createMotionProbe(options: MotionOptions) {
       actionTarget = event.target;
       actionTick = ticks;
       actionOrder = nextOrder();
+      actionInput = event.timeStamp;
       actionKind = "press";
       appeared = [];
     }
@@ -1027,10 +1043,11 @@ export function createMotionProbe(options: MotionOptions) {
     // The hovered element's :hover style is already drawn when its event comes, so what the first look finds may be this
     // hover's own response or the last action's: it is put down to either.
     if (event.target instanceof Element) {
-      previousAction = actionTarget ? { target: actionTarget, kind: actionKind, tick: actionTick, order: actionOrder, appeared } : undefined;
+      previousAction = actionTarget ? { target: actionTarget, kind: actionKind, tick: actionTick, order: actionOrder, input: actionInput, appeared } : undefined;
       actionTarget = event.target;
       actionTick = ticks;
       actionOrder = nextOrder();
+      actionInput = event.timeStamp;
       actionKind = "hover";
       appeared = [];
     }
@@ -1057,10 +1074,13 @@ export function createMotionProbe(options: MotionOptions) {
   marks?.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-ouro-settling", "disabled", "aria-disabled", "data-ouro-off"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
-    /** A timer the page set, at `set` in `nextOrder`, fired now. Only those that fired in a hover's frames are kept. */
-    timerFired(set: number) {
+    /**
+     * A timer the page set, at `set` in `nextOrder`, fired now; `input` is the time stamp of the input whose handler set it, or
+     * set the timer it descends from. Only those that fired in a hover's frames, or the last two, are kept.
+     */
+    timerFired(set: number, input?: number) {
       while (pageTimers.length > 0 && pageTimers[0]!.tick < ticks - HOVER_FRAMES - 1) pageTimers.shift();
-      pageTimers.push({ set, tick: ticks });
+      pageTimers.push({ set, input, tick: ticks });
     },
     // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
     // new press cuts one, so what it showed so far is not judged as a whole settle.
