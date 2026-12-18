@@ -2230,7 +2230,8 @@ function OwnedPanels() {
 }
 
 /**
- * A popup whose last control, Extra, closes it, reached on its way back after a press on another of its controls (#6815).
+ * A popup whose last control, Extra, closes it and takes its trigger away, so the sweep reaches Extra again only by rendering
+ * afresh and opening the way to it again, which ends with a press on another of the popup's controls (#6815).
  * `closes`: Extra is there when the popup opens, and Show, pressed while Extra is there, closes the popup; the sweep found
  * Extra when Show brought it back after the Extras toggle hid it, so the way back reaches it without Show's press.
  * `restores`: Restore puts back a changed Extra; the popup opens instead with Plain in its place, under the same name, which a
@@ -2242,12 +2243,15 @@ function SiblingPress({ mode }: { mode: "closes" | "restores" | "reveals" }) {
   const [extras, setExtras] = useState(mode !== "reveals");
   const [restored, setRestored] = useState(false);
   const [current, setCurrent] = useState(false);
+  const [done, setDone] = useState(false);
   const part = (name: string) => ({ "data-ouro-control": "fixture-sibling", "data-ouro-part": name });
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
-      <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="sibling-popup" style={{ height: 40 }} onClick={() => setOpen((v) => !v)}>
-        Options
-      </button>
+      {done ? <p style={{ margin: 0, height: 40 }}>Done</p> : (
+        <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="sibling-popup" style={{ height: 40 }} onClick={() => setOpen((v) => !v)}>
+          Options
+        </button>
+      )}
       {open && createPortal(
         <div id="sibling-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8, background: "var(--popover)", border: "1px solid var(--border)" }}>
           {mode !== "reveals" && <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((v) => !v)}>Extras</button>}
@@ -2255,7 +2259,7 @@ function SiblingPress({ mode }: { mode: "closes" | "restores" | "reveals" }) {
             ? <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
             : <button type="button" {...part("show")} style={{ height: 40 }} onClick={() => { if (extras && mode === "closes") setOpen(false); else setExtras(true); }}>Show</button>}
           {extras && (mode !== "restores" || restored
-            ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={() => setOpen(false)}>Extra</button>
+            ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setDone(true); }}>Extra</button>
             : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((v) => !v)}>Plain</button>)}
         </div>,
         document.body,
