@@ -2232,7 +2232,8 @@ function OwnedPanels() {
 /**
  * A popup whose last control, Extra, closes it and takes its trigger away, so the sweep reaches Extra again only by rendering
  * afresh and opening the way to it again, which ends with a press on another of the popup's controls (#6815).
- * `closes`: Extra is there when the popup opens, and Show, pressed while Extra is there, closes the popup; the sweep found
+ * `closes`: Extra is there when the popup opens, and Show, pressed while Extra is there, closes the popup and takes the
+ * trigger away too; the sweep found
  * Extra when Show brought it back after the Extras toggle hid it, so the way back reaches it without Show's press.
  * `restores`: Restore puts back a changed Extra; the popup opens instead with Plain in its place, under the same name, which a
  * key moves, so a way back that skips Restore keys Plain, not the Extra the sweep found. `reveals`: Extra shows only after
@@ -2257,7 +2258,7 @@ function SiblingPress({ mode }: { mode: "closes" | "restores" | "reveals" }) {
           {mode !== "reveals" && <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((v) => !v)}>Extras</button>}
           {mode === "restores"
             ? <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
-            : <button type="button" {...part("show")} style={{ height: 40 }} onClick={() => { if (extras && mode === "closes") setOpen(false); else setExtras(true); }}>Show</button>}
+            : <button type="button" {...part("show")} style={{ height: 40 }} onClick={() => { if (extras && mode === "closes") { setOpen(false); setDone(true); } else setExtras(true); }}>Show</button>}
           {extras && (mode !== "restores" || restored
             ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setDone(true); }}>Extra</button>
             : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((v) => !v)}>Plain</button>)}

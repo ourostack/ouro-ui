@@ -499,7 +499,8 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
-          // What each control a press revealed showed and held then (`look`), so its way back skips no press that changes it.
+          // What each visited control showed and held when the step its way ends with revealed it (`look`), so the way back skips
+          // no press that changes it.
           const revealedLook = new Map<string, string>();
           // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
           const hoverNotShownAgain = new Set<string>();
@@ -1014,6 +1015,8 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
+                // The way this visit records ends with what revealed the control as it shows now.
+                if (target.look !== undefined) revealedLook.set(target.target, target.look);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);
@@ -1180,7 +1183,6 @@ for (const engine of engines) {
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
                     const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
-                    for (const item of revealed) if (item.look !== undefined && !revealedLook.has(item.target)) revealedLook.set(item.target, item.look);
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
