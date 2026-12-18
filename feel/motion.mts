@@ -611,7 +611,8 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              return settled(await reset(target, ancestors, focus, rest));
+              // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.
+              return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest));
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
