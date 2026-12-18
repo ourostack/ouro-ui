@@ -2,7 +2,7 @@
 name: Probe menu openers
 on:
   push:
-    branches: [probe/menu-openers-red, probe/menu-openers-green]
+    branches: [probe/menu-openers-red, probe/menu-openers-green, probe/menu-transitions-green]
 permissions:
   contents: read
   packages: read
