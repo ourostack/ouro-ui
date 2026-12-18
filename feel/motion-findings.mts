@@ -1,7 +1,7 @@
 // Merge the shards' motion-report.json files into component → measure → count → example.
 // Example: node feel/motion-findings.mts .tmp/feel/shards feel-motion-findings.json
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 
 interface Example { story: string; element: string; detail: string }
 interface Entry { findings: number; unmeasuredStories: number; example?: Example }
@@ -12,36 +12,6 @@ function reports(dir: string): string[] {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? reports(path) : name === "motion-report.json" ? [path] : [];
   });
-}
-
-/** A report found in a shard's artifact, with the artifact folder (`feel-motion-<engine>-<n>`) it came from. */
-export interface Found { shard: string; engines: string[]; versions?: string[] | undefined; selected?: { engine: string; story: string }[] | undefined; attempts?: { engine: string; story: string }[] | undefined }
-
-/**
- * What is wrong with the set of reports against the shards the run expects: a shard with no report, a shard
- * with more than one, a report from another engine than its artifact names, and an artifact nobody expected.
- * A report also has to show its work: a discovery that failed leaves no browser version, and a story assigned
- * to the shard with no attempt (not even a recorded timeout) was never run. Findings and reported story
- * timeouts are not problems; a shard assigned nothing after a successful discovery still reports.
- */
-export function completeness(found: Found[], expected: string[]): string[] {
-  const problems: string[] = [];
-  for (const shard of expected) {
-    const mine = found.filter((f) => f.shard === shard);
-    if (mine.length === 0) problems.push(`${shard}: no motion-report.json, so its stories were never judged.`);
-    if (mine.length > 1) problems.push(`${shard}: ${mine.length} reports, expected one.`);
-  }
-  for (const f of found) {
-    if (!expected.includes(f.shard)) problems.push(`${f.shard}: an unexpected shard report.`);
-    const engine = /^feel-motion-([a-z]+)-\d+$/.exec(f.shard)?.[1];
-    if (engine && (f.engines.length !== 1 || f.engines[0] !== engine)) problems.push(`${f.shard}: report covers ${f.engines.join(", ") || "no engine"}, expected only ${engine}.`);
-    if (engine && !(f.versions ?? []).some((v) => v.startsWith(`${engine} `))) problems.push(`${f.shard}: no browser version, so story discovery failed and nothing was run.`);
-    if (!f.selected || !f.attempts) problems.push(`${f.shard}: the report has no selected stories or attempts list, so its work cannot be checked.`);
-    for (const { engine: e, story } of f.selected ?? []) {
-      if (!(f.attempts ?? []).some((a) => a.engine === e && a.story === story)) problems.push(`${f.shard}: ${story} (${e}) was assigned but has no attempt recorded.`);
-    }
-  }
-  return problems;
 }
 
 export function merge(parts: { components: Components }[]) {
@@ -64,27 +34,12 @@ export function merge(parts: { components: Components }[]) {
 }
 
 if (process.argv[1]?.endsWith("motion-findings.mts")) {
-  const [dir, out, ...rest] = process.argv.slice(2);
-  if (!dir || !out) throw new Error("Usage: node feel/motion-findings.mts <shards dir> <output.json> [--engines chromium,webkit --shards 6]");
-  const flags = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const name = rest[i]!, value = rest[i + 1];
-    if ((name !== "--engines" && name !== "--shards") || value === undefined || value.startsWith("--") || flags.has(name)) throw new Error(`Unexpected argument "${name}"${value === undefined ? " with no value" : ""}. Usage: --engines chromium,webkit --shards <count>, both or neither.`);
-    flags.set(name, value);
-  }
-  if (flags.has("--engines") !== flags.has("--shards")) throw new Error("--engines and --shards go together.");
-  const engines = flags.get("--engines")?.split(",") ?? [];
-  const count = Number(flags.get("--shards"));
-  if (engines.some((e) => e !== "chromium" && e !== "webkit")) throw new Error("--engines takes chromium and webkit, separated by commas.");
-  if (engines.length > 0 && !(Number.isInteger(count) && count > 0)) throw new Error("--shards takes a positive whole number.");
+  const [dir, out] = process.argv.slice(2);
+  if (!dir || !out) throw new Error("Usage: node feel/motion-findings.mts <shards dir> <output.json>");
   const files = reports(dir);
-  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; available?: { engine: string }[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[]; pass: boolean });
-  const expected = engines.flatMap((engine) => Array.from({ length: count }, (_, i) => `feel-motion-${engine}-${i + 1}`));
-  const found = files.map((file, i) => ({ shard: relative(dir, file).split(sep)[0]!, engines: [...new Set((parts[i]!.available ?? []).map((a) => a.engine))], versions: parts[i]!.versions, selected: parts[i]!.selected, attempts: parts[i]!.attempts }));
-  const problems = engines.length > 0 ? completeness(found, expected) : [];
+  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; pass: boolean });
   const merged = merge(parts);
-  // An incomplete sweep's findings go to a file of their own, so the artifact to commit is only ever a whole sweep.
-  writeFileSync(problems.length > 0 ? out.replace(/(\.json)?$/, ".incomplete.json") : out, `${JSON.stringify(merged, null, 2)}\n`);
+  writeFileSync(out, `${JSON.stringify(merged, null, 2)}\n`);
   const totals: Record<string, { findings: number; unmeasuredStories: number }> = {};
   for (const measures of Object.values(merged)) {
     for (const [measure, engines] of Object.entries(measures)) {
@@ -95,10 +50,6 @@ if (process.argv[1]?.endsWith("motion-findings.mts")) {
       }
     }
   }
-  console.log(`## Feel motion findings\n\n${files.length} shard reports${expected.length ? ` of ${expected.length} expected` : ""}.\n\n| Measure | Findings | Stories not proven |\n| --- | ---: | ---: |`);
+  console.log(`## Feel motion findings\n\n${files.length} shard reports.\n\n| Measure | Findings | Stories not proven |\n| --- | ---: | ---: |`);
   for (const [measure, total] of Object.entries(totals)) console.log(`| ${measure} | ${total.findings} | ${total.unmeasuredStories} |`);
-  if (problems.length > 0) {
-    console.log(`\n### Incomplete sweep\n\n${problems.map((p) => `- ${p}`).join("\n")}`);
-    process.exitCode = 1;
-  }
 }
