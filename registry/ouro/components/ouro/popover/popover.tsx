@@ -10,7 +10,7 @@ import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
-import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import {
   PopoverClose,
   PopoverDescription,
@@ -21,7 +21,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
-import { popoverCloseClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
+import { popoverCloseClass, popoverGlassClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
 
 export type { PopoverAlign, PopoverSide } from "@/registry/ouro/components/ouro/popover/popover-parts";
 
@@ -100,6 +100,13 @@ export interface PopoverBaseProps {
    * @claim "`modal={false}` leaves the page scrolling" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover modal > with modal={false}, leaves the page scrolling and its controls live: a click outside reaches them and closes the popover)
    */
   modal?: boolean | undefined;
+  /**
+   * Draws the popover as glass: the theme's glass tint over what is behind it, blurred, with the glass rim as its edge,
+   * for a popover that floats over rich content such as a picture or a calendar. It turns solid, with a defined edge,
+   * under reduced transparency or more contrast. The bottom sheet keeps its solid fill.
+   * @default false
+   */
+  glass?: boolean | undefined;
   /**
    * The body. It scrolls when the popover is taller than the space beside the trigger. Its focus ring is drawn over
    * the content, so a header that sticks to the top never hides an edge of it.
@@ -220,6 +227,7 @@ export function Popover(props: PopoverProps): JSX.Element {
     align: alignProp,
     presentation: presentationProp = "popover",
     modal = true,
+    glass = false,
     children,
     className,
     trigger,
@@ -287,7 +295,8 @@ export function Popover(props: PopoverProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
 
-  const asSheet = useSheetPresentation(presentation);
+  const { sheet, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const SheetFrame = sheet?.SheetFrame;
   const hasHeader = !hideTitle || description !== undefined;
   const hasDescriptionRow = !hideTitle && description !== undefined;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -301,7 +310,7 @@ export function Popover(props: PopoverProps): JSX.Element {
 
   return (
     <PopoverRoot
-      open={isOpenNow && !asSheet}
+      open={isOpenNow && !asSheet && !waiting}
       modal={modal}
       onOpenChange={(next, details) => {
         // Left live (modal={false}), the app's own toggle (the anchor) is not outside: its onClick decides.
@@ -311,7 +320,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       }}
     >
       {trigger !== undefined && (
-        <PopoverTrigger render={trigger} ref={triggerRef} aria-expanded={isOpenNow} />
+        <PopoverTrigger render={trigger} ref={triggerRef} aria-expanded={isOpenNow} aria-busy={waiting || undefined} />
       )}
       <PopoverPortal
         onContextMenu={(event) => {
@@ -328,9 +337,11 @@ export function Popover(props: PopoverProps): JSX.Element {
               hasHeader && "grid grid-cols-[minmax(0,1fr)_fit-content(45%)]",
               hasHeader && (hasDescriptionRow ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"),
               "pt-[calc(var(--ouro-gap-min)+4px)]!",
+              glass && popoverGlassClass,
               className,
             )}
             data-ouro-presentation="popover"
+            {...(glass ? { "data-ouro-glass": "" } : {})}
             {...(modal ? { "data-ouro-modal": "" } : {})}
             {...(controlled
               ? {
@@ -382,14 +393,14 @@ export function Popover(props: PopoverProps): JSX.Element {
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
       </PopoverPortal>
-      {asSheet && (
+      {asSheet && SheetFrame && (
         <SheetFrame
           title={title}
           hideTitle={hideTitle}
           closeLabel={closeLabel}
           description={description}
           side="bottom"
-          open={isOpenNow}
+          open={isOpenNow && !entering}
           onOpenChange={setOpen}
           presentation="sheet"
           finalFocus={trigger !== undefined ? triggerRef : (returnFocus ?? anchor)}

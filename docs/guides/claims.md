@@ -18,6 +18,8 @@ Where they run:
 - The Claims workflow lints a pull request's title and body, and runs the ratchet, when the pull request opens and whenever its description is edited.[^claims-workflow] Before you open one, `pnpm claims:lint --pr --title "<title>" --body-file <file>` runs the same title and body check locally, lints the change fragments (`changes/*.md`) the branch adds or changes, which the full check reads only along with the other surfaces, and runs the workflow's ratchet and real-clock ratchet against the branch's merge base with the body it lints, so an exemption the description does not name fails before the pull request opens.[^lint-ratchets]
 - The Claim addresses workflow runs `pnpm claims:check --network` every week.[^addresses-workflow]
 
+For a pull request body, the lint skips the copied task prompt between `<!-- START COPILOT ORIGINAL PROMPT -->` and `<!-- END COPILOT ORIGINAL PROMPT -->`. An unmatched start marker does not hide the rest of the body; text outside a complete block is still checked.[^copied-prompt]
+
 ## What needs a source
 
 The lint reads every sentence outside code, headings included, and asks whether it sounds factual.[^triggers] A sentence does when it has a number (in digits or in words, `three` or `a dozen`), a version or a date, or one of these words: `tested`, `accessible`, `every`, `all`, `each`, `no`, `none`, `zero`, `always`, `never`, `fully`, `works with`, `supports`, or a superlative such as `fastest` or `most`.[^triggers] Such a sentence must be a claim.
@@ -52,7 +54,7 @@ Every story passes axe in light and dark.[^axe]
 [^axe]: test:test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open verify:testExists(test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open)
 ```
 
-Separate a footnote's sources with `;`, and write `verify:` before a check. A footnote or link whose check is missing or malformed fails.[^malformed] On the site, footnotes gather into a Claim sources list at the end of the page, each source linked on GitHub.[^site]
+Separate a footnote's sources with `;`, and write `verify:` before a check. A footnote or link whose check is missing or malformed fails.[^malformed] On the site, footnotes gather into a Claim sources list at the end of the page, each source linked on GitHub.[^site] The list stays closed until a reader opens it or follows a footnote mark, which opens it at that source.[^site-closed]
 
 ### In JSDoc
 
@@ -89,7 +91,7 @@ A generator's own sentences are claims in its source: `scripts/registry.mts` and
 
 | Source | Markdown and JSDoc | `claim()` |
 | --- | --- | --- |
-| A repository file, at a line and commit | `scripts/claims.mjs#L12@c752a8bb` | `{ file, line?, commit? }` |
+| A repository file, at a line and commit | `scripts/claims.mjs#L12@<commit>` | `{ file, line?, commit? }` |
 | A CI run | `https://github.com/<owner>/<repo>/actions/runs/<id>` | `{ ciRun }` |
 | A test | `test:<file>::<full test name>` | `{ test }` |
 | A specification or document | its address | `{ spec }` |
@@ -138,6 +140,7 @@ The ratchet compares these lists, and the list of required checks, with the base
 [^ci]: .github/workflows/ci.yml verify:fileLine(.github/workflows/ci.yml, /CLAIMS_BASE_REF="HEAD\^1" pnpm claims:check --network=changed/) verify:testExists(scripts/workflows.test.mjs::the required ci job runs the claims ratchet on a pull request, against its base, with its description) verify:testExists(scripts/claims.test.mjs::ciJob reads the required checks at the base ref, so a pull request cannot add its own)
 [^live-body]: scripts/workflows.test.mjs verify:testExists(scripts/workflows.test.mjs::the claims, release note and exemption steps read a pull request's description as it is now, and the event's copy when GitHub does not answer)
 [^claims-workflow]: .github/workflows/claims.yml verify:fileLine(.github/workflows/claims.yml, /types: \[opened, edited, synchronize, reopened\]/) verify:fileLine(.github/workflows/claims.yml, /node scripts\/claims.mjs ratchet/) verify:testExists(scripts/claims.test.mjs::the lint command reads a pull request's title and body from the environment)
+[^copied-prompt]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::PR claims lint skips complete copied prompt blocks, but checks the surrounding body and incomplete blocks)
 [^addresses-workflow]: .github/workflows/claims-urls.yml verify:fileLine(.github/workflows/claims-urls.yml, /pnpm claims:check --network$/) verify:fileLine(.github/workflows/claims-urls.yml, /cron: "23 5 \* \* 1"/)
 [^triggers]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::triggers: numbers, versions, dates and the words that make a sentence a factual claim) verify:testExists(scripts/claims.test.mjs::triggers: spelled-out numbers, each, no and zero, always and never, and fully) verify:testExists(scripts/claims.test.mjs::Markdown: code is not read; generated regions, headings and tables are)
 [^instructions]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::instructions are allowed: imperatives, conditional imperatives and questions)
@@ -148,6 +151,7 @@ The ratchet compares these lists, and the list of required checks, with the base
 [^footnote]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::Markdown: a footnote with checks covers each sentence that cites it)
 [^malformed]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::Markdown: a malformed or unverified claim marker is an error, not a pass)
 [^site]: site/src/docs/markdown.tsx verify:fileLine(site/src/docs/markdown.tsx, /kind: "sources"/)
+[^site-closed]: test:site/src/site.test.tsx::guides and exports without an item > keeps a page's claim sources closed, and a footnote mark opens them at its source verify:testExists(site/src/site.test.tsx::guides and exports without an item > keeps a page's claim sources closed, and a footnote mark opens them at its source)
 [^jsdoc]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::JSDoc: an @claim tag covers the sentence it quotes, not the whole comment)
 [^quote-words]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::JSDoc: an @claim quote is at least three words, matched as words, in one sentence only)
 [^default]: scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::JSDoc: a default's prose is a sentence the docs table shows, and its value is code)

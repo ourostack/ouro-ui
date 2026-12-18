@@ -108,15 +108,11 @@ export const mismatchedShapes = (maps, labels) => {
 const mapKeys = ["statementMap", "fnMap", "branchMap"];
 const hitKeyOf = { statementMap: "s", fnMap: "f", branchMap: "b" };
 
-/** The total of a hit count, which is a plain number for a statement or function and an array of per-path counts for a branch. */
-const hitTotal = (hit) => (Array.isArray(hit) ? hit.reduce((sum, one) => sum + one, 0) : (hit ?? 0));
-
 /**
  * `fc`, with every map and hit-count entry trimmed to the ids `majorityFc` itself has, when `fc`'s
  * statement, function and branch maps repeat `majorityFc`'s own ids at `majorityFc`'s own locations
- * exactly and every id beyond them has zero hits everywhere; `null` when any of that isn't so (an id
- * `majorityFc` has at a different location, an id `majorityFc` lacks, or an extra id with even one
- * hit), which leaves the file to `mismatchedShapes`.
+ * exactly, however many hits the ids beyond them hold; `null` when that isn't so (an id `majorityFc`
+ * has at a different location, or an id `majorityFc` lacks), which leaves the file to `mismatchedShapes`.
  */
 const reconcileOne = (majorityFc, fc) => {
   for (const mapKey of mapKeys) {
@@ -125,8 +121,6 @@ const reconcileOne = (majorityFc, fc) => {
     const majorityIds = Object.keys(majorityMap);
     if (Object.keys(map).length <= majorityIds.length) return null;
     for (const id of majorityIds) if (!(id in map) || locationKey(map[id]) !== locationKey(majorityMap[id])) return null;
-    const hits = fc[hitKeyOf[mapKey]] ?? {};
-    for (const id of Object.keys(map)) if (!majorityIds.includes(id) && hitTotal(hits[id]) !== 0) return null;
   }
   const trimmed = { ...fc };
   for (const mapKey of mapKeys) {
@@ -140,19 +134,20 @@ const reconcileOne = (majorityFc, fc) => {
 
 /**
  * `maps`, with every shard's file that `mismatchedShapes` would flag reconciled to the majority
- * shape where that's safe (`reconcileOne`), so merging never runs on a file still in dispute. A
- * reconciled file's extra entries carry zero hits throughout, so trimming them cannot turn a
- * genuinely covered line, function or branch short: the shard's real measurement, whatever it is,
- * lives entirely in the entries the majority shape already accounts for. `@vitest/coverage-istanbul`
+ * shape where that's safe (`reconcileOne`), so merging never runs on a file still in dispute.
+ * Trimming a reconciled file's extra entries cannot make a line, function or branch look covered
+ * that no shard reached. `@vitest/coverage-istanbul`
  * instruments a file its browser projects never execute through its own "uncovered files" pass
  * (`getCoverageMapForUncoveredFiles`, which keeps its coverage in one instrumenter shared by every
  * project, admittedly "cannot be run parallel"), once per project that finds the file uncovered;
  * when two of a shard's projects race to do that for the same file, the second's instrumentation
  * lands at different (but equally unexecuted) locations in the one shard's map, inflating its shape
  * with a tail of zero-hit entries (flake log #2469, issues #3082 and #3171's earlier recurrences,
- * this one's root cause). A file whose extra entries disagree with the majority on a shared id, or
- * carry even one hit, is left for `mismatchedShapes` to fail loudly: a genuinely different
- * measurement, not a race's harmless duplicate.
+ * this one's root cause). A file whose extra entries disagree with the majority on a shared id is left for
+ * `mismatchedShapes` to fail loudly: a genuinely different measurement, not a race's duplicate. The
+ * second copy can also be executed, so its extra entries may hold hits (issue #6130); trimming them
+ * only discards hits, so the merged coverage of the file can fall but never rise, and a line only
+ * that copy reached shows up as short rather than passing.
  */
 export const reconcileDuplicateTails = (maps, labels) => {
   const byFile = new Map();
@@ -182,6 +177,19 @@ export const reconcileDuplicateTails = (maps, labels) => {
   return { maps: reconciled, notes };
 };
 
+/** Where a file's statements and branch arms went unhit, as `line:column`, since a line can read covered while one of its statements or arms is not. */
+const unreachedPlaces = ({ s, statementMap, b, branchMap }) => [
+  ...Object.keys(s).filter((id) => s[id] === 0).map((id) => `statement ${statementMap[id].start.line}:${statementMap[id].start.column}`),
+  ...Object.keys(b).flatMap((id) =>
+    b[id].flatMap((hits, arm) => {
+      if (hits !== 0) return [];
+      // An implicit else has no coordinates of its own, so it takes its branch's.
+      const at = [branchMap[id].locations[arm], branchMap[id].loc].find((place) => Number.isInteger(place?.start?.line));
+      return [`${branchMap[id].type} arm ${arm} ${at ? `${at.start.line}:${at.start.column}` : "?"}${at === branchMap[id].locations[arm] ? "" : " (branch)"}`];
+    }),
+  ),
+];
+
 /**
  * The merged coverage of `maps` (istanbul coverage-final.json objects): its totals and every file
  * short of a threshold, with the lines no shard reached. With `labels` (one per map, same order),
@@ -201,7 +209,7 @@ export async function mergeCoverage(maps, labels) {
     const summary = coverage.toSummary();
     const metrics = Object.keys(thresholds).filter((metric) => summary[metric].pct < thresholds[metric]);
     if (metrics.length === 0) continue;
-    const entry = { file, metrics: Object.fromEntries(metrics.map((metric) => [metric, summary[metric].pct])), lines: coverage.getUncoveredLines() };
+    const entry = { file, metrics: Object.fromEntries(metrics.map((metric) => [metric, summary[metric].pct])), lines: coverage.getUncoveredLines(), places: unreachedPlaces(coverage.toJSON()) };
     if (labels) {
       entry.by = [];
       for (const [index, map] of maps.entries()) {
@@ -248,9 +256,9 @@ async function main([dir, flag, count]) {
     return 3;
   }
   if (result.short.length === 0) return 0;
-  for (const { file, metrics, lines, by } of result.short) {
+  for (const { file, metrics, lines, places, by } of result.short) {
     const byText = by.length > 0 ? `; by shard: ${by.map((one) => `${one.shard} (${Object.entries(one.metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")})`).join(", ")}` : "";
-    console.log(`${file}: ${Object.entries(metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")}${lines.length > 0 ? `; lines no test reached: ${lines.join(", ")}` : ""}${byText}`);
+    console.log(`${file}: ${Object.entries(metrics).map(([metric, pct]) => `${metric} ${pct}%`).join(", ")}${lines.length > 0 ? `; lines no test reached: ${lines.join(", ")}` : ""}${places.length > 0 ? `; unhit: ${places.join(", ")}` : ""}${byText}`);
   }
   console.log(`::error::Coverage is short of 100% in ${result.short.length} file${result.short.length === 1 ? "" : "s"} (above). Cover each line in the item's own tests.`);
   return 1;

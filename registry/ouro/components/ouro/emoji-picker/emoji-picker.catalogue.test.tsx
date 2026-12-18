@@ -117,6 +117,28 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker with a catalogue", () => {
+  it.each([390, 1280])("observes returned image catalogue headings while choosing a tone at %s px", async (width) => {
+    await page.viewport(width, 844);
+    try {
+      await open({ quick: ["wave", "heart", "party"], presentation: width === 390 ? "sheet" : "popover" });
+      await userEvent.click(page.getByRole("button", { name: "Skin tone: Default" }));
+      for (const query of ["overflow ".repeat(64), "ouro-feel-no-matching-result-839271"]) {
+        await userEvent.fill(search(), query);
+        expect(cells()).toHaveLength(0);
+        await userEvent.clear(search());
+        expect(headings()).toEqual(["Smileys", "Symbols", "Fernwood"]);
+        const heading = document.getElementById(panel().querySelector('[role="grid"]')!.getAttribute("aria-labelledby")!)!;
+        heading.style.height = "48px";
+        await expect.poll(() => panel().style.getPropertyValue("--ouro-emoji-heading-height")).toBe("48px");
+        heading.style.height = "64px";
+        await expect.poll(() => panel().style.getPropertyValue("--ouro-emoji-heading-height")).toBe("64px");
+      }
+      expect(art(cell("Waving hand"))).toBe(wave.src);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("keeps a short image catalogue free of a stray scrollbar while choosing a tone", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));

@@ -1,0 +1,1 @@
+- Changed: focus rings stay hidden until the first key or press, read from `data-ouro-input-seen` on the root element, which is set once at the first input and left alone after, so the first press after a key still restyles only the focused element and its ancestors (#2524).

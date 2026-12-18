@@ -235,4 +235,67 @@ test.describe("a hero whose twins both have priority", () => {
       await context.close();
     }
   });
+
+  test("switches from light to dark on static HTML, fetching the dark twin only after the toggle", async ({ page }) => {
+    const site = await startSite();
+    try {
+      await page.emulateMedia({ colorScheme: "light" });
+      await storeChoice(page, "light");
+      const initialHits = await load(page, site, "/new");
+      expect(initialHits).toHaveLength(1);
+      expect(initialHits[0]!.path).toMatch(/^\/art\/day\//);
+      await expect(page.locator('[data-scheme="dark"] img')).not.toHaveAttribute("src");
+      await expect(page.locator('[data-scheme="dark"] img')).not.toHaveAttribute("srcset");
+
+      site.hits.length = 0;
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      await expect.poll(() =>
+        page.evaluate(() => {
+          const img = document.querySelector<HTMLImageElement>('[data-scheme="dark"] img');
+          return Boolean(img && getComputedStyle(img.parentElement!).display !== "none" && img.complete && img.naturalWidth > 0);
+        }),
+      ).toBe(true);
+      expect(site.hits).toHaveLength(1);
+      expect(site.hits[0]!.path).toMatch(/^\/art\/night\//);
+      const darkSrc = await page.locator('[data-scheme="dark"] img').evaluate((img: HTMLImageElement) => img.currentSrc);
+      expect(darkSrc).toMatch(/\/art\/night\//);
+
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      const lightLoaded = await page.evaluate(() => {
+        const img = document.querySelector<HTMLImageElement>('[data-scheme="light"] img');
+        return Boolean(img && getComputedStyle(img.parentElement!).display !== "none" && img.complete && img.naturalWidth > 0);
+      });
+      expect(lightLoaded).toBe(true);
+    } finally {
+      await stopSite(site);
+    }
+  });
+
+  test("switches from dark to light on static HTML, fetching the light twin only after the toggle", async ({ page }) => {
+    const site = await startSite();
+    try {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await storeChoice(page, "dark");
+      const initialHits = await load(page, site, "/new");
+      expect(initialHits).toHaveLength(1);
+      expect(initialHits[0]!.path).toMatch(/^\/art\/night\//);
+      await expect(page.locator('[data-scheme="light"] img')).not.toHaveAttribute("src");
+      await expect(page.locator('[data-scheme="light"] img')).not.toHaveAttribute("srcset");
+
+      site.hits.length = 0;
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await expect.poll(() =>
+        page.evaluate(() => {
+          const img = document.querySelector<HTMLImageElement>('[data-scheme="light"] img');
+          return Boolean(img && getComputedStyle(img.parentElement!).display !== "none" && img.complete && img.naturalWidth > 0);
+        }),
+      ).toBe(true);
+      expect(site.hits).toHaveLength(1);
+      expect(site.hits[0]!.path).toMatch(/^\/art\/day\//);
+      const lightSrc = await page.locator('[data-scheme="light"] img').evaluate((img: HTMLImageElement) => img.currentSrc);
+      expect(lightSrc).toMatch(/\/art\/day\//);
+    } finally {
+      await stopSite(site);
+    }
+  });
 });

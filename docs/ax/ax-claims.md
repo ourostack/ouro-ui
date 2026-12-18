@@ -5,7 +5,7 @@
 The Ouro AX standard as data: a claim is one checkable rule about an interface an agent uses, with the reason, the evidence that admitted it, the check `ax-xray` runs and the fix. A claim is `must` only when an evaluation showed agents failing without it, or when it guards against a stated safety, compatibility or integrity hazard; every other claim is `should`.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-claims#v1.3.829
+npx shadcn@latest add ourostack/ouro-ui/ax-claims#v1.3.1191
 ```
 
 It installs `lib/ouro/ax/ax-claims.ts`. Its tests are `ax-claims-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -72,7 +72,7 @@ const CLAIM_SET: ClaimSet
 The Ouro AX standard as data: a claim is one checkable rule about an interface an agent uses, with the reason, the evidence that admitted it, the check `ax-xray` runs and the fix. A claim is `must` only when an evaluation showed agents failing without it, or when it guards against a stated safety, compatibility or integrity hazard; every other claim is `should`.
 
 ```ts
-const CLAIM_SET_VERSION: "1.9.0"
+const CLAIM_SET_VERSION: "1.12.0"
 ```
 
 ### `ClaimEvidence`
@@ -184,6 +184,8 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `cli.check-verdict` | should | principle |
 | `cli.outcome` | should | evaluation: [outcomes-probe.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/outcomes-probe.md) |
 | `cli.wait-typed` | should | evaluation: [outcomes-results.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/outcomes-results.md) |
+| `cli.read-names-wait` | should | principle |
+| `cli.wait-several-refs` | should | principle |
 | `cli.work-events` | should | evaluation: [flow-probe.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/flow-probe.md) |
 | `cli.voice-off-in-json` | should | principle |
 | `cli.voice-off-when-piped` | should | principle |
@@ -191,6 +193,7 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `cli.audience-named` | should | principle |
 | `cli.text-refs` | should | principle |
 | `cli.named-is-listed` | should | principle |
+| `cli.feedback` | should | principle |
 | `cli.help-size` | should | principle |
 | `tools.listed` | should | principle |
 | `tools.when-line` | should | principle |

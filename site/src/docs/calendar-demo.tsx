@@ -125,7 +125,12 @@ function CalendarDemo(): JSX.Element {
 }
 
 function Screen(): JSX.Element {
-  const today = iso(new Date());
+  // Today, held at 10:20, so the now line shows and reads the same on every visit.
+  const [held] = useState(() => {
+    const at = new Date();
+    return new Date(at.getFullYear(), at.getMonth(), at.getDate(), 10, 20);
+  });
+  const today = iso(held);
   const [date, setDate] = useState(today);
   const [view, setView] = useState<TimeGridView>(() => (window.matchMedia("(max-width: 639px)").matches ? "day" : "work-week"));
   const phone = useMediaQuery("(max-width: 639px)", false);
@@ -196,8 +201,7 @@ function Screen(): JSX.Element {
 
   const newEvent = () => {
     toast.dismiss();
-    const now = new Date();
-    const upcoming = date === today ? Math.min(Math.ceil((minutesOf(now) + 1) / 30) * 30, 23 * 60) : 9 * 60;
+    const upcoming = date === today ? Math.min(Math.ceil((minutesOf(held) + 1) / 30) * 30, 23 * 60) : 9 * 60;
     begin({ day: date, start: upcoming });
   };
 
@@ -358,7 +362,7 @@ function Screen(): JSX.Element {
             view={narrow ? "day" : view}
             locale={weekLocale}
             // An empty week has nothing to mark the time against, so the now line stays off it.
-            now={stage === "empty" ? "1970-01-01T00:00:00Z" : undefined}
+            now={stage === "empty" ? "1970-01-01T00:00:00Z" : held}
             events={shown}
             workingHours={{ start: 8, end: 18 }}
             selectedId={open}

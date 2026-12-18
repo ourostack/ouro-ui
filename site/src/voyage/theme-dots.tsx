@@ -28,7 +28,7 @@ export function ThemeDots({ label = "Theme", size = "lg", describe = true, nameC
         className={className}
       />
       {describe ? (
-        <p className={`mt-2.5 mb-0 text-sm ${nameClassName} text-muted-foreground [&_strong]:me-1 [&_strong]:font-semibold [&_strong]:text-foreground`}>
+        <p data-site-theme-readout="" className={`mt-2.5 mb-0 text-sm ${nameClassName} text-muted-foreground [&_strong]:me-1 [&_strong]:font-semibold [&_strong]:text-foreground`}>
           <ByPreset>
             {(item) =>
               item.name === "live" ? (

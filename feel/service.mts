@@ -55,8 +55,9 @@ export function serveWithProbe(root: string, probe: string): Promise<ProbeServic
   let nextId = 1;
   const queue: (Command & { id: number })[] = [];
   const waiting: ServerResponse[] = [];
-  const replies = new Map<number, (reply: Reply) => void>();
-  let hellos: ((hello: { userAgent: string }) => void)[] = [];
+  const replies = new Map<number, { resolve: (reply: Reply) => void; reject: (error: Error) => void }>();
+  const hellos: { resolve: (hello: { userAgent: string }) => void; reject: (error: Error) => void }[] = [];
+  let closed = false;
 
   function deliver(): void {
     while (queue.length > 0 && waiting.length > 0) {
@@ -76,7 +77,7 @@ export function serveWithProbe(root: string, probe: string): Promise<ProbeServic
     if (path === `${BRIDGE}hello` && request.method === "POST") {
       void body(request).then((hello) => {
         if (typeof hello !== "object" || hello === null) return bad(response);
-        for (const resolveHello of hellos.splice(0)) resolveHello(hello as { userAgent: string });
+        for (const waiter of hellos.splice(0)) waiter.resolve(hello as { userAgent: string });
         response.writeHead(204).end();
       });
       return;
@@ -98,7 +99,7 @@ export function serveWithProbe(root: string, probe: string): Promise<ProbeServic
       void body(request).then((reply) => {
         if (typeof reply !== "object" || reply === null) return bad(response);
         const { id, ...rest } = reply as { id: number } & Reply;
-        replies.get(id)?.(rest as Reply);
+        replies.get(id)?.resolve(rest as Reply);
         replies.delete(id);
         response.writeHead(204).end();
       });
@@ -124,16 +125,27 @@ export function serveWithProbe(root: string, probe: string): Promise<ProbeServic
       const port = typeof address === "object" && address ? address.port : 0;
       done({
         url: `http://127.0.0.1:${port}/`,
-        hello: () => new Promise((resolveHello) => hellos.push(resolveHello)),
+        hello: () => new Promise((resolveHello, reject) => {
+          if (closed) reject(new Error("Ouro Feel's probe service is closed."));
+          else hellos.push({ resolve: resolveHello, reject });
+        }),
         send(command) {
+          if (closed) return Promise.reject(new Error("Ouro Feel's probe service is closed."));
           const id = nextId++;
           queue.push({ id, ...command });
+          const reply = new Promise<Reply>((resolveReply, reject) => replies.set(id, { resolve: resolveReply, reject }));
           deliver();
-          return new Promise((resolveReply) => replies.set(id, resolveReply));
+          return reply;
         },
         close() {
+          if (closed) return;
+          closed = true;
+          const error = new Error("Ouro Feel's probe service is closed.");
+          for (const waiter of hellos.splice(0)) waiter.reject(error);
+          for (const waiter of replies.values()) waiter.reject(error);
+          replies.clear();
+          queue.length = 0;
           for (const response of waiting) if (!response.writableEnded) response.writeHead(204).end();
-          hellos = [];
           server.closeAllConnections();
           server.close();
         },

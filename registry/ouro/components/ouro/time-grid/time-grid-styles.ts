@@ -73,6 +73,8 @@ const dayLength = 1440;
  * @claim "so its text never runs" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > draws an event at least half an hour tall, never past midnight, and spreads it where its neighbours end)
  */
 const minVisibleMinutes = 30;
+/** An event shorter than this is drawn at its true length, its title clipped: its text does not fit a line. */
+const shortMinutes = 20;
 
 /** An instant as a Date, or null when it is not one. */
 function toInstant(value: Date | string | number): Date | null {
@@ -173,6 +175,8 @@ interface DayPlacement<Key> {
   /** The minutes from midnight it is drawn from, and to. */
   top: number;
   bottom: number;
+  /** Where it truly ends, the height it is drawn to: a short event is drawn short, though its column takes `bottom`. */
+  end: number;
   /** Its column in its group of overlapping events, how many columns it spreads over, and how many the group has. */
   column: number;
   span: number;
@@ -204,18 +208,22 @@ function stacksOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>): Array<Arra
 
 /**
  * Which of a day's overlapping events show, in a day `widthRem` wide, and which fold into a chip.
- * A shown event keeps a step wide enough for a few characters of its title; a day that can't
- * give the first event its minimum beside the chip's strip folds the whole stack into one.
+ * A shown event keeps a step wide enough for a few characters of its title. A stack always keeps
+ * its first event, the earliest and then the longest, beside the chip's strip, even where that
+ * leaves it under its minimum; only a day that can't give it a step beside the strip, as in a
+ * phone's work week, folds the whole stack into one.
+ * @claim "A stack always keeps" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > keeps a stack's first event, the earliest and then the longest, in a day at the minimum, folding only the rest)
  */
 function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: number, strip = 2) {
   const minStep = 3;
-  const minWidth = 4.5;
+  const minWidth = 6.5;
   const folds: Array<{ shown: Array<DayPlacement<Key>>; folded: Array<DayPlacement<Key>> }> = [];
   for (const stack of stacksOf(placements)) {
     // A stack is one group of overlapping events, so its events share their column count.
     const columns = stack[0]!.columns;
     if (columns < 2 || widthRem >= minWidth + (columns - 1) * minStep) continue;
-    const visible = Math.floor((widthRem - strip - minWidth) / minStep) + 1;
+    const room = widthRem - strip;
+    const visible = room < minStep ? 0 : Math.max(1, Math.floor((room - minWidth) / minStep) + 1);
     folds.push({
       shown: stack.filter((placed) => placed.column < visible).map((placed) => ({ ...placed, columns: visible, span: Math.min(placed.span, visible - placed.column) })),
       folded: stack.filter((placed) => placed.column >= visible),
@@ -228,13 +236,17 @@ function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: nu
  * Lays out one day's timed events side by side where they overlap. Events that overlap one
  * another, directly or through others, share the day's width in columns: each takes the first
  * column free at its start, then spreads over the columns beside it that nothing it overlaps
- * uses. Events are drawn at least `minVisibleMinutes` tall, and overlap as drawn.
+ * uses. Events take at least `minVisibleMinutes` of the column, and overlap as they take it; one shorter than
+ * `shortMinutes` is drawn to its `end`, short.
  * @claim "Lays out one day's" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  * @claim "Events that overlap one" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  */
 function layoutDay<Key>(items: ReadonlyArray<{ key: Key; start: number; end: number }>): Array<DayPlacement<Key>> {
   const drawn = items
-    .map(({ key, start, end }) => ({ key, top: start, bottom: Math.min(dayLength, Math.max(end, start + minVisibleMinutes)) }))
+    .map(({ key, start, end }) => {
+      const bottom = Math.min(dayLength, Math.max(end, start + minVisibleMinutes));
+      return { key, top: start, bottom, end: end - start < shortMinutes ? Math.min(dayLength, Math.max(end, start + 1)) : bottom };
+    })
     .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
   const placed: Array<DayPlacement<Key>> = [];
   let group: Array<DayPlacement<Key>> = [];
@@ -361,18 +373,18 @@ function stepTo(pieces: ReadonlyArray<{ key: string; day: number; start: number 
 
 /**
  * An event: its text from the top, and a bar in its tone on its start edge (each status sets the
- * border widths, `statusClass`). Keyboard focus is a ring outside the event, with a gap, as on
+ * border widths, `statusClass`). Keyboard focus is a ring outside the event, with a gap, drawn at once, as on
  * Ouro's other controls; the selected event is a deeper fill of its own colour instead of an
  * outline, so focus on it still shows apart from selection. Under forced colours every event keeps a border.
- * @claim "Keyboard focus is a ring outside the event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws keyboard focus apart from selection: a ring outside the event, where selection is a deeper fill)
+ * @claim "Keyboard focus is a ring outside the event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws keyboard focus apart from selection, at once: a ring outside the event, where selection is a deeper fill)
  * @claim "each status sets the" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /busy: "border-0 border-s-3"/)
  * @claim "Under forced colours every event" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /forced-colors:border forced-colors:border-s-3/)
  */
 const eventClass =
   "m-0 box-border flex min-w-0 flex-col rounded-ouro-md border-solid px-1.5 py-0.5 " +
-  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline [overflow-wrap:anywhere] " +
+  "font-[inherit] text-start text-xs leading-4 text-foreground no-underline " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
+  "transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out) focus-visible:duration-0 " +
   "outline-ring outline-offset-2 focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-solid " +
   "aria-[current=true]:z-20 " +
   "aria-expanded:z-20 aria-expanded:outline-2 aria-expanded:outline-solid aria-expanded:outline-primary " +
@@ -446,12 +458,13 @@ const toneFillClass: Record<TimeGridTone, string> = {
 };
 
 /**
- * The page-coloured fill of every status but busy.
+ * The page-coloured fill of every status but busy. A hovered event takes `--ouro-time-grid-hover` and a pressed one
+ * `--ouro-time-grid-event-active-bg`, falling back to the accent colour.
  *
  * @claim "The page-coloured fill of" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /status === "busy" \? toneFillClass\[tone\] : plainFillClass/)
  */
 const plainFillClass =
-  "bg-background pointer-fine:hover:bg-(--ouro-time-grid-hover,var(--accent)) active:bg-accent aria-[current=true]:bg-[color-mix(in_oklab,var(--foreground)_14%,var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))]";
+  "bg-background pointer-fine:hover:bg-(--ouro-time-grid-hover,var(--accent)) active:bg-(--ouro-time-grid-event-active-bg,var(--accent)) pointer-fine:active:bg-(--ouro-time-grid-event-active-bg,var(--accent)) aria-[current=true]:bg-[color-mix(in_oklab,var(--foreground)_14%,var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))]";
 
 /**
  * An away event (out of office): the away colour, `--ouro-away`, over the page as a busy event's tone is, whatever
@@ -490,7 +503,7 @@ const backgroundBarClass = "group/bar rounded-[2px] border-0 bg-transparent p-0 
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > gives a week's thin bar a hit area at least 24px square to a mouse from its top corner, without growing the bar)
  * @claim "An event's hit area" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > gives a short event and an all-day one a hit area at least 24px tall, without drawing them taller)
  */
-const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-['']";
+const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 before:size-[max(100%,1.5rem)] before:content-[''] pointer-coarse:before:top-1/2 pointer-coarse:before:start-1/2 pointer-coarse:before:z-0 pointer-coarse:before:size-[max(100%,44px)] pointer-coarse:before:-translate-y-1/2 pointer-coarse:before:-translate-x-1/2 rtl:pointer-coarse:before:translate-x-1/2";
 
 /**
  * The slim bar a week draws for a background event: 4px, and 6px under a mouse or while its popover is open, with no motion.
@@ -549,4 +562,25 @@ type Edges = Pick<DOMRect, "top" | "bottom" | "left" | "right">;
 export function toastClearance(slot: Edges, toast: Edges, viewport: number): number {
   const over = toast.top > viewport / 2 && slot.bottom + 8 > toast.top && slot.top < toast.bottom && toast.left < slot.right && toast.right > slot.left;
   return over ? viewport - toast.top + 8 : 0;
+}
+
+// Where each grid last opened, by its scroll viewport: the hours' place under the viewport's top, so scrollTimeGrid moves it
+// with the scroll, and the browser's own scroll anchoring (a header row that grows a pixel or two above the hours) leaves it be.
+export const openedAt = new WeakMap<HTMLElement, { key: string; place: number }>();
+export const placeOf = (viewport: HTMLElement) =>
+  viewport.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+
+/**
+ * Scrolls a grid's viewport to `top` for the page's own layout (a band above the grid came, went or changed height), not
+ * the reader: the grid still opens again at an earlier event that arrives later. `from` is where the scroll was before
+ * the page's change, when the browser has already clamped it. A grid that has not opened yet is left alone.
+ * @group Data
+ * @example
+ * scrollTimeGrid(viewport, viewport.scrollTop + bandHeight);
+ */
+export function scrollTimeGrid(viewport: HTMLElement, top: number, from = viewport.scrollTop): void {
+  const opened = openedAt.get(viewport);
+  if (!opened) return;
+  viewport.scrollTop = top;
+  opened.place -= viewport.scrollTop - from;
 }

@@ -13,6 +13,7 @@ import { armNames, isArm, type Arm } from "./prompt.mts";
 import { isScreen, type Screen } from "./screens.mts";
 import { bin, describeFinding, lintFindings, newFindings, run, typeFindings, type Finding, type StaticResult } from "./static.mts";
 import { agentConfigDir, changedScreenFiles, readArmRecord, restoreConfig } from "./workspace.mts";
+import { launchBrowser } from "../chromium-launch.mjs";
 
 //   node scripts/agent-usability/score.mts <arm> <screen> <app-dir> [--arm-record <arm.json>] [--out <dir>]
 //
@@ -356,7 +357,7 @@ export async function score({ arm, screen, dir: given, out: outGiven, record: re
     if (build.pass) {
       const { server, url } = await serve(dist);
       try {
-        const browser = await chromium.launch();
+        const browser = await launchBrowser(chromium);
         chromiumVersion = browser.version();
         expect.configure({ timeout: 5000 });
         try {

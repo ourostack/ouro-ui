@@ -1,6 +1,9 @@
 "use client";
 
+import { boundedCache } from "@/registry/ouro/lib/ouro/bounded-cache";
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -22,10 +25,10 @@ import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-a
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { observeSize } from "@/registry/ouro/lib/ouro/size-observer";
 import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { renamedTones } from "@/registry/ouro/lib/ouro/tones";
-import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { addDays } from "@/registry/ouro/components/ouro/calendar/calendar-styles";
 import { inBrowser, onServer, subscribeNever } from "@/registry/ouro/components/ouro/local-date/local-date-styles";
@@ -73,6 +76,8 @@ import {
   type TimeGridStatus,
   type TimeGridTone,
   type TimeGridView,
+  openedAt,
+  placeOf,
   toastClearance,
 } from "@/registry/ouro/components/ouro/time-grid/time-grid-styles";
 
@@ -93,6 +98,13 @@ export interface TimeGridMark {
  */
 const markColor: Record<TimeGridTone | "away", string> = { away: "var(--ouro-away)", primary: "var(--primary)", secondary: "var(--muted-foreground)", success: "var(--success)", warning: "var(--warning)", destructive: "var(--destructive)" };
 const markTones = [...tones, "away"] as const;
+
+/** The last measure of a grid of this many days: a grid drawn again starts from it, so a window of the same size draws once, measured, not once unmeasured and again after. */
+// Events past the first screen that still draw with it: more than this draws a task later.
+const pastScreenLimit = 8;
+type GridMeasure = { dayWidth: number; hourPx: number; dayRem: number; chipRem: number };
+const defaultMeasure: GridMeasure = { dayWidth: 0, hourPx: 48, dayRem: 16, chipRem: 2 };
+const lastMeasure = new Map<number, GridMeasure>();
 const markStyle = (tone: TimeGridTone | "away"): CSSProperties => ({ backgroundColor: `color-mix(in oklab, ${markColor[tone]} calc(var(--ouro-time-grid-tint) / 2), transparent)` });
 
 /** One event on a {@link TimeGrid}. */
@@ -221,11 +233,18 @@ export interface TimeGridOwnProps {
   /**
    * The working day, in hours from midnight (`{ start: 8.5, end: 17 }`). The hours outside it,
    * and weekend days, are shaded, and the grid opens half an hour before the earlier of its
-   * start and the first event shown. The now line shows when it falls in that window.
+   * start and the first event shown. A grid that shows today and would open with its now line below the first
+   * screen opens with that line in view instead.
    * @default { start: 8, end: 17 }
    * @claim "start: 8, end: 17" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /const defaultWorkingHours = \{ start: 8, end: 17 \}/)
    */
   workingHours?: { start: number; end: number } | undefined;
+  /**
+   * Open a grid that shows today an hour above its now line, whatever the working day and the events are, so the
+   * reader meets the present, not the small hours. Days that don't include today open as without it.
+   * @default false
+   */
+  opensAtNow?: boolean | undefined;
   /**
    * The shortest an hour is drawn, in rem: `3`, or `3.5` on a touch screen, unless you give one. A taller hour gives a
    * short event lines for a longer title, as a week of narrow days needs (Teams' Week draws `5`). The hours still grow
@@ -371,8 +390,8 @@ const defaultStatusLabels: Record<TimeGridStatus, string> = { busy: "", tentativ
 /** `value` when it is one of `list`, else `fallback`. */
 const oneOf = <Name extends string>(list: readonly Name[], value: string | undefined, fallback: Name): Name => ((list as readonly (string | undefined)[]).includes(value) ? (value as Name) : fallback);
 const defaultWorkingHours = { start: 8, end: 17 };
-const overlapMinWidth = "4.5rem";
-// The strip includes the chip and a half-spacing gap on each side.
+const overlapMinWidth = "6.5rem";
+// The strip includes the chip and, at the day's end, an event block's inset; the shown events' own inset keeps them clear of its start.
 const chipWidth = "var(--ouro-time-grid-chip)";
 
 const clock = minuteClock();
@@ -391,17 +410,17 @@ const mutedLineClass = `${lineClass} ${mutedClass}`;
 // What a line or a title leaves undrawn is left out on purpose, never cut: Ouro check's clipped-text rule lets it be.
 const leftOut = { "data-ouro-allow": "clipped-text", "data-ouro-allow-why": "a line that doesn't fit whole is left out, never cut; the event's name says it all" };
 // An event's lines are its own, not a paragraph's: lone-word would read the lines it leaves out, and a word too wide for it.
-const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than the event breaks where it must.";
+const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than a narrow event truncates with an ellipsis instead of breaking mid-word.";
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
 // mid-word ("11:00 AM –…"); the full range stays in the text.
 function startAndRest(range: string) {
   const split = /\s[–-]\s/.exec(range);
-  // Each piece is its own element, so one that wraps out of its line is an element wholly out of view.
+  // The start is the line's first item and the end an element of its own, so an end that wraps out of the line is wholly out of view.
   if (!split) return <span>{range}</span>;
   return (
     <>
-      <span>{range.slice(0, split.index)}</span>
+      {range.slice(0, split.index)}
       <span data-slot="time-grid-event-time-end" className="ms-1">{range.slice(split.index)}</span>
     </>
   );
@@ -438,16 +457,23 @@ interface Piece {
 const utcDate = (day: string) => new Date(`${day}T00:00:00Z`);
 // Node's ICU spaces a range with thin (U+2009) and narrow (U+202F) spaces where browsers put plain ones.
 const plainSpaces = (text: string) => text.replace(/[\u2009\u202f]/g, " ");
+const timeRange = boundedCache<string>(5000);
+const timeInstant = boundedCache<string>(5000);
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 /** Hour and half-hour hairlines, drawn as borders. */
-const hourLines = Array.from({ length: 48 }, (_, index) => ({ at: index * 30, half: index % 2 === 1 }));
-const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-border";
-const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-[color-mix(in_oklab,var(--border)_50%,transparent)]";
+// One node per hour: its own line at the top, its half-hour line the ::after (an hour's border is 1px, so the half line sits 1px short of half).
+const hourLines = Array.from({ length: 24 }, (_, index) => index * 60);
+const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-border after:absolute after:inset-x-0 after:top-[calc(var(--ouro-time-grid-hour)/2-1px)] after:border-0 after:border-t after:border-solid after:border-[color-mix(in_oklab,var(--border)_50%,transparent)] after:content-['']";
 
 /** A length in minutes as a share of the grid's hour height. */
-const minutesTall = (minutes: number) => `calc(var(--ouro-time-grid-hour) * ${minutes / 60})`;
+// Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
+const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
-const eventHeight = (minutes: number) => `max(calc(${minutesTall(minutes)} * 0.5), calc(${minutesTall(minutes)} - var(--spacing, 0.25rem) * 0.5))`;
+// The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
+const eventHeight = (top: number, bottom: number) => {
+  const tall = `(${minutesTall(bottom)} - ${minutesTall(top)})`;
+  return `max(calc(${tall} * 0.5), calc(${tall} - var(--spacing, 0.25rem) * 0.5))`;
+};
 
 /**
  * A day, work week or week of hours, with events placed by their times: the calendar grid of
@@ -493,6 +519,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     locale = "en-US",
     now: nowProp,
     workingHours: workingHoursProp,
+    opensAtNow = false,
     hourHeight,
     selectedId,
     onEventSelect,
@@ -537,10 +564,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   const days = useMemo(() => (isIsoDate(date) ? viewDays(date, view, locale) : []), [date, view, locale]);
   const weekend = weekendDays(locale);
-  const markOf = (day: string) => {
-    const mark = markedDays && Object.hasOwn(markedDays, day) ? markedDays[day] : undefined;
-    return mark?.label ? { label: mark.label, style: markStyle(oneOf(markTones, mark.tone, "primary")) } : null;
-  };
+  const markOf = useCallback(
+    (day: string) => {
+      const mark = markedDays && Object.hasOwn(markedDays, day) ? markedDays[day] : undefined;
+      return mark?.label ? { label: mark.label, style: markStyle(oneOf(markTones, mark.tone, "primary")) } : null;
+    },
+    [markedDays],
+  );
   const formats = useMemo(
     () => ({
       clock: zonedClock(zone),
@@ -557,14 +587,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const nowAt = nowTime > 0 ? formats.clock.at(nowTime) : null;
   const todayIndex = nowAt ? days.indexOf(nowAt.day) : -1;
 
-  const words = { ...defaultStatusLabels, ...statusLabels };
+  const words = useMemo(() => ({ ...defaultStatusLabels, ...statusLabels }), [statusLabels]);
   // Two times of day. Across midnight Intl would add both dates, so the times are joined instead. Node's ICU spaces a
   // range with thin and narrow spaces where browsers put plain ones, so a server's range would not hydrate: it is
   // written with plain spaces everywhere (plainSpaces).
-  const rangeText = (format: Intl.DateTimeFormat, start: Date, end: Date) =>
-    formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
-      ? plainSpaces(format.formatRange(start, end))
-      : `${format.format(start)} – ${format.format(end)}`;
+  const rangeFormat = useMemo(() => JSON.stringify(formats.time.resolvedOptions()), [formats.time]);
+  const formatTime = (at: Date) => timeInstant(`${rangeFormat}|${at.getTime()}`, () => formats.time.format(at));
+  const rangeText = (start: Date, end: Date) => {
+    return timeRange(`${rangeFormat}|${start.getTime()}|${end.getTime()}`, () =>
+      formats.clock.at(start.getTime()).day === formats.clock.at(end.getTime()).day
+        ? plainSpaces(formats.time.formatRange(start, end))
+        : `${formatTime(start)} – ${formatTime(end)}`,
+    );
+  };
   // The events cut into what each shown day draws, in the order the arrow keys take them. Laid out once per change
   // to the events, the days or their formats, not on every render (an arrow key, a clock tick, a measure).
   const { pieces, problems, allDay, timed, behind, hasBackground } = useMemo(() => {
@@ -719,13 +754,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     );
     return { stacks, stackOf: new Map(stacks.flat().flatMap((stack) => stack.map((placed) => [placed.key, stack] as const))) };
   }, [behind, labelBackground, laneWidth]);
-  // The width of one day and of a rem, which decide how many overlapping events a day can show: the
-  // server HTML and the first render draw them all, in steps, until a measure.
-  const [dayWidth, setDayWidth] = useState(0);
-  // The hour as drawn, in px at a 16px rem, as the events' lines and padding are: the lines an event holds follow it.
-  const [hourPx, setHourPx] = useState(48);
-  const [dayRem, setDayRem] = useState(16);
-  const [chipRem, setChipRem] = useState(2);
+  // The width of one day, hour height, and rem sizes that decide folding and line fit: server HTML
+  // and hydration always start unmeasured (`hydrated === false`) so markup matches, while a client
+  // mount starts from the last measure of a grid with the same number of days.
+  const [measure, setMeasure] = useState<GridMeasure>(() => (hydrated ? lastMeasure.get(days.length) : undefined) ?? defaultMeasure);
+  const { dayWidth, hourPx, dayRem, chipRem } = measure;
+  const remember = (part: Partial<GridMeasure>) => {
+    const next = { ...(lastMeasure.get(days.length) ?? defaultMeasure), ...part };
+    lastMeasure.set(days.length, next);
+    setMeasure((prev) =>
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: returning prev when all four measured numbers are unchanged only skips a redundant re-render with identical layout values.
+      prev.dayWidth === next.dayWidth && prev.hourPx === next.hourPx && prev.dayRem === next.dayRem && prev.chipRem === next.chipRem ? prev : next,
+    );
+  };
   const { shown, folds, reserved, stackOf } = useMemo(() => {
     const folds = timed.map((placements) => (dayWidth > 0 ? foldsOf(placements, dayWidth / dayRem, chipRem) : []));
     const folded = new Set(folds.flat().flatMap((fold) => fold.folded.map((placed) => placed.key)));
@@ -752,38 +793,93 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   };
 
   // Open half an hour before the earlier of the working day's start and the first event of the days shown,
-  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor: its line
-  // shows wherever it falls in the window, and a reader who wants it scrolls to it. Once for each set of
-  // days, and again when the earliest event changes (events fetched after mount), unless the reader has scrolled.
+  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor, with `opensAtNow`
+  // off: its line shows wherever it falls in the window, unless that is below the first screen, and then the grid
+  // opens with it in view. Once for each set of days, and again when the earliest event changes (events fetched
+  // after mount), unless the reader has scrolled.
   // An event on any day shown that runs across that line opens whole: the grid opens at its start.
   const scrollKey = `${days[0]}:${days.length}`;
   // Where the first event of the days shown starts, in minutes, or the end of the day with none.
   const firstEvent = Math.min(dayLength, ...timed.flatMap((day) => day.map((placed) => placed.top)));
-  // Where the grid last opened, so today's events arriving after it opened (fetched after mount)
-  // move it once more, unless the reader has scrolled since.
-  const opened = useRef<{ key: string; top: number } | null>(null);
+  // Events past the first screen draw a task after it, so no one batch of DOM work holds the whole week: the window's height bounds
+  // what the first screen holds, at the hour as last drawn, and what it holds draws at once, so none shows late.
+  const [restDrawn, setRestDrawn] = useState(false);
+  useEffect(
+    () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const frame = requestAnimationFrame(() => (timer = setTimeout(() => setRestDrawn(true), 0)));
+      return () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(timer);
+      };
+    },
+    // Stryker disable next-line ArrayDeclaration: a constant dependency list still runs this effect once on mount.
+    [],
+  );
+  const openLine = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
+  // Stryker disable next-line ArithmeticOperator: viewport height / px-per-hour * 60 converts CSS pixels to minutes on screen; tested via first-screen batching tests.
+  const screenTo = openLine + ((globalThis.visualViewport?.height ?? 2000) / ((hourPx * dayRem) / 16)) * 60;
+  // Stryker disable next-line EqualityOperator: an event whose edge meets the first-screen cutoff to the minute shows none of itself on the first screen either way.
+  const onScreen = (placed: { top: number; bottom: number }) => placed.bottom > openLine && placed.top < screenTo;
+  // A handful past the screen is no batch worth splitting, and drawing them a task late would add them after the first frame.
+  const pastScreen = timed.reduce((count, day) => count + day.filter((placed) => !onScreen(placed)).length, 0);
+  const onFirstScreen = (placed: { top: number; bottom: number }) => !hydrated || restDrawn || pastScreen <= pastScreenLimit || onScreen(placed);
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
     const open = () => {
+      // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
+      const opened = openedAt.get(viewport);
       // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
-      if (opened.current?.key === scrollKey && Math.abs(viewport.scrollTop - opened.current.top) > 1) return;
-      const line = Math.min(workingHours.start * 60, firstEvent) - 30;
+      if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
+      let line = openLine;
+      // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
+      const shown = (viewport.clientHeight / Math.max(1, body.offsetHeight)) * dayLength;
+      if (nowAt && todayIndex >= 0 && shown > 0 && nowAt.minutes > line + shown - 30) line = nowAt.minutes - shown * 0.6;
       // The line sits half an hour above every timed event, so no event is cut in half under the header.
       const top = (between(0, line, dayLength) / dayLength) * body.offsetHeight;
       // Opens a little above the line, so it sits clear of the header's own hairline instead of drawing a double edge against it. The browser clamps a negative scrollTop to the top.
       viewport.scrollTop = top - 8;
-      opened.current = { key: scrollKey, top: viewport.scrollTop };
+      openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
-    const observer = new ResizeObserver(() => {
-      // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
-      observer.disconnect();
+    // Seen when it is not under an inert ancestor and has a height to place the line in (a viewport with none still opens, at the working day's opening).
+    const visible = () => !viewport.closest("[inert]") && body.offsetHeight > 0;
+    // Opened here, in the commit, so the first frame drawn is the opened one: an observer's report can come after a frame has
+    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer, from a microtask so a
+    // parent's layout effects (a header that folds and resizes the grid) have settled when the viewport is read.
+    let cancelled = false;
+    if (visible()) {
+      queueMicrotask(() => {
+        if (!cancelled) open();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    // Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens the first time it is seen, as
+    // that ancestor stops being inert (in the same task, before its first frame) or as it gets its size, so it never scrolls
+    // where nobody can.
+    const watchers: { disconnect(): void }[] = [];
+    const seen = () => {
+      if (!visible()) return;
+      for (const watcher of watchers) watcher.disconnect();
       open();
-    });
-    observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    };
+    const resized = new ResizeObserver(seen);
+    resized.observe(body);
+    watchers.push(resized);
+    const ahead = viewport.closest<HTMLElement>("[inert]");
+    if (ahead) {
+      const changed = new MutationObserver(seen);
+      changed.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
+      watchers.push(changed);
+    }
+    // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
+    return () => {
+      // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
+      for (const watcher of watchers) watcher.disconnect();
+    };
     // Only the days shown and the earliest event move the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey, firstEvent]);
@@ -794,10 +890,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     if (!hasLane) return;
     const lane = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-background]")!;
     const measure = () => setLaneWidth(lane.getBoundingClientRect().width);
-    const observer = new ResizeObserver(measure);
-    observer.observe(lane);
-    // Stryker disable next-line ArrowFunction: once the lane is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize(lane, measure);
   }, [hasLane]);
 
   const dayKey = days.join();
@@ -806,20 +899,20 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const day = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-day]");
     if (!day) return;
     const measure = () => {
-      setDayWidth(day.getBoundingClientRect().width);
-      setDayRem(parseFloat(getComputedStyle(document.documentElement).fontSize));
-      setChipRem(parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip")));
+      const width = day.getBoundingClientRect().width;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const chip = parseFloat(getComputedStyle(day).getPropertyValue("--ouro-time-grid-chip"));
+      // Hidden, the custom property reads empty and the measure is not a number: neither drawn from nor remembered.
+      if (![width, rem, chip].every(Number.isFinite)) return;
+      remember({ dayWidth: width, dayRem: rem, chipRem: chip });
     };
     // Measured here, not only in the observer's callback, but only when a day has events that
-    // might fold: the observer's first notification runs after the layout effect's commit paints,
-    // which would draw every event unfolded for a frame before the fold replaced them. Measuring
-    // now decides the fold before that paint. A grid with no events has nothing to fold, so it
-    // keeps forcing no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(day);
-    // Stryker disable next-line ArrowFunction: once the day is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    // might fold and the grid is visible (not mounted ahead under [inert]): the observer's first
+    // notification runs after the layout effect's commit paints, which would draw every event
+    // unfolded for a frame before the fold replaced them. Measuring now decides the fold before
+    // that paint. A grid with no events or hidden under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !day.closest("[inert]")) measure();
+    return observeSize(day, measure);
     // The day column is replaced when the dates change, so the observer follows it; a change to the
     // events alone still measures, once the ResizeObserver's own notification lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -833,28 +926,31 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const viewport = root.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const head = root.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     const body = root.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
+    // The text size and the shortest hour change with the page's density, classes and inline settings, not with the grid's size, so they are read again only when one of those does.
+    let sizes: { key: string; rem: number; minHour: number } | undefined;
+    const readSizes = () => {
+      const html = document.documentElement;
+      const key = `${html.className}|${html.getAttribute("data-density")}|${html.style.fontSize}|${root.style.getPropertyValue("--ouro-time-grid-min-hour")}`;
+      if (sizes?.key !== key) sizes = { key, rem: parseFloat(getComputedStyle(html).fontSize), minHour: parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) };
+      return sizes;
+    };
     const fill = () => {
       const headHeight = head.offsetHeight;
       const fillHeight = (viewport.clientHeight - headHeight) / 24;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const minimum = parseFloat(getComputedStyle(root).getPropertyValue("--ouro-time-grid-min-hour")) * rem;
+      const { rem, minHour } = readSizes();
+      const minimum = minHour * rem;
       const hour = Math.round(Math.max(minimum, fillHeight) * 24) / 24;
       // The app's day summaries make the header as tall as they are, which only a measure knows; events scrolled into view stop below it.
       if (summaries) root.style.setProperty("--ouro-time-grid-head", `${headHeight}px`);
       root.style.setProperty("--ouro-time-grid-fill", `${fillHeight}px`);
-      setHourPx((hour * 16) / rem);
+      const nextHourPx = (hour * 16) / rem;
+      if (Number.isFinite(nextHourPx)) remember({ hourPx: nextHourPx });
     };
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
-    // A grid with no events forces no layout while it mounts.
-    if (timed.some((placements) => placements.length > 0)) fill();
-    const observer = new ResizeObserver(fill);
-    // Stryker disable next-line CallExpression: a change that resizes the room in a test resizes the header's sticky box with it, which measures again.
-    observer.observe(viewport);
-    observer.observe(head);
+    // A grid with no events or mounted ahead under [inert] forces no layout while it mounts.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) fill();
     // The hour drawn changes with the fill, a touch screen's pointer and hourHeight.
-    observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize([viewport, head, body], fill);
     // The events only decide whether the first measure runs before the first paint; the observer keeps it after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaries]);
@@ -1002,15 +1098,84 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
   const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
-  const nowText = formats.time
-    .formatToParts(nowTime)
-    .filter((part) => part.type !== "dayPeriod")
-    .map((part) => part.value)
-    .join("")
-    .trim();
-  const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 20);
+  const nowMinutes = nowAt?.minutes;
+  const nowText = useMemo(
+    () =>
+      formats.time
+        .formatToParts(nowTime)
+        .filter((part) => part.type !== "dayPeriod")
+        .map((part) => part.value)
+        .join("")
+        .trim(),
+    [formats.time, nowTime],
+  );
+  // Labels are one line (1rem) tall, so two overlap when their centres are under 1rem apart: 60 / (rem per hour) minutes, 20 at the default 3rem hour.
+  const hourRem = hourHeight ?? 0;
+  const nowOverlap = 60 / (hourRem > 0 ? hourRem : 3);
+  const hourLabelNodes = useMemo(
+    () =>
+      Array.from({ length: 23 }, (_, index) => index + 1)
+        .filter((hour) => todayIndex < 0 || Math.abs(hour * 60 - nowMinutes!) > nowOverlap)
+        .map((hour) => (
+          <span key={hour} dir="ltr" data-slot="time-grid-hour-label" className={`absolute right-2 rtl:right-auto rtl:left-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums [unicode-bidi:isolate] ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
+            {formats.hour.format(Date.UTC(2026, 0, 1, hour))}
+          </span>
+        )),
+    [nowMinutes, todayIndex, nowOverlap, formats.hour],
+  );
+  const pieceByKey = useMemo(() => new Map(pieces.map((piece) => [piece.key, piece])), [pieces]);
+  const dayHeaderNodes = useMemo(
+    () => days.map((day, index) => (
+            <div
+              key={day}
+              aria-hidden="true"
+              data-slot="time-grid-day-header"
+              data-today={index === todayIndex ? "" : undefined}
+              data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
+              data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
+              className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
+              style={markOf(day)?.style}
+            >
+              <span data-slot="time-grid-day-header-inner" className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
+              <span data-slot="time-grid-day-number" className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
+                {
+                  // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
+                  formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
+                }
+              </span>
+              <span data-slot="time-grid-weekday" className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
+              </span>
+              {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
+            </div>
+          )),
+    [days, todayIndex, coveredCursor?.day, markOf, formats.dayNumber, formats.weekdayShort],
+  );
+  const daySummaryNodes = useMemo(
+    () => renderDaySummary ? (
+            <>
+              <div aria-hidden="true" />
+              {days.map((day) => (
+                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-slot="time-grid-day-summary" data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
+                  {renderDaySummary(day)}
+                </div>
+              ))}
+            </>
+          ) : null,
+    [renderDaySummary, days, markOf, formats.fullDay],
+  );
 
-  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number }) => {
+  const eventPress = useRef<{ onEventSelect: typeof onEventSelect; tabStop: typeof tabStop }>(null!);
+  useLayoutEffect(() => {
+    eventPress.current = { onEventSelect, tabStop };
+  });
+  const pressEvent = useCallback((piece: Piece, element: HTMLElement) => {
+    if (piece.key !== eventPress.current.tabStop) setActive(piece.key);
+    eventPress.current.onEventSelect?.(piece.event, { element, background: piece.background });
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only a ref and a state setter, so a changing identity has no effect
+  []);
+
+  const buildEventSpec = (piece: Piece, placed?: { top: number; bottom: number; end: number }): EventRenderSpec => {
     const { event, status, background } = piece;
     const bar = background && !labelBackground;
     const tone = oneOf(tones, event.tone, "primary");
@@ -1018,19 +1183,21 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const start = placed ? toInstant(event.start)! : null;
     const end = placed ? toInstant(event.end!)! : null;
     // The time as the event shows it, for its name: one line shows only the start, so the end follows it there.
-    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(formats.time, start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
+    const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(start, end!) : `${formatTime(start)} – ${formatTime(end!)}`;
+    // Drawn shorter than a line, a piece sets its one line smaller to fit, as a calendar does, so the title shows whole.
+    const small = !!placed && placed.end < placed.bottom;
     const content =
       !placed || lines === 1 ? (
         // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
         // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
-        <span className="flex h-4 flex-wrap content-start overflow-hidden" {...leftOut}>
-          <span dir="auto" className="min-w-0 font-medium">
+        <span data-slot="time-grid-event-line" className={small ? "flex h-2.5 flex-wrap content-start overflow-hidden text-[10px] leading-none" : "flex h-4 flex-wrap content-start overflow-hidden"} {...leftOut}>
+          <span dir="auto" data-slot="time-grid-event-title" className="min-w-0 max-w-full overflow-hidden font-medium @max-[5.25rem]/text:text-ellipsis">
             {event.title}
           </span>
           {start ? (
             <>
               {" "}
-              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} ms-1 whitespace-nowrap [unicode-bidi:isolate]`}>{formats.time.format(start)}</span>
+              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} ms-1 whitespace-nowrap [unicode-bidi:isolate]`}>{formatTime(start)}</span>
             </>
           ) : null}
         </span>
@@ -1038,35 +1205,26 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // A space between the lines, which a column doesn't draw, keeps them separate words in the
         // event's visible text, as its name says them (WCAG 2.5.3, Label in Name). The title is balanced, so one over two
         // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
-        // holds: a line past them isn't drawn, and none ends in "…".
+        // holds: a line past them isn't drawn, and none ends in "…" unless one word is wider than a narrow card.
         <>
-          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
+          <span data-slot="time-grid-event-title" className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
             {event.title}
           </span>{" "}
           <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`} {...leftOut}>
-            {startAndRest(rangeText(formats.time, start!, end!))}
+            {startAndRest(shownTime!)}
           </span>
           {lines >= 3 && event.description ? (
             <>
               {" "}
-              <span dir="auto" className={mutedLineClass} {...leftOut}>
+              <span dir="auto" data-slot="time-grid-event-description" className={mutedLineClass} {...leftOut}>
                 <span>{event.description}</span>
               </span>
             </>
           ) : null}
         </>
       );
-    const shared = {
-      "data-ouro-event-key": piece.key,
-      "data-status": status,
-      "data-tone": tone,
-      "data-background": background ? "" : undefined,
-      tabIndex: piece.key === tabStop ? 0 : -1,
-      "aria-label": spoken(piece, shownTime, !bar && lines >= 3, background ? backgroundLabel : null, words[status]),
-      "aria-current": event.id === selectedId ? ("true" as const) : undefined,
-      "aria-expanded": event.id === expandedId ? true : undefined,
-      "aria-haspopup": event.id === expandedId ? ("dialog" as const) : undefined,
-      className: cn(
+    const ariaLabel = spoken(piece, shownTime, !bar && lines >= 3, background ? backgroundLabel : null, words[status]);
+    const className = cn(
         eventClass,
         eventHitClass,
         bar ? backgroundBarClass : [status === "away" ? awayBarClass : toneBarClass[tone], background ? backgroundFillClass : status === "away" ? awayFillClass : status === "busy" ? toneFillClass[tone] : plainFillClass, statusClass[status]],
@@ -1074,59 +1232,36 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         placed && !bar && (status === "free" || status === "unanswered") && timedBorderClass,
         // Under the person's own events, so a background event's touch target never covers them.
         background && "z-[9]",
-      ),
-      onClick: (click: MouseEvent<HTMLElement>) => {
-        setActive(piece.key);
-        onEventSelect?.(event, { element: click.currentTarget, background });
-      },
-    };
+      );
     const body = (
       <>
-        <TouchTarget />
         {bar ? (
-          <span aria-hidden="true" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
+          <span aria-hidden="true" data-slot="time-grid-event-bar" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
-          // it is drawn short or a free or unanswered event's border, so the lines reach 4px into its foot: a line the
-          // count promised still shows, at most its foot's leading clipped, rather than stepping out.
-          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible">{content}</span>
+          // it is drawn short or a free or unanswered event's border. The box is exactly the lines the count promised, so
+          // a line it leaves out starts where the box ends and no line is ever cut through. A piece shorter than a line
+          // takes the text up so its line is centred on the piece, not hanging from its top.
+          <span data-slot="time-grid-event-body" className="@container/text flex h-[calc(var(--ouro-lines)*1rem)] min-w-0 flex-none flex-col overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ "--ouro-lines": lines, marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` } as CSSProperties}>{content}</span>
         )}
       </>
     );
-    const control =
-      event.href === undefined ? (
-        <button type="button" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
-          {body}
-        </button>
-      ) : (
-        <RouterLink href={event.href} data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
-          {body}
-        </RouterLink>
-      );
-    // A bar names itself to a mouse and to keyboard focus; screen readers hear its name.
-    return bar ? (
-      <Tooltip
-        content={
+    const tooltipContent = bar ? (
           <>
-            <span className="block tabular-nums">
-              <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(formats.time, start!, end!)}</span>
+            <span data-slot="time-grid-event-tip-time" className="block tabular-nums">
+              <span dir="ltr" data-slot="time-grid-event-time-tip" className="[unicode-bidi:isolate]">{rangeText(start!, end!)}</span>
             </span>
-            <span dir="auto" className="block font-medium">
+            <span dir="auto" data-slot="time-grid-event-tip-title" className="block font-medium">
               {event.title}
             </span>
           </>
-        }
-      >
-        {control}
-      </Tooltip>
-    ) : (
-      control
-    );
+    ) : null;
+    return { piece, tone, bar, ariaLabel, className, body, tooltipContent };
   };
 
   // One day's events, each in its place among those it overlaps.
-  const placedItems = (placements: ReadonlyArray<DayPlacement<string>>, clearOfLane?: ReadonlySet<string>, stepped = true) =>
+  const buildPlacedSpecs = (placements: ReadonlyArray<DayPlacement<string>>, clearOfLane?: ReadonlySet<string>, stepped = true): PlacedEventSpec[] =>
     placements.map((placed) => {
       const share = 100 / placed.columns;
       // Beside a chip that folds the events it has no room for, the day is that much narrower.
@@ -1147,43 +1282,56 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
-      const height = eventHeight(placed.bottom - placed.top);
-      return (
-        <li
-          key={placed.key}
-          className="pointer-events-auto absolute"
-          data-ouro-allow="near-miss lone-word"
-          data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch. ${ownLines}`}
-          style={{
+      const height = eventHeight(placed.top, placed.end);
+      const allow = placed.columns > 1 ? "near-miss lone-word overlap" : "near-miss lone-word";
+      const why = `An event sits where its time puts it, so events that start and end together touch${placed.columns > 1 ? ", and in a day too narrow to split, events that overlap in time step over one another" : ""}. ${ownLines}`;
+      return {
+        placed,
+        spec: buildEventSpec(pieceByKey.get(placed.key)!, placed),
+        liStyle: {
             top: minutesTall(placed.top),
             height,
             ...{ "--ouro-time-grid-piece-height": height },
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
-          }}
-        >
-          {renderEvent(pieces.find((piece) => piece.key === placed.key)!, placed)}
-        </li>
-      );
+        } as CSSProperties,
+        allow,
+        why,
+      };
     });
+
+  // A selection or Tab stop change redraws only the chips it touches: each event's layout and body are made once per change to the events, not per press.
+  const { allDaySpecs, timedSpecs, behindSpecs } = useMemo(
+    () => ({
+      allDaySpecs: new Map(allDay.map((span) => [span.key, buildEventSpec(pieceByKey.get(span.key)!)] as const)),
+      timedSpecs: shown.map((placements, index) => buildPlacedSpecs(placements, clearOfLane[index])),
+      behindSpecs: behind.map((placements) => buildPlacedSpecs(placements.filter((placed) => !stackOf.has(placed.key)), undefined, false)),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allDay, shown, behind, stackOf, clearOfLane, reserved, pieceByKey, hourPx, labelBackground, rangeFormat, formats, backgroundLabel, words],
+  );
+  const eventControl = (spec: EventRenderSpec, liStyle?: PlacedEventSpec) => (
+    <TimeGridEventControl key={spec.piece.key} spec={spec} placed={liStyle} selected={spec.piece.event.id === selectedId} isTabStop={spec.piece.key === tabStop} expanded={spec.piece.event.id === expandedId} onPress={pressEvent} />
+  );
 
   // The time from the earliest start to the latest end of some events.
   const membersRange = (members: ReadonlyArray<{ event: TimeGridEvent }>) =>
-    rangeText(formats.time, new Date(Math.min(...members.map((piece) => toInstant(piece.event.start)!.getTime()))), new Date(Math.max(...members.map((piece) => toInstant(piece.event.end!)!.getTime()))));
+    rangeText(new Date(Math.min(...members.map((piece) => toInstant(piece.event.start)!.getTime()))), new Date(Math.max(...members.map((piece) => toInstant(piece.event.end!)!.getTime()))));
 
   // A stack of a day's background events drawn as one: their count and their time, which opens
   // their list, each item choosing its event as a press on it would.
   const stackItem = (stack: ReadonlyArray<DayPlacement<string>>, background = true, clearOfLane = false) => {
-    const members = stack.map((placed) => pieces.find((piece) => piece.key === placed.key)!);
+    const members = stack.map((placed) => pieceByKey.get(placed.key)!);
     const key = stack[0]!.key;
     const top = Math.min(...stack.map((placed) => placed.top));
     const bottom = Math.max(...stack.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
         key={key}
+        data-slot="time-grid-stack-item"
         className="pointer-events-auto absolute end-0 start-0"
         data-ouro-allow="lone-word"
         data-ouro-allow-why={ownLines}
@@ -1194,6 +1342,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           trigger={
             <button
               type="button"
+              data-slot="time-grid-stack"
               data-ouro-control="time-grid"
               data-ouro-part="stack"
               data-ouro-event-key={key}
@@ -1206,9 +1355,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               onFocus={() => setActive(key)}
               className={cn(eventClass, eventHitClass, toneBarClass.secondary, backgroundFillClass, statusClass.busy, timedClass, "z-[9]")}
             >
-              <TouchTarget />
-              <span className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
-                <span className={`${lineClass} font-medium`} {...leftOut}>
+              <span data-slot="time-grid-stack-body" className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
+                <span data-slot="time-grid-stack-title" className={`${lineClass} font-medium`} {...leftOut}>
                   <span>{stackLabel(stack.length)}</span>
                 </span>{" "}
                 <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`} {...leftOut}>{startAndRest(membersRange(members))}</span>
@@ -1219,7 +1367,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {members.map((piece) => (
             <MenuItem key={piece.key} href={piece.event.href} onClick={() => onEventSelect?.(piece.event, { element: element(), background })}>
               <span dir="auto">{piece.event.title}</span>
-              <span className={mutedClass}> {rangeText(formats.time, toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
+              <span data-slot="time-grid-menu-time" className={mutedClass}> {rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
             </MenuItem>
           ))}
         </Menu>
@@ -1229,11 +1377,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   // The events a day has no room to show, folded into a chip in a strip at the day's end, which opens their list.
   const chipItem = (folded: ReadonlyArray<DayPlacement<string>>) => {
-    const members = folded.map((placed) => pieces.find((piece) => piece.key === placed.key)!);
+    const members = folded.map((placed) => pieceByKey.get(placed.key)!);
     const key = folded[0]!.key;
     const top = Math.min(...folded.map((placed) => placed.top));
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1244,8 +1392,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           top: minutesTall(top),
           height,
           ...{ "--ouro-time-grid-piece-height": height },
-          insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
-          width: `calc(${chipWidth} - var(--spacing, 0.25rem))`,
+          // Clear of the day's edge by an event block's own inset, and of the shown events by theirs.
+          insetInlineEnd: "calc(var(--spacing, 0.25rem) * 2)",
+          width: `calc(${chipWidth} - var(--spacing, 0.25rem) * 2)`,
         }}
       >
         <Menu
@@ -1265,7 +1414,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               onFocus={() => setActive(key)}
               className={cn(eventClass, eventHitClass, toneBarClass.secondary, backgroundFillClass, statusClass.busy, timedClass, "inset-x-0 z-[9] items-start justify-center whitespace-nowrap px-0 text-center")}
             >
-              <TouchTarget />
               <span aria-hidden="true" dir="ltr" data-slot="time-grid-more-count" className="min-w-0 font-medium [unicode-bidi:isolate]">{`+${members.length}`}</span>
             </button>
           }
@@ -1273,7 +1421,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           {members.map((piece) => (
             <MenuItem key={piece.key} href={piece.event.href} onClick={() => onEventSelect?.(piece.event, { element: element(), background: false })}>
               <span dir="auto" data-slot="time-grid-menu-title" className="min-w-0 flex-1 truncate">{piece.event.title}</span>
-              <span dir="ltr" data-slot="time-grid-menu-time" className={`${mutedClass} shrink-0 ps-2 [unicode-bidi:isolate]`}>{rangeText(formats.time, toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
+              <span dir="ltr" data-slot="time-grid-menu-time" className={`${mutedClass} shrink-0 ps-2 [unicode-bidi:isolate]`}>{rangeText(toInstant(piece.event.start)!, toInstant(piece.event.end!)!)}</span>
             </MenuItem>
           ))}
         </Menu>
@@ -1283,13 +1431,14 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   return (
     <div
+      data-slot="time-grid"
       {...rest}
       ref={setRoot}
       data-ouro="time-grid"
       data-view={view}
       className={cn(
-        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
-        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
+        "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground [&_[data-scroll-viewport][data-overflow-y-end]]:shadow-[inset_0_-1px_0_0_var(--border)]",
+        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3.25rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
       style={
@@ -1302,8 +1451,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       }
       onKeyDown={onKeyDown}
     >
-      <ScrollArea label={label} className="min-h-0 flex-1">
-        <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
+      <ScrollArea label={label} className="min-h-0 flex-1 overflow-visible">
+        <div data-slot="time-grid-header" data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) after:pointer-events-none after:absolute after:inset-0 after:shadow-(--shadow-sm) after:opacity-0 after:transition-opacity after:duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:after:opacity-100 [[data-overflow-y-start]_&]:forced-colors:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
             {coveredCursor ? (
               <span dir="ltr" data-slot="time-grid-slot-text" className="max-w-full break-words text-end text-[11px] leading-4 font-semibold tabular-nums [unicode-bidi:isolate]">
@@ -1311,59 +1460,30 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </span>
             ) : null}
           </div>
-          {days.map((day, index) => (
-            <div
-              key={day}
-              aria-hidden="true"
-              data-today={index === todayIndex ? "" : undefined}
-              data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
-              data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
-              className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
-              style={markOf(day)?.style}
-            >
-              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
-              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
-                {
-                  // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
-                  formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
-                }
-              </span>
-              <span className={`truncate text-xs ${markedMutedClass} group-data-today/day:font-medium group-data-today/day:text-foreground`}>{formats.weekdayShort.format(utcDate(day))}</span>
-              </span>
-              {markOf(day) ? <span data-ouro-time-grid-mark="" data-slot="time-grid-mark-label" className={`block truncate px-2 pb-1 text-xs ${markedMutedClass} @max-[5.5rem]/day:px-0.5`}>{markOf(day)!.label}</span> : null}
-            </div>
-          ))}
-          {renderDaySummary ? (
-            <>
-              <div aria-hidden="true" />
-              {days.map((day) => (
-                <div key={day} role="group" aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")} data-ouro-time-grid-summary="" className={`min-w-0 border-0 border-s border-solid border-border px-2 pb-1 text-xs ${markedMutedClass}`} style={markOf(day)?.style}>
-                  {renderDaySummary(day)}
-                </div>
-              ))}
-            </>
-          ) : null}
+          {dayHeaderNodes}
+          {daySummaryNodes}
           {allDay.length > 0 ? (
             <>
-          <div aria-hidden="true" className="flex items-start justify-end py-1 pe-2 text-[11px] leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+          <div aria-hidden="true" data-slot="time-grid-all-day-label" className="flex items-start justify-end py-1 pe-2 text-[11px] leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
             {allDayLabel}
           </div>
             <ul
               role="list"
               aria-label={allDayLabel}
-              className="m-0 grid list-none auto-rows-[1.375rem] gap-y-0.5 p-0 py-2"
+              data-slot="time-grid-all-day"
+              className="m-0 grid list-none auto-rows-[1.5rem] gap-y-0.5 p-0 py-2"
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.map((span) => (
-                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
-                  {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
+                <li key={span.key} data-slot="time-grid-all-day-item" className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+                  {eventControl(allDaySpecs.get(span.key)!)}
                 </li>
               ))}
             </ul>
             </>
           ) : null}
         </div>
-        <div data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength) }}>
+        <div data-slot="time-grid-body" data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength) }}>
           {onSlotSelect && days.length > 0 ? (
             <div
               role="grid"
@@ -1399,36 +1519,32 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </div>
             </div>
           ) : null}
-          <div aria-hidden="true" className="relative">
-            {hourLabels.map((hour) => (
-              <span key={hour} data-slot="time-grid-hour-label" className={`absolute end-2 -translate-y-1/2 text-[11px] leading-4 whitespace-nowrap tabular-nums ${markedMutedClass}`} style={{ top: minutesTall(hour * 60) }}>
-                <bdi dir="ltr" data-slot="time-grid-hour-text">{formats.hour.format(Date.UTC(2026, 0, 1, hour))}</bdi>
-              </span>
-            ))}
+          <div aria-hidden="true" data-slot="time-grid-gutter" className="relative">
+            {hourLabelNodes}
             {nowAt && todayIndex >= 0 ? (
-              <span data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
-                {nowAdornment ? <span className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
+              <span data-slot="time-grid-now-label" data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
+                {nowAdornment ? <span data-slot="time-grid-now-adornment" className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
                 <span dir="ltr" data-slot="time-grid-now-text" className="[unicode-bidi:isolate] rounded-ouro-sm bg-background px-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap text-destructive tabular-nums">
                   {nowText}
                 </span>
               </span>
             ) : null}
           </div>
+          <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-y-0 end-0 start-(--ouro-time-grid-gutter)">
+            {hourLines.map((at) => (
+              <span key={at} data-slot="time-grid-line" className={hourLineClass} style={{ top: minutesTall(at) }} />
+            ))}
+          </div>
           {days.map((day, index) => {
             const off = weekend.includes(utcDate(day).getUTCDay());
             return (
               <div key={day} data-ouro-time-grid-day="" data-slot="time-grid-day" className="relative @container/col min-w-0 border-0 border-s border-solid border-border">
-                <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-0">
-                  {hourLines.map((line) => (
-                    <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
-                  ))}
-                </div>
                 {off ? (
-                  <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
+                  <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
                 ) : (
                   <>
-                    <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 top-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ height: minutesTall(workingHours.start * 60) }} />
-                    <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 bottom-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ top: minutesTall(workingHours.end * 60) }} />
+                    <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 top-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ height: minutesTall(workingHours.start * 60) }} />
+                    <div aria-hidden="true" data-slot="time-grid-off-hours" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-x-0 bottom-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" style={{ top: minutesTall(workingHours.end * 60) }} />
                   </>
                 )}
                 {markOf(day) ? (
@@ -1439,6 +1555,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                 {onSlotSelect ? (
                   <div
                     aria-hidden="true"
+                    data-slot="time-grid-slot-layer"
                     data-ouro-time-grid-slots=""
                     className="absolute inset-0 cursor-cell select-none"
                     onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
@@ -1510,6 +1627,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     ) : null}
                     {hover?.day === index && !drag && !coveredAt(index, hover.minutes) ? (
                       <span
+                        data-slot="time-grid-hover-slot"
                         data-ouro-time-grid-slot=""
                         className={cn(
                           `pointer-events-none absolute box-border rounded-ouro-md border border-dashed border-primary px-1.5 text-[11px] leading-4 ${markedMutedClass}`,
@@ -1529,14 +1647,16 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                 {nowAt && todayIndex >= 0 ? (
                   <div
                     aria-hidden="true"
+                    data-slot="time-grid-now"
                     data-ouro-time-grid-now={index === todayIndex ? "today" : ""}
                     className={cn(
                       "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid",
                       index === todayIndex ? "border-t-2 border-destructive" : "border-destructive/35",
                     )}
-                    style={{ top: nowTop }}
+                    // Over a selected or expanded event in its day (theirs is z-20), set inline so no new rule grows the stylesheet.
+                    style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieceByKey.get(placed.key)!.event.id)) ? 25 : undefined }}
                   >
-                    {index === todayIndex ? <span className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
+                    {index === todayIndex ? <span data-slot="time-grid-now-dot" className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
                   </div>
                 ) : null}
                 {timed[index]!.length > 0 ? (
@@ -1544,9 +1664,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     role="list"
                     aria-label={[formats.fullDay.format(utcDate(day)), markOf(day)?.label].filter(Boolean).join(", ")}
                     aria-current={index === todayIndex ? "date" : undefined}
+                    data-slot="time-grid-events"
                     className="pointer-events-none absolute inset-0 m-0 list-none p-0"
                   >
-                    {placedItems(shown[index]!, clearOfLane[index])}
+                    {timedSpecs[index]!.filter((_, itemIndex) => onFirstScreen(shown[index]![itemIndex]!)).map((item) => eventControl(item.spec, item))}
                     {folds[index]!.map((fold) => (fold.shown.length > 0 ? chipItem(fold.folded) : stackItem(fold.folded, false, clearOfLane[index]!.has(fold.folded[0]!.key))))}
                   </ul>
                 ) : null}
@@ -1554,10 +1675,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                   <ul
                     role="list"
                     aria-label={`${formats.fullDay.format(utcDate(day))}, ${backgroundLabel}`}
+                    data-slot="time-grid-background-events"
                     data-ouro-time-grid-background=""
                     className="pointer-events-none absolute inset-y-0 start-0 m-0 box-border w-(--ouro-time-grid-lane) list-none p-0"
                   >
-                    {placedItems(behind[index]!.filter((placed) => !stackOf.has(placed.key)), undefined, false)}
+                    {behindSpecs[index]!.map((item) => eventControl(item.spec, item))}
                     {stacks[index]!.map((stack) => stackItem(stack))}
                   </ul>
                 ) : null}
@@ -1576,6 +1698,47 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
  * events are, its status and a description it has no room to show.
  * @claim "What a screen reader hears for an event" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > shows the title first, then the time and the description as the event's height allows)
  */
+interface EventRenderSpec { piece: Piece; tone: TimeGridTone; bar: boolean; ariaLabel: string; className: string; body: ReactNode; tooltipContent: ReactNode }
+interface PlacedEventSpec { spec: EventRenderSpec; liStyle: CSSProperties; allow: string; why: string }
+
+const TimeGridEventControl = memo(function TimeGridEventControl({
+  spec, placed, selected, isTabStop, expanded, onPress,
+}: { spec: EventRenderSpec; placed: PlacedEventSpec | undefined; selected: boolean; isTabStop: boolean; expanded: boolean; onPress: (piece: Piece, element: HTMLElement) => void }): JSX.Element {
+  const { piece, tone, bar, ariaLabel, className, body, tooltipContent } = spec;
+  const { event, status, background } = piece;
+  const shared = {
+    "data-ouro-event-key": piece.key,
+    "data-status": status,
+    "data-tone": tone,
+    "data-background": background ? "" : undefined,
+    tabIndex: isTabStop ? 0 : -1,
+    "aria-label": ariaLabel,
+    "aria-current": selected ? ("true" as const) : undefined,
+    "aria-expanded": expanded ? true : undefined,
+    "aria-haspopup": expanded ? ("dialog" as const) : undefined,
+    className,
+    onClick: (click: MouseEvent<HTMLElement>) => onPress(piece, click.currentTarget),
+  };
+  const control =
+    event.href === undefined ? (
+      <button type="button" data-slot="time-grid-event" data-ouro-control="time-grid" data-ouro-part="event" {...shared}>
+        {body}
+      </button>
+    ) : (
+      <RouterLink href={event.href} data-slot="time-grid-event" data-ouro-control="time-grid" data-ouro-part="event-link" {...shared}>
+        {body}
+      </RouterLink>
+    );
+  // A bar names itself to a mouse and to keyboard focus; screen readers hear its name.
+  const node = bar ? <Tooltip content={tooltipContent}>{control}</Tooltip> : control;
+  if (!placed) return node;
+  return (
+    <li data-slot="time-grid-event-item" className="pointer-events-auto absolute" data-ouro-allow={placed.allow} data-ouro-allow-why={placed.why} style={placed.liStyle}>
+      {node}
+    </li>
+  );
+});
+
 function spoken(piece: Piece, time: string | null, roomy: boolean, background: string | null, status: string): string {
   const { description } = piece.event;
   return [piece.event.title, time, roomy ? description : null, ...piece.when, background, status, roomy ? null : description].filter(Boolean).join(", ");

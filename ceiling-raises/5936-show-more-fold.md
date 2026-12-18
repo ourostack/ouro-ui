@@ -1,0 +1,3 @@
+ceiling-raise: docs-demo CSS, gzip bytes +108 ShowMore's height fold adds its paragraph clamp under `data-ouro-fold-clamp` and its toggle's hit area to the docs demos' stylesheet, which every demo shares: 65,591 bytes as CI measured this pull request's tree, 108 over its ceiling of 65,483.[^job]
+
+[^job]: https://github.com/ourostack/ouro-ui/actions/runs/48989913683/job/150682098584 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48989913683/job/150682098584) verify:fileLine(registry/ouro/components/ouro/collapsible/show-more.tsx, /const foldClampClass = "data-folded:\[&_\[data-ouro-fold-clamp\]\]:line-clamp-\(--ouro-fold-lines\)"/)

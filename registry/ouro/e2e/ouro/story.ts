@@ -28,6 +28,9 @@ export async function openStory(page: Page, id: string): Promise<void> {
   }, done);
   const ended = await phase.jsonValue();
   if (ended === "errored" || ended === "aborted") throw new Error(`openStory: ${id} did not finish rendering (${ended})`);
+  // On a phone an overlay asks for the sheet's code once it mounts, and one opened before that code arrives keeps its
+  // non-sheet form until it closes (useLatchedSheet): let the page's requests settle so a spec's first tap finds it.
+  await page.waitForLoadState("networkidle");
   // A font starts loading when a layout first uses it, so lay the story out before asking.
   await page.evaluate(() => {
     document.body.getBoundingClientRect();

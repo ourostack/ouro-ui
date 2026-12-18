@@ -5,7 +5,7 @@
 An attributed work event: who acted and for whom, on what, why, with which receipt, when. An agent interface emits them for its actions, handoffs, waits and returns, so the person sees what their agents did and a value stream can be measured from it.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-work-event#v1.3.829
+npx shadcn@latest add ourostack/ouro-ui/ax-work-event#v1.3.1191
 ```
 
 It installs `lib/ouro/ax/work-event.ts`, with `ax-effects`, `ax-outcome`. Its tests are `ax-work-event-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -36,6 +36,20 @@ Work events folded per target, in the order each target first appears.
 function foldWork(events: readonly WorkEvent[]): WorkFold[]
 ```
 
+### `PRESS_ORIGINS`
+
+How a person's press arrived: a pointer (mouse, pen or touch), the keyboard, or assistive technology's virtual click. An origin is a hint, not proof that a person acted: a program can also click, send keys or drive the screen through assistive technology.
+
+```ts
+const PRESS_ORIGINS: readonly ["pointer", "keyboard", "assistive-technology"]
+```
+
+### `PressOrigin`
+
+```ts
+type PressOrigin = (typeof PRESS_ORIGINS)[number];
+```
+
 ### `WORK_EVENT_VERSION`
 
 An attributed work event: who acted and for whom, on what, why, with which receipt, when. An agent interface emits them for its actions, handoffs, waits and returns, so the person sees what their agents did and a value stream can be measured from it.
@@ -62,7 +76,7 @@ type WorkActor = { kind: "agent"; name: string | null } | { kind: "person" };
 
 ### `WorkEvent`
 
-One work event. `actor` is `agent:<name>`, `agent` or `person`; `onBehalfOf` names the person an agent acts for (null when the person acts). `why` is the stated reason. `receipt` is the action's receipt id; `correlation` ties the events of one piece of work together. `detail` carries a wait's `phase` (`start` or `end`), a return's `cause` or a done's `evidence`.
+One work event. `actor` is `agent:<name>`, `agent` or `person`; `onBehalfOf` names the person an agent acts for (null when the person acts). `why` is the stated reason. `receipt` is the action's receipt id; `correlation` ties the events of one piece of work together. `detail` carries a wait's `phase` (`start` or `end`), a return's `cause` or a done's `evidence`. `origin` says how the person's press that started the work arrived; only a person's event has one.
 
 ```ts
 interface WorkEvent {
@@ -79,6 +93,7 @@ interface WorkEvent {
   correlation: string | null;
   verb?: string;
   detail?: Record<string, unknown>;
+  origin?: PressOrigin;
 }
 ```
 
@@ -87,7 +102,7 @@ interface WorkEvent {
 The work event an outcome makes: an action, attributed to the actor, with the outcome's target, effect, why and receipt. A planned or refused outcome changed nothing, so it makes none.
 
 ```ts
-function workEventOf(o: Outcome, who: { id: string; actor: string; onBehalfOf: string | null; correlation?: string | null | undefined; at?: string | undefined; }): WorkEvent | null
+function workEventOf(o: Outcome, who: { id: string; actor: string; onBehalfOf: string | null; correlation?: string | null | undefined; at?: string | undefined; origin?: "pointer" | "keyboard" | "assistive-technology" | undefined; }): WorkEvent | null
 ```
 
 ### `WorkFold`

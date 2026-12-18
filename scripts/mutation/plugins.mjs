@@ -1,9 +1,35 @@
 import { commonTokens, declareClassPlugin, declareValuePlugin, PluginKind } from "@stryker-mutator/api/plugin";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative as pathRelative, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { createVitest } from "vitest/node";
+import { fileURLToPath } from "node:url";
+import { writeAtomic } from "../write-atomic.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** Stryker survivor diagnostics are appended synchronously so cancellation preserves completed mutants. */
+export class SurvivorReporter {
+  constructor(file = process.env["OURO_MUTATION_SURVIVORS"] ?? join(root, ".tmp/stryker-survivors.jsonl")) {
+    this.file = file;
+  }
+
+  onMutantTested(mutant) {
+    if (mutant.status !== "Survived" && mutant.status !== "NoCoverage") return;
+    mkdirSync(dirname(this.file), { recursive: true });
+    const fileName = pathRelative(root, resolve(root, mutant.fileName)).split("\\").join("/");
+    const record = {
+      id: mutant.id,
+      fileName,
+      location: mutant.location,
+      mutatorName: mutant.mutatorName,
+      replacement: mutant.replacement,
+      status: mutant.status,
+    };
+    appendFileSync(this.file, `${JSON.stringify(record)}\n`);
+  }
+}
 
 // The Stryker plugins `pnpm mutation` (scripts/mutation.mjs) runs with. Stryker's own Vitest runner
 // does not support browser mode, and every test here runs in a browser, so:
@@ -89,7 +115,7 @@ export function storedDryRun(key = process.env["OURO_MUTATION_DRYRUN_KEY"], file
 export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"], file = process.env["OURO_MUTATION_DRYRUN_FILE"]) {
   if (!key || !file) return;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ key, tests }));
+  writeAtomic(file, JSON.stringify({ key, tests }));
 }
 
 export class VitestBrowserRunner {
@@ -97,6 +123,7 @@ export class VitestBrowserRunner {
 
   constructor(logger) {
     this.logger = logger;
+    this.changedTests = new Set(JSON.parse(process.env["OURO_MUTATION_CHANGED_TESTS"] ?? "[]").map((path) => join(root, path)));
   }
 
   capabilities() {
@@ -121,14 +148,18 @@ export class VitestBrowserRunner {
     return testPhases(this.byFile, relative(file, this.vitest.config.root));
   }
 
-  async run(timeout, specifications) {
+  async run(timeout, specifications, { workers, changedTests } = {}) {
     let timer;
     const timedOut = new Promise((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeout);
     });
     try {
-      const projects = new Map();
+      // Vitest sorts each batch longest first. Give the regression tests their own batch so
+      // they can kill a mutant before the slow files start, under the same phase deadline.
+      const edited = new Map();
+      const remaining = new Map();
       for (const specification of specifications) {
+        const projects = changedTests?.has(specification.moduleId) ? edited : remaining;
         const name = specification.project.name;
         if (!projects.has(name)) projects.set(name, []);
         projects.get(name).push(specification);
@@ -136,8 +167,17 @@ export class VitestBrowserRunner {
       const tests = [];
       const errors = [];
       // Separate browser pools share the runner; keep their frames from competing (#3914).
-      for (const [name, batch] of projects) {
-        const outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+      for (const [name, batch] of [...edited, ...remaining]) {
+        // The project reads its width when the run starts: a run narrowed to `workers` pages gives each frame a whole core.
+        const config = batch[0].project.config;
+        const wide = config?.maxWorkers;
+        if (workers && config) config.maxWorkers = workers;
+        let outcome;
+        try {
+          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+        } finally {
+          if (workers && config) config.maxWorkers = wide;
+        }
         if (outcome === "timeout") return { timeout: true };
         // Vitest retains modules from earlier runs; only this project's current files count.
         const paths = new Set(batch.map((specification) => specification.moduleId));
@@ -156,7 +196,8 @@ export class VitestBrowserRunner {
     globalThis.__ouroMutant = undefined;
     const stored = storedDryRun();
     if (stored) return { status: DryRunStatus.Complete, tests: stored };
-    const run = await this.run(timeout, unique(this.phases("").flat()));
+    // One page at a time: the dry run's budget (dryRunMinutes) already counts the files in series, and a wedged renderer fails it whole (#3914).
+    const run = await this.run(timeout, unique(this.phases("").flat()), { workers: 1 });
     if (run.timeout) return { status: DryRunStatus.Timeout };
     const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
     if (failed.length > 0 || run.errors.length > 0) {
@@ -172,7 +213,7 @@ export class VitestBrowserRunner {
       let ran = 0;
       for (const specifications of this.phases(activeMutant.fileName)) {
         if (specifications.length === 0) continue;
-        const run = await this.run(timeout, specifications);
+        const run = await this.run(timeout, specifications, { changedTests: this.changedTests });
         if (run.timeout) return { status: MutantRunStatus.Timeout };
         ran += run.tests.length;
         const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
@@ -263,8 +304,30 @@ function excludedLines() {
   return parsedExclusions.get(value);
 }
 
+const parsedNodeExclusions = new Map();
+function excludedNodes() {
+  const value = process.env["OURO_MUTATION_EXCLUDED_NODES"] ?? "{}";
+  if (!parsedNodeExclusions.has(value)) parsedNodeExclusions.set(value, JSON.parse(value));
+  return parsedNodeExclusions.get(value);
+}
+
+function inAnotherNodeUnit(path) {
+  const filename = path.hub?.file?.opts?.filename;
+  const loc = path.node?.loc;
+  if (!filename || !loc) return false;
+  const file = pathRelative(root, resolve(root, filename)).split("\\").join("/");
+  return (excludedNodes()[file] ?? []).some(
+    (excluded) =>
+      loc.start.line === excluded.start.line &&
+      loc.start.column === excluded.start.column &&
+      loc.end.line === excluded.end.line &&
+      loc.end.column === excluded.end.column,
+  );
+}
+
 /** Why Stryker leaves a node's mutants out, or undefined to mutate it. */
 export function ignoreReason(path) {
+  if (inAnotherNodeUnit(path)) return "another shard's node";
   if (inOtherShard(path)) return "another shard's part of this range";
   const literal = path.isStringLiteral() && isClassList(path.node.value);
   const quasis = path.isTemplateLiteral() ? path.node.quasis.map((quasi) => quasi.value.cooked ?? "").filter((text) => text.trim() !== "") : [];
@@ -273,4 +336,8 @@ export function ignoreReason(path) {
   return undefined;
 }
 
-export const strykerPlugins = [declareClassPlugin(PluginKind.TestRunner, "vitest-browser", VitestBrowserRunner), declareValuePlugin(PluginKind.Ignore, "ouro-classes", { shouldIgnore: ignoreReason })];
+export const strykerPlugins = [
+  declareClassPlugin(PluginKind.TestRunner, "vitest-browser", VitestBrowserRunner),
+  declareClassPlugin(PluginKind.Reporter, "ouro-survivors", SurvivorReporter),
+  declareValuePlugin(PluginKind.Ignore, "ouro-classes", { shouldIgnore: ignoreReason }),
+];

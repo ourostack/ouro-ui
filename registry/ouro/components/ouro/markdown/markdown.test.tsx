@@ -139,6 +139,15 @@ describe("Markdown", () => {
     expect(view.parts("paragraph")[0]!.textContent).toBe("See the recipe and https://example.com/x.");
   });
 
+  it("hands a clicked link to onLinkClick and cancels the navigation", async () => {
+    const opened: string[] = [];
+    const view = await render(<Markdown onLinkClick={(href) => opened.push(href)}>{"See [the recipe](https://example.com/dal)."}</Markdown>);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    view.parts("link")[0]!.dispatchEvent(click);
+    expect(opened).toEqual(["https://example.com/dal"]);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
   it("shows raw HTML, unsafe links and images as words, and fetches nothing", async () => {
     const fetched: string[] = [];
     const observer = new PerformanceObserver((list) => fetched.push(...list.getEntries().map((entry) => entry.name)));
@@ -164,7 +173,8 @@ describe("Markdown", () => {
   it("stays steady while it streams, and gives code its Copy once the fence closes", async () => {
     const view = await render(<Markdown streaming>{"Three **quick"}</Markdown>);
     expect(view.root.getAttribute("aria-busy")).toBe("true");
-    expect(view.parts("paragraph")[0]!.textContent).toBe("Three **quick");
+    // The open mark stays out of the words until it closes, so they are already where the bold ones will be.
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Three quick");
     expect(view.parts("strong")).toEqual([]);
     await view.rerender(<Markdown streaming>{"Three **quick** ones:\n\n```sh\nrecipes sc"}</Markdown>);
     expect(view.parts("strong")[0]!.textContent).toBe("quick");
@@ -183,6 +193,63 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
+  it("keeps a streaming code block's code where it is when the copy button arrives", async () => {
+    const view = await render(<Markdown streaming>{"```sh\nrecipes"}</Markdown>);
+    const code = () => view.parts("code")[0]!.querySelector("pre")!;
+    const open = code().getBoundingClientRect().top;
+    expect(view.parts("code")[0]!.querySelector("button")).toBeNull();
+    await view.rerender(<Markdown streaming>{"```sh\nrecipes\n```\n"}</Markdown>);
+    expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
+    expect(code().getBoundingClientRect().top).toBe(open);
+  });
+
+  it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
+    const reply = "Three dinners:\n\n| Dinner | Time | Oven |\n|:--|--:|:-:|\n| Roast squash with feta and thyme | 35 min | 200°C |\n| Dal | 30 min | no |\n\nDone.";
+    const from = reply.indexOf("| Roast");
+    // Wide enough that a table laid out from its rows would share out the room by what each column holds.
+    const view = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 900);
+    const headerAt = () => [...view.host.querySelectorAll("thead th")].map((cell) => JSON.stringify(cell.getBoundingClientRect()));
+    const header = headerAt();
+    expect(header).toHaveLength(3);
+    let rowsWhileStreaming = 0;
+    for (let length = from + 4; length < reply.length; length += 4) {
+      await view.rerender(<Markdown streaming>{reply.slice(0, length)}</Markdown>);
+      expect(headerAt(), reply.slice(0, length)).toEqual(header);
+      rowsWhileStreaming = Math.max(rowsWhileStreaming, view.host.querySelectorAll("tbody tr").length);
+    }
+    expect(rowsWhileStreaming).toBe(2);
+    await view.rerender(<Markdown>{reply}</Markdown>);
+    expect(headerAt()).toEqual(header);
+    // On a narrow reply its columns keep their least width, 6rem each, and the table scrolls sideways.
+    const narrow = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 200);
+    expect(narrow.host.querySelector("table")!.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 96 - 1);
+    // A table in a reply that did not stream when it first drew keeps its own layout.
+    const finished = await render(<Markdown>{reply}</Markdown>);
+    expect(getComputedStyle(finished.host.querySelector("table")!).tableLayout).toBe("auto");
+  });
+
+  it("keeps a link's words where they are while its address arrives", async () => {
+    /** Where `words` start on screen, in whichever text node of `paragraph` holds them. */
+    const leftOf = (paragraph: Element, words: string) => {
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node !== null && !node.textContent!.includes(words)) node = walker.nextNode();
+      const range = document.createRange();
+      range.setStart(node!, node!.textContent!.indexOf(words));
+      range.setEnd(node!, node!.textContent!.indexOf(words) + words.length);
+      return range.getBoundingClientRect().left;
+    };
+    const view = await render(<Markdown streaming>{"Leek tart, from the [recipe you sa"}</Markdown>);
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Leek tart, from the recipe you sa");
+    const left = leftOf(view.parts("paragraph")[0]!, "recipe");
+    await view.rerender(<Markdown streaming>{"Leek tart, from the [recipe you saved](https://example.com/rec"}</Markdown>);
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Leek tart, from the recipe you saved");
+    expect(view.root.querySelectorAll("a")).toHaveLength(0);
+    await view.rerender(<Markdown streaming>{"Leek tart, from the [recipe you saved](https://example.com/recipes)"}</Markdown>);
+    expect(view.root.querySelector("a")!.getAttribute("href")).toBe("https://example.com/recipes");
+    expect(Math.abs(leftOf(view.root.querySelector("a")!, "recipe") - left)).toBeLessThan(1);
+  });
+
   it("takes the size of the text around it", async () => {
     const view = await render(
       <div style={{ fontSize: "19px" }}>
@@ -192,6 +259,13 @@ describe("Markdown", () => {
     expect(getComputedStyle(view.parts("paragraph")[0]!).fontSize).toBe("19px");
     expect(getComputedStyle(view.parts("item")[0]!).fontSize).toBe("19px");
     expect(Number.parseFloat(getComputedStyle(view.parts("code-span")[0]!).fontSize)).toBeCloseTo(19 * 0.875, 1);
+  });
+
+  it("spaces a list item's blocks by position, so its first block touches the item and a later one sits half a line below", async () => {
+    const view = await render(<Markdown>{"- first block\n\n  second block\n\n  - nested"}</Markdown>);
+    const [first, second] = [...view.parts("item")[0]!.children] as HTMLElement[];
+    expect(getComputedStyle(first!).marginTop).toBe("0px");
+    expect(Number.parseFloat(getComputedStyle(second!).marginTop)).toBeGreaterThan(0);
   });
 
   it("wraps only a table column whose text runs long, so a short table takes only the width it needs", async () => {
@@ -215,6 +289,77 @@ describe("Markdown", () => {
     expect(view.root.getBoundingClientRect().width).toBeLessThanOrEqual(320);
     expect(view.parts("paragraph")[0]!.scrollWidth).toBeLessThanOrEqual(view.parts("paragraph")[0]!.clientWidth + 1);
     expect(view.host.scrollWidth).toBeLessThanOrEqual(321);
+  });
+
+  it("wraps inline code after slashes and hyphens, and breaks mid-word only when a single token exceeds the line", async () => {
+    const linesOf = (code: Element) => {
+      const out: string[] = [];
+      let line = "";
+      let top: number | null = null;
+      for (const node of [...code.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE)) {
+        const text = node.textContent!;
+        for (let i = 0; i < text.length; i++) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const y = Math.round(range.getBoundingClientRect().top);
+          if (top !== null && Math.abs(y - top) > 2) {
+            out.push(line);
+            line = "";
+          }
+          top = y;
+          line += text[i];
+        }
+      }
+      return [...out, line];
+    };
+
+    // Forward-slash path wraps at slashes instead of breaking inside folder or file names; copying keeps only the text.
+    const posix = "planning/quarterlybudgets/northwind/q3plan.md";
+    const view = await render(<Markdown>{`See \`${posix}\`.`}</Markdown>, 200);
+    const posixCode = view.parts("code-span")[0]!;
+    expect(posixCode.textContent).toBe(posix);
+    const posixLines = linesOf(posixCode);
+    expect(posixLines.join("")).toBe(posix);
+    expect(posixLines.length).toBeGreaterThan(1);
+    expect(posixLines.slice(0, -1).every((line) => line.endsWith("/"))).toBe(true);
+    expect(getComputedStyle(posixCode).overflowWrap).toBe("break-word");
+
+    // Backslash path wraps after backslashes the same way.
+    const win = "C:\\planning\\quarterlybudgets\\northwind\\q3plan.md";
+    await view.rerender(<Markdown>{`See \`${win}\`.`}</Markdown>);
+    const winCode = view.parts("code-span")[0]!;
+    expect(winCode.textContent).toBe(win);
+    const winLines = linesOf(winCode);
+    expect(winLines.join("")).toBe(win);
+    expect(winLines.length).toBeGreaterThan(1);
+    expect(winLines.slice(0, -1).every((line) => line.endsWith("\\"))).toBe(true);
+
+    // Hyphenated tokens wrap after hyphens and keep their intrinsic minimum width intact (unlike overflow-wrap: anywhere).
+    const hyphen = "quarterly-budget-review-checklist";
+    await view.rerender(<Markdown>{`See \`${hyphen}\`.`}</Markdown>);
+    const hyphenCode = view.parts("code-span")[0]!;
+    const hyphenLines = linesOf(hyphenCode);
+    expect(hyphenLines.join("")).toBe(hyphen);
+    expect(hyphenLines.length).toBeGreaterThan(1);
+    expect(hyphenLines.slice(0, -1).every((line) => line.endsWith("-"))).toBe(true);
+    const tight = await render(<Markdown>{"`alpha-beta`"}</Markdown>);
+    tight.parts("paragraph")[0]!.style.width = "min-content";
+    expect(linesOf(tight.parts("code-span")[0]!)).toEqual(["alpha-", "beta"]);
+
+    // A single unbroken token wider than the line still wraps mid-word without overflowing.
+    const token = "a".repeat(48);
+    await view.rerender(<Markdown>{`\`${token}\``}</Markdown>);
+    const tokenCode = view.parts("code-span")[0]!;
+    expect(linesOf(tokenCode).length).toBeGreaterThan(1);
+    expect(view.parts("paragraph")[0]!.scrollWidth).toBeLessThanOrEqual(view.parts("paragraph")[0]!.clientWidth + 1);
+
+    // Plain text and trailing slashes gain no extra <wbr> elements.
+    await view.rerender(<Markdown>{"`recipes list` `recipes/` `recipes/dal/`"}</Markdown>);
+    const [plain, trailing, nested] = view.parts("code-span");
+    expect(plain!.querySelectorAll("wbr")).toHaveLength(0);
+    expect(trailing!.querySelectorAll("wbr")).toHaveLength(0);
+    expect(nested!.innerHTML).toBe("recipes/<wbr>dal/");
   });
 
   it("says nothing in development with only its own props", async () => {
@@ -247,8 +392,10 @@ describe("Markdown", () => {
     await render(<Markdown source="hi">{""}</Markdown>);
     // @ts-expect-error allowHtml is not a prop.
     await render(<Markdown allowHtml>{""}</Markdown>);
+    // oxlint-disable react/no-danger-with-children -- the guessed prop is the point of this test
     // @ts-expect-error dangerouslySetInnerHTML is not a prop.
     await render(<Markdown dangerouslySetInnerHTML={{ __html: "<b>hi</b>" }}>{""}</Markdown>);
+    // oxlint-enable react/no-danger-with-children
     // @ts-expect-error children must be a string.
     const view = await render(<Markdown><b>hi</b></Markdown>);
     expect(view.root.childElementCount).toBe(0);

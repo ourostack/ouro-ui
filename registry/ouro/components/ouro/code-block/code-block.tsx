@@ -3,6 +3,7 @@
 import { Fragment, useCallback, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefCallback } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { drawScrollThumbs } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { CopyButton } from "@/registry/ouro/components/ouro/copy-button/copy-button";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -98,9 +99,12 @@ function useScrollableCode(): RefCallback<HTMLPreElement> {
     observer.observe(element);
     observer.observe(element.firstElementChild!);
     element.addEventListener("blur", update);
+    const stopThumbs = drawScrollThumbs(element);
     return () => {
       observer.disconnect();
       element.removeEventListener("blur", update);
+      // Stryker disable next-line CallExpression: the thumbs sit beside the code in the block's own element, which goes with it.
+      stopThumbs();
     };
   }, []);
 }
@@ -235,7 +239,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
         "[@layer_ouro-reset]:m-0 group/code relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] rounded-ouro-lg border border-solid border-border bg-muted text-foreground outline-ring outline-offset-2 has-[[data-ouro-part=code]:focus-visible]:outline-2 has-[[data-ouro-part=code]:focus-visible]:outline-solid",
         // In a message bubble, which already frames it, the block is one tonal fill: no border (a transparent one stays for forced colours), band or hairline.
         "[[data-ouro-message-content]_&]:ouro-code-surface",
-        bar ? "grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
+        bar ? "grid-rows-[minmax(calc(var(--spacing)*12),auto)_minmax(0,1fr)] [[data-ouro-message-content]_&]:grid-rows-[minmax(calc(var(--spacing)*11),auto)_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
         className,
       )}
     >

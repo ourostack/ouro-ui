@@ -18,7 +18,7 @@ export const FLYWHEEL = {
       verify: [{ fileLine: "AGENTS.md", pattern: "Consumers contribute what they learn back here" }, { fileLine: "site/src/current/current.tsx", pattern: "for the web, Apple, Windows or Android, or for Ouro UI core, that repository gets one pull request" }],
     }),
     claim("That includes the tools agents use to test: Gatefold's review drivers and Spoonjoy's jank tools became Ouro Feel, and on its first real app Feel caught Gatefold's own controls outside the window.", {
-      source: [{ spec: "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13" }, { evidence: "site/src/apple/evidence/gatefold-8ce5611-fail.txt" }],
+      source: [{ spec: "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13" }, { evidence: "site/src/apple/evidence/gatefold-before-fail.txt" }],
       verify: [{ urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13" }, { equals: "site/src/apple/feel-gatefold.json#before.outside", is: 32 }],
     }),
   ].join(" "),

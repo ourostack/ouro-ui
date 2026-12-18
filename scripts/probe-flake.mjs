@@ -14,10 +14,12 @@ const targets = {
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
   // whole spec, so the site is built once; traces of a failure (console, requests) stay under test-results/.
   "4641": { runs: 1, command: ["pnpm", "exec", "playwright", "test", "--project", "site-webkit", "--retries=0", `--repeat-each=${repeats}`, "--trace=retain-on-failure", "site/e2e/demos.spec.ts"] },
+  // #5543: the Toaster's stack never moves to the top in WebKit after two Tab presses under a held clock.
+  "5543": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/toast/toaster.test.tsx", "-t", "falls to nothing after it has rested"] },
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
-  console.error("usage: node scripts/probe-flake.mjs <4477|4641> <unloaded|loaded> [repeats] [seconds per run]");
+  console.error("usage: node scripts/probe-flake.mjs <4477|4641|5543> <unloaded|loaded> [repeats] [seconds per run]");
   process.exit(2);
 }
 

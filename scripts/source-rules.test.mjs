@@ -10,7 +10,7 @@ import { findOffendersInSource } from "../registry/ouro/source-rules/source-rule
 import { viewportClass } from "../registry/ouro/components/ouro/toast/toaster-styles.ts";
 import { cn } from "../registry/ouro/lib/ouro/cn.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
-import { alarmingFileName, alarmingTestTitle, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
+import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tracked = (...globs) =>
@@ -572,6 +572,46 @@ test("every hover style is gated on a fine pointer (pointer-fine:hover:), so a t
   assert.deepEqual(offenders, [], "Write hover as pointer-fine:hover:…; Tailwind's hover: checks (hover: hover) only.");
 });
 
+const ungatedStylesheetHover = (text) => {
+  const offenders = new Set();
+  postcss.parse(text).walk((node) => {
+    if (node.type !== "decl" && !(node.type === "atrule" && node.name === "apply")) return;
+    let hover = false;
+    let fine = false;
+    let selector;
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      const prelude = parent.type === "rule" ? parent.selector : parent.type === "atrule" && parent.name === "scope" ? parent.params : "";
+      if (!selector && /:hover\b/i.test(prelude)) selector = prelude;
+      if (parent.type !== "atrule" || parent.name !== "media") continue;
+      const alternatives = parent.params.split(",");
+      const requires = (feature) => alternatives.every((query) => !/\b(?:not|or)\b/i.test(query) && feature.test(query));
+      hover ||= requires(/\(\s*hover\s*:\s*hover\s*\)/i);
+      fine ||= requires(/\(\s*pointer\s*:\s*fine\s*\)/i);
+    }
+    if (selector && (!hover || !fine)) offenders.add(selector);
+  });
+  return [...offenders];
+};
+
+test("stylesheet hover rules require both hover and fine-pointer capabilities", () => {
+  assert.deepEqual(ungatedStylesheetHover(".item:hover { color: red }"), [".item:hover"]);
+  assert.deepEqual(ungatedStylesheetHover("@media (hover: hover) { .item:hover { color: red } }"), [".item:hover"]);
+  assert.deepEqual(ungatedStylesheetHover("@media (hover: hover) and (pointer: fine), (hover: none) { .item:hover { color: red } }"), [".item:hover"]);
+  assert.deepEqual(ungatedStylesheetHover(".item:HOVER { color: red }"), [".item:HOVER"]);
+  assert.deepEqual(ungatedStylesheetHover("@scope (.item:hover) { :scope { color: red } }"), ["(.item:hover)"]);
+  assert.deepEqual(ungatedStylesheetHover("@media (hover: hover) { @media (pointer: fine) { .item:hover { color: red } } }"), []);
+  assert.deepEqual(ungatedStylesheetHover("@media (hover: hover) and (pointer: fine) { .item:hover { color: red } }"), []);
+  assert.deepEqual(ungatedStylesheetHover(".item:hover { @media (hover: hover) and (pointer: fine) { color: red } }"), []);
+  assert.deepEqual(ungatedStylesheetHover("@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark), (hover: hover) and (pointer: fine) and (prefers-color-scheme: light) { .item:hover { color: red } }"), []);
+});
+
+test("shipped theme styles gate hover on hover and fine pointer", () => {
+  const offenders = tracked("registry/ouro/theme/*.css").map(read).flatMap(({ path, text }) =>
+    ungatedStylesheetHover(text).map((selector) => `${path}: ${selector}`),
+  );
+  assert.deepEqual(offenders, [], "Wrap hover selectors in @media (hover: hover) and (pointer: fine).");
+});
+
 /**
  * The class tokens in a file whose shadow ignores the theme: a standard shadow class, which
  * Tailwind compiles to its fixed value (`shadow-lg`, not `shadow-(--shadow-lg)`), or a shadow
@@ -862,4 +902,54 @@ test("no component, lib or theme file draws a gradient or a mask unless gradient
     assert.ok(reason.length > 0, `${path} needs a reason`);
     assert.ok(found.some((entry) => entry.path === path), `${path} no longer draws a gradient: remove it from scripts/gradient-known.json`);
   }
+});
+
+test("chromiumKeychainFlags catches any Chromium or Chrome launch omitting --use-mock-keychain or --password-store=basic, and lets guarded launches through", () => {
+  const bad = [
+    'import { chromium, webkit } from "playwright";',
+    'import { playwright } from "@vitest/browser-playwright";',
+    'import { devices } from "@playwright/test";',
+    'import { spawn } from "node:child_process";',
+    'await chromium.launch();',
+    'await chromium.launch({ args: ["--use-mock-keychain"] });',
+    'await chromium.launchPersistentContext("/tmp/p", { headless: true });',
+    'await webkit.launch({ headless: true });',
+    'const provider = playwright();',
+    'const proj = { use: { ...devices["Desktop Chrome"] } };',
+    'spawn(edge, ["--no-first-run"]);',
+    'const mixed = { browser: { provider: playwright({ launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } }), instances: [{ browser: "chromium" }, { browser: "webkit" }] } };',
+  ].join("\n");
+  assert.deepEqual(
+    chromiumKeychainFlags("x.ts", bad).map((line) => line.split(":")[0]),
+    ["5", "6", "7", "9", "10", "11", "12", "12"],
+  );
+
+  const good = [
+    'import { chromium } from "playwright";',
+    'import { playwright } from "@vitest/browser-playwright";',
+    'import { devices } from "@playwright/test";',
+    'import { spawn } from "node:child_process";',
+    'import { CHROMIUM_KEYCHAIN_ARGS, launchBrowser } from "./chromium-launch.mjs";',
+    'const flags = ["--use-mock-keychain", "--password-store=basic"];',
+    'await launchBrowser(chromium);',
+    'await chromium.launch({ args: flags });',
+    'const provider = playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });',
+    'const mixed = { browser: { instances: [{ browser: "chromium", provider: playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } }) }, { browser: "webkit", provider: playwright() }] } };',
+    'const proj = { use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } } };',
+    'spawn(edge, ["--no-first-run", "--use-mock-keychain", "--password-store=basic"]);',
+  ].join("\n");
+  assert.deepEqual(chromiumKeychainFlags("x.ts", good), []);
+});
+
+test("every Chromium or Chrome launch in the repository and in ouro-check passes --use-mock-keychain and --password-store=basic", () => {
+  const files = tracked(
+    "registry/**/*.ts", "registry/**/*.tsx", "registry/**/*.mts", "registry/**/*.mjs",
+    "feel/**/*.ts", "feel/**/*.tsx", "feel/**/*.mts", "feel/**/*.mjs",
+    "scripts/**/*.ts", "scripts/**/*.tsx", "scripts/**/*.mts", "scripts/**/*.mjs",
+    "site/**/*.ts", "site/**/*.tsx", "site/**/*.mts", "site/**/*.mjs",
+    "test/**/*.ts", "test/**/*.tsx", "test/**/*.mts", "test/**/*.mjs",
+    "*.config.ts", "*.config.mts", "*.config.mjs",
+  ).filter((path) => !/\.d\.m?ts$/.test(path));
+  const offenders = files.map(read).flatMap(({ path, text }) => chromiumKeychainFlags(path, text).map((found) => `${path}:${found}`));
+  assert.deepEqual(offenders, [], "Every Chromium/Chrome launch must pass --use-mock-keychain and --password-store=basic so unattended macOS runs never pop a Keychain dialog. Use launchBrowser() / CHROMIUM_KEYCHAIN_ARGS from scripts/chromium-launch.mjs, or pass both flags directly in shipped files.");
 });

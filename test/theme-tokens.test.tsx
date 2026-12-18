@@ -78,6 +78,8 @@ function offenders(): string[] {
   const describe = (element: Element) => element.outerHTML.slice(0, 120);
   for (const element of document.body.querySelectorAll("*")) {
     if (element.closest("[data-test-harness]")) continue;
+    // A glass pill floats over scrolling content on --ouro-shadow-float, whose hairline and soft shadow are Ouro's own.
+    if (element.matches('[data-ouro="pane-header"][data-floating] > [data-slot="pill"]')) continue;
     const black = fixedBlack(getComputedStyle(element).boxShadow);
     if (black.length > 0) found.push(`box-shadow ${black.join(", ")}: ${describe(element)}`);
   }

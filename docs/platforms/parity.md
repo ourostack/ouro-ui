@@ -8,13 +8,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 | | Web | Apple | Android | Windows |
 |---|---|---|---|---|
-| Kit | this repository | [ourostack/ouro-ui-apple v1.12.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.12.1") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
+| Kit | this repository | [ourostack/ouro-ui-apple v1.13.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.13.0") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
-Components: Web has 148 of 152, Apple has 21 of 152, Android has 27 of 152, Windows has 30 of 152.[^matrix]
+Components: Web has 153 of 157, Apple has 34 of 157, Android has 27 of 157, Windows has 30 of 157.[^matrix]
 
-Claims covered: Web 7 of 14, Apple 14 of 14, Android 7 of 14, Windows 7 of 14.[^matrix]
+Claims covered: Web 10 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
 
-Gap cells: 403.[^matrix]
+Gap cells: 420.[^matrix]
 
 ### Components
 
@@ -24,9 +24,9 @@ Gap cells: 403.[^matrix]
 | [text](https://ui.ouroboros.bot/docs/text/) | `text` | Not yet | Not yet | Not yet |
 | [heading](https://ui.ouroboros.bot/docs/heading/) | `heading` | Not yet | Not yet | Not yet |
 | [sheet](https://ui.ouroboros.bot/docs/sheet/) | `sheet` | `OuroSheet` | `OuroSheet` | `OuroSheet` |
-| [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | Not yet | `OuroDialog` | `OuroDialog` |
-| [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | Not yet | `OuroConfirmDialog` | `OuroConfirmDialog` |
-| [field](https://ui.ouroboros.bot/docs/field/) | `field` | Not yet | `OuroField` | `OuroField` |
+| [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | `OuroDialog` | `OuroDialog` | `OuroDialog` |
+| [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | `OuroConfirmDialog` | `OuroConfirmDialog` | `OuroConfirmDialog` |
+| [field](https://ui.ouroboros.bot/docs/field/) | `field` | `OuroField` | `OuroField` | `OuroField` |
 | [fieldset](https://ui.ouroboros.bot/docs/fieldset/) | `fieldset` | Not yet | Not yet | Not yet |
 | [link](https://ui.ouroboros.bot/docs/link/) | `link` | Not yet | Not yet | Not yet |
 | [text-field](https://ui.ouroboros.bot/docs/text-field/) | `text-field` | `OuroTextField` | `OuroTextField` | `OuroTextField` |
@@ -34,10 +34,10 @@ Gap cells: 403.[^matrix]
 | [checkbox](https://ui.ouroboros.bot/docs/checkbox/) | `checkbox` | `OuroCheckbox` | `OuroCheckbox` | `OuroCheckbox` |
 | [checkbox-group](https://ui.ouroboros.bot/docs/checkbox-group/) | `checkbox-group` | Not yet | Not yet | Not yet |
 | [radio-group](https://ui.ouroboros.bot/docs/radio-group/) | `radio-group` | Not yet | Not yet | Not yet |
-| [switch](https://ui.ouroboros.bot/docs/switch/) | `switch` | Not yet | `OuroSwitch` | `OuroSwitch` |
+| [switch](https://ui.ouroboros.bot/docs/switch/) | `switch` | `OuroSwitch` | `OuroSwitch` | `OuroSwitch` |
 | [form](https://ui.ouroboros.bot/docs/form/) | `form` | Not yet | Not yet | Not yet |
 | [edit-sheet](https://ui.ouroboros.bot/docs/edit-sheet/) | `edit-sheet` | Not yet | Not yet | Not yet |
-| [select](https://ui.ouroboros.bot/docs/select/) | `select` | Not yet | `OuroSelect` | `OuroSelect` |
+| [select](https://ui.ouroboros.bot/docs/select/) | `select` | `OuroSelect` | `OuroSelect` | `OuroSelect` |
 | [native-select](https://ui.ouroboros.bot/docs/native-select/) | `native-select` | Not yet | Not yet | Not yet |
 | [number-field](https://ui.ouroboros.bot/docs/number-field/) | `number-field` | Not yet | Not yet | Not yet |
 | [slider](https://ui.ouroboros.bot/docs/slider/) | `slider` | Not yet | Not yet | Not yet |
@@ -56,7 +56,7 @@ Gap cells: 403.[^matrix]
 | [hover-card](https://ui.ouroboros.bot/docs/hover-card/) | `hover-card` | Not yet | Not yet | Not yet |
 | [menu](https://ui.ouroboros.bot/docs/menu/) | `menu` | Not yet | Not yet | Not yet |
 | [command](https://ui.ouroboros.bot/docs/command/) | `command` | Not yet | Not yet | Not yet |
-| [tabs](https://ui.ouroboros.bot/docs/tabs/) | `tabs` | Not yet | `OuroTabs` | `OuroTabs` |
+| [tabs](https://ui.ouroboros.bot/docs/tabs/) | `tabs` | `OuroTabs` | `OuroTabs` | `OuroTabs` |
 | [segmented-control](https://ui.ouroboros.bot/docs/segmented-control/) | `segmented-control` | `OuroSegmentedControl` | Not yet | Not yet |
 | [accordion](https://ui.ouroboros.bot/docs/accordion/) | `accordion` | Not yet | Not yet | Not yet |
 | [collapsible](https://ui.ouroboros.bot/docs/collapsible/) | `collapsible` | Not yet | Not yet | Not yet |
@@ -70,14 +70,14 @@ Gap cells: 403.[^matrix]
 | [stack](https://ui.ouroboros.bot/docs/stack/) | `stack` | Not yet | Not yet | Not yet |
 | [row](https://ui.ouroboros.bot/docs/row/) | `row` | Not yet | Not yet | Not yet |
 | [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Not yet | Not yet | Not yet |
-| [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | Not yet | `OuroSidebar` | `OuroSidebar` |
+| [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | `OuroSidebar` | `OuroSidebar` | `OuroSidebar` |
 | [sidebar-layout](https://ui.ouroboros.bot/docs/sidebar-layout/) | `sidebar-layout` | Not yet | Not yet | Not yet |
 | [stacked-layout](https://ui.ouroboros.bot/docs/stacked-layout/) | `stacked-layout` | Not yet | Not yet | Not yet |
 | [auth-layout](https://ui.ouroboros.bot/docs/auth-layout/) | `auth-layout` | Not yet | Not yet | Not yet |
 | [breadcrumb](https://ui.ouroboros.bot/docs/breadcrumb/) | `breadcrumb` | Not yet | Not yet | Not yet |
 | [pagination](https://ui.ouroboros.bot/docs/pagination/) | `pagination` | Not yet | Not yet | Not yet |
 | [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Not yet | Not yet | Not yet |
-| [table](https://ui.ouroboros.bot/docs/table/) | `table` | Not yet | `OuroTable` | `OuroTable` |
+| [table](https://ui.ouroboros.bot/docs/table/) | `table` | `OuroTable` | `OuroTable` | `OuroTable` |
 | [description-list](https://ui.ouroboros.bot/docs/description-list/) | `description-list` | `OuroDescriptionList` | `OuroDescriptionList` | `OuroDescriptionList` |
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not yet | Not yet | Not yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not yet | Not yet | Not yet |
@@ -92,8 +92,9 @@ Gap cells: 403.[^matrix]
 | [carousel](https://ui.ouroboros.bot/docs/carousel/) | `carousel` | Not yet | Not yet | Not yet |
 | [resizable](https://ui.ouroboros.bot/docs/resizable/) | `resizable` | Not yet | Not yet | Not yet |
 | [chart](https://ui.ouroboros.bot/docs/chart/) | `chart` | Not yet | Not yet | Not yet |
-| [message](https://ui.ouroboros.bot/docs/message/) | `message` | Not yet | `OuroMessage` | `OuroMessage` |
-| [message-list](https://ui.ouroboros.bot/docs/message-list/) | `message-list` | Not yet | `OuroMessageList` | `OuroMessageList` |
+| [message](https://ui.ouroboros.bot/docs/message/) | `message` | `OuroMessage` | `OuroMessage` | `OuroMessage` |
+| [message-list](https://ui.ouroboros.bot/docs/message-list/) | `message-list` | `OuroMessageList` | `OuroMessageList` | `OuroMessageList` |
+| [message-list-row](https://ui.ouroboros.bot/docs/message-list-row/) | `message-list-row` | Not yet | Not yet | Not yet |
 | [attachment](https://ui.ouroboros.bot/docs/attachment/) | `attachment` | Not yet | Not yet | Not yet |
 | [thread-summary](https://ui.ouroboros.bot/docs/thread-summary/) | `thread-summary` | Not yet | Not yet | Not yet |
 | [checklist](https://ui.ouroboros.bot/docs/checklist/) | `checklist` | Not yet | Not yet | Not yet |
@@ -116,11 +117,11 @@ Gap cells: 403.[^matrix]
 | [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Not yet | Not yet | Not yet |
 | [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Not yet | Not yet | Not yet |
 | [install-prompt](https://ui.ouroboros.bot/docs/install-prompt/) | `install-prompt` | Not yet | Not yet | Not yet |
-| [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | Not yet | `OuroConversationList` | `OuroConversationList` |
+| [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | `OuroConversationList` | `OuroConversationList` | `OuroConversationList` |
 | [attention-card](https://ui.ouroboros.bot/docs/attention-card/) | `attention-card` | Not yet | Not yet | Not yet |
-| [reaction-bar](https://ui.ouroboros.bot/docs/reaction-bar/) | `reaction-bar` | Not yet | `OuroReactionBar` | `OuroReactionBar` |
+| [reaction-bar](https://ui.ouroboros.bot/docs/reaction-bar/) | `reaction-bar` | `OuroReactionBar` | `OuroReactionBar` | `OuroReactionBar` |
 | [lightbox](https://ui.ouroboros.bot/docs/lightbox/) | `lightbox` | Not yet | Not yet | Not yet |
-| [composer](https://ui.ouroboros.bot/docs/composer/) | `composer` | Not yet | `OuroComposer` | `OuroComposer` |
+| [composer](https://ui.ouroboros.bot/docs/composer/) | `composer` | `OuroComposer` | `OuroComposer` | `OuroComposer` |
 | [emoji-picker](https://ui.ouroboros.bot/docs/emoji-picker/) | `emoji-picker` | Not yet | Not yet | Not yet |
 | [navigation-rail](https://ui.ouroboros.bot/docs/navigation-rail/) | `navigation-rail` | Not yet | Not yet | Not yet |
 | [time-grid](https://ui.ouroboros.bot/docs/time-grid/) | `time-grid` | Not yet | Not yet | Not yet |
@@ -166,8 +167,12 @@ Gap cells: 403.[^matrix]
 | [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not yet | Not yet | Not yet |
 | [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not yet | Not yet | Not yet |
 | [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | Not yet | Not yet | Not yet |
-| [conversation-pane](https://ui.ouroboros.bot/docs/conversation-pane/) | `conversation-pane` | Not yet | Not yet | Not yet |
 | [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not yet | Not yet | Not yet |
+| [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not yet | Not yet | Not yet |
+| [model-picker](https://ui.ouroboros.bot/docs/model-picker/) | `model-picker` | Not yet | Not yet | Not yet |
+| [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not yet | Not yet | Not yet |
+| [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | Not yet | Not yet |
+| [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
@@ -178,14 +183,19 @@ Gap cells: 403.[^matrix]
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
 | `target.touch` | must | component | Partly | Covered | Covered | Covered |
+| `keyboard.operable` | must | component | Partly | Partly | Not yet | Partly |
+| `focus.order` | must | component | Partly | Partly | Not yet | Not yet |
+| `focus.returns` | must | component | Covered | Partly | Not yet | Partly |
 | `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
 | `name.spoken` | must | component | Partly | Covered | Covered | Covered |
+| `name.well-formed` | must | component | Covered | Covered | Partly | Partly |
 | `text.reflows` | must | component | Not yet | Covered | Covered | Covered |
 | `contrast.text` | must | component | Partly | Covered | Covered | Covered |
 | `announce.urgency` | should | component | Partly | Covered | Covered | Covered |
 | `toast.action-stays` | must | component | Covered | Covered | Not yet | Not yet |
 | `dismiss.reachable` | must | component | Covered | Covered | Covered | Covered |
 | `content.holds-still` | must | component | Not yet | Covered | Not yet | Not yet |
+| `theme.same-tree` | must | component | Covered | Covered | Partly | Partly |
 | `action.one-declaration` | should | action | Covered | Covered | Not yet | Not yet |
 | `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |

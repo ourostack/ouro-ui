@@ -515,3 +515,152 @@ describe("ThreadRail dev messages", () => {
     ]);
   });
 });
+
+/**
+ * A list that scrolls, inside a column as a MessageList's is: `id` tells one list from another, `replies` adds rows
+ * to it, `below` puts a 1px spacer above it and `beside` a second list next to it that scrolls sideways.
+ */
+function Scrolling({ id = "a", replies = 0, below = false, beside = false }: { id?: string; replies?: number; below?: boolean; beside?: boolean }) {
+  return (
+    <div style={{ display: "flex", minHeight: 0, flex: 1, flexDirection: "column" }}>
+      {below && <div style={{ height: 1, flexShrink: 0 }} />}
+      <div style={{ display: "flex", minHeight: 0, flex: 1 }}>
+        <div key={id} data-test-scroller={id} style={{ minHeight: 0, flex: 1, overflowY: "auto" }}>
+          <div style={{ height: 2000 }} />
+          {Array.from({ length: replies }, (_, index) => (
+            <p key={index}>Reply {index + 1}</p>
+          ))}
+        </div>
+        {beside && (
+          <div data-test-sideways="" style={{ minHeight: 0, flex: 1, overflowX: "auto" }}>
+            <div style={{ width: 2000, height: 20 }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The rail at a fixed height, so its list scrolls. */
+function Tall({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ height: 400 }}>
+      <ThreadRail label="Thread" autoFocus={false} onClose={noop}>
+        {children}
+      </ThreadRail>
+    </div>
+  );
+}
+
+/** Scrolls `element` to `top` and waits for the scroll event that follows. */
+async function scrollList(element: HTMLElement, top: number) {
+  const heard = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+  element.scrollTop = top;
+  await act(async () => void (await heard));
+}
+
+/** Resolves once the header's own transitions have finished. */
+async function settled(header: HTMLElement) {
+  await expect.poll(() => header.getAnimations().filter((animation) => animation instanceof CSSTransition).length).toBe(0);
+}
+
+/** A colour, such as `var(--border)`, as the page computes it for a border. */
+function borderColor(value: string): string {
+  const probe = document.createElement("div");
+  probe.style.border = `1px solid ${value}`;
+  document.body.append(probe);
+  const computed = getComputedStyle(probe).borderBottomColor;
+  probe.remove();
+  return computed;
+}
+
+/** Whether every property a transition runs on is a colour, as reduced motion allows. */
+const onlyColours = (properties: string) => properties.split(", ").every((property) => /color$|^fill$|^stroke$|^--tw-gradient-/.test(property));
+
+describe("ThreadRail scrolled", () => {
+  it("draws a hairline under its header while the list under it is scrolled, and takes it away at its top", async () => {
+    const { rail } = await render(<Tall><Scrolling /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    const scroller = rail.querySelector<HTMLElement>("[data-test-scroller]")!;
+    const railFill = getComputedStyle(rail).backgroundColor;
+    const style = getComputedStyle(header);
+    const height = header.getBoundingClientRect().height;
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    expect(style.borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+    const fast = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000;
+    expect(style.transitionProperty.split(", ")).toContain("border-color");
+    expect(onlyColours(style.transitionProperty)).toBe(true);
+    expect(new Set(style.transitionDuration.split(", ").map(parseFloat))).toEqual(new Set([fast]));
+    await scrollList(scroller, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await settled(header);
+    expect(style.borderBottomColor).toBe(borderColor("color-mix(in oklab, var(--border) 60%, transparent)"));
+    expect(style.backgroundColor).toBe(railFill);
+    expect(header.getBoundingClientRect().height).toBe(height);
+    await scrollList(scroller, 0);
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    await settled(header);
+    expect(style.borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("leaves its header flush when a scroller even a pixel below it scrolls", async () => {
+    const { rail } = await render(<Tall><Scrolling below /></Tall>);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(rail.querySelector("[data-ouro-thread-rail-header]")!.hasAttribute("data-scrolled")).toBe(false);
+  });
+
+  it("keeps its header's hairline while a list beside the scrolled one scrolls sideways", async () => {
+    const { rail } = await render(<Tall><Scrolling beside /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    const sideways = rail.querySelector<HTMLElement>("[data-test-sideways]")!;
+    const heard = new Promise((resolve) => sideways.addEventListener("scroll", resolve, { once: true }));
+    sideways.scrollLeft = 200;
+    await act(async () => void (await heard));
+    expect(header.getAttribute("data-scrolled")).toBe("");
+  });
+
+  it("puts its header back on the rail when the scrolled list is swapped or removed, and keeps its hairline as replies arrive", async () => {
+    const { rail, rerender } = await render(<Tall><Scrolling id="a" /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await rerender(<Tall><Scrolling id="a" replies={1} /></Tall>);
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><Scrolling id="a" replies={2} /></Tall>);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><Scrolling id="b" /></Tall>);
+    await expect.poll(() => header.hasAttribute("data-scrolled")).toBe(false);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><p>No replies yet</p></Tall>);
+    await expect.poll(() => header.hasAttribute("data-scrolled")).toBe(false);
+  });
+
+  it("changes only its header's colours with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { rail } = await render(<Tall><Scrolling /></Tall>);
+      const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+      expect(onlyColours(getComputedStyle(header).transitionProperty)).toBe(true);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("keeps its scrolled header on the rail's solid surface, and draws the hairline in the text colour with more contrast", async () => {
+    const { rail } = await render(<Tall><Scrolling /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    await settled(header);
+    const style = getComputedStyle(header);
+    expect(style.backgroundColor).toBe(getComputedStyle(rail).backgroundColor);
+    expect(style.backdropFilter).toBe("none");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      await expect.poll(() => style.borderBottomColor).toBe(style.color);
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
+});

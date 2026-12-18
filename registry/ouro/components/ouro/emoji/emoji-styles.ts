@@ -293,7 +293,8 @@ function buildShape(items: readonly EmojiItem[]): IndexShape {
     for (const [form, tone] of forms) {
       byId.set(form.id, at * 8 + tone);
       byToken.set(form.id.toLowerCase(), at * 8 + tone);
-      if (form.text) byText.set(form.text.replace(VARIATION, ""), at * 8 + tone);
+      const text = form.text?.replace(VARIATION, "");
+      if (text && !byText.has(text)) byText.set(text, at * 8 + tone);
     }
   });
   // Shortcodes win over ids that look the same, so they go in last.

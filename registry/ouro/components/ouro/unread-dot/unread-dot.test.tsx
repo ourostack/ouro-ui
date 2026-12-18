@@ -54,4 +54,19 @@ describe("UnreadDot", () => {
     const host = await render(<UnreadDot label="Unread" className="ms-2" />);
     expect(host.querySelector('[data-ouro="unread-dot"]')!.className).toContain("ms-2");
   });
+
+  it("stays a circle in an app that draws rounded-full as a squircle capsule", async () => {
+    // An app's own rule outside any layer, as one whose every capsule is a squircle writes it: it beats Ouro's layered rules.
+    const sheet = document.createElement("style");
+    sheet.textContent = ".rounded-full { --corner-shape: squircle; corner-shape: squircle; }";
+    document.head.append(sheet);
+    try {
+      const host = await render(<UnreadDot label="Unread" />);
+      const dot = getComputedStyle(host.querySelector<HTMLElement>('[data-ouro="unread-dot"] > [aria-hidden="true"]')!);
+      expect(dot.borderTopLeftRadius).toBe("50%");
+      if (CSS.supports("corner-shape", "squircle")) expect(dot.getPropertyValue("corner-shape")).toMatch(/^(round|superellipse\(1\))$/);
+    } finally {
+      sheet.remove();
+    }
+  });
 });

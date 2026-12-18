@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: ".",
   forbidOnly: !!process.env["CI"],
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
-  projects: [{ name: "theme-install", use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:4190/" } }],
+  projects: [{ name: "theme-install", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, baseURL: "http://127.0.0.1:4190/" } }],
   webServer: {
     command: "node serve.mjs",
     url: "http://127.0.0.1:4190/",

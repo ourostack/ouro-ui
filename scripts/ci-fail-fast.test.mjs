@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { blobId, cancelNote, checksOf, decide, FAILED, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, hasLiveQuarantine, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -37,6 +37,39 @@ test("a failed latency job cancels nothing: a slow runner can fail it, and a re-
   assert.deepEqual(decide([job("latency", "completed", "failure"), job("browser (2/6)", "completed", "failure")], 1), { kind: "cancel", failed: ["browser (2/6)"] });
   // The job is still a real job of the workflow, so the name cannot drift away from it.
   assert.ok(Object.keys(jobs).includes("latency"));
+});
+
+test("a job aborted only by GitHub's runner shutdown signal cancels nothing, while any real failure still cancels", () => {
+  const shutdownAnnotations = [
+    { annotationLevel: "FAILURE", message: "The operation was canceled." },
+    { annotationLevel: "NOTICE", message: "a layout of 60 mosaics (756 KB), built in 180 ms" },
+  ];
+  const evicted = { ...job("browser fallback (4/28)", "completed", "failure"), annotations: shutdownAnnotations };
+  assert.equal(RUNNER_SHUTDOWN.test("The operation was canceled."), true);
+  assert.equal(RUNNER_SHUTDOWN.test("The runner has received a shutdown signal. This can happen when the runner service is stopped."), true);
+  assert.equal(RUNNER_SHUTDOWN.test("The runner has lost communication with the server."), true);
+  assert.equal(isRunnerShutdown(evicted), true);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "FAILURE", message: "The runner has received a shutdown signal." }] }), true);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "FAILURE", message: "The runner has lost communication with the server." }] }), true);
+  // Fail-closed: missing annotations, any non-shutdown failure annotation, or a timeout/cancel conclusion still cancels.
+  assert.equal(isRunnerShutdown(job("browser fallback (4/28)", "completed", "failure")), false);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [{ annotationLevel: "NOTICE", message: "ok" }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, annotations: [...shutdownAnnotations, { annotationLevel: "FAILURE", message: "Process completed with exit code 1." }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, conclusion: "cancelled", annotations: [{ annotationLevel: "FAILURE", message: "The job has exceeded the maximum execution time of 30m0s" }] }), false);
+  assert.equal(isRunnerShutdown({ ...evicted, conclusion: "timed_out" }), false);
+  assert.deepEqual(decide([evicted, job("browser fallback (5/28)")], 1), { kind: "wait" });
+  // A real failure beside the evicted shard still cancels the run, naming only the real failure.
+  assert.deepEqual(decide([evicted, job("checks", "completed", "failure")], 1), { kind: "cancel", failed: ["checks"] });
+  // checksOf carries GraphQL annotations through and QUERY asks for them.
+  const node = {
+    checkSuite: {
+      failed: { nodes: [{ name: "browser fallback (4/28)", conclusion: "FAILURE", completedAt: AFTER, annotations: { nodes: shutdownAnnotations } }] },
+      last: { nodes: [] },
+    },
+  };
+  assert.deepEqual(checksOf(node, STARTED), [{ name: "browser fallback (4/28)", status: "completed", conclusion: "failure", annotations: shutdownAnnotations }]);
+  assert.deepEqual(decide(checksOf(node, STARTED), 1), { kind: "wait" });
+  assert.match(QUERY, /annotations\(first: 10\) \{ nodes \{ annotationLevel message \} \}/);
 });
 
 test("it never counts a failed plan (everything then runs), or what an earlier attempt failed or had cancelled", () => {
@@ -86,7 +119,7 @@ const nodeOf = ({ id, attempt, jobs: jobsOf }, failedFirst = 100) => {
  * (`{ id, attempt, jobs }`, or an Error to throw); the GraphQL read is answered from those runs,
  * and throws a run's `jobs` when that is an Error.
  */
-const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own") => {
+const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own", quarantine = "[]") => {
   const calls = [];
   let round = -1;
   const gh = (args) => {
@@ -104,23 +137,39 @@ const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSe
       return JSON.stringify({ data: { rateLimit: { remaining: points }, nodes: asked.map((run) => nodeOf(run)) } });
     }
     if (args.includes(`repos/o/r/contents/${SELF}?ref=main`)) return `${mainSelf}\n`;
-    if (url.includes("status=queued")) return answer({ total_count: queuedNow(round) });
+    if (args.includes(`repos/o/r/contents/${QUARANTINE}?ref=main`)) {
+      if (quarantine instanceof Error) throw quarantine;
+      return quarantine;
+    }
+    if (url.includes("status=queued")) {
+      const q = queuedNow(round);
+      if (Array.isArray(q)) return answer({ total_count: q.length, workflow_runs: q });
+      return answer({ total_count: q, workflow_runs: Array.from({ length: q }, (_, i) => ({ id: 900 + i, event: "pull_request" })) });
+    }
     if (url.includes("/workflows/ci.yml/runs?")) {
       round = Math.min(round + 1, rounds.length - 1);
       const open = rounds[round];
       if (open instanceof Error) throw open;
       if (typeof open === "string") return open;
-      return answer({ workflow_runs: open.map(({ id, attempt }) => ({ id, run_attempt: attempt, node_id: `node-${id}`, run_started_at: STARTED })) });
+      return answer({
+        workflow_runs: open.map(({ id, attempt, event = "pull_request" }) => ({
+          id,
+          run_attempt: attempt,
+          node_id: `node-${id}`,
+          run_started_at: STARTED,
+          event,
+        })),
+      });
     }
     throw new Error(`unexpected call ${args.join(" ")}`);
   };
   return { gh, calls };
 };
-const swept = (gh, self = null) => {
+const swept = (gh, self = null, startClock = 0) => {
   const lines = [];
   const summaries = [];
   const waits = [];
-  let clock = 0;
+  let clock = startClock;
   const done = sweep({
     gh,
     repo: "o/r",
@@ -135,7 +184,7 @@ const swept = (gh, self = null) => {
   });
   return { done, lines, summaries, waits };
 };
-const open = (id, jobsOf, attempt = 1) => ({ id, attempt, jobs: jobsOf });
+const open = (id, jobsOf, attempt = 1, event = "pull_request") => ({ id, attempt, jobs: jobsOf, event });
 
 test("it reads every open pull request run's latest attempt, cancels the runs with a failed job once each, and leaves the others", async () => {
   const red = [job("checks", "completed", "failure", 1), job("checks", "completed", "success", 2), job("browser (1/6)", "in_progress", null, 2), job("e2e (1/4)", "completed", "failure", 2)];
@@ -143,7 +192,7 @@ test("it reads every open pull request run's latest attempt, cancels the runs wi
   const { gh, calls } = fakeGh([[open(7, green), open(8, red, 2)], [open(7, green)], []]);
   const run = swept(gh);
   assert.equal(await run.done, "idle");
-  assert.deepEqual(calls[0], ["api", "--include", "repos/o/r/actions/workflows/ci.yml/runs?event=pull_request&status=in_progress&per_page=100"]);
+  assert.deepEqual(calls[0], ["api", "--include", "repos/o/r/actions/workflows/ci.yml/runs?status=in_progress&per_page=100"]);
   // Every open run's checks in one GraphQL request, not a request per page of each run's jobs.
   assert.deepEqual(calls[1], ["api", "graphql", "-f", `query=${QUERY}`, "-f", "ids[]=node-7", "-f", "ids[]=node-8"]);
   assert.equal(calls.filter((call) => call[1] === "graphql").length, 2, "one read a sweep, and none once no run is open");
@@ -153,6 +202,48 @@ test("it reads every open pull request run's latest attempt, cancels the runs wi
   assert.ok(run.lines.includes(`::notice::Run 8: ${cancelNote(["e2e (1/4)"])}`), "the earlier attempt's failure is not counted");
   assert.deepEqual(run.summaries, [`Run 8: ${cancelNote(["e2e (1/4)"])}\n`]);
   assert.match(cancelNote(["checks"]), /^checks failed, so fail-fast cancelled the rest of this pull request's run/);
+});
+
+test("it cancels a failed merge_group run when quarantine has no live entry, leaves it when quarantine is live or unreadable, and ignores push runs", async () => {
+  assert.deepEqual(WATCHED_EVENTS, ["pull_request", "merge_group"]);
+  const nowMs = Date.parse("2026-12-16T12:00:00Z");
+  assert.equal(hasLiveQuarantine([], nowMs), false);
+  assert.equal(hasLiveQuarantine([{ expiry: "2026-12-15T00:00:00Z" }], nowMs), false);
+  assert.equal(hasLiveQuarantine([{ expiry: "2026-12-17T00:00:00Z" }], nowMs), true);
+  assert.equal(hasLiveQuarantine([{ expiry: "not-a-date" }], nowMs), true);
+  assert.equal(hasLiveQuarantine(null, nowMs), true);
+  // On merge_group, a failed latency job evicts the queue entry anyway, so it cancels too.
+  assert.deepEqual(decide([job("latency (2/6)", "completed", "failure")], 1, { event: "merge_group" }), { kind: "cancel", failed: ["latency (2/6)"] });
+
+  // Empty quarantine: failed merge_group cancels immediately; a failing push run is ignored.
+  const redMq = open(11, [job("browser (4/18)", "completed", "failure"), job("e2e (1/10)")], 1, "merge_group");
+  const redPush = open(12, [job("browser (4/18)", "completed", "failure")], 1, "push");
+  const emptyQ = fakeGh([[redMq, redPush], []], null, () => [{ id: 99, event: "push" }], 900, "own", "[]");
+  const r1 = swept(emptyQ.gh, null, nowMs);
+  assert.equal(await r1.done, "idle");
+  assert.deepEqual(emptyQ.calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/runs/11/cancel"]]);
+  assert.ok(r1.lines.includes(`::notice::Run 11: ${cancelNote(["browser (4/18)"], "merge_group")}`));
+  assert.match(cancelNote(["browser (4/18)"], "merge_group"), /this merge group's run/);
+
+  // Expired-only quarantine also allows cancelling merge_group.
+  const expiredQ = fakeGh([[redMq], []], null, () => 0, 900, "own", JSON.stringify([{ expiry: "2026-12-15T00:00:00Z" }]));
+  assert.equal(await swept(expiredQ.gh, null, nowMs).done, "idle");
+  assert.deepEqual(expiredQ.calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/runs/11/cancel"]]);
+
+  // Live quarantine entry: merge_group is left for ci's own quarantine judge, while a pull_request still cancels.
+  const redPr = open(13, [job("checks", "completed", "failure")], 1, "pull_request");
+  const liveQ = fakeGh([[redMq, redPr], []], null, () => 0, 900, "own", JSON.stringify([{ expiry: "2026-12-17T00:00:00Z" }]));
+  const rLive = swept(liveQ.gh, null, nowMs);
+  assert.equal(await rLive.done, "idle");
+  assert.deepEqual(liveQ.calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/runs/13/cancel"]]);
+  assert.ok(rLive.lines.some((line) => /Run 11: browser \(4\/18\) failed in merge_group.*leaves it for ci's quarantine judge/.test(line)));
+
+  // Unreadable quarantine fails safe: merge_group is not cancelled.
+  const brokenQ = fakeGh([[redMq], []], null, () => 0, 900, "own", new Error("HTTP 502"));
+  const rBroken = swept(brokenQ.gh, null, nowMs);
+  assert.equal(await rBroken.done, "idle");
+  assert.deepEqual(brokenQ.calls.filter((call) => call.includes("POST")), []);
+  assert.ok(rBroken.lines.some((line) => /Could not read \.github\/quarantine\.json on main/.test(line)));
 });
 
 test("it keeps watching while a pull request run waits for a runner, which has no jobs to read yet, and stops when none does", async () => {
@@ -269,9 +360,9 @@ test("once main carries another copy of the script, the watcher dispatches one f
   assert.equal(blobId("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
 });
 
-test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull requests only, with the least it needs, and nothing else cancels or writes to Actions", () => {
+test("ci-fail-fast.yml runs one watcher for pull request and merge group CI runs, with the least it needs, and nothing else cancels or writes to Actions", () => {
   assert.match(watcher, /^on:\n {2}workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[requested\]\n {2}workflow_dispatch:\n/m);
-  assert.match(watcher, /^ {4}if: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| github\.event\.workflow_run\.event == 'pull_request' \}\}$/m, "never for the merge queue, main or a dispatched run");
+  assert.match(watcher, /^ {4}if: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| github\.event\.workflow_run\.event == 'pull_request' \|\| github\.event\.workflow_run\.event == 'merge_group' \}\}$/m, "for pull requests and merge groups, never for main pushes or dispatched runs");
   // The group is the job's, so a skipped job holds no place in it; a waiting watcher is replaced, never a running one.
   assert.match(watcher, /^ {4}concurrency:\n {6}group: ci-fail-fast\n {6}cancel-in-progress: false$/m);
   assert.doesNotMatch(watcher.split("\njobs:\n")[0], /concurrency:/, "not the workflow's");
@@ -279,7 +370,8 @@ test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull
   assert.match(watcher, /^permissions:\n {2}contents: read\n/m, "the workflow's default stays read-only");
   assert.match(watcher, /- run: node scripts\/ci-fail-fast\.mjs\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
   assert.match(watcher, /sparse-checkout: \|\n\s+scripts\/ci-fail-fast\.mjs\n\s+sparse-checkout-cone-mode: false\n/);
-  assert.match(yml, /^permissions:\n {2}contents: read\n#/m, "ci.yml's default stays read-only");
+  // Read scopes only: contents, and packages for the Playwright image's ghcr.io mirror (#3923).
+  assert.match(yml, /^permissions:\n {2}contents: read\n {2}packages: read # [^\n]+\n#/m, "ci.yml's default stays read-only");
   assert.ok(!Object.keys(jobs).includes("fail-fast"), "ci.yml holds no watcher job of its own");
   for (const id of Object.keys(jobs)) {
     assert.doesNotMatch(jobs[id], /actions: write/, `${id} has no actions: write`);

@@ -12,17 +12,22 @@ const coverArt =
 export default function AvatarDemo(): JSX.Element {
   return (
     <div className="grid gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name="Ana Lind" size="sm" presence="available" presenceLabel="Available" />
         <Avatar name="Grace Hopper" presence="busy" presenceLabel="In a meeting" />
         <Avatar name="Alan Turing" size="lg" presence="away" presenceLabel="Away" />
         <Avatar name="Design reviews" size="lg" shape="square" />
-        <Avatar name="Halden" size="lg" shape="agent" presence="available" presenceLabel="Available" />
+        <Avatar name="Halden" size="lg" shape="agent" />
         <Avatar name="Platform" size="lg" shape="square" src={coverArt} />
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name="Launch crew" size="lg" members={[{ name: "Ana Lind" }, { name: "Grace Hopper" }, { name: "Alan Turing" }, { name: "Katherine Johnson" }]} />
         <Avatar name="Pair" size="lg" members={[{ name: "Ana Lind" }, { name: "Edsger Dijkstra" }]} />
+        <Avatar
+          name="Direct agent chat"
+          size="lg"
+          members={[{ name: "Halden", icon: <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" /></svg>, color: "brand" }]}
+        />
         <Avatar name="Night shift" size="sm" members={[{ name: "Grace Hopper" }, { name: "Alan Turing" }, { name: "Ana Lind" }]} />
       </div>
       <AvatarGroup label="Cooks on this recipe" max={3}>

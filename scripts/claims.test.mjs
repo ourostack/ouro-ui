@@ -15,6 +15,7 @@ import {
   hooks,
   lintRegistry,
   loadConfig,
+  orderUrlCache,
   policyProblems,
   urlCacheReview,
   withBranchFragments,
@@ -104,6 +105,8 @@ test("triggers: a run or job ID, a run's URL and a commit SHA are not numbers, a
   assert.deepEqual(kinds("Deadbeef and facade are helper names."), []);
   // A brand sync's title names its source commit, and a short SHA can be digits only (#2286).
   assert.deepEqual(kinds("Sync the storybook art with ourostack/.github@9836987"), []);
+  assert.deepEqual(kinds("Session: 9071ebe0-e36b-4819-a697-2fd33e5bacaa"), []);
+  assert.deepEqual(triggers("Session 9071ebe0-e36b-4819-a697-2fd33e5bacaa synced 12 files.")[0].words, ["12"]);
   assert.deepEqual(triggers("Synced 12 files from ourostack/.github@9836987.")[0].words, ["12"]);
   assert.deepEqual(lintMarkdown("Evidence: run 43625890667 was green.\n", { file: "a.md" }), []);
   assert.deepEqual(triggers("Each ran 11 to 12 minutes in run 43558819164.").map((found) => found.words), [["11", "12"], ["Each"]]);
@@ -129,6 +132,11 @@ test("triggers: no longer and hyphenated no-compounds are not universal negative
   assert.deepEqual(kinds("Porthole: no forced layout in the first commit."), ["no"]);
   assert.deepEqual(kinds("Mount reads no layout."), ["no"]);
   assert.deepEqual(kinds("None of the tests fail."), ["no"]);
+});
+
+test("triggers: all-day and other hyphenated all-compounds are not universal claims, but all is", () => {
+  assert.deepEqual(kinds("An all-day event is tall enough to press."), []);
+  assert.deepEqual(kinds("All tests pass."), ["all"]);
 });
 
 test("the lint command takes a pull request's title and body as options, and reads the body from a file", () => {
@@ -725,6 +733,33 @@ test("the lint command reads a pull request's title and body from the environmen
   assert.match(failed.stderr, /pull request body:1: "Every test passes now\." makes a universal claim/);
 });
 
+test("PR claims lint skips complete copied prompt blocks, but checks the surrounding body and incomplete blocks", () => {
+  const start = "<!-- START COPILOT ORIGINAL PROMPT -->";
+  const end = "<!-- END COPILOT ORIGINAL PROMPT -->";
+  const claim = "Every test passes now.";
+  const run = (body, args = []) => spawnSync(process.execPath, [script, "lint", "--pr", ...args], {
+    encoding: "utf8", cwd: repo, env: { ...process.env, PR_AUTHOR: "", PR_TITLE: "Fix the dialog", PR_BODY: body },
+  });
+  const block = `${start}\n<details>\n<summary>Original prompt</summary>\n\n${claim}\n\n</details>\n${end}`;
+  assert.equal(run(`${block}\n${block}`).status, 0);
+  const outside = run(`${claim}\n${block}\n${claim}`);
+  assert.equal(outside.status, 1);
+  assert.match(outside.stderr, /pull request body:1: "Every test passes now\."/);
+  assert.match(outside.stderr, /pull request body:10: "Every test passes now\."/);
+  assert.doesNotMatch(outside.stderr, /pull request body:6:/);
+  const unfinished = run(`${start}\n${claim}`);
+  assert.equal(unfinished.status, 1);
+  assert.match(unfinished.stderr, /pull request body:2: "Every test passes now\."/);
+  const laterUnfinished = run(`${block}\n${start}\n${claim}`);
+  assert.equal(laterUnfinished.status, 1);
+  assert.match(laterUnfinished.stderr, /pull request body:10: "Every test passes now\."/);
+  assert.equal(run(block, ["--title", claim]).status, 1);
+  const root = fixture({ "body.md": block });
+  assert.equal(run(claim, ["--body-file", join(root, "body.md")]).status, 0);
+  const draft = spawnSync(process.execPath, [script, "lint", "--stdin"], { encoding: "utf8", cwd: repo, input: block });
+  assert.equal(draft.status, 1);
+});
+
 test("the lint command lints only the title of a Dependabot pull request, whose body quotes its upstream's release notes", () => {
   const run = (author, title, body) => spawnSync(process.execPath, [script, "lint", "--pr"], { encoding: "utf8", cwd: repo, env: { ...process.env, PR_AUTHOR: author, PR_TITLE: title, PR_BODY: body } });
   const quoted = "Release notes: every test passes now.";
@@ -956,6 +991,123 @@ test("the URL cache: new or changed entries are fetched again, and an entry no c
   const review = urlCacheReview(base, head, new Set(["https://a.example/", "https://b.example/", "https://c.example/"]));
   assert.deepEqual(review.refresh, ["https://b.example/", "https://c.example/", "https://old.example/"]);
   assert.deepEqual(review.uncited, ["https://old.example/"]);
+});
+
+test("input evidence URLs are checked and count as citations in the URL cache", async () => {
+  const cited = "https://github.com/acme/app/actions/runs/123";
+  const invalid = "https://github.com/acme/app/actions/runs/456";
+  const uncited = "https://github.com/acme/app/actions/runs/789";
+  const root = fixture({
+    "claims.config.json": JSON.stringify({
+      surfaces: [{ match: "\\.md$", mode: "markdown" }],
+      notLinted: [{ match: "^input/", mode: "input", reason: "machine-readable evidence" }],
+      urlCache: "scripts/claims-urls.json",
+    }),
+    "README.md": "# Claims test\n",
+    "input/raise.md": `ceiling-raise: sample +1 bytes.\n\n[^run]: ${cited} verify:urlOk(${cited})\n[^bad]: ${invalid} verify:urlOk(${invalid})\n[^bad-again]: ${invalid} verify:urlOk(${invalid})\n\n${uncited}\n`,
+    "scripts/claims-urls.json": JSON.stringify({
+      [cited]: { status: 200, checked: "2026-10-01" },
+      [invalid]: { status: 404, checked: "2026-10-01" },
+      [uncited]: { status: 200, checked: "2026-10-01" },
+    }),
+  });
+
+  const { failures } = await checkClaims({ root });
+  assert.equal(failures.length, 2);
+  assert.match(failures[0].message, new RegExp(`${invalid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} answered 404`));
+  assert.equal(failures[1].message, `scripts/claims-urls.json: ${uncited} is cited by no claim or input evidence. Remove it.`);
+});
+
+test("orderUrlCache keeps existing entries in place, places new entries by URL hash, and lets git merge-file merge two concurrent CI job URLs without conflict", async () => {
+  // Existing entries keep their exact order even when not alphabetically sorted, updates stay in place, and removals drop cleanly.
+  const customOrder = {
+    "https://z.example/": { status: 200, checked: "2026-12-10" },
+    "https://a.example/": { status: 200, checked: "2026-12-10" },
+    "https://m.example/": { status: 200, checked: "2026-12-10" },
+  };
+  const updated = orderUrlCache(customOrder, {
+    "https://m.example/": { status: 200, checked: "2026-12-14" },
+    "https://z.example/": { status: 200, checked: "2026-12-14" },
+  });
+  assert.deepEqual(Object.keys(updated), ["https://z.example/", "https://m.example/"]);
+  // Inserting into an empty cache is deterministic regardless of input key order.
+  const emptyA = orderUrlCache({}, { "https://b.example/": { status: 200 }, "https://a.example/": { status: 200 } });
+  const emptyB = orderUrlCache({}, { "https://a.example/": { status: 200 }, "https://b.example/": { status: 200 } });
+  assert.deepEqual(Object.keys(emptyA), Object.keys(emptyB));
+
+  // Deterministic merge test against fixed sequential GitHub CI job URLs on top of the real cache.
+  const realBase = JSON.parse(readFileSync(join(repo, "scripts/claims-urls.json"), "utf8"));
+  const realBaseText = `${JSON.stringify(realBase, null, 2)}\n`;
+  const ghJobA = "https://github.com/ourostack/ouro-ui/actions/runs/49500000001/job/152500000001";
+  const ghJobB = "https://github.com/ourostack/ouro-ui/actions/runs/49500000002/job/152500000002";
+  const ghA = `${JSON.stringify(orderUrlCache(realBase, { ...realBase, [ghJobA]: { status: 200, checked: "2026-12-14" } }), null, 2)}\n`;
+  const ghB = `${JSON.stringify(orderUrlCache(realBase, { ...realBase, [ghJobB]: { status: 200, checked: "2026-12-14" } }), null, 2)}\n`;
+  const scratchGh = scratchDir("claims-urls-gh-merge-");
+  writeFileSync(join(scratchGh, "base.json"), realBaseText);
+  writeFileSync(join(scratchGh, "a.json"), ghA);
+  writeFileSync(join(scratchGh, "b.json"), ghB);
+  const mergedGh = spawnSync("git", ["merge-file", "-p", join(scratchGh, "a.json"), join(scratchGh, "base.json"), join(scratchGh, "b.json")], { encoding: "utf8" });
+  assert.equal(mergedGh.status, 0, `expected clean git merge-file:\n${mergedGh.stdout}\n${mergedGh.stderr}`);
+  const parsedGh = JSON.parse(mergedGh.stdout);
+  assert.equal(parsedGh[ghJobA]?.status, 200);
+  assert.equal(parsedGh[ghJobB]?.status, 200);
+  assert.equal(Object.keys(parsedGh).length, Object.keys(realBase).length + 2);
+
+  // End-to-end checkClaims --network test: two branches each save a new CI job URL through
+  // saveUrlCache on top of the same base cache and merge cleanly with git merge-file.
+  const server = createServer((request, response) => {
+    response.statusCode = 200;
+    response.end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const baseEntries = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [
+        `${origin}/ourostack/ouro-ui/actions/runs/${48_000_000_000 + i}/job/${148_000_000_000 + i}`,
+        { status: 200, checked: "2026-12-14" },
+      ]),
+    );
+    const baseText = `${JSON.stringify(baseEntries, null, 2)}\n`;
+    const jobA = `${origin}/ourostack/ouro-ui/actions/runs/49500000001/job/152500000001`;
+    const slotOf = (url) => Object.keys(orderUrlCache(baseEntries, { ...baseEntries, [url]: { status: 200, checked: "2026-12-14" } })).indexOf(url);
+    const slotA = slotOf(jobA);
+    let jobB = `${origin}/ourostack/ouro-ui/actions/runs/49500000002/job/152500000002`;
+    for (let step = 2; slotOf(jobB) === slotA; step++) jobB = `${origin}/ourostack/ouro-ui/actions/runs/${49_500_000_000 + step}/job/${152_500_000_000 + step}`;
+    const makeBranch = (jobUrl) =>
+      fixture({
+        "claims.config.json": JSON.stringify({ urlCache: "claims-urls.json", surfaces: [{ match: "^note\\.md$", mode: "markdown" }] }),
+        "claims-urls.json": baseText,
+        "note.md": `CI measured [10 bytes](${jobUrl} "verify:urlOk(${jobUrl})").\n`,
+      });
+    const branchA = makeBranch(jobA);
+    const branchB = makeBranch(jobB);
+    const resA = await checkClaims({ root: branchA, network: true, files: ["note.md"] });
+    const resB = await checkClaims({ root: branchB, network: true, files: ["note.md"] });
+    assert.deepEqual(resA.failures, []);
+    assert.deepEqual(resB.failures, []);
+
+    // Neither branch touches the final entry's closing brace (new keys always insert before an existing key).
+    const keysBase = Object.keys(baseEntries);
+    const textA = readFileSync(join(branchA, "claims-urls.json"), "utf8");
+    const textB = readFileSync(join(branchB, "claims-urls.json"), "utf8");
+    assert.equal(Object.keys(JSON.parse(textA)).at(-1), keysBase.at(-1));
+    assert.equal(Object.keys(JSON.parse(textB)).at(-1), keysBase.at(-1));
+    assert.notEqual(Object.keys(JSON.parse(textA)).indexOf(jobA), Object.keys(JSON.parse(textB)).indexOf(jobB));
+
+    const scratch = scratchDir("claims-urls-merge-");
+    writeFileSync(join(scratch, "base.json"), baseText);
+    writeFileSync(join(scratch, "a.json"), textA);
+    writeFileSync(join(scratch, "b.json"), textB);
+    const merged = spawnSync("git", ["merge-file", "-p", join(scratch, "a.json"), join(scratch, "base.json"), join(scratch, "b.json")], { encoding: "utf8" });
+    assert.equal(merged.status, 0, `expected clean git merge-file:\n${merged.stdout}\n${merged.stderr}`);
+    const parsed = JSON.parse(merged.stdout);
+    assert.equal(parsed[jobA]?.status, 200);
+    assert.equal(parsed[jobB]?.status, 200);
+    assert.equal(Object.keys(parsed).length, keysBase.length + 2);
+  } finally {
+    server.close();
+  }
 });
 
 test("verify --network fails when an address no longer answers as the cache says", async () => {
@@ -1194,4 +1346,19 @@ test("fetchStatus asks a 5xx or a dropped connection again, and a 4xx never", as
   assert.deepEqual(await run(["drop", "drop", 200]), { status: 200, asked: 3 });
   assert.deepEqual(await run([503]), { status: 503, asked: 8 });
   assert.deepEqual(await run([404]), { status: 404, asked: 2 });
+});
+
+test("verify memoizes parsed test names per context, and a fresh context sees edits on disk", async () => {
+  const root = verifyFixture();
+  const context = { root, urlCache: "claims-urls.json", network: false };
+  const check = { testExists: "scripts/a.test.mjs::script works" };
+  assert.deepEqual(await verify([check], context, [{ test: check.testExists }]), []);
+  assert.equal(context.tests.size, 1);
+  // Changing the file on disk does not trigger a re-parse inside the same run's context.
+  writeFileSync(join(root, "scripts/a.test.mjs"), 'test("renamed", () => {});\n');
+  assert.deepEqual(await verify([check], context, [{ test: check.testExists }]), []);
+  // A fresh run's context reads the updated file from disk.
+  const fresh = await verify([check], { root, urlCache: "claims-urls.json", network: false }, [{ test: check.testExists }]);
+  assert.equal(fresh.length, 2);
+  assert.match(fresh[0].message, /has no test "script works"/);
 });

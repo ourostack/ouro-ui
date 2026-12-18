@@ -261,7 +261,9 @@ export const ChatLeaving: Story = {
     }
     const row = message.closest<HTMLElement>('[data-ouro="message"]') ?? message;
     while (row.querySelector('[data-ouro-part="bar"]') === null) {
-      message.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      // Where a pointer over the message would be, so the list does not take it for one resting still.
+      const box = message.getBoundingClientRect();
+      message.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
       await frame();
     }
     // pointerleave does not bubble, so it goes to each element the list may listen on.
@@ -448,7 +450,7 @@ function ChannelPosts() {
 }
 
 /**
- * A threaded channel's posts (`variant="post"`): calm rows rather than boxes, each with the
+ * A channel laid out as posts (`variant="post"`), each one starting its own conversation: calm rows rather than boxes, each with the
  * author's picture, name and time, a subject, the text, reactions and the thread's summary under
  * it, and a hairline between posts. A post nobody has answered offers Reply on hover and focus
  * (always on a touch screen), and a picture stays a chat's size until it is opened.
@@ -814,6 +816,19 @@ export const Agent: Story = {
       <Message variant="chat" role="assistant" name="Mara Quill" presence="available" presenceLabel="Available" time="3:33 PM" dateTime="2026-05-04T15:33">
         Thanks, Halden. I'll add the photos.
       </Message>
+    </Surface>
+  ),
+};
+
+/** In a narrow column, a wide tag wraps under the name with the time instead of cutting the name short. */
+export const WideNameTag: Story = {
+  render: () => (
+    <Surface>
+      <div style={{ width: 220 }}>
+        <Message variant="post" role="assistant" name="Alex Example" nameTag="External · Fabrikam · not trusted" time="3:24 PM">
+          Launch crew sync
+        </Message>
+      </div>
     </Surface>
   ),
 };

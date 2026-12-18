@@ -301,12 +301,25 @@ const undetected = ({ status }) => status === "Survived" || status === "NoCovera
  * one of the `excluded` lines (`unitExclusions` in scripts/mutation.mjs) is another shard's too:
  * this run left it out, as Ignored.
  */
-export function scopeReport(report, changes, excluded = {}) {
+export function scopeReport(report, changes, excluded = {}, excludedNodes = {}) {
   const files = {};
   const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
   for (const [path, file] of Object.entries(report.files ?? {})) {
     const ranges = changes[path] ?? [];
-    const mutants = file.mutants.filter(({ location }) => location && within(location, ranges) && !within(location, excluded[path] ?? []));
+    const nodes = excludedNodes[path] ?? [];
+    const mutants = file.mutants.filter(
+      ({ location }) =>
+        location &&
+        within(location, ranges) &&
+        !within(location, excluded[path] ?? []) &&
+        !nodes.some(
+          (node) =>
+            location.start.line === node.start.line &&
+            location.start.column === node.start.column &&
+            location.end.line === node.end.line &&
+            location.end.column === node.end.column,
+        ),
+    );
     if (mutants.length > 0) files[path] = { ...file, mutants };
   }
   return { ...report, files };

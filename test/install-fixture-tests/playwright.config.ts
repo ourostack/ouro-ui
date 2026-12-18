@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, trace: "retain-on-failure", screenshot: "only-on-failure" } },
     { name: "webkit", use: { ...devices["Desktop Safari"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
   ],
   webServer: {

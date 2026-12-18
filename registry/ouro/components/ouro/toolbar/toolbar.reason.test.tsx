@@ -77,4 +77,12 @@ describe("Toolbar entry disabledReason", () => {
     entry().click();
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a control's label and keys with the reason it is unavailable, in one tooltip", async () => {
+    await render(<Toolbar label="Edit" items={[{ label: "Cut" }, { label: "Paste", shortcut: ["mod", "v"], disabledReason: "Nothing copied yet" }]} />);
+    await pressTab();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => tooltip()?.textContent).toContain("Nothing copied yet");
+    expect(tooltip()!.textContent).toContain("Paste");
+  });
 });

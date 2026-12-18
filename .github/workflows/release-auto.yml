@@ -29,10 +29,11 @@ jobs:
   start:
     runs-on: ubuntu-latest
     permissions:
-      actions: write # start Release
+      actions: write # start Release and read main's push runs and in-progress Release runs (scripts/release-wait.mjs)
       contents: read # read changes/ and the newest release
       issues: write # open or comment on "Release waiting" when a release has waited over an hour (wait_for)
-    timeout-minutes: 10
+      pull-requests: read # read PR merged_at when measuring a pending commit's wait on main (scripts/release-wait.mjs)
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -44,6 +45,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Release the newest commit whose runs passed
         run: |
           [[ "${AFTER:-0}" =~ ^[0-9]+$ ]] || { echo "::error::after must be a run id."; exit 1; }
@@ -56,9 +59,17 @@ jobs:
           # Fragments stay in changes/ after a release, so a change is new when changes/ at the newest release's tag
           # lacked its line (scripts/changes.mjs). That release's notes hold only its own lines, so counting against
           # them called the release before's lines new again, and released with no new change (#1485).
+          # GitHub's shallow negotiation fails now and then ("error processing shallow info"), so every shallow fetch gets three tries.
+          retry_fetch() {
+            for try in 1 2 3; do
+              git fetch "$@" && return 0
+              [ "$try" -lt 3 ] || return 1
+              sleep "${RETRY_FETCH_SLEEP:-5}"
+            done
+          }
           last=$(gh release view --json tagName --jq .tagName)
-          git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$sha"
-          if [ -n "$last" ] && ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then git fetch -q --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"; fi
+          git cat-file -e "$sha^{commit}" 2>/dev/null || retry_fetch -q --no-tags --depth=1 origin "$sha"
+          if [ -n "$last" ] && ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then retry_fetch -q --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"; fi
           # A wait says why, in the notice and the step summary. One that has lasted over an hour (scripts/release-wait.mjs: since
           # the first first-parent commit of main after the newest release's tag that brought a change the release lacks, so a
           # pin-only or CI-only commit does not start the clock) opens or comments on "Release waiting" and fails this run, so
@@ -67,8 +78,9 @@ jobs:
             echo "::notice::$1"
             printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
             [ -n "$last" ] || return 0
-            git fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last"
-            git fetch -q --no-tags --shallow-since="$(git log -1 --format=%cI "$last^")" origin main
+            # --shallow-exclude walks commits rather than dates, so a merge-queue commit whose CommitDate predates $last^ still fetches cleanly.
+            retry_fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last" || exit 1
+            retry_fetch -q --no-tags --shallow-exclude="refs/tags/$last" origin main || exit 1
             age=$(node scripts/release-wait.mjs "$last")
             read -r oldest minutes state <<< "$age" || true
             [ "${state:-}" = over ] || return 0
@@ -82,7 +94,7 @@ jobs:
           fresh=$(node --input-type=module -e 'import { releasedAt } from "./scripts/changes.mjs"; const [now, last] = process.argv.slice(1); const released = new Set(last ? releasedAt(last) : []); console.log(releasedAt(now).filter((line) => !released.has(line)).length);' "$sha" "$last")
           [ "$fresh" -gt 0 ] || { echo "::notice::changes/ lists no change the newest release lacks, so there is nothing to release."; exit 0; }
           # The docs pin (docs-pin.yml) changes what nobody ships: its commit and its parent are read here, the parent fetched when the checkout lacks it.
-          git cat-file -e "$sha^" 2>/dev/null || git fetch -q --depth=2 origin "$sha" || true
+          git cat-file -e "$sha^" 2>/dev/null || retry_fetch -q --depth=2 origin "$sha" || true
           if why=$(node scripts/pin-only.mjs "$sha^" "$sha" 2>&1); then
             echo "::notice::$sha only points the docs at a release; nothing to release."
             exit 0
@@ -93,7 +105,7 @@ jobs:
           # The workflow files Release pushes with the release commit must already be main's tip's: GitHub refuses a push by
           # the workflow's token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951). A commit
           # whose workflows main has moved past waits for a newer commit, which its own runs' end starts.
-          git fetch -q --no-tags --depth=1 origin main
+          retry_fetch -q --no-tags --depth=1 origin main
           if [ "$(git rev-parse -q --verify "$sha:.github/workflows" || echo none)" != "$(git rev-parse -q --verify "FETCH_HEAD:.github/workflows" || echo none)" ]; then
             wait_for "main's .github/workflows changed after $sha, so the release waits for a commit that carries them; that commit's runs ending starts this again (#1951)."
             exit 0

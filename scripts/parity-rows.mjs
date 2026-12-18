@@ -17,13 +17,18 @@ export const SURFACES = {
   reins: { name: "Reins action", platform: "Apple" },
 };
 
-const NOT_YET = /Not yet checked on (web|apple):\s*(.+?)(?:\.(?:\s|$))/i;
+const NOT_YET = /Not yet checked (?:on|in) [^:.]+:\s*(.+?)(?:\.(?:\s|$)|$)/i;
+
+const NOT_YET_ONLY = /^\s*Not yet checked (?:on|in) [^:]*?\.?\s*$/i;
 
 /** How one side proves a claim: "checked", "partly" (with what is still open), or "none". */
 export function sideState(text) {
   if (typeof text !== "string" || text.trim() === "") return { state: "none", open: "" };
+  if (NOT_YET_ONLY.test(text)) return { state: "none", open: "" };
   const gap = NOT_YET.exec(text);
-  return gap ? { state: "partly", open: gap[2] } : { state: "checked", open: "" };
+  if (!gap) return { state: "checked", open: "" };
+  const rest = (text.slice(0, gap.index) + text.slice(gap.index + gap[0].length)).trim();
+  return rest === "" ? { state: "none", open: "" } : { state: "partly", open: gap[1] };
 }
 
 /** One row per Ouro HX component claim, in the claim file's order. */

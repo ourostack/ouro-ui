@@ -1,0 +1,1 @@
+- Fixed: [the squircle-corners plugin no longer lists a selector twice when a quoted attribute value holds a bracket or paren](scripts/squircle-corners.test.mjs "verify:testExists(scripts/squircle-corners.test.mjs::squircleCornersDedupe: a bracket or paren inside a quoted attribute value does not hide the comma after it)"), so a bundled stylesheet is smaller.

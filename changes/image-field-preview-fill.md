@@ -1,0 +1,1 @@
+- Fixed: ImageField's preview image fills its frame from an absolute position, so a frame that has not loaded its picture yet stays at its set size.

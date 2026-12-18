@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { scanStoryViolations } from "./story-axe";
@@ -102,5 +106,151 @@ it("recovers a trigger that covers itself again while a slow hover waits on it, 
     expect(text).toBe("");
   } finally {
     hover.mockRestore();
+  }
+});
+
+it("opens a menu again when a re-render replaces its trigger just before the scan presses it (NavigationRail/Overflow, #5654)", async () => {
+  await page.viewport(1280, 800);
+  // The rail re-partitions as fonts settle and mounts a new More. Here the trigger is replaced the moment the scan marks it for its press.
+  let replaced = 0;
+  const Replaced = () => {
+    const [generation, setGeneration] = useState(0);
+    useEffect(() => {
+      const watch = new MutationObserver(() => {
+        if (replaced === 0 && document.querySelector("[data-testid^=ouro-opener-]")) {
+          replaced += 1;
+          setGeneration(1);
+        }
+      });
+      watch.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-testid"] });
+      return () => watch.disconnect();
+    }, []);
+    return (
+      <Menu key={generation} trigger={<Button>Actions</Button>}>
+        <MenuItem onClick={() => {}}>Copy</MenuItem>
+      </Menu>
+    );
+  };
+  const { phases } = await scanStoryViolations("Menu/Playground", Replaced);
+  expect(replaced).toBe(1);
+  expect(phases.some((phase) => phase.includes("Actions"))).toBe(true);
+});
+
+it("points at the owner again to bring back a trigger that mounts only while it is hovered, which a message's Like does", async () => {
+  await page.viewport(390, 844);
+  // Gone the moment the scan's first unforced hover begins, as a message's action bar is once the pointer has
+  // moved on; it mounts again on a pointer move over its owner, so only pointing at the owner reaches it.
+  let drop: (() => void) | undefined;
+  const Owner = () => {
+    const [shown, setShown] = useState(true);
+    useEffect(() => {
+      drop = () => setShown(false);
+    });
+    return (
+      <div data-ouro="message" style={{ position: "relative", height: 80 }} onPointerMove={() => setShown(true)}>
+        {shown ? (
+          <Tooltip content="Liked by Ana">
+            <button type="button">Like, 1</button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let dropped = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [, options] = args;
+    if (!options?.force && !dropped) {
+      dropped = true;
+      drop?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    const { phases, text } = await scanStoryViolations("Tooltip/Playground", Owner);
+    expect(phases).toContain('with the tooltip of "Like, 1" open');
+    expect(text).toBe("");
+  } finally {
+    hover.mockRestore();
+  }
+});
+
+it("brings back a trigger that goes once the scan has found it covered and its nudge is on its way, as Message/Chat's Like did in WebKit (#6230)", async () => {
+  await page.viewport(390, 844);
+  // Covered when the scan looks, so it nudges the trigger; the bar then goes after that hover has found its element and
+  // before the browser looks it up, as a message's action bar did on a loaded runner. A move over the owner brings it back.
+  let drop: (() => void) | undefined;
+  const Owner = () => {
+    const [shown, setShown] = useState(true);
+    const [cover, setCover] = useState(true);
+    useEffect(() => {
+      drop = () =>
+        flushSync(() => {
+          setShown(false);
+          setCover(false);
+        });
+    });
+    return (
+      <div data-ouro="message" style={{ position: "relative", height: 80 }} onPointerMove={() => setShown(true)}>
+        {shown ? (
+          <Tooltip content="Liked by Ana">
+            <button type="button" style={cover ? { pointerEvents: "none" } : undefined}>
+              Like, 1
+            </button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let dropped = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation((...args) => {
+    const [target, options] = args;
+    const nudge = options?.force === true && target instanceof HTMLButtonElement && !dropped;
+    const hovered = originalHover.apply(userEvent, args);
+    if (nudge) {
+      dropped = true;
+      drop?.();
+    }
+    return hovered;
+  });
+  try {
+    const { phases, text } = await scanStoryViolations("Tooltip/Playground", Owner);
+    expect(dropped).toBe(true);
+    expect(phases).toContain('with the tooltip of "Like, 1" open');
+    expect(text).toBe("");
+  } finally {
+    hover.mockRestore();
+  }
+});
+
+it("keeps a Select open when the pointer release arrives after Base UI's 400ms option-release window (#6057)", async () => {
+  await page.viewport(390, 844);
+  const SelectStory = () => (
+    <Select
+      label="Course"
+      name="course"
+      placeholder="Choose a course"
+      options={[
+        { value: "starter", label: "Starter" },
+        { value: "main", label: "Main" },
+        { value: "side", label: "Side" },
+        { value: "dessert", label: "Dessert" },
+      ]}
+    />
+  );
+  const originalClick = userEvent.click;
+  const click = vi.spyOn(userEvent, "click").mockImplementation((target, options) =>
+    // A loaded WebKit runner can pause >400ms between mousedown and mouseup (job 150909371933 saw 463ms);
+    // Base UI's Select opens over the trigger on mousedown and commits the option under the pointer on
+    // mouseup once its 400ms SELECTED_DELAY fires unless the page's clock is held across the press.
+    originalClick.call(userEvent, target, { ...options, delay: 450 }),
+  );
+  try {
+    const { phases, text } = await scanStoryViolations("Select/Playground", SelectStory);
+    expect(phases).toContain('with "Course" open');
+    expect(text).toBe("");
+  } finally {
+    click.mockRestore();
   }
 });

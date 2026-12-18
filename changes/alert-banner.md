@@ -1,0 +1,1 @@
+- Fixed: An `Alert` with a description and an action now puts the action at the end of the text's row, one compact band, and wraps it under the text only when the row is too narrow; the `secondary` tone is a quiet tint with a hairline instead of the muted grey slab.

@@ -1,0 +1,1 @@
+- MessageList: isolate JumpRoom in a memoized leaf with startTransition, skip forced-layout innerText reads for plain-text arrival announcements, and measure cold-open rows in place when estimateItemHeight or estimatedItemHeight covers undrawn slots.

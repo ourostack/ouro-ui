@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
+import { authorIdentity, BUILD_WINDOW, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, prRunsUrl, settledUnmergeable, shouldDequeue } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -124,4 +124,42 @@ test("an entry that reads UNMERGEABLE only for a moment, or changes head, is lef
   assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("AWAITING_CHECKS")), undefined);
   assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("UNMERGEABLE", "b")), undefined);
   assert.equal(settledUnmergeable(entry("UNMERGEABLE"), undefined), undefined);
+});
+
+test("an updated branch that gets no checks is closed and reopened so its checks start, and one that does is left alone", async () => {
+  const { ensureChecks } = await import("./queue-unmergeable.mjs");
+  const calls = [];
+  const deps = (starts) => ({ started: () => (calls.push("look"), starts.shift() ?? false), restart: () => calls.push("restart"), wait: () => calls.push("wait"), attempts: 2 });
+  assert.equal(ensureChecks(deps([false, true])), "started");
+  assert.ok(!calls.includes("restart"));
+  calls.length = 0;
+  assert.equal(ensureChecks(deps([false, false, false, true])), "restarted");
+  assert.equal(calls.filter((call) => call === "restart").length, 1);
+  calls.length = 0;
+  assert.equal(ensureChecks(deps([])), "none");
+});
+
+test("prRunsUrl scopes check detection to pull_request workflows, and outcome refuses to re-arm when no PR checks started (#5599)", () => {
+  assert.equal(prRunsUrl("ourostack/ouro-ui", "2362085"), "repos/ourostack/ouro-ui/actions/runs?head_sha=2362085&event=pull_request");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "started" }), "rearmed");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "restarted" }), "rearmed");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE", checks: "none" }), "no-checks");
+  assert.match(logLine({ number: 5436, position: 1, result: "no-checks" }), /pull_request.*left disarmed/i);
+  const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
+  assert.match(source, /prRunsUrl\(repo, head\)/);
+  assert.match(source, /outcome\(\{ verdict, updated, mergeable, checks \}\)/);
+});
+
+test("shouldDequeue leaves clean building-window entries alone and still dequeues real main conflicts", () => {
+  assert.equal(BUILD_WINDOW, 3);
+  assert.equal(shouldDequeue({ position: 1, verdict: "clean" }), false);
+  assert.equal(shouldDequeue({ position: 3, verdict: "clean" }), false);
+  assert.equal(shouldDequeue({ position: 3, verdict: "unknown" }), false);
+  assert.equal(shouldDequeue({ position: 2, verdict: "conflict" }), true);
+  assert.equal(shouldDequeue({ position: 3, verdict: "conflict" }), true);
+  assert.equal(shouldDequeue({ position: 4, verdict: "clean" }), true);
+  assert.equal(shouldDequeue({ position: 4, verdict: "conflict" }), true);
+  const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
+  assert.ok(source.indexOf("shouldDequeue(") < source.indexOf("dequeuePullRequest"), "merge-tree and shouldDequeue run before dequeuing");
+  assert.match(source, /shouldDequeue\(\{ position: second\.position, verdict \}\)/, "position is re-checked after the settle pause");
 });

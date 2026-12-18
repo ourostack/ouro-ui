@@ -55,7 +55,7 @@ async function render(swipe = false) {
   await act(async () => {});
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-  const bubble = [...host.querySelectorAll<HTMLElement>('[data-ouro-part="bubble"]')].at(-1)!.getBoundingClientRect();
+  const bubble = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")].at(-1)!.getBoundingClientRect();
   return { host, scroller, content, at: [Math.round(bubble.left + bubble.width / 2), Math.round(bubble.top + bubble.height / 2)] as [number, number] };
 }
 

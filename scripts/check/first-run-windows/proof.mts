@@ -82,7 +82,7 @@ function exampleApp(eyes: Eyes, fault: string, profile: string): AppConfig {
     return appPid;
   };
   const headingsOf = (s: Snapshot) => s.windows.flatMap((w) => w.nodes).filter((n) => n.role === "AXHeading").map((n) => n.words ?? "");
-  const launch = () => void spawn(edge!, [`--app=http://127.0.0.1:${port}/${fault ? `?fault=${fault}` : ""}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--window-size=960,700", "--window-position=20,20"], { stdio: "ignore", detached: true }).unref();
+  const launch = () => void spawn(edge!, [`--app=http://127.0.0.1:${port}/${fault ? `?fault=${fault}` : ""}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--window-size=960,700", "--window-position=20,20"], { stdio: "ignore", detached: true }).unref();
   return {
     vocabulary: DEFAULT_VOCABULARY,
     bundle: "Ouro Example",

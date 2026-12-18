@@ -96,6 +96,32 @@ describe("Lightbox fit", () => {
     expect(popup()!.getAttribute("data-fit")).toBe("");
   });
 
+  it("starts its entrance at the thumbnail's place, with no move from the middle of the screen before it", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const host = await render(true);
+    const from = thumbnail(host).getBoundingClientRect();
+    // Every frame from the press: the first motion that moves the popup, frozen at its start.
+    const first = new Promise<DOMRect>((resolve) => {
+      const look = () => {
+        const shown = popup();
+        const motion = shown?.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform") ?? [];
+        if (!shown || motion.length === 0) return void requestAnimationFrame(look);
+        for (const animation of motion) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        const box = shown.getBoundingClientRect();
+        for (const animation of motion) animation.finish();
+        resolve(box);
+      };
+      look();
+    });
+    await userEvent.click(thumbnail(host));
+    const start = await first;
+    expect(Math.abs(start.left + start.width / 2 - (from.left + from.width / 2))).toBeLessThan(4);
+    expect(Math.abs(start.top + start.height / 2 - (from.top + from.height / 2))).toBeLessThan(4);
+  });
+
   it("uses the image shown's own shape for the growth, not always the first image's", async () => {
     const wide: LightboxImage = { src: picture(2000, 100, "#111"), alt: "Wide", width: 2000, height: 100 };
     const square: LightboxImage = { src: picture(100, 100, "#222"), alt: "Square", width: 100, height: 100 };
@@ -204,6 +230,7 @@ describe("Lightbox fit", () => {
       if (fit) {
         // Named for screen readers, not drawn: the picture is the viewer.
         expect(title.closest("[data-ouro-lightbox-header] > div")!.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+        expect(getComputedStyle(title).fontWeight).toBe("400");
         // One glass group holds them all, each button plain inside it.
         const group = dialog.querySelector<HTMLElement>('[data-ouro-lightbox-header] [data-ouro="button-group"]')!;
         const glass = getComputedStyle(group);
@@ -319,6 +346,8 @@ describe("Lightbox fit", () => {
     for (const part of ["previous", "next"]) expect(dialog.querySelector<HTMLElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.getClientRects().length).toBe(0);
     const previous = group.querySelector<HTMLButtonElement>('[data-ouro-part="previous"]')!;
     const next = group.querySelector<HTMLButtonElement>('[data-ouro-part="next"]')!;
+    // The carousel's own buttons give way, so these two stand as the scroll affordance.
+    for (const control of [previous, next]) expect(control.hasAttribute("data-ouro-scroll-affordance-in-dialog")).toBe(true);
     expect(previous.disabled).toBe(true);
     await userEvent.click(next);
     await expect.poll(() => group.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe("2 of 2");
@@ -484,6 +513,19 @@ describe("Lightbox fit", () => {
       await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
     } finally {
       document.documentElement.dir = "";
+    }
+  });
+
+  it("keeps the controls on the picture where CSS has no supports method", async () => {
+    const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+    Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      expect(popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!.style.top).not.toBe("");
+    } finally {
+      Object.defineProperty(CSS, "supports", supports);
     }
   });
 

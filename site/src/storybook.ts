@@ -62,32 +62,29 @@ export interface Scene {
   shortY?: number;
   /**
    * The same scene at night, shown in dark mode (files named `<scene>-dark`, at the same widths): its phone crop's
-   * height, which is its own where the night crop was framed differently. It shares the scene's `alt` unless that names
-   * the time of day, when it has its own.
+   * height, which is its own where the night crop was framed differently. Both twins share the scene's `alt`, so the
+   * accessibility tree stays identical across light and dark mode (`theme.same-tree`).
    */
-  night: { phoneHeight: number; alt?: string };
+  night: { phoneHeight: number };
 }
 
 export const SCENES: Record<SceneName, Scene> = {
   "ouro-hx": {
-    alt: "On a mountain cabin's deck in golden morning light, a faceless glass person in a navy jacket stands at a walnut test board beside a glowing glass push button he has just pressed, while a small coral robot on a crate reads the brass gauge, and Ouro, a smiling emerald snake curled into an O, rests on a folded towel.",
+    alt: "On a mountain cabin's deck, a faceless glass person in a navy jacket stands at a walnut test board beside a glowing glass push button, while a small coral robot on a crate reads the brass gauge, and Ouro, a smiling emerald snake curled into an O, rests on a folded towel.",
     sky: ["#84563b", "#885e48", "#cadaec", "#d9e4f1", "#d5e5f5"],
     height: 512,
     phoneHeight: 384,
     band: 27,
-    night: {
-      phoneHeight: 384,
-      alt: "On a mountain cabin's deck at night under a full moon, a faceless glass person in a navy jacket stands at a walnut test board beside a softly glowing glass push button, while a small coral robot on a crate, its eyes glowing, reads the brass gauge, and Ouro, a smiling emerald snake curled into an O, rests on a folded towel.",
-    },
+    night: { phoneHeight: 384 },
   },
   "ouro-ui-apple": {
-    alt: "In a calm, bright studio by a window onto a city park, a small white robot in a blue apron checks the same settings card on a phone, a tablet and a laptop lined up on a long pale table, while Ouro, a smiling emerald snake curled into an O, watches from a folded cloth.",
+    alt: "In a calm studio by a window onto a city park, a small white robot in a blue apron checks the same settings card on a phone, a tablet and a laptop lined up on a long pale table, while Ouro, a smiling emerald snake curled into an O, watches from a folded cloth.",
     sky: ["#e6ecf4", "#dce5f3", "#e7eefa", "#e5eaf2", "#e3e8ef"],
     height: 576,
     phoneHeight: 576,
     band: 16,
     shortY: 20,
-    night: { phoneHeight: 576, alt: "At night under a crescent moon, in a calm studio by a window onto a city park with a few lit windows across it, a small white robot in a blue apron checks the same settings card on a phone, a tablet and a laptop lined up on a long pale table, while Ouro, a smiling emerald snake curled into an O, watches from a folded cloth." },
+    night: { phoneHeight: 576 },
   },
   "ouro-ui-windows": {
     alt: "In a log cabin study, a glass person at a desk points at a settings card on a monitor, while a small mint robot swings open a window pane and Ouro, a smiling emerald snake curled into an O, basks on the sill.",
@@ -111,63 +108,48 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 576,
     phoneHeight: 576,
     band: 60,
-    night: { phoneHeight: 576, alt: "At night in a skylit design studio under warm pendant lamps and a crescent moon, a small robot and Ouro, a smiling emerald snake curled into an O, rest on a towel at a long worktable with fabric swatches." },
+    night: { phoneHeight: 576 },
   },
   "playwright-focus-proof": {
-    alt: "Inside a sleek high-speed train in low golden morning sun, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
+    alt: "Inside a sleek high-speed train, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
     sky: ["#c2a379", "#cfa079", "#c29874", "#b8a593", "#e2dada"],
     height: 576,
     phoneHeight: 384,
     band: 100,
-    night: {
-      phoneHeight: 384,
-      alt: "Inside a sleek high-speed train late at night under warm ceiling lights, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
-    },
+    night: { phoneHeight: 384 },
   },
   "ouroboros-skills": {
-    alt: "In a bright kitchen on a sunny morning, a small blue robot in an apron reads a blank recipe card while a small apricot robot in a chef's cap whisks batter under a white pendant lamp, and Ouro the green snake watches from a folded tea towel.",
+    alt: "In a kitchen under a white pendant lamp, a small blue robot in an apron reads a blank recipe card while a small apricot robot in a chef's cap whisks batter, and Ouro the green snake watches from a folded tea towel.",
     sky: ["#937f64", "#c8bab0", "#cededb", "#cfcdbf", "#d3d7b2"],
     height: 576,
     phoneHeight: 576,
     band: 25,
     shortY: 8,
-    night: {
-      phoneHeight: 576,
-      alt: "The same kitchen at night, lit by the white pendant lamp over the counter, with a deep blue night sky in the windows: a small blue robot in an apron reads a blank recipe card while a small apricot robot in a chef's cap whisks batter, and Ouro the green snake watches from a folded tea towel.",
-    },
+    night: { phoneHeight: 576 },
   },
   ourostack: {
-    alt: "On a meadow hillside at dawn, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
+    alt: "On a meadow hillside, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
     sky: ["#adbfe6", "#b6caeb", "#b8ceec", "#c6b29a", "#cbd4e7"],
     height: 512,
     phoneHeight: 384,
     band: 65,
-    night: {
-      phoneHeight: 384,
-      alt: "On a meadow hillside at night, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
-    },
+    night: { phoneHeight: 384 },
   },
   nautilus: {
-    alt: "At sunrise, seen half above and half below a calm sea, Captain Nemo's long iron submarine lies surfaced: a faceless glass person in a navy pea coat stands in its open hatch, a small sea-blue robot in a striped jersey and red cap looks through a brass spyglass beside the lens-windowed wheelhouse, Ouro, a smiling emerald snake curled into an O, rests on the deck, and under the water a small coral robot in a brass diving helmet swims beside the hull with a lamp.",
+    alt: "Seen half above and half below a calm sea, Captain Nemo's long iron submarine lies surfaced: a faceless glass person in a navy pea coat stands in its open hatch, a small sea-blue robot in a striped jersey and red cap looks through a brass spyglass beside the lens-windowed wheelhouse, Ouro, a smiling emerald snake curled into an O, rests on the deck, and under the water a small coral robot in a brass diving helmet swims beside the hull with a lamp.",
     sky: ["#75a8e7", "#83b0ea", "#97baea", "#adc2e8", "#b5c0e1"],
     height: 512,
     phoneHeight: 384,
     band: 40,
-    night: {
-      phoneHeight: 384,
-      alt: "At night under a full moon, seen half above and half below a calm sea, Captain Nemo's long iron submarine lies surfaced: a faceless glass person in a navy pea coat stands in its open hatch, a small sea-blue robot in a striped jersey and red cap looks through a brass spyglass beside the wheelhouse, whose lens windows glow amber, Ouro, a smiling emerald snake curled into an O, rests on the deck, and under the water a small coral robot in a brass diving helmet swims beside the hull, its lamp lit.",
-    },
+    night: { phoneHeight: 384 },
   },
   "nautilus-shipyard": {
-    alt: "In a hidden volcanic cove at dawn, the iron submarine Nautilus sits nearly finished on its timber slipway: a small amber robot in goggles and a leather apron hammers a rivet from the scaffold, a small teal robot in a cap pumps the bellows at a glowing brazier, a faceless glass person in a long charcoal coat looks up at the hull, and Ouro, a smiling emerald snake curled into an O, dozes on a coil of rope.",
+    alt: "In a hidden volcanic cove, the iron submarine Nautilus sits nearly finished on its timber slipway: a small amber robot in goggles and a leather apron hammers a rivet from the scaffold, a small teal robot in a cap pumps the bellows at a glowing brazier, a faceless glass person in a long charcoal coat looks up at the hull, and Ouro, a smiling emerald snake curled into an O, dozes on a coil of rope.",
     sky: ["#a5744d", "#55463b", "#524a49", "#bec4df", "#4b4c50"],
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "In a hidden volcanic cove at night, with the full moon in the sea arch, the iron submarine Nautilus sits nearly finished on its timber slipway: a small amber robot in goggles hammers a rivet from the scaffold, a small teal robot pumps the bellows at the glowing brazier, a faceless glass person in a long charcoal coat looks up at the hull, and Ouro, a smiling emerald snake curled into an O, dozes on a coil of rope.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-library": {
     alt: "Down a long aisle of the Nautilus's walnut library, between shelves of books that run to a small porthole at the far end, a faceless glass person in a green velvet jacket sits in a leather wingback chair under a reading lamp with a big closed atlas on their lap, deciding the route, while a small sea-blue robot turns the globe toward them, a small lilac robot on the library ladder carries down a rolled sea chart, and Ouro, a smiling emerald snake curled into an O, watches from the chair's arm.",
@@ -175,10 +157,7 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The Nautilus's library aisle at night, lit by a single reading lamp: a faceless glass person in a green velvet jacket sits in a leather wingback chair with a big closed atlas on their lap, a small sea-blue robot turns the globe, a small lilac robot on the ladder carries a rolled sea chart, Ouro, a smiling emerald snake curled into an O, watches from the chair's arm, and the small porthole at the aisle's end shows the dark night sea.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-squid": {
     alt: "In the Nautilus's great saloon, a giant squid rests one huge, gentle eye against the oval window, curious, while a small coral robot in a yellow raincoat stands on the sofa's back with its mitten on the glass to meet it, a faceless glass person in a navy coat watches calmly from behind the sofa, and Ouro, a smiling emerald snake curled into an O, looks on from the sofa's arm.",
@@ -186,23 +165,17 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "In the Nautilus's great saloon at night, lit by its brass wall lamps, a softly glowing giant squid rests one huge, gentle eye against the oval window, while a small coral robot in a yellow raincoat stands on the sofa's back with its mitten on the glass, a faceless glass person in a navy coat watches calmly from behind the sofa, and Ouro, a smiling emerald snake curled into an O, looks on from the sofa's arm.",
-    },
+    night: { phoneHeight: 512 },
   },
   // The chapter pictures' second states, which the page cross-fades to as the voyage goes: each is its chapter's picture
   // with only what changed redrawn, so nothing else moves when it fades in.
   "nautilus-shipyard-afloat": {
-    alt: "The same hidden cove at dawn, the Nautilus launched: she floats on the calm water out by the sea arch, the slipway's trestles stand empty, the small amber robot in goggles stands on one with its hammer at its side to watch her go, the teal robot works the bellows at the brazier, the glass person in the charcoal coat looks on, and Ouro dozes on his coil of rope.",
+    alt: "The same hidden cove, the Nautilus launched: she floats on the calm water out by the sea arch, the slipway's trestles stand empty, the small amber robot in goggles stands on one with its hammer at its side to watch her go, the teal robot works the bellows at the brazier, the glass person in the charcoal coat looks on, and Ouro dozes on his coil of rope.",
     sky: ["#503f29", "#4a3d30", "#554e49", "#bfc5de", "#4e4f50"],
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The same hidden cove at night under the full moon, the Nautilus launched: she floats out by the sea arch with her wheelhouse windows lit amber, the slipway's trestles stand empty, the small amber robot stands on one to watch her go, the teal robot works the bellows at the glowing brazier, the glass person looks on, and Ouro dozes on his coil of rope.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-library-planned": {
     alt: "The Nautilus's walnut library aisle with the voyage planned: the glass person in the green velvet jacket has the atlas open on their lap at a sea chart with a dotted red route across it, the small sea-blue robot holds the globe with the same red route winding round it, the lilac robot carries a rolled chart down the ladder, and Ouro watches from the chair's arm.",
@@ -210,44 +183,32 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The Nautilus's library aisle at night, lit by a single reading lamp, with the voyage planned: the atlas lies open on the glass person's lap at a sea chart with a dotted red route, the sea-blue robot holds the globe with the same route round it, the lilac robot carries a chart down the ladder, and Ouro watches from the chair's arm.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-squid-free": {
-    alt: "The Nautilus's great saloon after the squid has let go: the oval window shows only open blue-green sea, a shoal of silver fish and a last cloud of ink far off, while the small coral robot in the yellow raincoat keeps its mitten up to the glass, the glass person in the navy coat watches from behind the sofa, and Ouro looks on from the sofa's arm.",
+    alt: "The Nautilus's great saloon after the squid has let go: the oval window shows only open sea and a last cloud of ink far off, while the small coral robot in the yellow raincoat keeps its mitten up to the glass, the glass person in the navy coat watches from behind the sofa, and Ouro looks on from the sofa's arm.",
     sky: ["#1f0c09", "#240c07", "#270f0b", "#29100a", "#27110c"],
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The Nautilus's great saloon at night after the squid has let go: the oval window shows only the dark night sea and a last cloud of ink far off, while the small coral robot in the yellow raincoat keeps its mitten up to the glass, the glass person watches from behind the sofa, and Ouro looks on from the sofa's arm.",
-    },
+    night: { phoneHeight: 512 },
   },
   // The encounter's porthole: the sea outside the glass, of which the page shows the centre circle inside its brass ring.
   "nautilus-porthole": {
-    alt: "Through the porthole glass, a giant rose-coloured squid holds fast to the hull, its big, gentle eye peering in and its tentacle tips curled against the glass, in clear blue-green water with shafts of light from above.",
+    alt: "Through the porthole glass, a giant rose-coloured squid holds fast to the hull, its big, gentle eye peering in and its tentacle tips curled against the glass.",
     sky: ["#0e809d", "#63e1ee", "#6f85a2", "#2e6b94", "#036685"],
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "Through the porthole glass at night, a giant rose-coloured squid holds fast to the hull, lit warm by the ship's lamps, its big, gentle eye peering in and its tentacle tips curled against the glass, in the dark night sea.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-porthole-free": {
-    alt: "Through the porthole glass, the squid has let go: only a cloud of its ink drifts in the blue-green water, a shoal of silver fish swims by, and far below the squid swims off into the deep.",
+    alt: "Through the porthole glass, the squid has let go: a cloud of its ink drifts in the water, silver fish swim by, and far below the squid swims off into the deep.",
     sky: ["#0e90a8", "#72edf4", "#58e2f1", "#1fb8d6", "#03738c"],
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "Through the porthole glass at night, the squid has let go: a cloud of its ink drifts in the lamplit dark water, silver fish glint by, and far below the squid swims off, glowing faintly rose.",
-    },
+    night: { phoneHeight: 512 },
   },
   // The saloon's organ, quiet and then playing; the squid comes back to the window to listen.
   "nautilus-organ": {
@@ -256,10 +217,7 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The Nautilus's great saloon at night, its lamps turned low: the glass person in the navy coat sits at the walnut pipe organ with one glass hand on the keys, a small lilac robot grips the bellows handle, Ouro waits on top of the organ's case, and the great oval window shows only the dark sea.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-organ-playing": {
     alt: "The captain plays the Nautilus's great organ: its brass pipes glow warm gold, the small lilac robot pumps the bellows, Ouro listens from the organ's top, and at the great oval window the giant squid has come back, one gentle eye to the glass, to listen.",
@@ -267,10 +225,7 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The captain plays the Nautilus's great organ at night: its glowing brass pipes are the brightest light in the dim saloon, the small lilac robot pumps the bellows, Ouro listens from the organ's top, and at the great oval window the giant squid has come back, one gentle eye to the glass, to listen.",
-    },
+    night: { phoneHeight: 512 },
   },
   "nautilus-organ-asleep": {
     alt: "The captain plays the Nautilus's great organ softly: its brass pipes glow warm gold, the small lilac robot pumps the bellows, Ouro listens from the organ's top, and at the great oval window the giant squid rests against the glass with its eye closed, fast asleep.",
@@ -278,10 +233,7 @@ export const SCENES: Record<SceneName, Scene> = {
     height: 1024,
     phoneHeight: 512,
     band: 50,
-    night: {
-      phoneHeight: 512,
-      alt: "The captain plays the Nautilus's great organ softly at night: its glowing brass pipes are the brightest light in the dim saloon, the small lilac robot pumps the bellows, Ouro listens from the organ's top, and at the great oval window the giant squid rests against the glass with its eye closed, fast asleep.",
-    },
+    night: { phoneHeight: 512 },
   },
   actions: {
     alt: "A glass person at a market stall reaches for a brass bell; a saffron robot waits with its hand ready, and Ouro rests on a crate of apples.",

@@ -519,6 +519,30 @@ describe("Porthole", () => {
     expect(renders).toBe(1);
   });
 
+  it("sets its width right after its first commit, before any resize observer report", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Porthole label="Status" quiet={false} source={fixed([], { chats: area(Date.now() - 2 * SECOND, Date.now() - 6 * SECOND) })} />));
+    const pill = host.querySelector<HTMLElement>('[data-porthole-part="pill"]')!;
+    expect(pill.style.width).toBe("");
+    await Promise.resolve();
+    expect(pill.style.width).toBe(`${Math.ceil(pill.firstElementChild!.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`);
+  });
+
+  it("leaves nothing to measure when it unmounts before its first measure", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<Porthole label="Status" source={fixed([], { chats: area(Date.now(), Date.now()) })} />));
+    flushSync(() => root.unmount());
+    await Promise.resolve();
+    expect(host.querySelector('[data-ouro="porthole"]')).toBeNull();
+  });
+
   it("gives a line of a fractional width its whole room, rounding the pill up, and never cuts it short", async () => {
     // Letter spacing of a third of a pixel makes the line's width fractional, as a 2x screen's text often is.
     const view = await render(
@@ -537,7 +561,7 @@ describe("Porthole", () => {
     expect(words.textContent).toBe("Updated less than a minute ago");
   });
 
-  it("sets its width when the size observer first reports, and measures at once after that", async () => {
+  it("has its width before the size observer reports, and measures at once after that", async () => {
     let report = () => {};
     vi.stubGlobal(
       "ResizeObserver",
@@ -554,9 +578,11 @@ describe("Porthole", () => {
       const view = await render(base(fixed()));
       const pill = view.host.querySelector<HTMLElement>('[data-porthole-part="pill"]')!;
       const content = pill.firstElementChild as HTMLElement;
-      expect(pill.style.width).toBe("");
+      const whole = () => `${Math.ceil(content.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`;
+      expect(pill.style.width).toBe(whole());
+      pill.style.width = "";
       report();
-      expect(pill.style.width).toBe(`${Math.ceil(content.getBoundingClientRect().width) + pill.offsetWidth - pill.clientWidth}px`);
+      expect(pill.style.width).toBe(whole());
       // A new line, and the lines opening, measure again at once, with no observer to report them.
       const before = parseFloat(pill.style.width);
       await view.rerender(base(fixed([item("sync", "working", { label: "Catching up on a great many messages" })])));
@@ -902,6 +928,14 @@ describe("Porthole", () => {
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+
+  it("at rest and fresh, follows a hover over the fast duration, as a control people hover again and again should", async () => {
+    const view = await render(base(fixed()));
+    const seconds = `${parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`;
+    const durations = (part: string) => [...new Set(getComputedStyle(view.host.querySelector(`[data-porthole-part="${part}"]`)!).transitionDuration.split(", "))];
+    expect(durations("pill")).toEqual([seconds]);
+    expect(durations("words")).toEqual([seconds]);
   });
 
   it("at rest and fresh, shows the light alone and the words on hover or focus, in the same room, and keeps them with quiet={false}", async () => {

@@ -1,4 +1,6 @@
 export {
+  bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -9,7 +11,6 @@ export {
   commandListClass,
   commandListboxClass,
   commandLoadingClass,
-  commandLoadingRowClass,
   commandSearchClass,
   commandSheetListClass,
   commandSheetSearchClass,
@@ -17,10 +18,14 @@ export {
   commandRecentClass,
   commandRecentsClass,
   fairShare,
+  guardInputScrollMetrics,
+  guardUnscrolledListMetrics,
   matchesQuery,
   oneEditApart,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type QueryMatch,
   type TextRange,
 };
@@ -30,13 +35,13 @@ export {
 
 /**
  * The search row at the top of the palette: a magnifier and the input, over a hairline that takes the ring
- * colour while the input has keyboard focus.
+ * colour, and its magnifier the primary colour, while the input has keyboard focus.
  *
  * @internal
  * @claim "over a hairline that takes the" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command search focus > draws the search row's line in the ring colour while the search input has keyboard focus)
  */
 const commandSearchClass =
-  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border has-[input:focus-visible]:border-ring px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring data-[ouro-search-focused]:[&>svg]:text-primary px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search row in the phone sheet: pinned to the top of the sheet's scrolling body, its field
@@ -45,7 +50,7 @@ const commandSearchClass =
  * @internal
  */
 const commandSheetSearchClass =
-  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border has-[input:focus-visible]:border-ring bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring data-[ouro-search-focused]:[&>svg]:text-primary bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search input: borderless, 48px tall, 16px text on a coarse pointer (so iOS does not
@@ -56,7 +61,7 @@ const commandSheetSearchClass =
  * @claim "The search input: borderless, 48px tall" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > keeps its size while results filter, so the search input stays put)
  */
 const commandInputClass =
-  "m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground outline-none placeholder:text-muted-foreground";
+  "ouro-input m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground outline-none placeholder:text-muted-foreground";
 
 /**
  * "Searching…" at the end of the search row while results load; it never moves the input.
@@ -150,7 +155,7 @@ const commandNoMatchClass = "box-border px-2 py-3 text-center text-sm leading-5 
  * @claim "With results it takes none" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > centres the empty state in the room the results had, and gives the results all of it again)
  * @claim "The phone sheet's results have no fixed room" registry/ouro/components/ouro/command/command.touch.test.tsx verify:fileLine(registry/ouro/components/ouro/command/command.touch.test.tsx, /The empty state sits right under the search/)
  */
-const commandEmptyRoomClass = "flex flex-col justify-center has-[>[data-ouro-command-empty]]:flex-1";
+const commandEmptyRoomClass = "flex flex-col justify-center";
 
 /** Lower case, without accents, so "Thème" matches "theme". */
 function fold(text: string): string {
@@ -219,15 +224,6 @@ function matchesQuery(label: string, keywords: readonly string[], query: string)
   return queryMatch(label, keywords, query) !== undefined;
 }
 
-/**
- * A row's shape while results are on their way: the item's own height, padding and line, so
- * the results that arrive take its place without moving the rows around them.
- *
- * @internal
- */
-const commandLoadingRowClass =
-  "box-border flex min-h-ouro-11 pointer-fine:min-h-9 items-center gap-3 px-2 py-1.5 text-base leading-5 pointer-fine:text-sm";
-
 /** A range of a text, from `start` up to, and not including, `end`. */
 type TextRange = readonly [start: number, end: number];
 
@@ -290,11 +286,11 @@ const commandMarkClass =
   "forced-colors:bg-[Mark] forced-colors:text-[MarkText]";
 
 /** The single row of recent chips under the search: it scrolls sideways rather than wrapping. @internal */
-const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-solid border-border has-[+[data-ouro-command-list]_[role=option]]:border-b px-4 py-2";
+const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-solid border-border data-has-options:border-b px-4 py-2";
 
 /** One recent chip: a quiet pill that shows focus and press. @internal */
 const commandRecentClass =
-  "press relative box-border inline-flex min-h-ouro-8 shrink-0 cursor-default items-center gap-1.5 rounded-ouro-4xl border-0 bg-secondary px-3 text-sm leading-5 text-secondary-foreground outline-none data-highlighted:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
+  "press relative box-border inline-flex min-h-ouro-8 shrink-0 cursor-default items-center gap-1.5 rounded-full border-0 bg-secondary px-3 text-sm leading-5 text-secondary-foreground outline-none data-highlighted:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
 
 // The widest a chip may be so that chips share a row fairly: each is as wide as its name, up to an equal share of
 // what the shorter ones leave. Infinity when every name fits.
@@ -308,4 +304,88 @@ function fairShare(natural: readonly number[], room: number): number {
     left -= width;
   }
   return Infinity;
+}
+
+/** The cut `CommandList` last wrote, with the window height and box width it was measured at. @internal */
+interface SelfCutState {
+  readonly cut: string;
+  readonly winH: number;
+  readonly boxWidth: number;
+}
+
+/**
+ * Whether a resize report is only the box answering the cut the fit just wrote, with the rows, window and width as they were, so a second pass would measure the same room.
+ *
+ * @internal
+ */
+function shouldSkipSelfCutFit(
+  fromObserver: boolean,
+  selfCut: SelfCutState | null,
+  currentCut: string,
+  winH: number,
+  boxWidth: number | undefined,
+): boolean {
+  if (!fromObserver || !selfCut) return false;
+  if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
+  return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
+}
+
+/**
+ * Whether an uncut list alone in its box sits well inside both the room and its own max height, so the fit may leave it uncut and skip reading its heights.
+ *
+ * @internal
+ */
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && (boxContentH ?? 0) > 0 && Number.isFinite(room) && boxContentH! + 1 < Math.min(room, nodeMax);
+}
+
+/** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
+function bindCommandSearchFocus(search: Element): () => void {
+  const sync = () => search.toggleAttribute("data-ouro-search-focused", search.querySelector("input:focus-visible") !== null);
+  sync();
+  search.addEventListener("focusin", sync);
+  search.addEventListener("focusout", sync);
+  return () => {
+    // Stryker disable next-line CallExpression: a listener left on a row being removed changes nothing observable.
+    search.removeEventListener("focusin", sync);
+    // Stryker disable next-line StringLiteral,CallExpression: a listener left on a row being removed changes nothing observable.
+    search.removeEventListener("focusout", sync);
+  };
+}
+
+/** Substitutes an empty size for a pair of layout reads on an element while `skip` is set, and returns the real sizes otherwise. */
+function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: "clientWidth" | "clientHeight", skip: () => boolean): () => void {
+  for (const prop of [a, b]) {
+    Object.defineProperty(el, prop, {
+      configurable: true,
+      get() {
+        return skip() ? 0 : Reflect.get(Element.prototype, prop, el);
+      },
+    });
+  }
+  return () => {
+    // The prototype's getters answer again.
+    delete el[a];
+    delete el[b];
+  };
+}
+
+/** Keeps a keystroke that is not the End key from making the search input measure its overflow, a read that forces layout. */
+function guardInputScrollMetrics(input: HTMLElement, suppress: { readonly current: boolean }): () => void {
+  return guardMetricPair(input, "scrollWidth", "clientWidth", () => suppress.current);
+}
+
+/** Keeps typing from making an unscrolled results list measure whether it scrolls, a read that forces layout. */
+function guardUnscrolledListMetrics(node: HTMLElement, suppress: { readonly current: boolean }): () => void {
+  let scrolled = false;
+  const onScroll = () => {
+    scrolled = node.scrollTop > 0;
+  };
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting on the listener.
+  node.addEventListener("scroll", onScroll, { passive: true });
+  const stop = guardMetricPair(node, "scrollHeight", "clientHeight", () => suppress.current && !scrolled);
+  return () => {
+    node.removeEventListener("scroll", onScroll);
+    stop();
+  };
 }

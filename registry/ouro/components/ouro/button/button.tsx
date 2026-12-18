@@ -1,6 +1,6 @@
 "use client";
 
-import { Button as BaseButton } from "@base-ui/react/button";
+import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { Fragment, isValidElement, useEffect, useRef, useState } from "react";
 import type {
   AnchorHTMLAttributes,
@@ -414,7 +414,7 @@ function Spinner({ fadeIn }: { fadeIn: boolean }): JSX.Element {
         data-ouro-spinner=""
         viewBox="0 0 24 24"
         fill="none"
-        className="size-[1.25em] animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]"
+        className="size-[1.25em] animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none"
       >
         <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
         <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
@@ -605,18 +605,18 @@ export function Button(props: ButtonProps): JSX.Element {
   const fade = cn("isolate transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out)", loading && "opacity-0");
   const content = (
     <>
-      <TouchTarget />
+      {TouchTarget({})}
       <span
         data-slot="button-label"
         data-ouro-label=""
         // The label takes the room a wider button has, aligned as the button aligns it (centred, or the app's
-        // justify-start), so an end icon after it sits at the end.
-        className={cn("inline-flex grow items-center gap-[inherit] [justify-content:inherit]", fade)}
+        // justify-start), so an end icon after it sits at the end. Its text is trimmed to the cap height, so it sits at the middle of the button.
+        className={cn("inline-flex min-w-0 grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}
         {oneText(children)}
       </span>
-      {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "-me-0.5")} />}
+      {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "shrink-0 -me-0.5")} />}
       {loading && <Spinner fadeIn={!initialLoading} />}
     </>
   );
@@ -663,15 +663,28 @@ export function Button(props: ButtonProps): JSX.Element {
           },
         }
       : {};
+  // A button that is disabled but focusable (loading, or off with a reason) has Base UI cancel every key but Tab, which
+  // would swallow an app's ⌘, Ctrl and Alt chords (⌘1, ⌘E) whenever it holds focus. A disabled button runs no key
+  // handler of its own, so the capture phase makes the cancel a no-op for those chords.
+  const passChords =
+    reason.off || (loading && !disabled)
+      ? {
+          onKeyDownCapture: (event: KeyboardEvent<HTMLButtonElement>) => {
+            buttonProps.onKeyDownCapture?.(event);
+            if (event.metaKey || event.ctrlKey || event.altKey) event.nativeEvent.preventDefault = () => {};
+          },
+        }
+      : {};
   // A type that is not a button type would submit forms (the browser's default), so it renders "button".
   const type = buttonTypes.includes(typeProp as (typeof buttonTypes)[number]) ? (typeProp as (typeof buttonTypes)[number]) : "button";
   const button = (
-    <BaseButton
+    <NativeButton
       data-ouro-control="button"
       data-ouro-part="root"
       data-slot="button"
       {...buttonProps}
       {...holdsPage}
+      {...passChords}
       ref={buttonRef}
       type={type}
       disabled={Boolean(disabled || loading || reason.off)}
@@ -687,15 +700,10 @@ export function Button(props: ButtonProps): JSX.Element {
       aria-busy={loading || buttonProps["aria-busy"]}
       aria-describedby={reason.describedBy}
     >
-      {reason.note ? (
-        <>
-          {content}
-          {reason.note}
-        </>
-      ) : (
-        content
-      )}
-    </BaseButton>
+      {/* One shape whether or not the reason is shown, so the label stays mounted as the reason comes and goes. */}
+      {content}
+      {reason.note}
+    </NativeButton>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{button}</Tooltip> : button;
 }

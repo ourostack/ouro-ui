@@ -17,8 +17,7 @@ const FULL_WORLD_SIZES = "(min-width: 200rem) max(1536px, 98.75rem), (min-width:
  * the hidden one of the two is out of the accessibility tree, so a screen reader hears the scene once.
  */
 export function ScenePicture({ scene, priority, sizes, decorative, night = false }: { scene: SceneName; priority: boolean; sizes: string; decorative: boolean; night?: boolean }): JSX.Element {
-  const { height } = SCENES[scene];
-  const alt = night ? (SCENES[scene].night.alt ?? SCENES[scene].alt) : SCENES[scene].alt;
+  const { height, alt } = SCENES[scene];
   const phoneHeight = night ? SCENES[scene].night.phoneHeight : SCENES[scene].phoneHeight;
   const { phone, wide, header } = sceneSources(scene, art, night);
   return (

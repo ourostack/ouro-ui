@@ -5,10 +5,11 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import type { ProbeService } from "./service.mts";
 
 export const repo = fileURLToPath(new URL("..", import.meta.url));
-export const work = join(repo, ".tmp/feel");
+export const work = resolve(repo, process.env.OURO_FEEL_WORK ?? ".tmp/feel");
 export type EngineName = "wkwebview" | "webkit" | "chromium";
 export const engineNames: EngineName[] = ["wkwebview", "webkit", "chromium"];
 
@@ -21,7 +22,7 @@ export async function buildAll(): Promise<string> {
       outDir: join(work, "probe"),
       emptyOutDir: true,
       minify: false,
-      lib: { entry: join(repo, "feel/probe/probe.ts"), formats: ["iife"], name: "ouroFeelProbe", fileName: () => "ouro-feel-probe.js" },
+      lib: { entry: join(repo, "feel/probe/entry.ts"), formats: ["iife"], name: "ouroFeelProbe", fileName: () => "ouro-feel-probe.js" },
     },
   });
   await build({ configFile: join(repo, "feel/fixture/vite.config.ts"), mode: "production" });
@@ -90,7 +91,7 @@ async function openWkWebView({ url, service, size, host: hostPath }: OpenOptions
 /** Opens the page in Playwright's WebKit or Chromium. The probe comes from the service, as it does in every engine. */
 async function openPlaywright({ engine, url, size, scale = 1 }: OpenOptions): Promise<Opened> {
   const playwright = await import("playwright");
-  const browser = await playwright[engine as "webkit" | "chromium"].launch();
+  const browser = await launchBrowser(playwright[engine as "webkit" | "chromium"]);
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

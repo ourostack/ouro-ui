@@ -256,6 +256,19 @@ describe("Table scrolling", () => {
     expect(viewport.scrollLeft).toBe(300);
   });
 
+  it("lets only the scrolling viewport cut the cells that run past the region, so no box hides their text for good", async () => {
+    await page.viewport(390, 844);
+    const { host, table, viewport } = await render(<Table caption="Prep log" columns={wideColumns} rows={manyRows.slice(0, 3)} />, 358);
+    const cell = table.querySelector("tbody tr td:last-child")!;
+    expect(cell.getBoundingClientRect().right).toBeGreaterThan(host.getBoundingClientRect().right);
+    const cutters: Element[] = [];
+    for (let node = cell.parentElement; node && node !== host; node = node.parentElement) {
+      const { overflowX } = getComputedStyle(node);
+      if (overflowX !== "visible") cutters.push(node);
+    }
+    expect(cutters).toEqual([viewport]);
+  });
+
   it("keeps the header at the top while the rows scroll under it, also scrolled sideways", async () => {
     await page.viewport(390, 844);
     const { viewport, table } = await render(
@@ -278,6 +291,25 @@ describe("Table scrolling", () => {
     const box = viewport.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, center(header)[1]);
     expect(table.querySelector("thead")!.contains(hit)).toBe(true);
+  });
+
+  it("can bring every row fully below the sticky header and inside the scroll viewport", async () => {
+    const { viewport, table } = await render(
+      <Table caption="Prep log" stickyHeader className="max-h-64" columns={wideColumns} rows={manyRows} />,
+      358,
+    );
+    const rows = [...table.querySelectorAll<HTMLElement>("tbody tr")];
+    expect(rows).toHaveLength(manyRows.length);
+    for (const row of rows) {
+      const bounds = viewport.getBoundingClientRect();
+      const header = table.querySelector("thead th")!.getBoundingClientRect();
+      const target = row.getBoundingClientRect();
+      viewport.scrollTop += target.top - header.bottom;
+      await frame();
+      const shown = row.getBoundingClientRect();
+      expect(shown.top).toBeGreaterThanOrEqual(header.bottom - 1);
+      expect(shown.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+    }
   });
 
   it("uses the nested dark theme's muted surface for its sticky header", async () => {

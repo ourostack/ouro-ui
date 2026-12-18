@@ -1,0 +1,54 @@
+name: Sync brand on drift
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions: {}
+jobs:
+  sync:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Compare the tested family copy and start the existing sync when it drifted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PULL_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          tested_sha="$HEAD_SHA"
+          if [ "$RUN_EVENT" = "pull_request" ]; then
+            if [[ ! "$PULL_NUMBER" =~ ^[0-9]+$ ]]; then
+              echo "::warning::Could not identify the pull request; the scheduled brand sync will check it."
+              exit 0
+            fi
+            if ! tested_sha=$(gh api "repos/$GH_REPO/pulls/$PULL_NUMBER" --jq .merge_commit_sha); then
+              echo "::warning::Could not identify the tested merge commit; the scheduled brand sync will check it."
+              exit 0
+            fi
+          fi
+          if [[ ! "$tested_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::Could not identify the tested commit; the scheduled brand sync will check it."
+            exit 0
+          fi
+          if ! gh api "repos/$GH_REPO/contents/site/src/family.json?ref=$tested_sha" --jq .content | base64 --decode > "$RUNNER_TEMP/family-tested.json"; then
+            echo "::warning::Could not read the tested family copy; the scheduled brand sync will check it."
+            exit 0
+          fi
+          if ! curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 \
+            https://raw.githubusercontent.com/ourostack/.github/main/brand/family.json \
+            --output "$RUNNER_TEMP/family-canonical.json"; then
+            echo "::warning::Could not read the canonical family copy; the scheduled brand sync will check it."
+            exit 0
+          fi
+          if cmp -s "$RUNNER_TEMP/family-tested.json" "$RUNNER_TEMP/family-canonical.json"; then
+            echo "The tested family copy matches its canonical source."
+            exit 0
+          fi
+          gh workflow run sync-brand.yml --repo "$GH_REPO" --ref main
+          echo "Started Sync brand art because the tested family copy drifted."

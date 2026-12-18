@@ -1,0 +1,1 @@
+- New: `Message` takes `fillsMeasure`, so an app that already knows a chat bubble holds a code block or table can say so and skip the CSS `:has()` check for it; left out, the bubble looks for itself as before.

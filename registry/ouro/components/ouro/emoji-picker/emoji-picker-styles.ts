@@ -137,7 +137,7 @@ const quickClass =
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
  * under a mouse only, and the press scale stops with reduced motion. Focus scrolls it clear of
- * its category's sticky heading. @internal
+ * its category heading. @internal
  *
  * @claim "a 40px square, 44px" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
  * @claim "a 40px square, 44px" registry/ouro/components/ouro/emoji-picker/emoji-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.touch.test.tsx::EmojiPicker on a phone > is a bottom sheet whose emoji, categories and tones are 44px touch targets, and a tap chooses)
@@ -181,8 +181,8 @@ const scrollerClass =
   "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain border-0 border-b border-solid border-border bg-popover [scrollbar-gutter:stable] " +
   "[&>*]:max-w-(--ouro-emoji-content-width) [&::-webkit-scrollbar]:w-[8px] [&::-webkit-scrollbar-thumb]:bg-muted-foreground";
 
-/** A category's heading, which stays at the top while its emoji scroll under it. @internal */
-const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+/** A category's heading, which stays in flow above its emoji while the grid scrolls. @internal */
+const headingClass = "m-0 px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * A category's emoji, up to eight to a row. @internal

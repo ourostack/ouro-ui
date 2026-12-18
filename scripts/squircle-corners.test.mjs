@@ -5,6 +5,7 @@ import { URL } from "node:url";
 import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const run = async (css) => (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
 
@@ -14,9 +15,22 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
   // Two Bézier halves a corner, four corners, outer and inner, in each of the two declarations.
   assert.equal((out.match(/curve to/g) ?? []).length, 32);
-  assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), 50%\)/);
+  assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), var\(--sq-m\), 50%\)/);
   assert.match(out, /0\.55995 \* var\(--sq-r-tl\)/);
   for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
+  const sheet = postcss.parse(out);
+  for (const selector of [".edge", ".other"]) {
+    const rule = sheet.nodes.find((node) => node.selector === selector);
+    const clip = rule.nodes.find((node) => node.prop === "clip-path").value;
+    const edges = rule.nodes.filter((node) => node.value === "var(--ouro-sf, 100%)");
+    assert.equal(edges.length, 1, `${selector} defines the unsnapped fallback once`);
+    const contours = clip.split("move to");
+    assert.equal(contours.length, 2);
+    for (const contour of contours) {
+      assert.ok(contour.includes(`var(${edges[0].prop})`), "both contours use the snapped edge");
+      assert.ok(!contour.includes("100%"), "no coordinate repeats the unsnapped edge");
+    }
+  }
 });
 
 // Runs the dedupe plugin's generateBundle hook over one fake CSS asset, as Vite would call it.
@@ -31,13 +45,13 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
-  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
+  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), var\(--sq-m\), 50%\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
-  assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
+  assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd from .*min\\(var\\(--sq-tl, 0px\\), var\\(--sq-m\\), 50% - 16px\\)`));
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
   assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(var\\(--sq-oi\\) \\* 100%\\), transparent\\) !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
@@ -69,7 +83,14 @@ test("squircle corners: a rule that squares its corners makes no host, so a butt
 test("squircle corners: a squared rule still asks a native engine for corner-shape, so an app's input that preflight squares and an inline style rounds draws a squircle", async () => {
   const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{button,\s*input,\s*\.none\{corner-shape:squircle\}\}\}/);
-  assert.doesNotMatch(out, /\.full\{corner-shape/);
+  assert.doesNotMatch(out, /\.full\{corner-shape:squircle/);
+});
+
+test("squircle corners: a rule that rounds every corner fully asks a native engine for corner-shape: round, so a pill on a button preflight squares is a stadium, not a boxy squircle", async () => {
+  const out = await run("@layer base{button{border-radius:0}}@layer utilities{.pill{border-radius:9999px}.half{border-radius:50%}.cap{border-radius:calc(infinity * 1px)}.own{border-radius:9999px;corner-shape:superellipse(1.05)}.card{border-radius:12px}}");
+  for (const name of ["pill", "half", "cap"]) assert.match(out, new RegExp(`\\.${name}\\{border-radius:[^;]+;corner-shape:round\\}`));
+  assert.match(out, /\.own\{border-radius:9999px;corner-shape:superellipse\(1\.05\)\}/);
+  assert.doesNotMatch(out, /\.card\{[^}]*corner-shape:round/);
 });
 
 test("squircle corners: keyframes, nested rules, slash radii, longhands and var radii are handled, and CSS with no rounding is left alone", async () => {
@@ -83,7 +104,7 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
-  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4}\}/);
+  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4};--sq-seam:1px\}/);
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
@@ -122,8 +143,8 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
-  // once for its focus ring, not once per source file (it sets no outline, so it keeps its own)
-  assert.equal((layer.match(/\.a/g) ?? []).length, 6);
+  // once for its focus ring, and once in the list of hosts the size runtime reads, not once per source file (it sets no outline, so it keeps its own)
+  assert.equal((layer.match(/\.a/g) ?? []).length, 7);
 });
 
 test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a non-CSS asset, pass through unchanged", () => {
@@ -141,6 +162,13 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   const layer = out.slice(out.indexOf("@layer squircle-corners{"));
   assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-moz-color-swatch\{corner-shape:squircle\}/);
   assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
+});
+
+test("squircle corners: a WebKit-only pseudo-element or pseudo-class also gets a rule of its own", async () => {
+  const out = await run(".a{border-radius:8px}.b::-webkit-slider-thumb{border-radius:8px}.c:-webkit-autofill{border-radius:8px}");
+  const layer = out.slice(out.indexOf("@layer squircle-corners{"));
+  assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-webkit-slider-thumb\{corner-shape:squircle\}\.c:-webkit-autofill\{corner-shape:squircle\}/);
+  assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-webkit-slider-thumb\{--sq-clip:/);
 });
 
 test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
@@ -167,7 +195,7 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
     .focus-visible\\:outline-2:focus-visible{outline-style:var(--tw-outline-style);outline-width:2px;outline-color:rgb(0, 0, 255)}
   `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       const page = await browser.newPage();
       await page.setContent(`<style>${css}</style><button id="plain">a</button><button id="offset" class="outline-offset-2">b</button><button id="none" class="outline-none">c</button><button id="ring" class="focus-visible:outline-2 outline-offset-2">d</button><button id="inline" class="outline-offset-2" style="outline:3px solid rgb(255, 0, 0)">e</button><button id="clipped" class="focus-visible:outline-2 outline-offset-2 overflow-hidden">f</button><button id="truncated" class="focus-visible:outline-2 outline-offset-2 truncate">g</button>`);
@@ -205,9 +233,115 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
   }
 });
 
-test("squircle corners: the border layer's overlap with the padding box is --sq-seam, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (bdw)", async () => {
+test("squircle corners: the border layer's overlap with the padding box is --sq-seam, scaling with the corner radius by default, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (bdw)", async () => {
   const out = await run(".r{border:1px solid red;border-radius:12px}");
-  assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
+  assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, max\(1px, 0\.14 \* min\(var\(--sq-tl\), 50%\)\)\)/);
   const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
   assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--sq-w, var\(--ouro-bd\)\);/);
+});
+
+test("squircleCornersDedupe: a bracket or paren inside a quoted attribute value does not hide the comma after it", async () => {
+  for (const value of ['"]"', '"("', "')'"]) {
+    const a = await run(`@layer utilities{.a[x=${value}],.b{border-radius:8px}}`);
+    const b = await run("@layer utilities{.b{border-radius:8px}}");
+    const out = dedupe(a + b);
+    const hosts = out.match(/@supports \(corner-shape: squircle\)\{([^{]*)\{corner-shape/)[1];
+    assert.equal(hosts.split(".b").length - 1, 1, `${value}: ${hosts}`);
+  }
+});
+
+test("squircle corners: a calc() radius past half a short box's height clamps on each axis, with no crescent holes and a rounded focus ring", async () => {
+  const css = (await run(`
+    :root { --radius: 16px; }
+    .chip { width: 180px; height: 32px; background: #0066cc; border-radius: calc(var(--radius) * 2.6); }
+    .sized { --sq-m: 16px; }
+    .stale { --sq-m: 41.6px; }
+    .ring { outline: 2px solid #00aa00; outline-offset: 2px; --sq-m: 16px; }
+    .stroke { position: relative; width: 180px; height: 32px; background: #fff; border-radius: calc(var(--radius) * 2.6); --sq-m: 41.6px; }
+    .stroke::after { content: ""; position: absolute; inset: 0; --sq-tl: inherit; --sq-tr: inherit; --sq-br: inherit; --sq-bl: inherit; --sq-m: inherit; background: #0066cc; clip-path: squircle-stroke(); }
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  const browser = await webkit.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 260, height: 320 } });
+    await page.setContent(`
+      <style>body{margin:20px;background:#fff;display:flex;flex-direction:column;gap:20px}${css}</style>
+      <div id="default" class="chip"></div>
+      <div id="sized" class="chip sized"></div>
+      <div id="stale" class="chip stale"></div>
+      <div id="ring" class="chip ring"></div>
+      <div id="stroke" class="stroke"></div>
+    `);
+    const decode = (png) => page.evaluate(async (base64) => {
+      const image = new globalThis.Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = globalThis.document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      canvas.width = canvas.height = 0;
+      return { data: [...data], width, height };
+    }, png.toString("base64"));
+
+    // Every filled chip row must be one contiguous blue run: crossing past 50% carves white crescent holes inside detached slivers.
+    for (const id of ["default", "sized", "stale"]) {
+      const { data, width, height } = await decode(await page.locator(`#${id}`).screenshot());
+      let holes = 0;
+      let blue = 0;
+      for (let y = 0; y < height; y++) {
+        let seenBlue = false;
+        let seenGap = false;
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const isBlue = data[i + 2] - data[i] > 60;
+          const isWhite = data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240;
+          if (isBlue) {
+            blue++;
+            if (seenGap) holes++;
+            seenBlue = true;
+          } else if (isWhite && seenBlue) {
+            seenGap = true;
+          }
+        }
+      }
+      assert.ok(blue > 4000, `#${id} painted its fill (${blue} blue px)`);
+      assert.equal(holes, 0, `#${id} has no detached slivers or crescent holes`);
+    }
+
+    // With --sq-m: 16px set by watchSquircleHosts, the focus ring layer must keep rounded corners rather than subtracting shift (16px) down to 0px.
+    const box = await page.locator("#ring").boundingBox();
+    const ringShot = await decode(await page.screenshot({ clip: { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 } }));
+    const pixel = (x, y) => {
+      const i = (y * ringShot.width + x) * 4;
+      return [ringShot.data[i], ringShot.data[i + 1], ringShot.data[i + 2]];
+    };
+    const isGreen = ([r, g, b]) => g > r + 40 && g > b + 40;
+    const isWhite = ([r, g, b]) => r > 240 && g > 240 && b > 240;
+    assert.ok(isGreen(pixel(Math.round(ringShot.width / 2), 2)), "#ring paints its top green edge");
+    assert.ok(isGreen(pixel(2, Math.round(ringShot.height / 2))), "#ring paints its left green edge");
+    assert.ok(isWhite(pixel(3, 3)), "#ring rounds its top-left corner instead of squaring it at (3, 3)");
+
+    // squircle-stroke() with a stale --sq-m past height/2 must also stay clamped on each axis (no self-intersecting bowties in the left/right halves).
+    const strokeShot = await decode(await page.locator("#stroke").screenshot());
+    let strokeBlue = 0;
+    for (let y = 0; y < strokeShot.height; y++) {
+      let runs = 0;
+      let inBlue = false;
+      for (let x = 0; x < strokeShot.width; x++) {
+        const i = (y * strokeShot.width + x) * 4;
+        const isBlue = strokeShot.data[i + 2] - strokeShot.data[i] > 60;
+        if (isBlue) strokeBlue++;
+        if (isBlue && !inBlue) runs++;
+        inBlue = isBlue;
+      }
+      if (y >= 8 && y < strokeShot.height - 8) {
+        assert.equal(runs, 2, `#stroke row ${y} has only its left and right border runs (got ${runs})`);
+      }
+    }
+    assert.ok(strokeBlue > 200, `#stroke painted its contour (${strokeBlue} blue px)`);
+  } finally {
+    await browser.close();
+  }
 });

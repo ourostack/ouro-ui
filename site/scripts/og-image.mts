@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const out = join(repo, "site/public/og.png");
@@ -27,7 +28,7 @@ await new Promise<void>((resolve, reject) => {
   server.once("exit", (code) => reject(new Error(`serve-pages.mjs exited with ${code}`)));
   server.stdout.on("data", () => resolve());
 });
-const browser = await chromium.launch();
+const browser = await launchBrowser(chromium);
 try {
   // Laid out at 1600×840, a desktop width, and captured at 0.75 scale: 1200×630.
   const context = await browser.newContext({ viewport: { width: 1600, height: 840 }, deviceScaleFactor: 0.75, colorScheme: "light", reducedMotion: "reduce", ignoreHTTPSErrors: true });

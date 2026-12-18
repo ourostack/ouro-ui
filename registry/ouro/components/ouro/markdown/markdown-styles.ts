@@ -8,7 +8,7 @@ export { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClas
  *
  * @internal
  */
-const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed wrap-break-word";
+const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed pointer-fine:leading-5.5 wrap-break-word";
 
 /**
  * A heading's size by its depth: `#` a step above the text, the rest the text's size in bold.
@@ -25,7 +25,7 @@ const listClass = "m-0 grid min-w-0 gap-[0.375em] p-0 ps-[1.5em]";
  *
  * @internal
  */
-const itemClass = "list-item min-w-0 ps-[0.25em] [&>*+*]:mt-[0.5em]";
+const itemClass = "list-item min-w-0 ps-[0.25em] [&>:not(:first-child)]:mt-[0.5em]";
 
 /**
  * A quote, behind a line at its start edge, as ThinkingBlock's reasoning is.
@@ -35,11 +35,12 @@ const itemClass = "list-item min-w-0 ps-[0.25em] [&>*+*]:mt-[0.5em]";
 const quoteClass = "m-0 grid min-w-0 gap-[0.75em] border-0 border-s-2 border-solid border-border ps-[1em] text-muted-foreground";
 
 /**
- * Inline code: the code font a step smaller, on the muted surface.
+ * Inline code: the code font a step smaller, on the muted surface, wrapping at spaces, hyphens and slashes, and
+ * breaking mid-word only when a single token is wider than the line.
  *
  * @internal
  */
-const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono text-[0.875em] [overflow-wrap:anywhere]";
+const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono text-[0.875em] wrap-break-word";
 
 /** @internal */
 const ruleClass = "m-0 h-0 w-full border-0 border-t border-solid border-border";

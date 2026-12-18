@@ -1,0 +1,19 @@
+{
+  "order": 2860,
+  "components": ["model-picker"],
+  "controls": {
+    "model-picker": [
+      {"part": "trigger", "role": "button", "portal": false},
+      {"part": "model", "role": "menuitem", "portal": true},
+      {"part": "effort", "role": "menuitem", "portal": true},
+      {"part": "context-window", "role": "menuitem", "portal": true},
+      {"part": "more-models", "role": "menuitem", "portal": true},
+      {"part": "back", "role": "menuitem", "portal": true, "touch": true},
+      {"part": "option", "role": "menuitemradio", "portal": true},
+      {"part": "effort-option", "role": "menuitemradio", "portal": true},
+      {"part": "context-window-option", "role": "menuitemradio", "portal": true},
+      {"part": "search", "role": "searchbox", "portal": true},
+      {"part": "list", "role": "group", "portal": true}
+    ]
+  }
+}

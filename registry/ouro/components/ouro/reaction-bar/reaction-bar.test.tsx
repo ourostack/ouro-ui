@@ -295,6 +295,15 @@ describe("ReactionBar", () => {
     expect(element).toBe(bar);
     expect(getComputedStyle(bar!).marginTop).toBe("16px");
   });
+
+  it("wraps each reaction count in a cap-height-trimmed span so numerals center vertically", async () => {
+    const { host } = await render(<ReactionBar reactions={reactions} onReact={() => {}} />);
+    const counts = host.querySelectorAll('[data-slot="reaction-count"]');
+    expect(counts.length).toBe(reactions.length);
+    for (const count of counts) {
+      expect(count.className).toContain("[text-box:trim-both_cap_alphabetic]");
+    }
+  });
 });
 
 describe("ReactionBar development messages", () => {

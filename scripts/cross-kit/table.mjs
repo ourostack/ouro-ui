@@ -47,11 +47,24 @@ export function parseComponentCases(kit, log) {
   return out;
 }
 
+/** Behaviour cases: every kit that replays a spec's behaviour prints `behaviour <spec>/<case id>: pass` or `behaviour <spec>/<case id>: FAIL: <first difference>`. */
+export function parseBehaviour(log) {
+  const out = new Map();
+  for (const m of log.matchAll(/\bbehaviour ([a-z][a-z-]*\/[a-z][a-z0-9-]*): (pass|FAIL)\b/g)) out.set(m[1], (out.get(m[1]) ?? true) && m[2] === "pass");
+  return out;
+}
+
+const behaviourJobs = { web: /^scripts \(browser/, apple: /^Build, test, DocC and gallery/, windows: /^windows$/, android: /^build$/ };
+
 /** One row per core case, one column per kit: pass, FAIL, or "-" where that kit's log names no such case. */
 export function caseTable(caseNames, results) {
   const names = Object.keys(results);
   return ["| Case | " + names.join(" | ") + " |", "|---|" + names.map(() => "---|").join(""),
     ...caseNames.map((c) => `| ${c} | ` + names.map((k) => (results[k].has(c) ? (results[k].get(c) ? "pass" : "FAIL") : "-")).join(" | ") + " |")].join("\n");
+}
+
+export function behaviourCaseNames(coreRoot, specs) {
+  return specs.flatMap((spec) => (JSON.parse(readFileSync(join(coreRoot, "standard/hx/components", `${spec}.spec.json`), "utf8")).behaviour ?? []).map((c) => `${spec}/${c.id}`));
 }
 
 export function componentCaseNames(coreRoot, specs) {
@@ -105,6 +118,22 @@ function latestComponentCases(k) {
   return new Map();
 }
 
+function latestBehaviour(k) {
+  try {
+    const runs = gh("run", "list", "-R", k.repo, "-b", "main", "-w", "CI", "-L", "10", "--json", "databaseId,conclusion");
+    for (const run of runs.filter((r) => r.conclusion && r.conclusion !== "skipped")) {
+      const merged = new Map();
+      for (const j of gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs.filter((j) => behaviourJobs[k.kit].test(j.name))) {
+        for (const [name, passed] of parseBehaviour(jobLog(k.repo, j.databaseId))) merged.set(name, (merged.get(name) ?? true) && passed);
+      }
+      if (merged.size > 0) return merged;
+    }
+  } catch {
+    /* a kit with no readable log shows a dash */
+  }
+  return new Map();
+}
+
 function jobLog(repo, id) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -137,4 +166,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const componentResults = {};
   for (const k of kits.filter((k) => k.kit in componentJobs)) componentResults[k.kit] = latestComponentCases(k);
   console.log("\n" + caseTable(componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), componentResults));
+  const behaviourResults = {};
+  for (const k of kits) behaviourResults[k.kit] = latestBehaviour(k);
+  console.log("\n" + caseTable(behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), behaviourResults));
 }

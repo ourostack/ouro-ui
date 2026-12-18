@@ -139,7 +139,7 @@ export function whatChanged(previous, latest, subject = SUBJECT, replays = []) {
   const causes = [];
   const sha = (series) => series.runs[0].candidates.find((c) => c.name === subject)?.sha;
   const [then, now] = [sha(previous), sha(latest)];
-  if (then && now && then !== now) causes.push(`**${subject} itself:** it was read at [\`${then.slice(0, 8)}\`](${REPO}/tree/${then}) then and [\`${now.slice(0, 8)}\`](${REPO}/tree/${now}) now ([what changed](${REPO}/compare/${then}...${now})).`);
+  if (then && now && then !== now) causes.push(`**${subject} itself:** it was read at [the earlier version](${REPO}/tree/${then}) then and [the current version](${REPO}/tree/${now}) now ([what changed](${REPO}/compare/${then}...${now})).`);
   const shas = (series) => new Map(series.runs[0].candidates.filter((c) => c.sha && c.name !== subject).map((c) => [c.name, c.sha]));
   const [othersThen, othersNow] = [shas(previous), shas(latest)];
   const moved = [...othersNow].filter(([name, sha]) => othersThen.has(name) && othersThen.get(name) !== sha).map(([name]) => name);
@@ -313,7 +313,7 @@ export function renderPage(runs, subject = SUBJECT, replays = searchReplays(), f
   out.push("");
   const pinned = latest.runs[0].candidates.find((c) => c.name === subject);
   out.push(`- Question, tools and rules: the [methodology](${REPO}/blob/main/scripts/model-reviews/METHODOLOGY.md) and the [script](${REPO}/blob/main/scripts/model-reviews/model-reviews.mjs). The prompt names each candidate and its link, and nothing else.`);
-  out.push(`- Sources were pinned at each run's cutoff; ${subject} was read at [\`${pinned.sha.slice(0, 8)}\`](${REPO}/tree/${pinned.sha}).`);
+  out.push(`- Sources were pinned at each run's cutoff; ${subject} was read at [the version the reviews ran against](${REPO}/tree/${pinned.sha}).`);
   out.push(`- Runs in this review: ${latest.runs.map((run) => `[\`${run.folder}\`](${blob(run, "run.json")}) (cutoff ${run.asOf.slice(0, 16).replace("T", " ")} UTC)`).join(", ")}. A model that gave no verdict was run again with the same input, and the table links its earlier attempts; a verdict is never asked for twice.`);
   out.push(`- Inference: ${[...new Set(latest.runs.map((run) => run.runtime?.name).filter(Boolean))].join(", ")} for models in its catalog, and a model's own API for the rest (${[...new Set(latest.rows.filter((r) => r.review?.transport === "direct-api").map((r) => r.displayName))].join(", ") || "none"}).`);
   const search = searchOf(latest);

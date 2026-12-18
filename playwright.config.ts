@@ -1,10 +1,39 @@
 import { defineConfig, devices } from "@playwright/test";
+import { e2eServersNeeded } from "./scripts/playwright-servers.mjs";
 
 // End-to-end specs: registry/ouro/e2e/ouro/*.spec.ts, the specs each item installs into an
 // app's e2e/ouro/. They open stories in a Storybook (OURO_E2E_URL, default
 // http://localhost:6006); here, this repository's own.
 /** Where the site's specs find the built site (site/scripts/serve-pages.mjs). */
 const SITE = "https://127.0.0.1:4179/";
+const servers = e2eServersNeeded();
+const webServer = [
+  ...(servers.storybook
+    ? [
+        {
+          command: "pnpm exec storybook dev -p 6006 --ci --no-open",
+          url: "http://localhost:6006/iframe.html",
+          reuseExistingServer: !process.env["CI"],
+          timeout: 180_000,
+        },
+      ]
+    : []),
+  ...(servers.site
+    ? [
+        {
+          // Vite preview's HTTP/1.1 server, with gzip made on the fly in chunks, left WebKit with pages
+          // whose own requests failed ("WebKit encountered an internal error") or whose HTML arrived
+          // still compressed (probe run 41191679257: 9 such runs of the 320 px reflow loop in 80 under
+          // Vite preview, 1 in 160 served this way).
+          command: "pnpm site:build && node site/scripts/serve-pages.mjs 4179",
+          url: SITE,
+          ignoreHTTPSErrors: true,
+          reuseExistingServer: false,
+          timeout: 180_000,
+        },
+      ]
+    : []),
+];
 
 export default defineConfig({
   testDir: "registry/ouro/e2e",
@@ -18,7 +47,7 @@ export default defineConfig({
   forbidOnly: !!process.env["CI"],
   // The site's voyage pages, opened once per browser before any spec, so no spec pays a fresh
   // runner's one-time cost of their first visit (site/e2e/warm-up.ts).
-  globalSetup: "./site/e2e/warm-up.ts",
+  ...(servers.site ? { globalSetup: "./site/e2e/warm-up.ts" } : {}),
   retries: process.env["CI"] ? 1 : 0,
   reporter: process.env["CI"]
     ? [
@@ -32,32 +61,14 @@ export default defineConfig({
     : "list",
   projects: [
     // A failed test keeps its trace (each step and how long it took) and a screenshot of where it stood.
-    { name: "chromium", use: { ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, trace: "retain-on-failure", screenshot: "only-on-failure" } },
     { name: "webkit", use: { ...devices["Desktop Safari"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
     // The stage's latency spec runs alone (playwright.latency.config.ts). The site's specs run
     // against the build served as GitHub Pages serves it (site/scripts/serve-pages.mjs: HTTP/2, TLS,
     // gzip with a length), so they check what people get; its certificate is self-signed. With no retry to record on, a failed
     // test keeps its trace: each step and how long it took, no screenshots or DOM snapshots, which cost time on every test (#2685).
-    { name: "site-chromium", testDir: "site/e2e", testIgnore: /\.latency\.spec\.ts$/, retries: 0, use: { ...devices["Desktop Chrome"], baseURL: SITE, ignoreHTTPSErrors: true, trace: { mode: "retain-on-failure", screenshots: false, snapshots: false } } },
+    { name: "site-chromium", testDir: "site/e2e", testIgnore: /\.latency\.spec\.ts$/, retries: 0, use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, baseURL: SITE, ignoreHTTPSErrors: true, trace: { mode: "retain-on-failure", screenshots: false, snapshots: false } } },
     { name: "site-webkit", testDir: "site/e2e", testIgnore: /\.latency\.spec\.ts$/, retries: 0, use: { ...devices["Desktop Safari"], baseURL: SITE, ignoreHTTPSErrors: true, trace: { mode: "retain-on-failure", screenshots: false, snapshots: false } } },
   ],
-  webServer: [
-    {
-      command: "pnpm exec storybook dev -p 6006 --ci --no-open",
-      url: "http://localhost:6006/iframe.html",
-      reuseExistingServer: !process.env["CI"],
-      timeout: 180_000,
-    },
-    {
-      // Vite preview's HTTP/1.1 server, with gzip made on the fly in chunks, left WebKit with pages
-      // whose own requests failed ("WebKit encountered an internal error") or whose HTML arrived
-      // still compressed (probe run 41191679257: 9 such runs of the 320 px reflow loop in 80 under
-      // Vite preview, 1 in 160 served this way).
-      command: "pnpm site:build && node site/scripts/serve-pages.mjs 4179",
-      url: SITE,
-      ignoreHTTPSErrors: true,
-      reuseExistingServer: false,
-      timeout: 180_000,
-    },
-  ],
+  ...(webServer.length > 0 ? { webServer } : {}),
 });

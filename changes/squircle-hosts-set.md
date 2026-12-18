@@ -1,0 +1,1 @@
+- Fixed: The squircle fallback skips a preloaded script's load and finds a removed host from a set, without querying the removed subtree ([test](registry/ouro/lib/ouro/squircle-size.test.tsx "verify:testExists(registry/ouro/lib/ouro/squircle-size.test.tsx::watchSquircleHosts > a stylesheet's load, which does not bubble > skips a preload or modulepreload link's load)")).

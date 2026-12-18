@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changedFiles, exemptionProblems, expiredExemptions, expiredWarning, isExpired, judge, headroomProblems, headroomReason, ratchetProblems, readExemptions, staleExemptions, unsuffixedProjectExemptions } from "./headroom.mjs";
+import { changedFiles, exemptionProblems, expiredExemptions, expiredWarning, isExpired, judge, headroomProblems, headroomReason, ratchetProblems, readExemptions, runnerFactor, staleExemptions, unsuffixedProjectExemptions } from "./headroom.mjs";
 
 const named = (test) => ({ test, reason: "slow", owner: "drain-3" });
 
@@ -16,6 +16,26 @@ test("headroom passes a test at or under half its own timeout, whatever the time
     { name: "b", durationMs: 30_000, timeoutMs: 60_000 },
   ];
   assert.deepEqual(headroomProblems(tests, []), []);
+});
+
+test("headroom measures runner speed, passing normal work on a slow runner but still failing slow work on a fast runner", () => {
+  const normal = [{ name: "browser (webkit) message.test.tsx > appends", file: "message.test.tsx", durationMs: 8_500, timeoutMs: 15_000 }];
+  const slow = [{ ...normal[0], name: "browser (webkit) message.test.tsx > regresses", durationMs: 14_000 }];
+  const slowRunner = runnerFactor([345, 346, 344, 345]);
+  const fastRunner = runnerFactor([250, 249, 251, 250]);
+  assert.equal(slowRunner, 1.38);
+  assert.equal(fastRunner, 1);
+  assert.deepEqual(judge({ tests: normal, exemptions: [], event: "pull_request", changed: new Set(["message.test.tsx"]), speed: slowRunner }).failures, []);
+  const failures = judge({ tests: slow, exemptions: [], event: "pull_request", changed: new Set(["message.test.tsx"]), speed: fastRunner }).failures;
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /14\.0 s against a budget of 15\.0 s/);
+});
+
+test("runner speed is the median of valid timer samples, never faster than quiet or above 1.5×", () => {
+  assert.equal(runnerFactor([100, 100, 100]), 1);
+  assert.equal(runnerFactor([250, 345, 900, 346, 344]), 1.38);
+  assert.equal(runnerFactor([400, 450, 600]), 1.5);
+  assert.equal(runnerFactor([500, Number.NaN, Infinity]), 1);
 });
 
 test("headroom lets a named exemption's test run over half", () => {

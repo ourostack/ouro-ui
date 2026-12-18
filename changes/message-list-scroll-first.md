@@ -1,0 +1,1 @@
+- Fixed: MessageList reads its scroll position before any scroll listener registered earlier can write style, so it keeps the reader's place in WebKit beside such a listener.

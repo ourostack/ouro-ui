@@ -1,0 +1,1 @@
+- Fixed: [every capture a squircle-paint measurement decoded is released before a failed read is reported](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::releases decoded PNG resources after %s)").

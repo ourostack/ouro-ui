@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: skeleton-frames
   cancel-in-progress: false
@@ -17,7 +18,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image, as ci.yml's e2e shards are (see the note above jobs: there).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -41,6 +45,12 @@ jobs:
           CI: "true"
           PROJECT: ${{ matrix.project }}
         run: pnpm exec playwright test registry/ouro/e2e/probes/skeleton-frames.spec.ts --config playwright.probes.config.ts --project "$PROJECT"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skeleton-frames-${{ matrix.project }}
+          path: test-results
+          if-no-files-found: ignore
       - if: always()
         env:
           PROJECT: ${{ matrix.project }}

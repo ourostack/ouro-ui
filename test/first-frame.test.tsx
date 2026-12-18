@@ -1,5 +1,9 @@
 import type { ComponentType } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createRoot } from "react-dom/client";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
 import { cleanupStories, renderStoryFirstCommit, selectedStories, settle, stories } from "./stories.tsx";
 
@@ -63,11 +67,41 @@ const pin = (ids: string[], elements: string[], reason: string, sometimes?: true
  */
 export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ...pin(
+    ["PaneHeader/InContext", "PaneHeader/Playground", "PaneHeader/TitleOnly", "ScrollArea/FloatingHeader"],
+    ["header[data-ouro=pane-header]"],
+    "Designed motion: a pane header that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
     ["Hero/Column", "Hero/Decorative", "Hero/FullWidth", "Hero/InContext", "Hero/LiveMedia", "Hero/LongLede", "Hero/Playground", "Hero/SmallPicture", "Hero/Stage", "Hero/TrailAndStatus"],
     ["div[data-ouro=hero][data-ouro-part=media]"],
     "Designed motion: the picture's page-load rise is documented and claim-tested, and the picture is not text a person needs at once. motion=\"none\" opts out.",
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
+  ...pin(
+    ["PermissionPrompt/Answered", "PlanApproval/Answered"],
+    ["p[data-ouro=card]"],
+    "Designed motion: a prompt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["PreviewBar/InContext", "PreviewBar/Playground", "PreviewBar/WithCountdown"],
+    ["div[data-ouro=preview-bar]"],
+    "Designed motion: a preview bar that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["ConversationFind/LongConversation", "ConversationFind/LongConversationFindOnly", "ConversationFind/NoMatches", "ConversationFind/WithMessageList"],
+    ["div[data-ouro=conversation-find]"],
+    "Designed motion: a find bar that opens after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just opened. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
+    ["article[data-ouro=attention-card]"],
+    "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["A2uiSurface/Invalid", "Alert/Banner", "Alert/Playground", "Alert/Tones", "Alert/WithAction", "FluidSurface/Invalid"],
+    ["div[data-ouro=alert]"],
+    "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
   ...pin(["Emoji/Placeholder"], ["img[data-ouro=emoji]"], "Designed motion: the picture is not ready at mount, since it decodes first, and fades in over its placeholder once it has."),
   ...pin(
     ["RouteProgress/Playground"],
@@ -75,9 +109,40 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "RouteProgress waits 150ms after `active` before it shows, so a fast navigation shows nothing: the delay is its design, and whether the page has settled past it varies.",
     true,
   ),
+  ...pin(
+    ["QueueDock/InAConversation", "QueueDock/LongMessage", "QueueDock/Playground"],
+    ["li[data-ouro=queue-dock]", "section[data-ouro=queue-dock]"],
+    "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
 };
 
 describe("first frame, every story", () => {
+  // A list with find loads the find layer's code before any story mounts, so a story with `find` draws its first frame as a page's
+  // later finds do, the same in every run. A first find, which holds its messages until the code comes or a cap passes, is checked
+  // with the code held (message-list.find-held.test.tsx) and loaded (message-list.find-preloaded.test.tsx).
+  beforeAll(async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <MessageList label="Find" find={{ query: "lunch" }}>
+          <Message id="first-frame-find" variant="chat" role="assistant" name="Ana">
+            Lunch
+          </Message>
+        </MessageList>,
+      ),
+    );
+    await vi.waitFor(
+      () => {
+        if (!CSS.highlights.get("ouro-find-current")?.size) throw new Error("the find layer's code has not loaded yet");
+      },
+      { timeout: 10_000 },
+    );
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
   it("finds the stories to hold to it", () => {
     expect(stories.length).toBeGreaterThan(0);
   });

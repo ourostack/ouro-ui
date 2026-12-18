@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Clears the way for this run's GitHub Pages deployment (pages.yml): every other recent build's Pages deployment that did
-# not succeed is cancelled, and one still in progress is waited on until it settles. GitHub refuses a new deployment while one is in progress
-# ("Deployment request failed … due to in progress deployment"), and a deployment can stay in `updating_pages` after
-# actions/deploy-pages gives up on it, so the next run's deploy failed though the runs were queued one at a time
-# (ourostack/ouro-ui#2447). One that already read deployment_cancelled still held off the next deploys until it was cancelled
-# once more, so the cancel goes to every one that did not succeed; cancelling twice is harmless. A Pages deployment's ID is the
-# commit it was built from, as deploy-pages names it.
+# Clears the way for this run's GitHub Pages deployment (pages.yml): cancels any other recent build's Pages deployment
+# that GitHub still holds in progress and waits until it settles. GitHub refuses a new deployment while one is in
+# progress ("Deployment request failed … due to in progress deployment"), and a deployment can stay in `updating_pages`
+# after actions/deploy-pages gives up on it, so the next run's deploy failed though the runs were queued one at a time
+# (ourostack/ouro-ui#2447).
 #
-#   scripts/pages-clear.sh <this run's commit>
+# Settled failed deployments (deployment_failed, deployment_content_failed, deployment_lost, deployment_attempt_error,
+# deployment_perms_error), succeeded ones, empty/null/unknown statuses, and (by default) already-cancelled deployments
+# are left alone: sending /cancel to a failed deployment flips that commit SHA into GitHub Pages' sticky
+# `deployment_cancelled` state so every subsequent rerun of that SHA fails immediately with `Deployment cancelled.`
+# (v1.3.1064, ourostack/ouro-ui#6144, #6148).
+#
+# Pass `--retry-cancelled` (used only on pages.yml's failure-retry path) to also re-cancel deployments that already read
+# `deployment_cancelled`, clearing #2447's zombie lock without ever cancelling a failed SHA.
+#
+#   scripts/pages-clear.sh [--retry-cancelled] <this run's commit>
 #
 # Needs gh with GH_TOKEN and GH_REPO set; the job that runs it has `pages: write`. PAGES_CLEAR_TRIES (default 36) and
 # PAGES_CLEAR_SLEEP (default 5 s) bound the wait, three minutes in all. gh itself has no timeout, and a GitHub rate limit
@@ -21,19 +28,34 @@
 # before.
 set -euo pipefail
 
+retry_cancelled=0
+if [ "${1:-}" = "--retry-cancelled" ]; then
+  retry_cancelled=1
+  shift
+fi
+
 current="$1"
 tries="${PAGES_CLEAR_TRIES:-36}"
 pause="${PAGES_CLEAR_SLEEP:-5}"
 gh_timeout="${PAGES_CLEAR_GH_TIMEOUT:-20}"
 settled='^(succeed|deployment_cancelled|deployment_failed|deployment_content_failed|deployment_lost|deployment_attempt_error|deployment_perms_error|unknown)$'
-done_ok='^(succeed|unknown)$'
+skip="$settled"
+if [ "$retry_cancelled" -eq 1 ]; then
+  skip='^(succeed|deployment_failed|deployment_content_failed|deployment_lost|deployment_attempt_error|deployment_perms_error|unknown)$'
+fi
 
 gh_bounded() {
   timeout "$gh_timeout" gh "$@"
 }
 
 status_of() {
-  gh_bounded api "repos/$GH_REPO/pages/deployments/$1" --jq .status 2>/dev/null || echo unknown
+  local s
+  s=$(gh_bounded api "repos/$GH_REPO/pages/deployments/$1" --jq .status 2>/dev/null || true)
+  if [ -z "$s" ] || [ "$s" = "null" ]; then
+    printf 'unknown\n'
+  else
+    printf '%s\n' "$s"
+  fi
 }
 
 while IFS= read -r sha; do
@@ -42,7 +64,7 @@ while IFS= read -r sha; do
   [[ -n "$sha" && "$sha" != *[[:space:]]* ]] || continue
   [ "$sha" = "$current" ] && continue
   status=$(status_of "$sha")
-  [[ "$status" =~ $done_ok ]] && continue
+  [[ "$status" =~ $skip ]] && continue
   echo "The Pages deployment of $sha is $status: cancelling it, so this one can deploy (ourostack/ouro-ui#2447)."
   gh_bounded api -X POST "repos/$GH_REPO/pages/deployments/$sha/cancel" > /dev/null 2>&1 || echo "Could not cancel it; waiting for it instead."
   for _ in $(seq 1 "$tries"); do

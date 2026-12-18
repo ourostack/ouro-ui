@@ -13,8 +13,8 @@ Already have an app and no Ouro HX? [Add Ouro AX to it](ax-standalone.md): a pai
 ## Install
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.829         # the kit and the X-ray
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.829   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1191         # the kit and the X-ray
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1191   # with their node:test tests
 ```
 
 The shadcn CLI copies the shared files into `lib/ouro/ax/` under your lib alias. The X-ray, the flow runner, the surfaces check and their tests go to `scripts/ouro/ax/`, outside your TypeScript project, so `tsc -b` never reads their Node imports.[^ax-outside] Node runs them as they are: they are TypeScript that imports its siblings as `./<file>.ts`, and the shared files as `#ouro-ax/<file>`, which package.json names once: `npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"`, with `src/lib` as your lib folder. Node strips the types.[^node] Add single items by name (`ax-command`, `ax-xray`) when you need only some of them; each brings the items it imports.[^deps]
@@ -27,6 +27,7 @@ import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand } from "#ouro-ax/ax-command.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { outcome } from "#ouro-ax/outcome.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 
 const tasks = new Map([["t1", { title: "Book the room", owner: "Jo" }]]);
 const team = { only: false, who: "the team" };
@@ -51,6 +52,7 @@ const cli = defineCli({
         return outcome({ action: "assign", effect: "others", audience: team, state: "done", summary: `Gave "${t.title}" to ${t.owner}.`, postcondition: { checked: true, holds: tasks.get(String(i["task"]))?.owner === t.owner, how: "read the task back" }, receipt: { id: `a-${String(i["task"])}`, at: new Date().toISOString(), by: "agent", why: String(i["why"]) } });
       },
     }),
+    feedbackCommand({ tool: "tasks", version: "1.0.0", to: { issues: "https://github.com/acme/tasks" } }),
   ],
 });
 quietPipes(process);
@@ -116,6 +118,7 @@ A tool can also define `command` beside `commands`. That default [runs when no c
 | [`ax-probe`](../ax/ax-probe.md) | Tells a local process's state from outside it: an endpoint that answers is up, one that never answers is stuck, one that refuses is down; and whether a pid runs.[^doctor-probe] |
 | [`ax-redact`](../ax/ax-redact.md) | Redacts text, log lines and JSON before they leave the computer: tokens, cookies, ids, email addresses, user folders and what anyone wrote become their category, and `leaks` finds any left. |
 | [`ax-bundle`](../ax/ax-bundle.md) | A doctor's diagnostics file, for an agent to read or attach: the tool's facts and its logs' last lines, redacted, and refused when anything shaped like a secret is left. |
+| [`ax-feedback-command`](../ax/ax-feedback-command.md) | The one `feedback` command a stranger's agent uses to tell the people who make the tool what went wrong: a filled-in issue the person sends, or, to the tool's own intake, only what its preview showed. |
 | [`ax-terminal`](../ax/ax-terminal.md) | Colour, status marks, times, next steps and a progress line for a person at a terminal, with plain words in a pipe, in CI or under `NO_COLOR`. |
 | [`ax-voice`](../ax/ax-voice.md) | An optional line of character for a person at a terminal, after the facts, kept out of what an agent parses. |
 | [`ax-flows`](../ax/ax-flows.md) | Your agent flows as data, run in CI without a model: the calls a good agent makes for a task, checked. |
@@ -314,7 +317,7 @@ When an agent drives a surface better than a person does, make it agent-first. L
 - Shrink the person's screen to a prompt: one line to tell their agent, with a copy button. Keep the full form one press away, labelled with the task ("Report it myself"), for when no agent is at hand.
 - Write the prompt in the person's words, as they would say it to their agent, never as a command line.
 
-Take a problem report as the example. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
+Take a problem report as the example. The kit's report command is `feedback` (ax-feedback-command): add `feedbackCommand({ tool, version, to })` to your commands, and an error your tool did not expect names it as the fix, as a wait that answers with less than was asked names it as the next step. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
 
 ## Agent flows in CI
 
@@ -339,7 +342,7 @@ export default defineSuite({ tool: "notes", flows: [send], cli: inProcess(main),
 node scripts/ouro/ax/flows.ts run flows/suite.ts --out report --xray xray.json
 ```
 
-`--help` and `--json` come from the Ouro AX kit: under `--json`, stdout holds the outcome alone and each flow's line goes to stderr.[^flows-json] It writes `report/findings.jsonl`, one check a line, and `report/report.json` with the X-ray attached, in the `flow-review/0` format. Each call is checked for its exit code, JSON shape and fields, one-line errors that name the fix, time and size budgets, text it must have or must not, and the voice: plain stderr and JSON alone under `--json`.[^flows-checks] The runner also checks a flow for commands the overview leaves out, and a flow marked `readOnly` for a state that changed. Nothing runs until your guard proves the mock is a mock.[^flows-guard] A step marked `known` with its issue is reported and doesn't fail the run; once it passes, the run fails until the mark goes.[^flows-known] `fixtures/flows-suite.mts` is a whole suite over the example tool, with a reply that arrives partway through a wait.
+`--help` and `--json` come from the Ouro AX kit: under `--json`, stdout holds the outcome alone and each flow's line goes to stderr.[^flows-json] It writes `report/findings.jsonl`, one check a line, and `report/report.json` with the X-ray attached, in the `flow-review/0` format. Each call is checked for its exit code, JSON shape and fields, one-line errors that name the fix, time and size budgets, text it must have or must not, and the voice: plain stderr and JSON alone under `--json`.[^flows-checks] The runner also checks a flow for commands the overview leaves out, a flow marked `readOnly` for a state that changed, and, when your tool has a `watch` or `wait` command, every action other people see for a `next` step that runs that wait on the action's target from a `--cursor`, so an answer that lands before the agent starts waiting is not missed.[^flows-next-wait] Nothing runs until your guard proves the mock is a mock.[^flows-guard] A step marked `known` with its issue is reported and doesn't fail the run; once it passes, the run fails until the mark goes.[^flows-known] `fixtures/flows-suite.mts` is a whole suite over the example tool, with a reply that arrives partway through a wait.
 
 ## Adopting it in an existing tool
 
@@ -380,6 +383,7 @@ Declare one command at a time. A command declared `loose` passes its flags throu
 [^voice-line]: test:registry/ouro/ax/voice.test.mts::a line is one line of plain ASCII, at most 72 characters, checked when the tool is built verify:testExists(registry/ouro/ax/voice.test.mts::a line is one line of plain ASCII, at most 72 characters, checked when the tool is built)
 [^voice-order]: test:registry/ouro/ax/cli.test.mts::a voice line follows the fact it adds to: a done outcome, an empty list, the summary, and one celebration at most; test:registry/ouro/ax/cli.test.mts::voice variants rotate from the memory a tool keeps between runs verify:testExists(registry/ouro/ax/cli.test.mts::a voice line follows the fact it adds to: a done outcome, an empty list, the summary, and one celebration at most) verify:testExists(registry/ouro/ax/cli.test.mts::voice variants rotate from the memory a tool keeps between runs)
 [^flows-checks]: test:registry/ouro/ax/flows.test.mts::a call's checks: exit, shape, fields, error text, time, size, text and voice, each its own finding verify:testExists(registry/ouro/ax/flows.test.mts::a call's checks: exit, shape, fields, error text, time, size, text and voice, each its own finding)
+[^flows-next-wait]: test:registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix; test:registry/ouro/ax/cli.test.mts::the wait a post names hears a reply that lands before the agent starts waiting verify:testExists(registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix) verify:testExists(registry/ouro/ax/cli.test.mts::the wait a post names hears a reply that lands before the agent starts waiting)
 [^flows-guard]: test:registry/ouro/ax/flows.test.mts::nothing runs until the suite's guard passes verify:testExists(registry/ouro/ax/flows.test.mts::nothing runs until the suite's guard passes)
 [^flows-known]: test:registry/ouro/ax/flows.test.mts::the command runs a suite module: exit 0, 1 on an unknown failure or a known that passes, 2 on usage verify:testExists(registry/ouro/ax/flows.test.mts::the command runs a suite module: exit 0, 1 on an unknown failure or a known that passes, 2 on usage)
 [^flows-json]: test:registry/ouro/ax/flows.test.mts::--json prints the outcome alone on stdout, and each flow's line on stderr verify:testExists(registry/ouro/ax/flows.test.mts::--json prints the outcome alone on stdout, and each flow's line on stderr)

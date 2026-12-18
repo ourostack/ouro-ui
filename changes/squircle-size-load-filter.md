@@ -1,0 +1,1 @@
+- Changed: the squircle fallback reads the page's styles on a stylesheet link's load, skipping an image's, and watches the root element for stylesheets on a page without a head.

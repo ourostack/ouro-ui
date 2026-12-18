@@ -7,15 +7,23 @@ on:
   # release.yml runs CI on its release branch this way: pushes made with GITHUB_TOKEN
   # trigger no workflows.
   workflow_dispatch:
+    inputs:
+      fail_prepared_app_download:
+        description: Make every download of the prepared install app fail, to run the shards' and checks job's in-place build (#5542).
+        type: boolean
+        default: false
 permissions:
   contents: read
-# A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
-# only its newest commit can merge. No other run is ever cancelled or replaced: each merge-queue
-# entry, push to main and dispatched run (Release's CI on its release branch) is in a group of its
-# own (its run id), since a queue entry, Pages and Release wait on that exact run.
+  packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
+# A push to a pull request (run_attempt 1) cancels that pull request's run in progress, and a run
+# waiting for it: only its newest commit can merge. A rerun (run_attempt > 1) never cancels an
+# in-progress run, so rerunning a stale run cannot cancel the current head's run (#3937). No other
+# run is ever cancelled or replaced: each merge-queue entry, push to main and dispatched run
+# (Release's CI on its release branch) is in a group of its own (its run id), since a queue entry,
+# Pages and Release wait on that exact run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 # A git transfer that stalls ends after a minute below 1 KB/s, rather than holding its job until the job's time limit,
 # and actions/checkout fetches again: three tries, each a minute long, since a healthy checkout takes seconds
 # (ourostack/ouro-ui#1765: three checkouts stalled 20 to 26 minutes on 2026-11-16).
@@ -34,25 +42,29 @@ env:
 # cache, 12 minutes; a pull request whose changed lines are many slow mutants, the Toaster's
 # announcer in #221, took a shard 18) and conformance-shard (15 minutes); browser-fallback (20
 # minutes, twice a full run's slowest browser shard); browser and e2e-shard, which a slow mirror took to
-# 50.6 and 38.9 minutes while still installing; and themes, visual and theme-install, where an apt
-# install stopped after 15 minutes and tried again still fits.
+# 50.6 and 38.9 minutes while still installing.
 # The jobs that run a browser run in Playwright's image, at the version package.json pins, by
 # digest: its browsers and their system packages are in it, so they install nothing from Ubuntu's
 # mirror (OURO_SYSTEM_PACKAGES=image). The image has no zstd, so actions/cache there used gzip and
 # missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it,
 # which needs the image's Ubuntu (24.04), so these jobs name that runner. Their pnpm store cache is
 # off, as the store's path differs there: pnpm i takes about 5 seconds from the network, and a
-# cache that missed cost 10 more to save.
+# cache that missed cost 10 more to save. The runner pulls a job's container before any step, so no step
+# can retry that pull, and pulls from mcr.microsoft.com timed out often enough to drop merge groups
+# (#3923): the jobs pull the same digest from ghcr.io/ourostack/ouro-ui-playwright, which
+# mirror-playwright-image.yml copies from mcr.microsoft.com, with the job's own token.
 jobs:
   yield:
-    # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before its fan-out takes runners (the browser shards, the subsets, the design shards, the e2e, sweep, latency,
+    # themes and conformance shards, and the installs through install-prep: about 230 of a full run's 250 jobs), a
+    # pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
-    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
-    # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
+    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting at its hard
+    # cap (YIELD_HARD_CAP_MINUTES below; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
     # groups skip it and never wait.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     permissions:
       contents: read
       actions: read
@@ -63,8 +75,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          YIELD_HARD_CAP_MINUTES: 50
         run: |
-          curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/204693a6d7354d2bf74f144151f0d36f5c1e3798/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
+          curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/1adeda52d658498952a81f9201cf18adfc5f7674/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
             && node "$RUNNER_TEMP/yield.mjs" || echo "::warning::the yield step could not run; the pull request proceeds"
   plan:
     # Which browser tests this run needs (scripts/test-impact.mjs). A pull request into main runs
@@ -98,18 +111,28 @@ jobs:
       components: ${{ steps.plan.outputs.components }}
       rendered: ${{ steps.plan.outputs.rendered }}
       conformance_shards: ${{ steps.plan.outputs.conformance_shards }}
+      install_shards: ${{ steps.plan.outputs.install_shards }}
+      install_shard_count: ${{ steps.plan.outputs.install_shard_count }}
+      browser_shards: ${{ steps.plan.outputs.browser_shards }}
+      browser_shard_count: ${{ steps.plan.outputs.browser_shard_count }}
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
       design_pages: ${{ steps.design-pages.outputs.pages }}
       design_shards: ${{ steps.design-pages.outputs.shards }}
       design_matrix: ${{ steps.design-pages.outputs.matrix }}
+      feel_gate: ${{ steps.feel-gate.outputs.run }}
+      feel_gate_stories: ${{ steps.feel-gate.outputs.stories }}
+      feel_gate_shards: ${{ steps.feel-gate.outputs.shards }}
+      feel_gate_matrix: ${{ steps.feel-gate.outputs.matrix }}
       installs: ${{ steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
+      check_node: ${{ steps.check-node.outputs.run }}
       browser: ${{ steps.browser.outputs.run }}
       changed: ${{ steps.changed.outputs.files }}
       screen_reader: ${{ steps.lane.outputs.screen_reader }}
       screen_reader_specs: ${{ steps.lane.outputs.screen_reader_specs }}
+      quarantined_files: ${{ steps.quarantined-files.outputs.run }}
     steps:
       # How many of the repository's runs wait for a runner as this one starts, in the run's
       # summary: every run's jobs share the organization's runners.
@@ -243,21 +266,45 @@ jobs:
       - &pnpm-install-retry
         if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
+      # The commit to diff HEAD against when planning which tests, tiers, pages and Feel stories a
+      # change can affect: HEAD^1 on a pull request into main (excluding release/* branches), or
+      # merge_group.base_sha on a merge group into main once that commit is present in the checkout
+      # (fetching it shallowly when a multi-PR merge group spans more than one commit). Anything
+      # else — push, workflow_dispatch, another base branch, a missing SHA or a failed fetch —
+      # leaves ref empty so every planning step fails closed to the full suite.
+      - id: base
+        name: Base commit for planning
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            echo "ref=HEAD^1" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = merge_group ] && [ "$QUEUE_BASE_REF" = refs/heads/main ] && [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            if git cat-file -e "$QUEUE_BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$QUEUE_BASE" 2>/dev/null; then
+              echo "ref=$QUEUE_BASE" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning title=Merge queue planning::Could not resolve merge_group base $QUEUE_BASE; running the full suite."
+            fi
+          fi
       - id: plan
         name: Plan the tests
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/test-impact.mjs plan HEAD^1 HEAD || {
+          if [ -n "$BASE" ]; then
+            node scripts/test-impact.mjs plan "$BASE" HEAD || {
               echo "::warning::Could not plan the tests, so everything runs."
               echo "full=true" >> "$GITHUB_OUTPUT"
             }
           else
-            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request into main runs what it can affect."
+            echo "Everything runs: $EVENT on $REF${BASE_REF:+ into $BASE_REF}. Only a pull request or merge group into main runs what it can affect."
             echo "full=true" >> "$GITHUB_OUTPUT"
           fi
       # The files a pull request changes, scoped to its own real base (not always main: a stacked pull
@@ -285,92 +332,119 @@ jobs:
             fi
           fi
       # Whether the install test and the heavy tier run (scripts/ci-relevance.mjs installs|heavy): a
-      # pull request into main skips a tier only when every changed file is one the tier never reads
-      # (a change fragment, AGENTS.md, a Node script test, another workflow). Any other file, an
-      # empty diff or a diff that cannot be read runs the tier in full, as every other event does.
-      # The tiers' checks still report: a skipped tier passes its required checks with a notice.
+      # pull request or merge group into main skips a tier only when every changed file is one the
+      # tier never reads (a change fragment, AGENTS.md, a Node script test, another workflow). Any
+      # other file, an empty diff or a diff that cannot be read runs the tier in full, as every
+      # other event does. The tiers' checks still report: a skipped tier passes its required checks
+      # with a notice.
       - id: tiers
         name: Can the change reach the install test or the heavy tier?
         env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
           for tier in installs heavy; do
             echo "$tier=here" >> "$GITHUB_OUTPUT"
           done
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             for tier in installs heavy; do
               out=$(mktemp)
-              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+              if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs "$tier" "$BASE" HEAD && grep -qx "run=false" "$out"; then
                 echo "$tier=skip" >> "$GITHUB_OUTPUT"
               fi
             done
           fi
-      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request into
-      # main whose every changed file is one the browser tests never read (a change fragment, a
-      # Node script test, an end-to-end spec, another workflow) skips them, and so the coverage they
-      # measure and the fallback shards; the coverage and ci checks still report.
+      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request or merge
+      # group into main that changes nothing they load or run under (a component, a site page, a
+      # spec, a change fragment) starts none of check-node's runners. The ci check passes their skip
+      # only when this said so.
+      - id: check-node
+        name: Can the change reach Ouro check's Node tests?
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: |
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ]; then
+            out=$(mktemp)
+            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check "$BASE" HEAD && grep -qx "run=false" "$out"; then
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request or
+      # merge group into main whose every changed file is one the browser tests never read (a change
+      # fragment, a Node script test, an end-to-end spec, another workflow) skips them, and so the
+      # coverage they measure and the fallback shards; the coverage and ci checks still report.
       # Anything else, and a diff that cannot be read, runs them, as every other event does.
       - id: browser
         name: Can the change reach the browser shards?
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            node scripts/ci-relevance.mjs browser HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ]; then
+            node scripts/ci-relevance.mjs browser "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The browser shards run: $EVENT on $REF${BASE_REF:+ into $BASE_REF}."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull request into
-      # main that changes nothing the site build or Ouro check reads (a test, a story, a spec, a change fragment,
-      # another workflow) starts none of their nine runners; a change to ci.yml itself runs them. The ci check
-      # passes their skip only when this said so. Anything else, a diff that cannot be read, and every other
-      # event run them.
+      # Whether the design shards run (scripts/ci-relevance.mjs screens), decided here so that a pull
+      # request or merge group into main that changes nothing the site build or Ouro check reads (a
+      # test, a story, a spec, a change fragment, another workflow) starts none of their runners; a
+      # change to ci.yml itself runs them. The ci check passes their skip only when this said so.
+      # Anything else, a diff that cannot be read, and every other event run them.
       - id: design
         name: Can the change reach the site?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+          if [ -n "$BASE" ]; then
             # The design job's own file is one Screens' list leaves out; a change to it runs the check.
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
               echo "This workflow changed: the design check runs."
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              node scripts/ci-relevance.mjs screens HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
+              node scripts/ci-relevance.mjs screens "$BASE" HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "Design check run: $EVENT."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request into main, only the docs pages
-      # that a change to one component's own source, a docs demo or a docs page's Markdown can show, in fewer shards;
-      # every page, in a full run's shards, for every other change, a change to ci.yml, a graph it cannot read, the
-      # merge queue and a push to main.
+      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request or merge
+      # group into main, only the docs pages that a change to one component's own source, a docs demo
+      # or a docs page's Markdown can show, in fewer shards; every page, in a full run's shards, for
+      # every other change, a change to ci.yml, a graph it cannot read and a push to main.
       - id: design-pages
         name: Which pages can the change reach?
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
-            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 58
+          if [ -n "$BASE" ]; then
+            if git diff --name-only "$BASE" HEAD | grep -qx ".github/workflows/ci.yml"; then
+              node scripts/design-pages.mjs --full 28
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 58
+              node scripts/design-pages.mjs "$BASE" HEAD || node scripts/design-pages.mjs --full 28
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 58
+            node scripts/design-pages.mjs --full 28
           else
             node scripts/design-pages.mjs --full 6
+          fi
+      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request or merge group
+      # into main, those of the components whose stories can render differently, or none; every story
+      # for a change to anything shared or to the gate's own files, a diff that cannot be read and a
+      # push to main.
+      - id: feel-gate
+        name: Which stories can the change reach for the Feel gate?
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            node scripts/feel-gate.mjs plan "$BASE" HEAD || node scripts/feel-gate.mjs plan --full
+          else
+            node scripts/feel-gate.mjs plan --full
           fi
       # The screen-reader lane on a pull request into main from this repository runs only when the change touches the lane
       # itself: a spec, its harness, its Playwright configuration, its workflows or its scripts (laneFiles in
@@ -395,6 +469,16 @@ jobs:
             echo "No screen-reader lane for $EVENT${BASE_REF:+ into $BASE_REF}: it runs on main after the merge."
             echo "screen_reader=none" >> "$GITHUB_OUTPUT"
             echo "screen_reader_specs=" >> "$GITHUB_OUTPUT"
+          fi
+      # Whether any live whole-file quarantine entry exists (.github/quarantine.json, title `*`): when
+      # none does, quarantined-files skips instead of booting a Playwright container to run nothing.
+      - id: quarantined-files
+        name: Are any whole-file quarantine entries active?
+        run: |
+          if node -e 'import("./scripts/quarantined-files.mjs").then((m) => process.exit(m.quarantinedFilesNow().length > 0 ? 0 : 1))'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
           fi
   sr-yield:
     # Waits while main's screen-reader lane holds or waits for a macOS runner (scripts/sr-yield.mjs), so a pull request's
@@ -607,11 +691,70 @@ jobs:
       - run: pnpm site:build
       - run: node scripts/links.mjs site/dist
       - run: pnpm build-storybook
-      # The release rehearsal: release.yml runs CI on the release commit before it pushes the tag,
-      # so a check that reads the release's own tag fails only at release time. This writes the
-      # release commit's files here (scripts/release-commit.sh) for the next patch version, whose
-      # tag does not exist, and runs the checks that read them, and the site build, as CI on the
-      # release branch runs them.
+  release-rehearsal:
+    # The release rehearsal: release.yml runs CI on the release commit before it pushes the tag,
+    # so a check that reads the release's own tag fails only at release time. Runs beside checks
+    # (part of the ci check) so neither job sits near its 10-minute limit (#6183). Writes the
+    # release commit's files (scripts/release-commit.sh) for the next patch version, whose tag
+    # does not exist, and runs the checks that read them, and the site build, as CI on the
+    # release branch runs them.
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # release-commit.sh, registry --check and claims:check read git refs and the index, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled-again
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          node-version: 24
+          cache: pnpm
+      - *node-stalled
+      - *node-retry
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - *pnpm-install-retry
       - name: Release rehearsal
         run: |
           next=$(node -p 'const [major, minor, patch] = require("./package.json").ouro.latestRelease.slice(1).split(".").map(Number); `${major}.${minor}.${patch + 1}`')
@@ -632,28 +775,37 @@ jobs:
     # uploads its motion evidence, its coverage (the ci job merges it and holds it to 100%) and how
     # long each file took (`node scripts/shard.mjs refresh`). A shard also fails a test that takes more than half
     # its timeout unless .github/headroom.json names it (scripts/headroom-reporter.mts). Part of the ci check. A
-    # pull request that changes nothing they read skips them (the plan's `browser`).
+    # pull request that changes nothing they read skips them (the plan's `browser`). A shard whose run
+    # failed only on quarantined tests passes, warning of each (scripts/quarantine.mjs shard), so
+    # ci-fail-fast.mjs does not cancel the run for it (#5678).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
     runs-on: ubuntu-24.04
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # Shards take about ten minutes (10.5 at most in recent runs), so a hang ends the job in minutes
     # rather than an hour (#671). The test step's limit below ends it first.
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-    name: browser (${{ matrix.shard }}/18)
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]' || needs.plan.outputs.browser_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
+    name: browser (${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/18
+      SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -710,19 +862,23 @@ jobs:
       - *pnpm-install-retry
       # A hang ends this step in fifteen minutes, before the job's own limit, so the timings below
       # still upload and the log names what hung (#671).
+      # A run that failed is judged from its own report (scripts/quarantine-reporter.mts): it passes only when every failure
+      # is a test quarantined under an open issue and an unexpired entry, and nothing else failed (scripts/quarantine.mjs shard).
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" = true ]; then
-            pnpm exec vitest run --coverage --shard="$SHARD"
+            pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
           else
-            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD"
+            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD" || node scripts/quarantine.mjs shard
           fi
       # The motion evidence that run wrote, one partition per Vitest project and shard
       # (scripts/motion-reporter.mts), uploaded before the subset runs below rewrite it. The
       # motion-coverage step of the ci job merges it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-browser-${{ matrix.shard }}
           path: .tmp/motion/
@@ -730,14 +886,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       # A reduced run that selected no component measures no coverage, so none may be there.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-browser-${{ matrix.shard }}
           path: coverage/coverage-final.json
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -746,7 +902,7 @@ jobs:
           retention-days: 30
       # The tests over half their timeout on a run that only reports them (headroom-report.yml files them in one issue).
       - if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: headroom-browser-${{ matrix.shard }}
           path: .tmp/headroom/
@@ -756,7 +912,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-browser-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -772,13 +928,16 @@ jobs:
     # (scripts/quarantined-files.mjs): a hang in one starves the tests beside it, and no test name fails for the
     # judge to forgive. They run here, in their own job beside the browser shards, in a step that never fails the
     # job, so their results keep reporting (#3785) and no shard's time waits on them. Not part of the ci check.
-    # With no live entry it runs nothing.
+    # Skipped by the plan when no live entry exists.
     needs: [plan, yield]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -851,7 +1010,10 @@ jobs:
     timeout-minutes: 15
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -923,14 +1085,14 @@ jobs:
           if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: watchdog-subsets-${{ matrix.shard }}
           path: ${{ runner.temp }}/watchdog/
           if-no-files-found: ignore
           retention-days: 7
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-subsets-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1034,14 +1196,14 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/patterns.json') != '' }}
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-patterns-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/patterns.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1057,14 +1219,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[1,2]') }}
+        shard: [1, 2, 3, 4]
     name: scripts (browser ${{ matrix.shard }}/${{ strategy.job-total }})
     env:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -1126,7 +1291,7 @@ jobs:
           # shellcheck disable=SC2046
           node scripts/run-script-tests.mjs --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/timings-node-reporter.mjs --test-reporter-destination="$TIMINGS" $(node scripts/shard.mjs scripts-browser "$SHARD")
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-scripts-browser-${{ matrix.shard }}
           path: .tmp/timings/
@@ -1138,11 +1303,14 @@ jobs:
     # Playwright's image. Each piece keeps V8's raw coverage; check-node-merge holds the merge to 100%. Part of
     # the ci check.
     needs: [plan]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1206,7 +1374,7 @@ jobs:
       - name: Ouro check's Node tests, one piece
         run: node scripts/check-node-coverage.mjs run "$GROUP"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: check-coverage-${{ matrix.group }}
           path: .tmp/check-coverage/${{ matrix.group }}
@@ -1218,11 +1386,18 @@ jobs:
     # functions the single run of all twelve files was held to. Same image and workspace path as the pieces, since
     # V8's coverage names files by absolute path. Part of the ci check.
     needs: [plan, check-node]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read # pull the Playwright image from ghcr.io
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1267,10 +1442,10 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: check-coverage-*
-          path: .tmp/check-coverage-all
+      - name: Download the pieces' coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs check-coverage- .tmp/check-coverage-all
       - name: Merge and hold to 100%
         run: |
           mkdir -p .tmp/check-coverage
@@ -1298,7 +1473,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 18
+      BROWSER_SHARDS: ${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1420,7 +1595,7 @@ jobs:
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:18,ouro-webkit:18,ouro-touch:18,site:18
+          MOTION_PARTITIONS: ouro-chromium:${{ env.BROWSER_SHARDS }},ouro-webkit:${{ env.BROWSER_SHARDS }},ouro-touch:${{ env.BROWSER_SHARDS }},site:${{ env.BROWSER_SHARDS }}
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |
@@ -1440,14 +1615,21 @@ jobs:
     # 100%, and its motion evidence, which the ci job's motion step reads in place of the browser shards'.
     # The headroom reporter judges it with the same HEADROOM_CHANGED scope as the browser shards, so
     # a test over half its timeout in a file the pull request did not touch only reports, never fails.
-    # Part of the ci check.
+    # A shard whose run failed only on quarantined tests passes, as a browser shard does (#5678). Part of the ci check.
     needs: [plan, coverage]
     if: ${{ !cancelled() && needs.coverage.outputs.fallback == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # In Playwright's image (see the note above jobs:), as the browser shards are.
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1515,16 +1697,18 @@ jobs:
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm exec vitest run --coverage --shard="$SHARD"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
+      - uses: ./.github/actions/upload-artifact
         with:
           name: motion-fallback-${{ matrix.shard }}
           path: .tmp/motion/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: coverage-fallback-${{ matrix.shard }}
           path: coverage/coverage-final.json
@@ -1533,7 +1717,7 @@ jobs:
       # A failed test's screenshot, which shows where a timed-out test stood: its error names only the test, not the step it
       # waited on (ourostack/ouro-ui#2730).
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: failures-fallback-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -1609,12 +1793,20 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           case "$EVENT" in
-            # The pull request's own commits: what its head adds to the base branch as it stands now.
-            pull_request) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
+            # The pull request's own commits: what its head adds to the base branch as it stands now. A coding agent's
+            # branch (copilot/*) is the agent's working copy: its commits are squashed to the maintainer's before it
+            # queues, and the merge queue's check below fails anything that would still credit an AI tool, so here a
+            # finding warns, and the agent's run goes on to the tests it needs to see.
+            pull_request)
+              case "$HEAD_REF" in
+                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise." ;;
+                *) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
+              esac ;;
             # The squash commits the queue will put on main.
             merge_group) node scripts/attribution.mjs "$QUEUE_BASE" "$QUEUE_HEAD" ;;
             # A push to main and a dispatched run add no commit the queue did not check.
@@ -1648,6 +1840,89 @@ jobs:
             merge_group) node "$guard/check.mjs" "$QUEUE_BASE..$QUEUE_HEAD" || status=1 ;;
           esac
           exit "$status"
+  site-build:
+    # The site, built once for the design shards: each used to run pnpm site:build itself, the same build in every
+    # shard. The artifact's name is the commit's tree, so a shard downloads the dist this tree builds and nothing
+    # can use another tree's. Runs on ubuntu-latest (site:build needs no browser) and omits site/dist/brand (83 MB
+    # of git-tracked art already on disk in every design shard's checkout under site/public/brand).
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - *checkout-stalled-again
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          node-version: 24
+          cache: pnpm
+      - *node-stalled
+      - *node-retry
+      # Leave time for the existing retry and the check if an install stops making progress (#5040).
+      - id: install
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - name: Omit git-tracked brand art from artifact (restored from site/public/brand in each shard)
+        run: rm -rf site/dist/brand
+      - id: tree
+        run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/upload-artifact
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: site/dist
+          retention-days: 1
+          overwrite: true
   design:
     # Ouro check (registry/ouro/check/, through .github/actions/check) on the site as it builds, at a
     # phone's, a laptop's and a 4K screen's size, light and dark, in shards side by side: the design
@@ -1656,13 +1931,16 @@ jobs:
     # finding fails it, and it is part of the ci check. Screens runs the same check at every size, on
     # main daily, and only reports. A pull request that changes nothing the site build or the check reads starts none
     # of its runners (the plan's `design`, scripts/ci-relevance.mjs screens), and the ci check passes that skip.
-    needs: [plan]
+    needs: [plan, yield, site-build]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1729,7 +2007,14 @@ jobs:
       - if: steps.install.outcome == 'failure'
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
-      - run: pnpm site:build
+      - id: tree
+        run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: site/dist
+      - name: Restore git-tracked brand art into site/dist
+        run: cp -al site/public/brand site/dist/brand
       - uses: ./.github/actions/check
         with:
           targets: site/dist
@@ -1740,16 +2025,107 @@ jobs:
           config: .github/ouro-check.json
           artifact: design-check
           install-browser: "false"
+  feel-gate:
+    # Ouro Feel's layout-stability sweep (feel/stability.mts) over the stories, in Chromium and WebKit, in jobs side by
+    # side, failing only on findings for the measures scripts/feel-gate.mjs gates (`gatedMeasures`, focusRingDrops), or
+    # on a story it could not measure; then its motion sweep (feel/motion.mts) over the stories of the components
+    # `gatedMotion` names for each motion measure (motionSettleJumps), failing only on findings for that measure. A pull request sweeps the stories its change can render differently, or starts
+    # none of these jobs; anything shared, the gate's own files, the merge queue and main sweep every story (the plan's
+    # feel_gate outputs). Part of the ci check, which passes its skip only when the plan asked for it.
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.feel_gate != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    # In Playwright's image (see the note above jobs:).
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        shard: ${{ fromJSON(needs.plan.outputs.feel_gate_matrix) }}
+    name: feel gate (${{ matrix.engine }} ${{ matrix.shard }}/${{ needs.plan.outputs.feel_gate_shards }})
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled-again
+      - id: checkout-last
+        if: steps.checkout-again.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-tarball
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - *pnpm-install-retry
+      - name: Feel gate
+        timeout-minutes: 22
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.feel_gate_shards }}
+          STORIES: ${{ needs.plan.outputs.feel_gate_stories }}
+        run: node scripts/feel-gate.mjs run --engine "$ENGINE" --shard "$SHARD" --stories "$STORIES"
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: feel-gate-${{ matrix.engine }}-${{ matrix.shard }}
+          path: .tmp/feel/gate
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
   ci:
-    # Passes when every part of it passed (checks, attribution, every design shard, every browser shard, the coverage
+    # Passes when every part of it passed (checks, release-rehearsal, attribution, every design shard, every Feel gate job, every browser shard, the coverage
     # job, every script test job and the screen-reader lane, when the plan selected specs for the change) and the browser
     # shards' merged coverage reached 100%; or, on a
     # reduced pull request whose merged coverage fell short, when every browser-fallback shard passed
     # too and their merged coverage, the full suite's, reaches 100% (scripts/coverage-merge.mjs); or,
-    # when the plan skipped the browser shards, the design shards or the screen-reader lane because nothing they read changed,
+    # when the plan skipped the browser shards, the design shards, the Feel gate or the screen-reader lane because nothing they read changed,
     # without them. Its
     # outputs say which part of the run decided, for ci-budget.
-    needs: [plan, checks, attribution, design, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
+    needs: [plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1767,15 +2143,19 @@ jobs:
       FALLBACK_SHARDS: 28
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
       DESIGN_RUN: ${{ needs.plan.outputs.design != 'false' }}
+      FEEL_GATE_RUN: ${{ needs.plan.outputs.feel_gate != 'false' }}
       SCREEN_READER_RUN: ${{ needs.plan.outputs.screen_reader != 'none' }}
+      CHECK_NODE_RUN: ${{ needs.plan.outputs.check_node != 'false' }}
     steps:
       - id: parts
         name: Every part passed
         continue-on-error: true
         env:
           CHECKS: ${{ needs.checks.result }}
+          RELEASE_REHEARSAL: ${{ needs.release-rehearsal.result }}
           ATTRIBUTION: ${{ needs.attribution.result }}
           DESIGN: ${{ needs.design.result }}
+          FEEL_GATE: ${{ needs.feel-gate.result }}
           BROWSER: ${{ needs.browser.result }}
           SUBSETS: ${{ needs.subsets.result }}
           SCRIPTS: ${{ needs.scripts.result }}
@@ -1792,9 +2172,14 @@ jobs:
           if [ "$BROWSER_RUN" = false ] && [ "$SUBSETS" = skipped ]; then SUBSETS=success; fi
           # So do the design shards, skipped by the plan when nothing the site build or Ouro check reads changed.
           if [ "$DESIGN_RUN" = false ] && [ "$DESIGN" = skipped ]; then DESIGN=success; fi
+          # And the Feel gate, which the plan skipped when no story can render differently.
+          if [ "$FEEL_GATE_RUN" = false ] && [ "$FEEL_GATE" = skipped ]; then FEEL_GATE=success; fi
+          # And Ouro check's Node tests, skipped by the plan when nothing they load or run under changed.
+          if [ "$CHECK_NODE_RUN" = false ] && [ "$CHECK_NODE" = skipped ]; then CHECK_NODE=success; fi
+          if [ "$CHECK_NODE_RUN" = false ] && [ "$CHECK_NODE_MERGE" = skipped ]; then CHECK_NODE_MERGE=success; fi
           # And the screen-reader lane, which the plan skipped when no screen-reader spec can see the change, or for a fork.
           if [ "$SCREEN_READER_RUN" = false ] && [ "$SCREEN_READER" = skipped ]; then SCREEN_READER=success; fi
-          for part in "checks=$CHECKS" "attribution=$ATTRIBUTION" "design=$DESIGN" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
+          for part in "checks=$CHECKS" "release-rehearsal=$RELEASE_REHEARSAL" "attribution=$ATTRIBUTION" "design=$DESIGN" "feel-gate=$FEEL_GATE" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
             if [ "${part#*=}" != success ]; then
               echo "::error::The ${part%%=*} jobs did not pass (${part#*=}): see them above this run's ci check."
               failed=1 ids="$ids ${part%%=*}"
@@ -1829,7 +2214,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -1948,13 +2333,17 @@ jobs:
     # shipped contrast and looks-off tests run under cookbook (project themes-contrast), whose dark text
     # is brighter than Ouro's and whose disabled button is drawn in its own colours at full opacity, so a
     # test that holds only in Ouro's palette or Ouro's dimming fails here before an app vendors it.
-    needs: [plan]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' && (needs.plan.outputs.full != 'false' || needs.plan.outputs.rendered != '') }}
+    # Skipped outright, without starting a container, when no story can render differently (the same answer the first step gives).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2052,11 +2441,13 @@ jobs:
     timeout-minutes: 10
     env:
       RESULT: ${{ needs.themes-shard.result }}
+      # The shards skip themselves when no story can render differently; that is a pass only then.
+      NOT_AFFECTED: ${{ needs.plan.outputs.heavy == 'skip' || (needs.plan.outputs.full == 'false' && needs.plan.outputs.rendered == '') }}
     steps:
       - name: Every shard passed
         run: |
           echo "The theme scan shards: $RESULT."
-          [ "$RESULT" = success ]
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$NOT_AFFECTED" = true ]; }
   conformance-shard:
     # The conformance matrix (test/conformance/, docs/guides/conformance.md): every story through
     # the checks that replace recurring review findings (focus after every action, announcements,
@@ -2066,13 +2457,16 @@ jobs:
     # `conformance` job below is the one check the rules require. On a reduced pull request, only
     # the selected components' stories; with none selected, only the checks' proofs that they can
     # fail (the broken stories, on the first shard), which every run checks.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2165,7 +2559,7 @@ jobs:
         name: The checks prove they can fail
         run: pnpm conformance -t "can fail"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: conformance-${{ matrix.shard }}
           # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
@@ -2330,9 +2724,16 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state, to skip it while it applies (scripts/mutation/setup.ts)
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2432,15 +2833,26 @@ jobs:
           restore-keys: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
       - if: steps.changed.outputs.run == 'true'
         name: Mutation testing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
-      - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
+      - if: always() && steps.changed.outputs.run == 'true'
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: stryker-survivors-${{ matrix.shard }}
+          path: .tmp/stryker-survivors.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+      # A shard can time out testing mutants after its dry run passed. Keep that run for
+      # the same inputs on retry, but never publish an interrupted incremental report.
+      - if: ${{ always() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tmp/stryker-dry-run.json
           key: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.sha }}
       # This shard's results, survivors included, for the mutation job to merge and keep.
       - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: stryker-incremental-${{ matrix.shard }}
           path: .tmp/stryker-incremental.json
@@ -2458,6 +2870,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     env:
       RESULT: ${{ needs.mutation-shard.result }}
       COUNT: ${{ needs.mutation-plan.outputs.count }}
@@ -2506,10 +2921,10 @@ jobs:
           node-version: 24
       - if: env.KEY != ''
         continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: stryker-incremental-*
-          path: .tmp/shards
+        name: Download the shards' results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs stryker-incremental- .tmp/shards
       - if: env.KEY != ''
         continue-on-error: true
         name: One result file from the shards
@@ -2532,13 +2947,24 @@ jobs:
           echo "The mutation shards: $RESULT."
           [ "$RESULT" = success ]
   visual:
-    # Compares screenshots with the committed baselines, on the image that produced them
-    # (visual-baselines.yml). Kept apart from `ci` so that job can follow ubuntu-latest.
+    # Keep this renderer identical to the one in visual-baselines.yml.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+      # Without the runner's DejaVu fonts, system-ui falls back to WenQuanYi (#5299).
+      volumes:
+        - /usr/share/fonts/truetype/dejavu:/usr/share/fonts/truetype/dejavu:ro
     steps:
+      - run: test "$(fc-match -f '%{family}' system-ui)" = "DejaVu Sans"
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
@@ -2579,26 +3005,18 @@ jobs:
         continue-on-error: true
       - *pnpm-stalled
       - *pnpm-retry
-      - id: node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 3
-        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
-      - *node-stalled
-      - *node-retry
+          cache: ""
       - id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
       - run: pnpm test:visual
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: visual-diff
           path: |
@@ -2682,10 +3100,14 @@ jobs:
       - run: pnpm controls:matrix
       # npm and npx resolve each range as the registry stood a day ago (npm's `before`): a package published minutes ago
       # can name a dependency version the registry doesn't serve yet (ETARGET for @babel/parser, run 44782575757), and the
-      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same.
+      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same. Every npm
+      # and npx runs through scripts/npm-cutoff.mjs, which steps the cutoff back past a family's publish window (#5129).
       - &npm-day-old
         name: npm resolves packages as published a day ago
-        run: echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+        run: |
+          echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "OURO_NPM_BEFORE_FILE=$RUNNER_TEMP/npm-before" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/scripts/npm-cutoff" >> "$GITHUB_PATH"
       - run: npx --yes $SHADCN registry validate ./registry.json
       # The registry as GitHub serves it at this commit, when the commit has one: the CLI fetches
       # each of its few hundred files, and now and then one fetch fails (a different file each
@@ -2708,13 +3130,16 @@ jobs:
     # 41433695050). A shard the split leaves no spec passes. Part of the e2e check. A shard takes
     # 7 to 10 minutes on main; its limit is about twice that, so a spec that hangs fails its shard
     # by its own test timeout or this one, not after the run has waited 25 minutes on it.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2725,6 +3150,7 @@ jobs:
         shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
+      packages: read # pull the Playwright image from ghcr.io
       contents: read
       actions: read # the base commit's size report, an artifact of the run that measured its tree (scripts/size-gate.mjs)
     env:
@@ -2819,28 +3245,28 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.tmp/size/closure.json', '.tmp/size/page-css.json', '.tmp/size/shell-css.json') != '' }}
         run: echo "tree=$(git -c safe.directory="$PWD" rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-closure-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/closure.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/page-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-page-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/page-css.json
           include-hidden-files: true
           retention-days: 30
       - if: ${{ !cancelled() && steps.size-tree.outputs.tree != '' && hashFiles('.tmp/size/shell-css.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: size-shell-css-${{ steps.size-tree.outputs.tree }}
           path: .tmp/size/shell-css.json
           include-hidden-files: true
           retention-days: 30
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: e2e-report-${{ matrix.shard }}
           # With what the server answered and the machine's load when a page load timed out (#1845).
@@ -2851,7 +3277,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-e2e-${{ matrix.shard }}
           path: .tmp/timings/
@@ -2863,13 +3289,16 @@ jobs:
     # in shards of their own beside the e2e ones so none passes the longest of those: each takes the
     # spec files whose measured times add up to its share (`node scripts/shard.mjs sweeps`). Part of
     # the e2e check.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2949,7 +3378,7 @@ jobs:
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-looks-${{ matrix.shard }}
           path: .tmp/looks/
@@ -2957,13 +3386,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: sweeps-report-${{ matrix.shard }}
           path: playwright-report/
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-${{ matrix.shard }}
           path: .tmp/timings/
@@ -2979,6 +3408,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     steps:
       # The sweeps comparison (scripts/sweeps-compare.mjs, #2527) runs here, in the gate, so no job waits for a runner between the last sweeps shard and the verdict.
       # It imports site/e2e/looks.ts, which needs the installed packages only: no build and no browser.
@@ -3032,18 +3464,17 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: sweeps-looks-*
-          path: .tmp/looks
-          merge-multiple: true
+        name: Download every shard's looks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs --flat sweeps-looks- .tmp/looks
       - id: compare
         name: Compare every part's looks
         if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
         continue-on-error: true
         run: node scripts/sweeps-compare.mjs .tmp/looks .tmp/timings
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-sweeps-compare
           path: .tmp/timings/
@@ -3085,7 +3516,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3140,7 +3574,7 @@ jobs:
       - run: pnpm site:build
       - run: site/scripts/theme-install-test.sh "$RUNNER_TEMP/theme-app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: theme-install-report
           path: |
@@ -3158,7 +3592,7 @@ jobs:
     # (site/e2e/patterns.latency.spec.ts). Six shards on runners of their own, each
     # the spec files whose measured times add up to its share (scripts/latency-shards.mjs), every
     # sample, budget, baseline and throttle unchanged; the latency check passes when all did.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -3168,7 +3602,10 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3222,7 +3659,7 @@ jobs:
       - *pnpm-install-retry
       - run: node scripts/latency-retry.mjs pnpm test:latency $(node scripts/latency-shards.mjs ${{ matrix.shard }})
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: latency-report-${{ matrix.shard }}
           path: playwright-report/latency/
@@ -3309,7 +3746,7 @@ jobs:
       - *npm-day-old
       - run: npx --yes @lhci/cli@0.15.1 autorun --config=site/lighthouserc.json
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: lighthouse-reports
           path: .tmp/lhci/
@@ -3319,7 +3756,7 @@ jobs:
     # type check, build and every later add. Its shards restore that tree at the same path, in the
     # same image as the same user, and run their share of the shipped tests against it, instead of
     # each repeating the setup.
-    needs: [plan]
+    needs: [plan, yield]
     # It runs on a push to main whose tree already passed as well, because only main saves the prepared app and
     # the merge queue's runs restore it: without that save the newest app stays the one before the last change to
     # the theme, and every merge group adds everything from the base. With the app cached it ends after the restore.
@@ -3328,7 +3765,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3530,7 +3970,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/app.tar.zst
           key: ${{ steps.prepared.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/app.tar.zst
@@ -3550,9 +3990,16 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired), as the browser shards do (scripts/quarantine.mjs shard)
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3561,18 +4008,23 @@ jobs:
       matrix:
         variant: [shadcn, ouro]
         # Another shadcn preset than the README's, so its preset wording is verified.
-        preset: [nova, vega]
-        # Full runs need the same split as pull requests to finish before the watchdog.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # On pull requests and in the merge queue (outside release/*), install-prep and install-checks
+        # prove vega's init, item installs, stylesheet/package.json invariance, type check, Vite build
+        # and install-check (and themes scans every story under vega.css in light and dark). Full
+        # vega shipped-test shards run on push to main, workflow_dispatch, release/* and scheduled-install.yml.
+        preset: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/') && '["nova"]' || '["nova","vega"]') }}
+        # Full runs need the same split as pull requests to finish before the watchdog; a reduced run
+        # lists only the shards it has tests for (the plan's install_shards), so none boots to run nothing.
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10]' || needs.plan.outputs.install_shards || '[1,2,3,4,5,6,7,8,9,10]') }}
         exclude:
           - variant: ouro
             preset: vega
-    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)
+    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
       OURO_PRESET: ${{ matrix.preset }}
-      OURO_SHARD: ${{ matrix.shard }}/10
+      OURO_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
       OURO_APP: /tmp/ouro-app
       PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
     steps:
@@ -3632,25 +4084,35 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app2
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
         # run 46159236126, was cut off after 35 with nothing named).
-        timeout-minutes: 12
+        timeout-minutes: ${{ steps.app2.outcome == 'failure' && 20 || 12 }}
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_REUSE_APP: "1"
+          # Unset when the download failed: the script then installs and builds the app here.
+          OURO_REUSE_APP: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
+          OURO_SKIP_CHECKS: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
+          WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1140 || 660 }}
           # install-test.sh reads the job's own
           # timeout-minutes above and scales its stall reporter's and globalTimeout's thresholds down
           # to what is actually left of it, rather than the whole 30 minutes again, so a stall that
@@ -3659,25 +4121,26 @@ jobs:
           OURO_CI_JOB_BUDGET_MS: "1800000"
           # How long each shipped file and spec took in this app (`node scripts/shard.mjs refresh`'s install times).
           OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
-          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+          scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         with:
           name: ${{ env.PASSED }}
           path: ${{ runner.temp }}/passed/
           if-no-files-found: error
           retention-days: 1
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: timings-install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/timings/
           if-no-files-found: ignore
           retention-days: 7
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
           path: |
@@ -3701,7 +4164,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3710,13 +4176,16 @@ jobs:
       matrix:
         variant: [shadcn, ouro]
         preset: [nova, vega]
-        # The shadcn variant's Ouro AX tests take about five minutes alone, and one of their files holds most of
-        # that, so two jobs run half each; the ouro variant has none, so it runs once.
+        # The shadcn/nova variant's Node-only Ouro AX tests take about five minutes alone, and one of
+        # their files holds most of that, so two jobs run half each; ouro and shadcn/vega run once
+        # (Node-only AX tests do not read the CSS preset and already run in shadcn/nova).
         ax: [1, 2]
         exclude:
           - variant: ouro
             preset: vega
           - variant: ouro
+            ax: 2
+          - preset: vega
             ax: 2
     name: install checks (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.ax }})
     env:
@@ -3776,22 +4245,31 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app2
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Check the app
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_CHECK_ONLY: "1"
-          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
+          # Prepare-only when the download failed: it installs, type checks, builds and checks the app here.
+          OURO_CHECK_ONLY: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
+          OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
+          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
   install-gate:
     # A variant's install check: passes when each of its shards passed, as their markers show,
@@ -3818,21 +4296,39 @@ jobs:
     steps:
       # One minute for the first try, as the app download above (#4819).
       - id: passed
-        if: needs.plan.outputs.installs != 'skip'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.installs != 'skip' && (matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')))
         timeout-minutes: 1
         continue-on-error: true
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
-      - if: steps.passed.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
+      - id: passed2
+        if: steps.passed.outcome == 'failure'
         timeout-minutes: 3
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
+      - if: steps.passed2.outcome == 'failure'
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: parts
         name: Every shard passed
         continue-on-error: true
@@ -3842,22 +4338,27 @@ jobs:
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
-          SHARD_COUNT: 10
+          RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
+          SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
         run: |
           if [ "$INSTALLS" = skip ]; then
             echo "::notice::Not affected: this pull request changes only files the install test never reads (the plan's installs=skip)."
             exit 0
           fi
           failed=0
+          if [ "$CHECKS" != success ]; then
+            echo "::error::the type check, build or install check of the prepared app did not pass ($CHECKS): see the install checks job."
+            failed=1
+          fi
+          if [ "$RUN_SHARDS" = false ]; then
+            echo "::notice::install ($VARIANT, $PRESET) verified install-prep and install-checks; full $PRESET shipped-test shards run on main, release/* and scheduled-install.yml."
+            exit "$failed"
+          fi
           if [ "$SHARDS" != success ]; then
             echo "::error::an install shard of this attempt did not pass ($SHARDS): see the install (…, n/N) jobs."
             case "$SHARDS" in cancelled|skipped)
               echo "::error::a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt." ;;
             esac
-            failed=1
-          fi
-          if [ "$CHECKS" != success ]; then
-            echo "::error::the type check, build or install check of the prepared app did not pass ($CHECKS): see the install checks job."
             failed=1
           fi
           for shard in $(seq 1 "$SHARD_COUNT"); do
@@ -3884,7 +4385,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -3899,12 +4400,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
+          RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
         # judgeOwnRun treats a listed id with no failing instance of its own as a problem, not as
         # nothing to explain (ourostack/ouro-ui#3827's own "ci" job accepts the same for its own
         # fixed id list), so only the id whose result actually isn't success is named here.
         run: |
           ids=()
-          if [ "$SHARDS" != success ]; then ids+=(install-shard); fi
+          if [ "$RUN_SHARDS" != false ] && [ "$SHARDS" != success ]; then ids+=(install-shard); fi
           if [ "$CHECKS" != success ]; then ids+=(install-checks); fi
           node scripts/quarantine.mjs judge "$GITHUB_RUN_ID" "${ids[@]}"
       - name: Every shard passed, or was forgiven as quarantined
@@ -3987,7 +4489,7 @@ jobs:
       - if: needs.plan.outputs.installs != 'skip'
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" ${{ github.event.pull_request.head.sha || github.sha }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-${{ matrix.variant }}-${{ matrix.preset }}
           path: |
@@ -4007,7 +4509,10 @@ jobs:
     timeout-minutes: 35
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -4132,7 +4637,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-upgrade
           path: |
@@ -4147,8 +4652,17 @@ jobs:
     # gain what this commit's ouro-base adds, and every installed file must equal this commit's source.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # In Playwright's image (see the note above jobs:).
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
     steps:
       # Its current variant fetches a release tag from origin and archives it, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -4188,15 +4702,10 @@ jobs:
         continue-on-error: true
       - *pnpm-stalled
       - *pnpm-retry
-      - id: node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 3
-        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
-      - *node-stalled
-      - *node-retry
+          cache: ""
       - id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
@@ -4204,7 +4713,7 @@ jobs:
       - *pnpm-install-retry
       - run: scripts/install-test.sh current "$RUNNER_TEMP/app"
       - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: install-current
           path: |
@@ -4397,10 +4906,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled
@@ -4416,10 +4927,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled-again
@@ -4435,10 +4948,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/upload-artifact/action.yml
             .github/workflows/ci.yml
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-tarball
@@ -4446,10 +4961,10 @@ jobs:
         with:
           node-version: 24
       - if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: timings-sweeps-*
-          path: .tmp/sweep-waivers
+        name: Download the sweeps' timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs timings-sweeps- .tmp/sweep-waivers
       - name: No sweep waiver is stale
         if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
         run: node scripts/waivers.mjs .tmp/sweep-waivers
@@ -4459,12 +4974,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           EVENT: ${{ github.event_name }}
-          FULL: ${{ needs.plan.outputs.full != 'false' }}
+          FULL: ${{ needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.design_pages == '' && needs.plan.outputs.feel_gate != 'false' && needs.plan.outputs.feel_gate_stories == '' && needs.plan.outputs.installs != 'skip' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.check_node != 'false' }}
           FALLBACK: ${{ needs.ci.outputs.fallback == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
         run: node scripts/ci-budget.mjs --out "$RUNNER_TEMP/ci-timings.json"
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: ci-timings
           path: ${{ runner.temp }}/ci-timings.json
@@ -4482,7 +4997,7 @@ jobs:
     # upstream made !contains(needs.*.result, 'skipped') false on every run.
     name: Full suite passed on tree ${{ needs.plan.outputs.tree }}
     needs: [plan, ci, quarantined-files, themes, conformance, mutation, visual, registry, e2e, theme-install, latency, lighthouse, install-gate, install, install-upgrade, install-current]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && needs.quarantined-files.result == 'success' && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.result == 'success' && needs.ci.result == 'success' && (needs.quarantined-files.result == 'success' || (needs.quarantined-files.result == 'skipped' && needs.plan.outputs.quarantined_files == 'false')) && needs.themes.result == 'success' && needs.conformance.result == 'success' && needs.mutation.result == 'success' && needs.visual.result == 'success' && needs.registry.result == 'success' && needs.e2e.result == 'success' && needs.theme-install.result == 'success' && needs.latency.result == 'success' && needs.lighthouse.result == 'success' && needs.install-gate.result == 'success' && needs.install.result == 'success' && needs.install-upgrade.result == 'success' && needs.install-current.result == 'success' && needs.plan.outputs.tree != '' && needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.installs == 'here' && needs.plan.outputs.heavy == 'here' && needs.ci.outputs.fallback != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

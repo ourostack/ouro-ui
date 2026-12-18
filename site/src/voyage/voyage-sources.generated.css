@@ -17,6 +17,7 @@
 @source not "../../../registry/ouro/components/ouro/collapsible/show-more.tsx";
 @source not "../../../registry/ouro/components/ouro/color-field";
 @source not "../../../registry/ouro/components/ouro/color-scheme-toggle";
+@source not "../../../registry/ouro/components/ouro/context-meter";
 @source not "../../../registry/ouro/components/ouro/conversation-find";
 @source not "../../../registry/ouro/components/ouro/conversation-pane";
 @source not "../../../registry/ouro/components/ouro/cover";
@@ -24,6 +25,7 @@
 @source not "../../../registry/ouro/components/ouro/empty";
 @source not "../../../registry/ouro/components/ouro/field/fieldset.tsx";
 @source not "../../../registry/ouro/components/ouro/file-field";
+@source not "../../../registry/ouro/components/ouro/fluid-surface";
 @source not "../../../registry/ouro/components/ouro/form/edit-sheet.tsx";
 @source not "../../../registry/ouro/components/ouro/freshness";
 @source not "../../../registry/ouro/components/ouro/image-cropper";
@@ -37,7 +39,9 @@
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
 @source not "../../../registry/ouro/components/ouro/message/attachment.tsx";
+@source not "../../../registry/ouro/components/ouro/message/message-list-row.tsx";
 @source not "../../../registry/ouro/components/ouro/message/thread-summary.tsx";
+@source not "../../../registry/ouro/components/ouro/model-picker";
 @source not "../../../registry/ouro/components/ouro/moment";
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/otp-field";
@@ -75,6 +79,8 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
+@source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax/ax-claims.ts";
 @source not "../../../registry/ouro/ax/ax-moved.d.ts";
 @source not "../../../registry/ouro/ax/bundle.ts";
@@ -84,7 +90,6 @@
 @source not "../../../registry/ouro/ax/lint.ts";
 @source not "../../../registry/ouro/ax/mcp.ts";
 @source not "../../../registry/ouro/ax/probe.ts";
-@source not "../../../registry/ouro/ax/redact.ts";
 @source not "../../../registry/ouro/ax/settings.ts";
 @source not "../../../registry/ouro/ax/surfaces.ts";
 @source not "../../../registry/ouro/ax/work-event.ts";
@@ -94,6 +99,7 @@
 @source not "../../../registry/ouro/e2e";
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
+@source not "../../../registry/ouro/lib/ouro/bounded-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
@@ -102,6 +108,7 @@
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+@source not "../../../registry/ouro/lib/ouro/glide-timing.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/mcp-app.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
@@ -112,8 +119,11 @@
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
+@source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
+@source not "../../../registry/ouro/lib/ouro/size-observer.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
+@source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/use-install-prompt.ts";
@@ -126,8 +136,8 @@
 @source not "../../../registry/ouro/patterns";
 @source not "../../../registry/ouro/source-rules";
 @source not "../../../registry/ouro/theme";
-@source not "../apple/evidence/gatefold-8ce5611-fail.txt";
-@source not "../apple/evidence/gatefold-bd9356e-pass.txt";
+@source not "../apple/evidence/gatefold-before-fail.txt";
+@source not "../apple/evidence/gatefold-fix-pass.txt";
 @source not "../apple/evidence/reins-cli-run.ndjson";
 @source not "../apple/evidence/reins-xcuitest-timing.txt";
 @source not "../ax/art/manifest.json";
@@ -152,6 +162,7 @@
 @source not "../docs/call-demo.tsx";
 @source not "../docs/call-surface.tsx";
 @source not "../docs/chat-demo.tsx";
+@source not "../docs/claim-sources.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown-table.tsx";

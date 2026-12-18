@@ -1,6 +1,6 @@
 # What an agent harness owes its model
 
-An agent harness sits between a model and its tools: it chooses what the model sees, runs what the model calls and decides what the model reads back. The patterns below come from the Ouroboros harness. Each one says the rule, why it holds, and where Ouroboros does it, pinned to [commit 9969ef6](https://github.com/ourostack/ouroboros/commit/9969ef6168c6d36eee8473ee91a5dce76e42a568 "verify:urlOk(https://github.com/ourostack/ouroboros/commit/9969ef6168c6d36eee8473ee91a5dce76e42a568)") so a reader can check it.
+An agent harness sits between a model and its tools: it chooses what the model sees, runs what the model calls and decides what the model reads back. The patterns below come from the Ouroboros harness. Each one says the rule, why it holds, and where Ouroboros does it, pinned to [the Ouroboros commit these patterns were read at](https://github.com/ourostack/ouroboros/commit/9969ef6168c6d36eee8473ee91a5dce76e42a568 "verify:urlOk(https://github.com/ourostack/ouroboros/commit/9969ef6168c6d36eee8473ee91a5dce76e42a568)") so a reader can check it.
 
 ## 1. A failure says what kind it is and what to do next
 

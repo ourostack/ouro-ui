@@ -25,15 +25,21 @@ const stepRun = (file, name) => {
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };
 
-/** Release auto's wait_for function, then its check of the workflow files, as the step runs them. */
+/** Release auto's retry_fetch and wait_for functions, then its check of the workflow files, as the step runs them. */
 const autoCheck = () => {
   const text = readFileSync(join(root, ".github/workflows/release-auto.yml"), "utf8");
+  const retryStart = text.indexOf("          retry_fetch() {\n");
+  const retryEnd = text.indexOf("\n          }\n", retryStart);
   const fnStart = text.indexOf("          wait_for() {\n");
   const fnEnd = text.indexOf("\n          }\n", fnStart);
   const start = text.indexOf("          # The workflow files Release pushes");
   const end = text.indexOf("          for status in queued in_progress; do");
-  assert.ok(fnStart !== -1 && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no wait_for and workflow-file check before the release loop");
-  return `${dedent(text.slice(fnStart, fnEnd + "\n          }".length))}\n${dedent(text.slice(start, end))}`;
+  assert.ok(retryStart !== -1 && retryEnd > retryStart && fnStart > retryEnd && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no retry_fetch, wait_for and workflow-file check before the release loop");
+  return [
+    dedent(text.slice(retryStart, retryEnd + "\n          }".length)),
+    dedent(text.slice(fnStart, fnEnd + "\n          }".length)),
+    dedent(text.slice(start, end)),
+  ].join("\n");
 };
 
 /** Git with a fixed identity; `at` (Unix seconds) dates the commits the fixture makes. */
@@ -145,7 +151,7 @@ function runPush(f, extra = {}) {
  * tag. It prints "proceeds" when it lets the release on. The release's scripts are copied in, and `bin` holds a stand-in
  * gh that logs its calls to bin/calls.log.
  */
-function runAutoCheck(f, sha, { last = "", bin } = {}) {
+function runAutoCheck(f, sha, { last = "", bin, extra = {} } = {}) {
   for (const script of ["scheduled-failure.sh", "release-wait.mjs", "changes.mjs"]) {
     mkdirSync(join(f.work, "scripts"), { recursive: true });
     copyFileSync(join(root, "scripts", script), join(f.work, "scripts", script));
@@ -162,6 +168,7 @@ function runAutoCheck(f, sha, { last = "", bin } = {}) {
       GITHUB_REPOSITORY: "ourostack/ouro-ui",
       GITHUB_RUN_ID: "42",
       GH_REPO: "ourostack/ouro-ui",
+      ...extra,
     }, bin ? [bin] : []),
   });
   return { ...result, summary: () => (existsSync(summary) ? readFileSync(summary, "utf8") : "") };
@@ -207,6 +214,17 @@ test("a release of a commit whose workflows main has moved past pushes nothing",
   assert.match(result.summary(), /ourostack\/ouro-ui#1951/);
   assert.equal(result.output(), "superseded=true\n");
   assert.equal(branchPushed(f), false);
+});
+
+test("a superseded release leaves its output new false, and pages, attest and the jobs that follow the tag skip", () => {
+  const text = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+  assert.match(text, /new: \$\{\{ steps\.push\.outputs\.superseded == 'true' && 'false' \|\| steps\.check\.outputs\.new \}\}/);
+  const job = (name) => text.split(new RegExp(`^ {2}${name}:$`, "m"))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? "";
+  for (const name of ["pages", "attest"]) assert.match(job(name), /needs\.release\.outputs\.new != 'false'/, `${name} runs for a release that pushed no tag`);
+  const followers = text.split(/^ {2}(?=[a-z-]+:$)/m).filter((block) => /needs\.release\.result == 'success'/.test(block));
+  assert.deepEqual(followers.map((block) => block.split(":")[0]), ["docs-pin", "attest"]);
+  for (const block of followers) assert.match(block, /needs\.release\.outputs\.new != 'false'/, `${block.split("\n")[0]} runs for a release that pushed no tag`);
+  assert.match(job("finish"), /needs: \[release, pages\]/, "finish reports a release whose pages did not follow");
 });
 
 test("a workflow change main makes while the release commit is made ends superseded, with nothing pushed", () => {
@@ -272,4 +290,94 @@ test("a release that has waited over an hour opens the Release waiting issue and
   const calls = readFileSync(join(bin, "calls.log"), "utf8");
   assert.match(calls, /^issue create --title Release waiting --body .*has waited 120 minutes, over an hour/m);
   assert.doesNotMatch(calls, /proceeds/);
+});
+
+test("a batched commit whose CommitDate predates the last release uses its PR merged_at instead of alerting", () => {
+  // CommitDate is 6 hours ago (even older than v1.0.0^ at 3 hours ago), while PR merged_at is 10 minutes ago.
+  const f = ageFixture({ ageMinutes: 360 });
+  const tip = git(f.origin, "rev-parse", "main");
+  const mergedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+  const bin = scratchDir("ouro-release-wait-bin-");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+echo "$*" >> "${join(bin, "calls.log")}"
+case "$*" in
+  "api repos/ourostack/ouro-ui/commits/${tip}/pulls")
+    printf '[{"base":{"ref":"main"},"merged_at":"%s","merge_commit_sha":"%s"}]\n' "${mergedAt}" "${tip}" ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = readFileSync(join(bin, "calls.log"), "utf8");
+  assert.doesNotMatch(calls, /^issue create/m);
+});
+
+test("release auto does not alert when an in-progress Release run is already releasing the pending commit", () => {
+  const f = ageFixture({ ageMinutes: 120 });
+  const tip = git(f.origin, "rev-parse", "main");
+  const bin = scratchDir("ouro-release-wait-bin-");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+echo "$*" >> "${join(bin, "calls.log")}"
+case "$*" in
+  "run list --workflow release.yml --status in_progress"*)
+    printf '[{"databaseId":999,"displayTitle":"Release v1.0.1 (%s)","headSha":"%s"}]\n' "${tip}" "${tip}" ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = readFileSync(join(bin, "calls.log"), "utf8");
+  assert.doesNotMatch(calls, /^issue create/m);
+});
+
+test("every shallow fetch in release-auto.yml goes through retry_fetch", () => {
+  const step = stepRun("release-auto.yml", "Release the newest commit whose runs passed");
+  const rawFetches = step.match(/\bgit fetch\b/g) ?? [];
+  assert.equal(rawFetches.length, 1, "only retry_fetch itself may call git fetch directly");
+  const retryCalls = step.match(/\bretry_fetch\s+-q\b/g) ?? [];
+  assert.equal(retryCalls.length, 6, "every shallow fetch in release-auto.yml uses retry_fetch");
+});
+
+test("release auto retries a shallow fetch that fails twice with a transient git error, and stops after three", () => {
+  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  const makeFailingGit = (failCount) => {
+    const bin = scratchDir("ouro-release-fetch-git-");
+    const countFile = join(bin, "fetch-count");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/usr/bin/env bash
+if [ "\${1:-}" = fetch ]; then
+  n=$(cat "${countFile}" 2>/dev/null || echo 0)
+  n=$((n + 1))
+  echo "$n" > "${countFile}"
+  if [ "$n" -le ${failCount} ]; then
+    echo "fatal: error processing shallow info: 4" >&2
+    exit 128
+  fi
+fi
+exec "${realGit}" "$@"
+`,
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    return { bin, countFile };
+  };
+
+  const f1 = fixture();
+  const g1 = makeFailingGit(2);
+  const ok = runAutoCheck(f1, f1.released, { bin: g1.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.stdout, "proceeds\n");
+  assert.equal(readFileSync(g1.countFile, "utf8").trim(), "3");
+
+  const f2 = fixture();
+  const g2 = makeFailingGit(3);
+  const fail = runAutoCheck(f2, f2.released, { bin: g2.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  assert.equal(fail.status, 1, fail.stdout + fail.stderr);
+  assert.equal(readFileSync(g2.countFile, "utf8").trim(), "3");
 });

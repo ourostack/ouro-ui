@@ -1,0 +1,1 @@
+- Fixed: [Date and relative-time style modules import the formatter cache by a relative path](scripts/styles-imports.test.mjs "verify:testExists(scripts/styles-imports.test.mjs::pure style modules, and what they import, use no alias imports)"), so an app that loads them under Node, where the alias does not resolve, builds and runs.

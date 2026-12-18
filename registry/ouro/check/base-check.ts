@@ -44,6 +44,7 @@ export interface Rules {
 }
 
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
+const unquote = (value: string) => value.replace(/^(['"])(.*)\1$/, "$2");
 
 /** The selectors of a list, split at its top-level commas. */
 function selectors(prelude: string): string[] {
@@ -65,7 +66,8 @@ function selectors(prelude: string): string[] {
 
 /**
  * The stylesheet's rules: a declaration keyed by its at-rules (`@layer base` left out, as a rule inside it counts the
- * same) and its selector, and a `@keyframes` whole, wherever it sits. Comments and strings are read as such.
+ * same) and its selector (`@font-face` keyed by its `font-family`), and a `@keyframes` whole, wherever it sits.
+ * Comments and strings are read as such.
  */
 export function readRules(text: string): Rules {
   const src = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
@@ -76,9 +78,14 @@ export function readRules(text: string): Rules {
   let quote: string | null = null;
   let parens = 0;
   let frames: { name: string; depth: number; from: number } | null = null;
+  let face: { wrappers: string[]; decls: [string, string][] } | null = null;
   const declare = (raw: string) => {
     const match = /^\s*(--[\w-]+|-?[A-Za-z][\w-]*)\s*:([\s\S]*)$/.exec(raw);
     if (!match || stack.length === 0 || frames) return;
+    if (face) {
+      face.decls.push([match[1]!, collapse(match[2]!)]);
+      return;
+    }
     const prelude = stack.at(-1)!;
     const wrappers = stack.slice(0, -1).filter((at) => at !== "@layer base");
     const names = prelude.startsWith("@") ? [prelude] : selectors(prelude);
@@ -101,11 +108,21 @@ export function readRules(text: string): Rules {
     } else if (char === "{") {
       const prelude = collapse(src.slice(segment, index));
       if (!frames && prelude.startsWith("@keyframes")) frames = { name: prelude, depth: stack.length, from: index + 1 };
+      else if (prelude === "@font-face") face = { wrappers: stack.filter((at) => at !== "@layer base"), decls: [] };
       stack.push(prelude);
       segment = index + 1;
     } else if (char === "}") {
       declare(src.slice(segment, index));
       stack.pop();
+      if (face) {
+        const family = face.decls.find(([prop]) => prop === "font-family")?.[1];
+        const name = family ? `@font-face "${unquote(family)}"` : "@font-face";
+        for (const [prop, value] of face.decls) {
+          if (prop === "font-family") continue;
+          decls.set([...face.wrappers, name, prop].join(" "), value);
+        }
+        face = null;
+      }
       if (frames && stack.length === frames.depth) {
         keyframes.set(frames.name, collapse(src.slice(frames.from, index)).replace(/\s*([{};:])\s*/g, "$1").replace(/;}/g, "}"));
         frames = null;

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
+import { setTimeout, clearTimeout } from "node:timers";
 import { deflateRawSync } from "node:zlib";
 import { scratchDir } from "./scratch.mjs";
 import { ApiUnavailable, ceilingSeconds, mergeQueueRunsFrom, mergeQueueRunsUrl, main, reportUnavailable, backoffSeconds, baseline, budget, get, retry, criticalPath, earlierWork, freshAttempt, heldSeconds, jobGraph, judge, judgeLane, laneCriticalPath, laneLine, passedAttempt, percentile, previousFull, previousRuns, previousRunWorkFrom, recordPassed, runnerTime, runWalls, unzipOne, waitSteps, wallTime, workSeconds } from "./ci-budget.mjs";
@@ -226,7 +227,7 @@ test("a matrix job its if skipped, reported once under its unexpanded name, is m
 
 test("skipped matrix jobs, including an event-dependent expression GitHub normalises, are matched in the real ci.yml", () => {
   const graph = jobGraph(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
-  const skipped = ["design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})", "install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)"];
+  const skipped = ["design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})", "install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})"];
   const path = criticalPath([job("plan", 0, 0, 1), ...skipped.map((name) => job(name, 1, 1, 1, "skipped"))], graph);
   assert.deepEqual(path.unmatched, []);
 });
@@ -369,6 +370,39 @@ test("install prep's bringing the cached test app up to the tree is setup, and t
   assert.equal(workSeconds(shard), 5.5 * 60);
   // ci.yml names the step as setupSteps reads it.
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {6}- name: Add the shipped tests$/m);
+});
+
+test("a container job's Initialize containers step is setup, so a slow image pull stays in the critical path and wall time but leaves the work time alone (#6040)", () => {
+  const slowPull = stepped("browser (1/2)", [
+    ["Set up job", 0.25],
+    ["Initialize containers", 6.5],
+    ["Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 0.5],
+    ["Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115", 0.25],
+    ["Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1", 0.25],
+    ["Run pnpm i --frozen-lockfile", 0.25],
+    ["End-to-end specs", 7],
+    ["Stop containers", 0],
+    ["Complete job", 0],
+  ]);
+  const graph = jobGraph(workflow);
+  const jobs = [job("plan", 0, 0, 1), slowPull, job("ci", 15, 15, 16)];
+  // Work time leaves Initialize containers out; critical path, wall time and runner time still report it.
+  assert.equal(workSeconds(slowPull), 7 * 60);
+  assert.equal(heldSeconds(slowPull), 15 * 60);
+  const critical = criticalPath(jobs, graph).seconds;
+  const work = criticalPath(jobs, graph, { work: true }).seconds;
+  assert.equal(critical, 17 * 60);
+  assert.equal(work, 9 * 60);
+  assert.equal(wallTime(jobs, graph), 16 * 60);
+  assert.equal(runnerTime(jobs, graph), 17 * 60);
+  // A slow pull over the 12 min budget warns instead of failing against main's 10.4 min work baseline,
+  // while a real regression in the test step still fails.
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: critical, workSeconds: work, baselineWorkSeconds: 10.4 * 60 }), { fail: false, warning: "over" });
+  const slowTests = stepped("browser (1/2)", [["Set up job", 0.25], ["Initialize containers", 0.5], ["End-to-end specs", 13.5]]);
+  const regressed = criticalPath([job("plan", 0, 0, 1), slowTests, job("ci", 14.25, 14.25, 15.25)], graph, { work: true }).seconds;
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 16.25 * 60, workSeconds: regressed, baselineWorkSeconds: 10.4 * 60 }), { fail: true, reason: "confirm", warning: null });
+  // ci.yml runs container jobs, whose built-in GitHub Actions setup step is "Initialize containers".
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {4}container:$/m);
 });
 
 test("the plan's yield to the merge queue is a wait for runners: the critical path and the work time leave it out, the runner time keeps it", () => {
@@ -620,6 +654,33 @@ test("a connection GitHub closes while it sends the body is retried, as a failed
   assert.equal(never.calls.length, retry.tries);
 });
 
+test("a request that stalls is given up after its own timeout and retried, as a failed connection is (#5156)", { timeout: 4000 }, async () => {
+  const calls = [];
+  const waits = [];
+  // Answers only when its signal aborts, as a connection GitHub stops answering does. The timer holds the event
+  // loop open for a while, as a real socket does (AbortSignal.timeout's own timer does not), and lets go after
+  // 5 s, so a get() with no timeout fails this test instead of hanging the suite.
+  const stalled = async (url, { signal } = {}) => {
+    calls.push(url);
+    const socket = setTimeout(() => {}, 5000);
+    return new Promise((_, reject) => signal?.addEventListener("abort", () => { clearTimeout(socket); reject(signal.reason); }));
+  };
+  const api = { fetch: async (url, init) => (calls.length === 0 ? stalled(url, init) : (calls.push(url), answer(200, '{"ok":1}'))), sleep: async (seconds) => { waits.push(seconds); }, timeoutSeconds: 0.01 };
+  assert.deepEqual(await get("https://api.example/x", "t", api), { ok: 1 });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(waits, [10]);
+  const never = { fetch: stalled, sleep: async () => {}, timeoutSeconds: 0.01 };
+  calls.length = 0;
+  await assert.rejects(get("https://api.example/x", "t", never), (error) => error instanceof ApiUnavailable && /did not answer/.test(error.message));
+  assert.equal(calls.length, retry.tries);
+});
+
+test("every try's worst case, 6 timeouts and their waits, ends within ci-budget's 15-minute job", () => {
+  let seconds = 0;
+  for (let tries = 1; tries <= retry.tries; tries += 1) seconds += retry.requestSeconds + (tries < retry.tries ? backoffSeconds(tries, null) : 0);
+  assert.ok(seconds < 10 * 60, `${seconds} s`);
+});
+
 test("a 4xx other than 429 throws at once, as an ordinary error", async () => {
   for (const status of [401, 403, 404, 422]) {
     const api = fake([answer(status, "no")]);
@@ -721,4 +782,28 @@ test("main's baseline reads the merge queue's passed runs, so a queue that cance
   // The pull request of 2026-11-26: work time 16.5 minutes, with the install path on its critical path.
   assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16.5 * 60 }), { fail: false, warning: "over" });
   assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, true);
+});
+
+test("main's baseline skips scoped merge_group runs (full: false) and keeps reading until five full-suite runs are found", async () => {
+  const fullRecord = (work) => ({ full: true, criticalPathSeconds: (work + 2) * 60, workPathSeconds: work * 60, jobs: [{ job: "plan", conclusion: "success" }] });
+  const scopedRecord = { full: false, criticalPathSeconds: 120, workPathSeconds: 60, jobs: [{ job: "plan", conclusion: "success" }] };
+  const runs = async () => [
+    ...Array.from({ length: 8 }, (_, index) => ({ id: index + 1, run_attempt: 1 })),
+    { id: 101, run_attempt: 1 },
+    { id: 102, run_attempt: 1 },
+    { id: 103, run_attempt: 1 },
+    { id: 104, run_attempt: 1 },
+    { id: 105, run_attempt: 1 },
+    { id: 106, run_attempt: 1 },
+  ];
+  const seen = [];
+  const recordOf = async (id) => {
+    seen.push(id);
+    return id < 100 ? scopedRecord : fullRecord(id - 90);
+  };
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf }, budget.baselineRuns));
+  assert.deepEqual(main.workValues.map((value) => value / 60), [11, 12, 13, 14, 15]);
+  assert.equal(main.workSeconds, 13 * 60);
+  assert.ok(!seen.includes(106), "stopped once five full-suite runs were found");
+  assert.match(mergeQueueRunsUrl("o/r"), /per_page=100/);
 });

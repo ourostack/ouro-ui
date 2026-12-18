@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { caretRect, filterItems, findMatch, matchAt } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt, sameAutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -220,6 +220,98 @@ describe("Autocomplete", () => {
     await expect.poll(labels).toEqual(["Party popper", "Taco"]);
     const glyph = options()[0]!.querySelector('[aria-hidden="true"]')!;
     expect(glyph.textContent).toBe("🎉");
+  });
+
+  it("reads the match again on focus, so words that changed while it was away do not reopen an old list", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(view.control, "hello");
+      view.control.setSelectionRange(5, 5);
+    });
+    await act(async () => view.control.focus());
+    await expect.poll(listbox).toBeNull();
+  });
+
+  it("opens and closes the list again after the first open, and mounts no list before the field is focused", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    expect(listbox()).toBeNull();
+    await type(view.control, "@jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
+    await userEvent.keyboard(" @av");
+    await expect.poll(labels).toEqual(["Avery Kim"]);
+  });
+
+  it("reads its portal container only once a trigger is typed, and not again while the list stays closed", async () => {
+    let reads = 0;
+    const container = {
+      get current() {
+        reads += 1;
+        return null;
+      },
+    };
+    const field = (label: string) => (
+      <OuroProvider portalContainer={container}>
+        <Autocomplete triggers={[peopleTrigger]}>
+          <TextArea label={label} />
+        </Autocomplete>
+      </OuroProvider>
+    );
+    const view = await render(field("Message"));
+    await view.rerender(field("Message again"));
+    await act(async () => view.control.focus());
+    await userEvent.keyboard("Plain words");
+    expect(reads).toBe(0);
+    await userEvent.keyboard(" @");
+    await expect.poll(labels).toHaveLength(4);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(listbox).toBeNull();
+    const warm = reads;
+    expect(warm).toBeGreaterThan(0);
+    await view.rerender(field("Message once more"));
+    await view.rerender(field("Message at last"));
+    expect(reads).toBe(warm);
+  });
+
+  it("keeps the list open on focus when the trigger follows other words", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo");
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+  });
+
+  it("keeps the list open on focus when words follow the query and the page moves the caret", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(view.control, "hi @jo tail");
+    await moveCaret(view.control, 6);
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    await act(async () => view.control.blur());
+    view.control.addEventListener("focus", () => view.control.setSelectionRange(11, 11), { once: true });
+    await act(async () => view.control.focus());
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
   });
 
   it("filters by what follows the trigger, and shows No matches when nothing does", async () => {
@@ -503,6 +595,56 @@ describe("Autocomplete", () => {
     );
     await type(control, "@qq");
     await expect.poll(() => options().map((option) => option.textContent)).toEqual(["No matches"]);
+  });
+
+  it("opens no emoji list for an emoticon: a query pattern asks for a letter first, and a null emptyLabel closes the list when nothing matches", async () => {
+    const letters: AutocompleteTrigger = { ...emojiTrigger, queryPattern: /^\p{L}/u };
+    const { control } = await render(
+      <Autocomplete triggers={[letters]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    for (const text of ["hello :))", "sad :(", "grin :D)", "wink :-)"]) {
+      await userEvent.clear(control);
+      await type(control, text);
+      await new Promise((done) => setTimeout(done, 100));
+      expect(listbox()).toBeNull();
+    }
+    await userEvent.clear(control);
+    await type(control, "go :zzqx");
+    await new Promise((done) => setTimeout(done, 100));
+    expect(listbox()).toBeNull();
+    await userEvent.clear(control);
+    await type(control, "go :ta");
+    await expect.poll(labels).toEqual(["Party popper", "Taco"]);
+    const box = control.closest<HTMLElement>('[data-ouro-composer-frame]')!.getBoundingClientRect();
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+  });
+
+  it("opens above a composer at the foot of the window, inside its width, with room for several rows", async () => {
+    const grins = ["Grinning face with smiling eyes", "Smiling face with sunglasses", "Smiling face with hearts", "Smiling face with halo", "Smiling cat with heart eyes", "Smiling face with tear"].map((label, index) => ({ value: `smile${index}`, label, glyph: "😀", insert: "😀", description: `:${label.toLowerCase().replaceAll(" ", "")}:` }));
+    const wide: AutocompleteTrigger = { char: ":", label: "Emoji", minQueryLength: 2, queryPattern: /^\p{L}/u, items: filter(grins) };
+    const { host, control } = await render(
+      <Autocomplete triggers={[wide]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    Object.assign(host.style, { position: "fixed", bottom: "0", left: "300px", width: "320px", padding: "0" });
+    await type(control, "look :smi");
+    await expect.poll(() => options().length).toBeGreaterThanOrEqual(5);
+    const box = control.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect();
+    await expect.poll(() => listbox()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.top);
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+    const seen = options().filter((option) => {
+      const row = option.getBoundingClientRect();
+      return row.top >= list.top && row.bottom <= list.bottom + 1;
+    });
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(options()[0]!.querySelector<HTMLElement>(".truncate")!.scrollWidth).toBeLessThanOrEqual(options()[0]!.querySelector<HTMLElement>(".truncate")!.clientWidth + 120);
   });
 
   it("follows the pointer and picks on click, keeping focus in the text", async () => {
@@ -949,6 +1091,8 @@ describe("Autocomplete text helpers", () => {
   it("finds the nearest trigger before the caret, with its query", () => {
     expect(findMatch("hi @av", 6, triggers)).toEqual({ trigger: 0, start: 3, query: "av" });
     expect(findMatch("@", 1, triggers)).toEqual({ trigger: 0, start: 0, query: "" });
+    // A query pattern tests the text once there is some, so the trigger alone still opens its list.
+    expect(findMatch("@", 1, [{ char: "@", queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "" });
     expect(findMatch("(@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("“@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("a :tad", 6, triggers)).toEqual({ trigger: 1, start: 2, query: "tad" });
@@ -962,6 +1106,8 @@ describe("Autocomplete text helpers", () => {
     expect(findMatch("@a\nb", 4, triggers)).toBeNull();
     expect(findMatch("@a b", 4, triggers)).toBeNull();
     expect(findMatch(":t", 2, triggers)).toBeNull();
+    expect(findMatch(":))", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toBeNull();
+    expect(findMatch(":sm", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "sm" });
     expect(findMatch("# x", 3, triggers)).toBeNull();
     expect(findMatch("plain", 5, triggers)).toBeNull();
     expect(findMatch("", 0, triggers)).toBeNull();
@@ -970,6 +1116,15 @@ describe("Autocomplete text helpers", () => {
     expect(findMatch("@a\nb", 2, triggers)).toEqual({ trigger: 0, start: 0, query: "a" });
     // A line break ends a query even where spaces do not.
     expect(findMatch("#a\nb", 4, triggers)).toBeNull();
+  });
+
+  it("tells text that holds any trigger's character, wherever it is, from plain text", () => {
+    const triggers = [{ char: "@" }, { char: "#" }];
+    expect(hasAutocompleteTrigger("plain words", triggers)).toBe(false);
+    expect(hasAutocompleteTrigger("", triggers)).toBe(false);
+    expect(hasAutocompleteTrigger("issue#4", triggers)).toBe(true);
+    expect(hasAutocompleteTrigger("me@there", triggers)).toBe(true);
+    expect(hasAutocompleteTrigger("me@there", [])).toBe(false);
   });
 
   it("finds where a query starts a label or a word of it, ignoring case, for the bold part", () => {
@@ -1100,6 +1255,178 @@ describe("Autocomplete development messages", () => {
   });
 });
 
+describe("Autocomplete plain typing", () => {
+  const channels: AutocompleteItem[] = [
+    { value: "general", label: "general" },
+    { value: "design", label: "design" },
+  ];
+  const channelTrigger: AutocompleteTrigger = { char: "#", label: "Channels", items: filter(channels) };
+
+  /** A portal container that counts its reads: the list reads it each time it renders, so a count of 0 means no list was mounted. */
+  function countedContainer() {
+    const count = { reads: 0 };
+    const container = {
+      get current() {
+        count.reads += 1;
+        return null;
+      },
+    };
+    return { container, count };
+  }
+
+  /** Renders a plain textarea, which reads no caret of its own, in Autocomplete, and focuses it. */
+  async function renderPlain(triggers: readonly AutocompleteTrigger[]) {
+    const { container, count } = countedContainer();
+    const view = await render(
+      <OuroProvider portalContainer={container}>
+        <Autocomplete triggers={triggers}>
+          <textarea aria-label="Message" />
+        </Autocomplete>
+      </OuroProvider>,
+    );
+    const control = view.control as HTMLTextAreaElement;
+    await act(async () => control.focus());
+    return { control, count };
+  }
+
+  /** Counts the reads of the control's caret that Autocomplete's own code makes, by the stack; React reads it too, on keys and commits. */
+  function countCaretReads(control: HTMLTextAreaElement) {
+    const count = { reads: 0 };
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "selectionStart")!;
+    Object.defineProperty(control, "selectionStart", {
+      configurable: true,
+      get: () => {
+        if (/\/autocomplete\.tsx\b/.test(new Error().stack ?? "")) count.reads += 1;
+        return own.get!.call(control);
+      },
+      set: (value: number) => own.set!.call(control, value),
+    });
+    return count;
+  }
+
+  it("reads no caret and mounts no list while the text holds no trigger character", async () => {
+    const { control, count } = await renderPlain([peopleTrigger, emojiTrigger]);
+    const caret = countCaretReads(control);
+    await userEvent.keyboard("Thanks for the notes, see you soon");
+    expect(control.value).toBe("Thanks for the notes, see you soon");
+    expect(caret.reads).toBe(0);
+    expect(count.reads).toBe(0);
+    expect(listbox()).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+    await userEvent.keyboard(" @");
+    await expect.poll(labels).toEqual(["Avery Kim", "Jordan Lee", "Priya Natarajan", "Sasha Ortiz"]);
+    expect(caret.reads).toBeGreaterThan(0);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("Avery Kim");
+  });
+
+  it("treats the characters of triggers it does not have as plain text, and mounts the list closed once its own trigger's character is typed", async () => {
+    const { control, count } = await renderPlain([channelTrigger]);
+    const caret = countCaretReads(control);
+    await userEvent.keyboard("mail me@ or :) later");
+    expect(caret.reads).toBe(0);
+    expect(count.reads).toBe(0);
+    // Inside a word the trigger opens nothing, but the list is mounted, closed, ready to open.
+    await userEvent.keyboard(" issue#4");
+    await expect.poll(() => count.reads).toBeGreaterThan(0);
+    expect(listbox()).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+    await userEvent.keyboard(" #de");
+    await expect.poll(labels).toEqual(["design"]);
+    await expect.element(page.getByRole("listbox", { name: "Channels" })).toBeVisible();
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("design");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => control.value).toBe("mail me@ or :) later issue#4 #design ");
+    await expect.poll(listbox).toBeNull();
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("starts even its first open from its starting style, so it animates in as every later open does", async () => {
+    const starts: Element[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if ((record.target as Element).getAttribute("data-ouro") === "autocomplete") starts.push(record.target as Element);
+    });
+    // The popup is drawn with its starting style and loses it a frame later, which records a change of the attribute.
+    observer.observe(document.body, { subtree: true, attributeFilter: ["data-starting-style"] });
+    onTestFinished(() => observer.disconnect());
+    const { control } = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <TextArea label="Message" />
+      </Autocomplete>,
+    );
+    await type(control, "@");
+    await expect.poll(() => listbox() !== null && !listbox()!.hasAttribute("data-starting-style")).toBe(true);
+    await expect.poll(() => starts.length).toBeGreaterThan(0);
+  });
+
+  it("opens when the caret moves into a trigger already in the text, as in a restored draft", async () => {
+    const view = await render(
+      <Autocomplete triggers={[peopleTrigger]}>
+        <textarea aria-label="Message" defaultValue="Draft for @jo" />
+      </Autocomplete>,
+    );
+    const control = view.control as HTMLTextAreaElement;
+    await act(async () => control.focus());
+    await moveCaret(control, 13);
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("Jordan Lee");
+  });
+
+  it("treats text an input method composes like typed text: plain words mount nothing, and a trigger opens the list", async () => {
+    const { control, count } = await renderPlain([peopleTrigger]);
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const compose = (text: string) => {
+      set.call(control, text);
+      control.setSelectionRange(text.length, text.length);
+      control.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, inputType: "insertCompositionText", data: text }));
+    };
+    await act(async () => {
+      control.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      compose("にほんご");
+    });
+    expect(count.reads).toBe(0);
+    expect(listbox()).toBeNull();
+    await act(async () => {
+      compose("にほんご @");
+      control.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "にほんご @" }));
+    });
+    await expect.poll(labels).toEqual(["Avery Kim", "Jordan Lee", "Priya Natarajan", "Sasha Ortiz"]);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+  });
+
+  it("asks an async source nothing while the text is plain, and shows its results once they arrive", async () => {
+    const asked: string[] = [];
+    const source = (results: AutocompleteItem[]): AutocompleteTrigger => ({
+      char: "@",
+      label: "People",
+      items: (query) => {
+        asked.push(query);
+        return results;
+      },
+    });
+    const field = (results: AutocompleteItem[]) => (
+      <Autocomplete triggers={[source(results)]}>
+        <TextArea label="Message" />
+      </Autocomplete>
+    );
+    const view = await render(field([]));
+    await type(view.control, "Plain words first");
+    expect(asked).toEqual([]);
+    await userEvent.keyboard(" @jo");
+    await expect.poll(() => asked.at(-1)).toBe("jo");
+    await expect.poll(() => options().map((option) => option.textContent)).toEqual(["No matches"]);
+    await view.rerender(field([people[1]!]));
+    await expect.poll(labels).toEqual(["Jordan Lee"]);
+    expect(view.control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(view.control)).toBe("Jordan Lee");
+  });
+});
+
 describe("Autocomplete server rendering", () => {
   it("renders the field with the list's ARIA on the server and hydrates with no warning", async () => {
     const error = vi.spyOn(console, "error");
@@ -1141,5 +1468,22 @@ describe("Autocomplete first frame", () => {
     await type(control, "@");
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("sameAutocompleteMatch", () => {
+  const match = { trigger: 0, start: 3, query: "av" };
+
+  it("counts two absent matches as unchanged, so plain typing sets no state", () => {
+    expect(sameAutocompleteMatch(null, null)).toBe(true);
+    expect(sameAutocompleteMatch(match, null)).toBe(false);
+    expect(sameAutocompleteMatch(null, match)).toBe(false);
+  });
+
+  it("tells matches apart by trigger, start and query", () => {
+    expect(sameAutocompleteMatch(match, { ...match })).toBe(true);
+    expect(sameAutocompleteMatch(match, { ...match, query: "avi" })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, start: 4 })).toBe(false);
+    expect(sameAutocompleteMatch(match, { ...match, trigger: 1 })).toBe(false);
   });
 });

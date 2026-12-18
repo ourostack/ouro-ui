@@ -27,6 +27,7 @@ import type { MessageActionBar, MessageBarData } from "@/registry/ouro/component
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { dateFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { RowLayerContext } from "@/registry/ouro/lib/ouro/row-hover";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -130,10 +131,13 @@ export interface MessageOwnProps {
    * How the message is laid out. `default` suits a conversation with an assistant. `chat`
    * suits people writing to each other: others' messages at the start under their name and
    * time, the user's own at the end with only the time, each bubble at most 85% of the row's
-   * width and 36rem, so a line stays readable in a wide window. `chat` also suits a channel without threads, which reads as a chat.
-   * `post` is a post in a threaded channel, unboxed: the author's name and time, an optional
+   * width and `--ouro-message-measure` (36rem unless the app sets it), so a line stays readable in a wide window. A bubble that holds a
+   * `CodeBlock` or a `Table` takes that whole width, so short text around the block never squeezes it. `chat` also suits a channel
+   * that reads as a chat, with threads or without: a message's `thread` shows its replies under it.
+   * `post` is a post in a channel laid out as posts, each one starting its own conversation, unboxed: the author's name and time, an optional
    * `subject`, the text, then the `footer` and the `thread` under it, with room around it and
-   * a hairline from the text's start to the end between it and a post just before it. `bubble`
+   * a hairline from the text's start to the end between it and a post just before it. A post's or a reply's text is as wide as its row
+   * unless the app sets `--ouro-post-measure` to a length, which caps the text while the hairline still spans the row. `bubble`
    * sets how a `chat` message's bubble looks, and draws a `reply` as one. `reply`
    * is a reply in a thread: the same line of name and time, with the text unboxed under it,
    * starting where a post's text starts. In `post` and `reply` the user's own messages sit at
@@ -142,8 +146,11 @@ export interface MessageOwnProps {
    *
    * @claim "`chat` suits people writing to each" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > fills the user's own bubble with the primary color and puts others' on the muted surface by default, each round with equal corners)
    * @claim "each bubble at most 85% of" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message rows > keeps a bubble to 85% of its row and 36rem, however wide the window)
+   * @claim "each bubble at most 85% of" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message rows > keeps a bubble to 85% of its row and the app's --ouro-message-measure once it sets one)
+   * @claim "takes that whole width" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message rows > widens a bubble that holds a code block or a table to the whole measure, and leaves a reply's text unboxed and its own width)
    * @claim "`post` is a post in a" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > is unboxed, with the name and time over the subject and text, and the footer and thread under them)
    * @claim "a hairline from the text's start" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > draws a hairline from the text's start to the end between two posts, and none above the first)
+   * @claim "caps the text while the hairline" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > caps a post's and a reply's text at --ouro-post-measure, while the hairline still spans the row)
    * @claim "`reply` is a reply in a" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > lays a reply out unboxed under its name and time, at the start for everyone)
    * @claim "starting where a post's text starts" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > starts a reply's text where a post's text starts)
    */
@@ -241,7 +248,11 @@ export interface MessageOwnProps {
    * @claim "keyboard focus shows the time in a tooltip" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > shows a continued message's time in its own tooltip on keyboard focus, which screen readers do not hear twice)
    */
   continued?: boolean | undefined;
-  /** A post's subject, in semibold above its text. `post` only. */
+  /**
+   * A post's subject, in semibold above its text, a size larger than the text with a mouse or on a touch screen, its lines balanced. `post` only.
+   * @claim "a size larger than the text" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > sets the subject a size above the text, its lines balanced, with room under it)
+   * @claim "a size larger than the text" registry/ouro/components/ouro/message/message.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.touch.test.tsx::sets a post's subject a size above its text on a touch screen too)
+   */
   subject?: ReactNode;
   /** The message: text, or rich content such as a list or a code block. */
   children?: ReactNode;
@@ -408,6 +419,11 @@ export interface MessageOwnProps {
   retryLabel?: string | undefined;
   /** The name of a `failed` message's delete button, for other languages. @default "Delete" */
   deleteLabel?: string | undefined;
+  /**
+   * Whether a chat bubble holds a code block or table, which takes the whole measure. Pass it when your data already knows, and the
+   * bubble skips the CSS `:has()` check for one; leave it out and the bubble looks for itself.
+   */
+  fillsMeasure?: boolean | undefined;
   /** Layout only: margins (`mt-4`). Appearance classes warn in development; the colors follow `role`. */
   className?: string | undefined;
   ref?: Ref<HTMLElement> | undefined;
@@ -488,9 +504,14 @@ const variants = ["default", "chat", "post", "reply"] as const;
 
 const placements = ["corner", "beside"] as const;
 
+const standaloneRunNext = {
+  user: "group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr)",
+  assistant: "group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr)",
+} as const;
+
 const bubbles = {
-  user: "rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:0.5rem] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr) bg-primary px-3.5 pt-2 pb-2 text-primary-foreground",
-  assistant: "rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:0.5rem] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr) bg-(--ouro-message-list-bubble,var(--muted)) px-3.5 py-2 text-foreground",
+  user: "rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:0.5rem] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) bg-primary px-3.5 pt-2 pb-2 text-primary-foreground",
+  assistant: "rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:0.5rem] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) bg-(--ouro-message-list-bubble,var(--muted)) px-3.5 py-2 text-foreground",
   system: "bg-transparent text-center text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]",
 } as const;
 
@@ -550,16 +571,28 @@ const mutedInk = {
   "--muted-foreground": "var(--ouro-bubble-quiet)",
 } as CSSProperties;
 
+// A framed block (code, a table, pictures or a card) that starts or ends a bubble, or code or a table that starts or ends a
+// Markdown reply in it, sits as far from the bubble's top or bottom edge as from its sides, where text keeps a shorter inset. A
+// status mark is the bubble's last element when it has one, so the bottom rule never meets it.
+const framedEdgeClass =
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child]:mt-1 [&>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:mt-1 " +
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child]:mb-1 [&>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:mb-1";
+
+// A bubble that holds code or a table takes the whole measure, so a short line of text never squeezes the block. The bubble,
+// the box around it and the message's body widen together.
+const wideBubbleClass = "has-[[data-ouro=code-block],[data-ouro=table]]:w-full";
+
+// --ouro-fi is the bubble's inset: its padding at the sides, and the border a filled bubble draws, so a framed block's corners
+// (rounded-ouro-inner) share the bubble's corner centres.
 const layouts = {
   filled: {
     // A transparent border, which forced colours draw, so a bubble that is only a fill keeps its edge there.
-    user: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:9px] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) group-has-[+[data-continued]]/message:rounded-ee-(--ouro-jr) border border-solid border-transparent px-3 pt-2 pb-2 has-[>[data-ouro=code-block]:first-child]:pt-3 ${filledInk}`,
-    assistant:
-      "rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:9px] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) group-has-[+[data-continued]]/message:rounded-es-(--ouro-jr) border border-solid border-transparent bg-(--ouro-bubble-other-fill) px-3 py-2 text-(--ouro-bubble-other-ink) has-[>[data-ouro=code-block]:first-child]:pt-3",
+    user: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-se-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-ee-(--ouro-jr) border border-solid border-transparent px-3 pt-2 pb-2 ${filledInk}`,
+    assistant: `rounded-ouro-2xl [--ouro-jr:var(--ouro-message-joined-radius,var(--radius-ouro-xl))] [--ouro-fr:var(--radius-ouro-2xl)] [--ouro-fi:calc(var(--spacing)*3+1px)] group-data-continued/message:rounded-ss-(--ouro-jr) [[data-ouro-message-list-run-next]_&]:rounded-es-(--ouro-jr) border border-solid border-transparent bg-(--ouro-bubble-other-fill) px-3 py-2 text-(--ouro-bubble-other-ink)`,
   },
   raised: {
-    user: "rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] px-3 pt-2 pb-2 text-foreground has-[>[data-ouro=code-block]:first-child]:pt-3",
-    assistant: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] px-3 py-2 has-[>[data-ouro=code-block]:first-child]:pt-3 ${raised}`,
+    user: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] bg-[color-mix(in_oklab,var(--primary)_12%,var(--card))] px-3 pt-2 pb-2 text-foreground`,
+    assistant: `rounded-ouro-lg [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:calc(var(--spacing)*3)] px-3 py-2 ${raised}`,
   },
 } as const;
 
@@ -694,6 +727,7 @@ export function Message(props: MessageProps): JSX.Element {
     sentLabel = "Sent",
     retryLabel = "Retry",
     deleteLabel = "Delete",
+    fillsMeasure,
     className,
     // Guard props (hint types), dropped here so they never reach the DOM.
     from,
@@ -936,8 +970,10 @@ export function Message(props: MessageProps): JSX.Element {
       beside={beside}
     />
   ) : null;
-  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message.
-  const room = layered || bar !== null;
+  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message. The
+  // message's own is kept from the first frame, before its code arrives, so the bar coming moves nothing. A layered message
+  // has a bar too, so a message with a bar has room.
+  const room = hasBar;
   // What the list's bar and menu show for this message, given again on every render, so they show what it shows now.
   // The element the list knows this message by, so the cleanup below takes out the one it set. A mounted message keeps
   // one element: both of its branches draw an article in the same place, so React keeps the node when it switches.
@@ -974,7 +1010,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]", richBlockGap, bubbles[role], layer === null && role !== "system" && standaloneRunNext[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1060,8 +1096,8 @@ export function Message(props: MessageProps): JSX.Element {
   // In chat the user's own name is not shown (the side says whose it is), only the time.
   const nameShown = !continued && !end;
   const header = (
-    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
-      <span id={nameId} data-ouro-message-author="" className={nameShown ? "truncate font-semibold text-foreground" : "sr-only"}>
+    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline", nameTag ? "flex-wrap gap-x-2 gap-y-0.5" : "gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
+      <span id={nameId} data-ouro-message-author="" className={nameShown ? "min-w-0 truncate font-semibold text-foreground" : "sr-only"}>
         {authorName(name, nameContent, nameLoading ? nameLoadingLabel : undefined)}
       </span>
       {nameTag && (
@@ -1081,6 +1117,7 @@ export function Message(props: MessageProps): JSX.Element {
   );
   // A chat's bubble; a post's and a reply's text sits on the page, unboxed.
   const surface = shape === "chat" ? layouts[bubble][mine ? "user" : "assistant"] : undefined;
+  const measureClass = fillsMeasure === undefined ? wideBubbleClass : fillsMeasure ? "w-full" : undefined;
   // A filled bubble's colors, as inline custom properties: the message sets them, and the bubble re-points the theme's.
   const filled = shape === "chat" && bubble === "filled";
   const ownColors = filled ? (mine ? bubbleColors : mutedColors) : undefined;
@@ -1097,24 +1134,24 @@ export function Message(props: MessageProps): JSX.Element {
   const contentBox = (
     <div
       data-ouro-message-content=""
-      data-ouro-part="bubble"
+      data-ouro-arrival-target={worded ? "" : undefined}
       hidden={!worded}
       style={surfaceColors}
       className={cn(
-        "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
+        "relative box-border max-w-full min-w-0 leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]",
+        // A post's or a reply's text, on the page, keeps to the app's reading measure; the row and its hairline stay full width.
+        shape !== "chat" && "max-w-[min(100%,var(--ouro-post-measure,100%))]",
         richBlockGap,
-        // MessageList marks a message that just arrived; its bubble grows from the corner at its tail, on the bounce tokens.
-        end
-          ? "[transform-origin:100%_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-sent_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:0_100%]"
-          : "[transform-origin:0_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-received_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:100%_100%]",
-        "[[data-ouro=message][data-starting-style]_&]:motion-reduce:[animation:ouro-message-fade_var(--ouro-duration-fast)_ease]",
         surface,
-        marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
+        shape === "chat" && measureClass,
+        shape === "chat" && fillsMeasure !== false && framedEdgeClass,
+        filled && layer === null && standaloneRunNext[mine ? "user" : "assistant"],
+        marked && "pb-6",
       )}
     >
       {contextLine}
       {titled && (
-        <p data-ouro-message-subject="" className="m-0 mb-0.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold">
+        <p data-ouro-message-subject="" className="m-0 mb-1.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold text-balance pointer-coarse:text-lg">
           {subject}
         </p>
       )}
@@ -1174,11 +1211,12 @@ export function Message(props: MessageProps): JSX.Element {
       <div
         ref={post ? slot : undefined}
         data-ouro-message-body=""
+        data-ouro-arrival-target={worded ? undefined : ""}
         className={cn(
           "relative flex min-w-0 gap-2",
           // A post's rows wrap in a row, so an unanswered post's Reply ends its name line and the rest take a line each.
           post ? "flex-row flex-wrap items-center gap-x-2 gap-y-1" : "flex-col",
-          shape === "chat" ? "max-w-[min(85%,36rem)]" : "flex-1",
+          shape === "chat" ? ["max-w-[min(85%,var(--ouro-message-measure,36rem))]", measureClass] : "flex-1",
           !post && (end ? "items-end" : "items-start"),
           post && postHairline,
         )}
@@ -1211,10 +1249,11 @@ export function Message(props: MessageProps): JSX.Element {
               "relative box-border flex max-w-full min-w-0 flex-col",
               end ? "items-end" : "items-start",
               post && postRow,
+              shape === "chat" && measureClass,
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              !post && room && beside !== undefined && "min-h-10 sm:min-h-9",
+              room && worded && beside !== undefined && "min-h-10 sm:min-h-9",
             )}
           >
             {contentBox}
@@ -1275,7 +1314,7 @@ function QuoteDay({ date }: { date: Date }): JSX.Element {
   const browser = useSyncExternalStore(subscribeNever, () => true, () => false);
   return (
     <time dateTime={date.toISOString()} suppressHydrationWarning>
-      {date.toLocaleDateString(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" })}
+      {dateFormatter(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" }).format(date)}
     </time>
   );
 }
@@ -1433,10 +1472,10 @@ function NotSentIcon(props: SVGProps<SVGSVGElement>): JSX.Element {
 }
 
 // Forced colours paint every background as the page, so the dots take the text's system colour there.
-const typingDot = "size-ouro-1_5 animate-[ouro-pulse_1.2s_ease-in-out_infinite] rounded-full bg-current forced-colors:bg-[CanvasText]";
+const typingDot = "size-ouro-1_5 animate-[ouro-pulse_1.2s_ease-in-out_infinite] motion-reduce:animate-none rounded-full bg-current forced-colors:bg-[CanvasText]";
 
 /**
- * Three dots that pulse in turn (opacity only, so reduced motion keeps them), with a spoken label.
+ * Three dots that pulse in turn (they stand still, all three drawn, under reduced motion), with a spoken label.
  *
  * @claim "Three dots that pulse in turn" registry/ouro/components/ouro/message/message.tsx verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /animate-\[ouro-pulse_1\.2s_ease-in-out_infinite\]/)
  * @claim "Three dots that pulse in turn" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^@keyframes\souro-pulse\s\{/)

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 
 const roots: Root[] = [];
 const nodes: Element[] = [];
@@ -122,6 +123,27 @@ describe("ReactionBar optimistic", () => {
     const status = bar.querySelector('[role="status"]')!;
     expect(status.textContent).toBe("You can't react here");
     expect(bar.hasAttribute("data-ouro-pending")).toBe(false);
+  });
+
+  it("announces distinct refused presses separately when an earlier answer arrives before the next press", async () => {
+    const { button } = await mount();
+    const reason = "The server refused that reaction";
+    await act(async () => button.click());
+    const earlier = settle;
+    const heard = watchAnnouncements();
+    try {
+      // The next action's watcher can start before its click: an earlier answer arrives
+      // while Playwright is bringing the next control into view.
+      await act(async () => earlier.reject(new Error(reason)));
+      expect(heard.count(reason)).toBe(1);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await act(async () => button.click());
+      await act(async () => settle.reject(new Error(reason)));
+      expect(heard.count(reason)).toBe(2);
+      expect(heard.changes[0]!.region).toBe(heard.changes[1]!.region);
+    } finally {
+      heard.stop();
+    }
   });
 
   it("says a refusal in the app's words when describeError gives them", async () => {

@@ -20,6 +20,7 @@ import { lowerBaseline } from "./baseline.mjs";
 import { regenerate } from "./generate.mjs";
 import { NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { CONFIG as CHECK_CONFIG, bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
+import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { gateLive, liveFor, runLiveCheck } from "./live.mjs";
 import { RULES_PATH, applyRules, isIgnored, reviewTeam } from "./rules.mjs";
 import { readTarball } from "./tar.mjs";
@@ -40,6 +41,9 @@ export async function latestReleases(gh) {
   return out;
 }
 
+/** What a pin is at, in words a person can read: a vendor lock's commit is the day it was built, never its hash. */
+export const pinAt = (pin) => (/^commit [0-9a-f]+$/i.test(pin.current) ? pin.label ?? "an earlier build" : pin.current);
+
 /** "Update to Ouro UI v1.3.187" or, for several, "Update to Ouro UI v1.3.187 and Ouro UI core v0.15.0". */
 export function title(behind, releases) {
   const names = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
@@ -47,7 +51,7 @@ export function title(behind, releases) {
 }
 
 export function body(behind, releases, notes, sections = []) {
-  const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | \`${pin.current}\` | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
+  const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
     // reads a bare version as a claim to cite, and would fail every update.
@@ -89,6 +93,17 @@ export function createSources(publicGh, { unzip = defaultUnzip, liveCheck = runL
     return zips.get(key);
   };
   return {
+    /** "the 4 Dec build": the day a vendor lock's commit was made, for a person to read; null when it can't be read. */
+    async buildName(follows, sha) {
+      try {
+        const commit = await publicGh.get(`repos/${REPOS[follows]}/commits/${encodeURIComponent(sha)}`);
+        const date = new Date(commit.commit?.committer?.date ?? commit.commit?.author?.date);
+        if (Number.isNaN(date.getTime())) return null;
+        return `the ${date.getUTCDate()} ${date.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} build`;
+      } catch {
+        return null;
+      }
+    },
     tarball(follows, tag) {
       const key = `${follows}@${tag}`;
       if (!tarballs.has(key)) tarballs.set(key, publicGh.get(`repos/${REPOS[follows]}/tarball/${encodeURIComponent(tag)}`, { raw: true }).then(readTarball));
@@ -156,6 +171,28 @@ export function createSources(publicGh, { unzip = defaultUnzip, liveCheck = runL
         }
       }
       return [];
+    },
+    /**
+     * The HX census a commit's newest run uploaded (the ouro-census-actual artifact census-merge writes), as
+     * { census, run: { id, url } }, read like ciReports; null when no run has one or neither token can read them.
+     */
+    async ciCensus(gh, repo, sha) {
+      for (const client of [gh, publicGh]) {
+        try {
+          const { workflow_runs: runs = [] } = await client.get(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`);
+          for (const run of [...runs].filter((item) => item.status === "completed").sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
+            const { artifacts = [] } = await client.get(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`);
+            const artifact = artifacts.find((item) => item.name === CENSUS_ARTIFACT && !item.expired);
+            if (!artifact) continue;
+            const zip = await client.get(artifact.archive_download_url, { raw: true });
+            return { census: JSON.parse(String(unzip(zip, CENSUS_FILE))), run: { id: run.id, url: run.html_url } };
+          }
+          return null;
+        } catch {
+          // this token may not read the repository's Actions: the next one tries
+        }
+      }
+      return null;
     },
     /**
      * Whether a commit still has a workflow run that has not finished (queued or in progress), read like ciReports;
@@ -434,7 +471,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   // resolves, takes the new release: moving the app alone left ouro-md#194 unable to resolve its packages.
   const swiftHolds = behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
   if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, latest: releases[pin.follows].tag, behind: behind.includes(pin) })) };
+  for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: behind.includes(pin) })) };
   const existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
@@ -577,7 +615,19 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
       seed ??= { ...one, path };
     }
   }
-  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pin.current} to ${releases[pin.follows].tag}`).join("; ")}.`;
+  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${releases[pin.follows].tag}`).join("; ")}.`;
+  // The census the update's own checks recorded, carried into the app's baseline when every change in it is to Ouro's
+  // own controls (census.mjs). Only a census of this very update counts: one built on an older main, or bringing
+  // another release, measured something else.
+  if (sources.ciCensus && !isIgnored(rules, CENSUS_BASELINE)) {
+    const baseCensus = await read(CENSUS_BASELINE);
+    const thisUpdate = Boolean(existing?.ours && existing.parent === head && existing.moves.includes(moves));
+    if (baseCensus !== null && thisUpdate) {
+      const carried = carryCensus({ base: baseCensus, actual: await sources.ciCensus(gh, repo, existing.sha), branch: await readAt(existing.sha, CENSUS_BASELINE) });
+      if (carried.file) files[CENSUS_BASELINE] = carried.file;
+      if (carried.note) notes.push(carried.note);
+    }
+  }
   const commit = await commitFiles(gh, repo, head, treeSha, files, `${name}\n\n${moves}`, existing);
   // Auto-merge left on from the last push lets a merge queue take the pull request in the same second as this push,
   // and GitHub then started no \`pull_request\` checks for it (ourostack/m365crawl#366, 07:45Z). It is turned off
@@ -729,7 +779,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, latest, behind }) => ({ file, follows, current, latest, behind })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null, ...(repo.live ? { live: repo.live } : {}) }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null, ...(repo.live ? { live: repo.live } : {}) }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }

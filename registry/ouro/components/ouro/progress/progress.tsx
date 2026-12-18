@@ -93,7 +93,7 @@ const indicatorClass =
   "absolute inset-y-0 start-0 h-full w-full! rounded-full " +
   "-translate-x-[calc(100%-var(--ouro-progress))] rtl:translate-x-[calc(100%-var(--ouro-progress))] " +
   "transition-[translate] duration-(--ouro-duration-slow) ease-(--ouro-ease-out) motion-reduce:transition-none " +
-  "data-indeterminate:w-1/3! data-indeterminate:translate-x-0 rtl:data-indeterminate:translate-x-0 data-indeterminate:animate-[ouro-progress_1.4s_ease-in-out_infinite] " +
+  "data-indeterminate:w-1/3! data-indeterminate:translate-x-0 rtl:data-indeterminate:translate-x-0 data-indeterminate:transition-none data-indeterminate:animate-[ouro-progress_1.4s_ease-in-out_infinite] " +
   "motion-reduce:data-indeterminate:w-full! motion-reduce:data-indeterminate:animate-[ouro-pulse_1.6s_ease-in-out_infinite]";
 
 /** An empty subscription: here `useSyncExternalStore` only tells the server and hydration apart from the browser. */

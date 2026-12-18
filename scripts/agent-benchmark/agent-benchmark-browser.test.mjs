@@ -2,6 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { launchBrowser } from "../chromium-launch.mjs";
 import { createStore } from "./fixture/store.mjs";
 import { TASKS, taskById } from "./tasks.mjs";
 import { browser as browserArm, bridge } from "./arms/interfaces.mjs";
@@ -10,7 +11,7 @@ import { appById } from "./apps.mjs";
 
 let browser;
 before(async () => {
-  browser = await chromium.launch({ headless: true });
+  browser = await launchBrowser(chromium, { headless: true });
 });
 after(async () => {
   await browser?.close();
@@ -143,7 +144,7 @@ test("the screen arms run tool calls one at a time, as Playwright MCP does, when
 test("a browser that goes away is relaunched, and a trial on it reports an infrastructure error, not the model's", async () => {
   const { createBrowsers } = await import("./run.mjs");
   const { InfrastructureError } = await import("./arms/interfaces.mjs");
-  const browsers = createBrowsers(() => chromium.launch({ headless: true }));
+  const browsers = createBrowsers(() => launchBrowser(chromium, { headless: true }));
   try {
     const first = await browsers.get();
     const opened = await bridge.open({ store: createStore(), browser: first });

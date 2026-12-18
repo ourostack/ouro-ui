@@ -7,6 +7,24 @@
     "source": "files/geist-latin-wght-normal.woff2",
     "weight": "100 900",
     "fallback": "ui-sans-serif, system-ui, sans-serif",
+    "fallbackFaces": [
+      {
+        "weight": "100 500",
+        "local": ["Arial", "Liberation Sans", "Roboto"],
+        "sizeAdjust": "102.9%",
+        "ascentOverride": "97.7%",
+        "descentOverride": "28.7%",
+        "lineGapOverride": "0%"
+      },
+      {
+        "weight": "600 900",
+        "local": ["Arial Bold", "Liberation Sans Bold", "Roboto Bold"],
+        "sizeAdjust": "100%",
+        "ascentOverride": "100.5%",
+        "descentOverride": "29.5%",
+        "lineGapOverride": "0%"
+      }
+    ],
     "role": "sans",
     "preload": true,
     "modifications": "none",

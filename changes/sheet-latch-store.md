@@ -1,0 +1,1 @@
+- Changed: the sheet loader keeps its loaded and failed states in one store value, and the waiting trigger is drawn from `aria-busy`, so an app's first load takes fewer bytes.

@@ -1,24 +1,25 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.2.0",
+  "coreTag": "v1.15.2",
   "note": "Copied from ouro-ui-core at coreTag, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "registry/ouro/lib/ouro/a2ui-core.ts": {
       "from": "src/a2ui.mts",
       "bundled": {
-        "src/composed.mts": "33d62bd7d35c7f7e63e16861bb7bf9cbab27c3892e7893168cb3dd6c063f1d51",
-        "src/mcp-app.mts": "4f40e5ae13cf34df14b0a0f1129b3338c6eeb7ffec56f2ee04312e15aac82c8a",
-        "src/a2ui.mts": "8bf4cb78081943dce3ff547616697a2758b19daefc09d2d05f479f80ea3dae41"
+        "src/composed.mts": "dcd2e39439919ba7c400f6de1f2d8ab56b100c1b4f42dc55545ac67c6a7918d1",
+        "src/mcp-app.mts": "2f8a0ceff830c2edae46eb7d8a7a7f1f61898f1ed9cf283033a8859baaa8a10c",
+        "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
+        "src/fluid.mts": "5d817ee252cb6bdee07f4f767cf0b17b997412bc26d9242100fc3925c404646c"
       },
-      "sha256": "817fafdcaa41cad8cb22b9889dc35f5cb8b43d5bf6f57fb9fb8475ecb8804e1e"
+      "sha256": "fd11330d6f6f412988d79176349184a674a8e15a2d296cc4ae5fc7179aa19aab"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
-      "sha256": "576ad722f8f19fe2cd2f6f548a5bca726604f20dd514a99c7accffddc14e8f82"
+      "sha256": "24467ef8ef66e31772f27ddd73cffe19abb5116ee3b693c1780816a59c2044f2"
     },
     "test/fixtures/a2ui/recipe.catalog.json": {
       "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-      "sha256": "fde5df7ba2fcacc7153cb3a43c050262c094145e7eaaaec4cd213ba3b2fee9fd"
+      "sha256": "dcf94ba040370debffafca1c91f0a8ddb9f41d84d5af9730f9aaee91194342c7"
     },
     "test/fixtures/a2ui/cases/action-buttons.json": {
       "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",
@@ -40,6 +41,10 @@
       "from": "standard/hx/a2ui/conformance/cases/invalid-agent-presses.json",
       "sha256": "f50ca5d84fdbb60a383c1eed4f7fff9787e3bf8d40d080de1c2466fb483785fe"
     },
+    "test/fixtures/a2ui/cases/invalid-bound-names.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-bound-names.json",
+      "sha256": "f9628e5b428bbd2db27639ab6063642abd5ea4ba3878a2c097b09480a293a1c9"
+    },
     "test/fixtures/a2ui/cases/invalid-field-value.json": {
       "from": "standard/hx/a2ui/conformance/cases/invalid-field-value.json",
       "sha256": "e4ce157ac55b1a7ed8f280a5017e60508e6c95f86e742f541c24de820d28bb3f"
@@ -48,6 +53,10 @@
       "from": "standard/hx/a2ui/conformance/cases/invalid-free-button.json",
       "sha256": "05ef795b436b35e685391a81cad01ce3de681e8bedf9b392907200657f473edb"
     },
+    "test/fixtures/a2ui/cases/invalid-names.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-names.json",
+      "sha256": "55ba68be3c50f893913a923f25a56d5fdf2e5375890e199c1df8226a197672e4"
+    },
     "test/fixtures/a2ui/cases/invalid-person-only-input.json": {
       "from": "standard/hx/a2ui/conformance/cases/invalid-person-only-input.json",
       "sha256": "238e3ce6cf63f5dead54f5cb622feecad460e52e29fcf85f87f44f46f7e5af47"
@@ -55,6 +64,30 @@
     "test/fixtures/a2ui/cases/invalid-styling.json": {
       "from": "standard/hx/a2ui/conformance/cases/invalid-styling.json",
       "sha256": "0b5fa0760634e7994794a8c5073b6e2962b3552d430bd8c9dac8a9c2ea1fe593"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-big.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-big.json",
+      "sha256": "8061b5989525f582374771ab7d49986875e7d8f177e6f92e26a9aec8c2436356"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-deep-shared.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-deep-shared.json",
+      "sha256": "5a3a15722a04d8a57e7e5f031091a1785192e2de91c49494b07f55a3b3e7ffc2"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-deep.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-deep.json",
+      "sha256": "d4cc3b3ced6164ed64eec3be1fc8ce009e5908a8e66c5279b33f188466fea998"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-nested-pointer.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-nested-pointer.json",
+      "sha256": "cd276991bce19b2daea72126294e024076599107dfeb8ac53f8e66f243281d1e"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-nested.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-nested.json",
+      "sha256": "c89fa1678f7b1affe673186c3fa237d7afe2ab520df9bf2b3e1a62362df620a1"
+    },
+    "test/fixtures/a2ui/cases/invalid-too-wide.json": {
+      "from": "standard/hx/a2ui/conformance/cases/invalid-too-wide.json",
+      "sha256": "97135bb660145a7ee6c6b70faedc8fb61bf4dae47534104af8c31cde4a97c0de"
     },
     "test/fixtures/a2ui/cases/invalid-tree.json": {
       "from": "standard/hx/a2ui/conformance/cases/invalid-tree.json",
@@ -84,6 +117,18 @@
       "from": "standard/hx/composed/updates/invalid-update-shared-id.json",
       "sha256": "e60775dddbd22ed0b0f18d8f673e0191d716ff2385a025469d6d61b5fa646bf6"
     },
+    "test/fixtures/a2ui/updates/invalid-update-too-nested-pointer.json": {
+      "from": "standard/hx/composed/updates/invalid-update-too-nested-pointer.json",
+      "sha256": "6a8379a98ca70b3dd0d005c7b618008b8ec608770bddcf451844f0052ef62fcd"
+    },
+    "test/fixtures/a2ui/updates/invalid-update-too-nested.json": {
+      "from": "standard/hx/composed/updates/invalid-update-too-nested.json",
+      "sha256": "68c81383fe97c08b72a177accced549ae4b8ad8a9bd4cbf63c382a6051afa3f1"
+    },
+    "test/fixtures/a2ui/updates/invalid-update-unnamed-field.json": {
+      "from": "standard/hx/composed/updates/invalid-update-unnamed-field.json",
+      "sha256": "0d075bf2a941218bfdda83ef3da6cb7dbf20eb336f229699d43ea6ecfcf2a0b1"
+    },
     "test/fixtures/a2ui/updates/invalid-update-unsafe-pointer.json": {
       "from": "standard/hx/composed/updates/invalid-update-unsafe-pointer.json",
       "sha256": "b5d52a79ce9b5112e86fbbd994c37284bbb55c0d8feb7d3184f1ac63a271b116"
@@ -91,6 +136,26 @@
     "test/fixtures/a2ui/updates/replace-and-set.json": {
       "from": "standard/hx/composed/updates/replace-and-set.json",
       "sha256": "0c758e712c39cb61c53f9b91195ce0a718ed06a074194025274c9b1a262208fd"
+    },
+    "test/fixtures/a2ui/fluid/cook-live-rearrange.json": {
+      "from": "standard/hx/fluid/cases/cook-live-rearrange.json",
+      "sha256": "3354e3c073791ba51e865401674bef2dfe8c88ca4025e8c3e64ff281de5a34ac"
+    },
+    "test/fixtures/a2ui/fluid/cook-peek-resume.json": {
+      "from": "standard/hx/fluid/cases/cook-peek-resume.json",
+      "sha256": "7b288754848b49a0d38bc7fb517c6c981db93005493b56bfced86c6b6f2f9d8b"
+    },
+    "test/fixtures/a2ui/fluid/cook-platform-back.json": {
+      "from": "standard/hx/fluid/cases/cook-platform-back.json",
+      "sha256": "6eec280fc76affb17cfffd9110d9c935e25dd55655084044041f832bc07b90ad"
+    },
+    "test/fixtures/a2ui/fluid/invalid-permissions.json": {
+      "from": "standard/hx/fluid/cases/invalid-permissions.json",
+      "sha256": "529fdc36a8283e32f104dba8a7617b6d2ef5dceb79463eabb95fe5cb02f07b64"
+    },
+    "test/fixtures/a2ui/fluid/invalid-unsupported.json": {
+      "from": "standard/hx/fluid/cases/invalid-unsupported.json",
+      "sha256": "e918dbec8c3d7acb7c5b72f940ccea5b3ec9c41b234904ff41ef1af82fdffbe9"
     }
   }
 }

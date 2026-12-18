@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { recordMatched } from "./waivers";
 import { instability, settleMotion, wantsRetake } from "./stable-take";
 import { describe, LOOK_SELECTOR, Looks, loaded, motionTick, picture, quiet, routeGuard, routes, settled, stagePaced } from "./looks";
+import { holdPress } from "./press";
 
 // Every control, as each page shows it, is put through hover, keyboard focus and press, in both engines and
 // both themes. Controls are deduped by component, part, variant, size and checked or disabled state, and a
@@ -143,17 +144,31 @@ export function statesSweep(mode: "light" | "dark", chunk: number) {
             const tagged = { ...look, key: `${look.key}|${state}` };
             const label = await control.evaluate((el) => (el.getAttribute("aria-label") || el.closest("label, [data-ouro]")?.textContent || "").trim().slice(0, 40));
             const shot = tagged.pictured && looks.wants(tagged) ? await timed("picture", () => picture(page, i)) : null;
+            // What the control's parts measure at each take, kept for a finding to show which part moved or still runs.
+            const measure = () =>
+              control.evaluate((el) => {
+                const r = (n: Element) => {
+                  const b = n.getBoundingClientRect();
+                  return `${n.tagName.toLowerCase()}${n.getAttributeNames().filter((a) => a.startsWith("data-ouro")).map((a) => `[${a}]`).join("")} ${b.x},${b.y},${b.width},${b.height}`;
+                };
+                const parts = [el, ...el.querySelectorAll("*")].slice(0, 60).map(r);
+                const running = el.getAnimations({ subtree: true }).map((a) => `${a.constructor.name} ${a.playState} ${(a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName ?? ""}`);
+                return [`scroll ${window.scrollX},${window.scrollY} dpr ${window.devicePixelRatio}`, ...parts, ...running].join("\n");
+              });
             if (shot && wantsRetake(process.env["OURO_SWEEP_RETAKE"], tagged.key)) {
+              const measured = await measure();
               // The first take is only read once nothing is animating; the second take, read right after, needs the
               // same guard, or a transition that starts between the two takes reads as the state itself being
               // unstable (#2989).
               await settle();
               const again = await timed("picture", () => picture(page, i));
+              const measuredAgain = await measure();
               const unstable = instability(shot, again, { signature: tagged.key, page: path, state });
               // A control that left the state between the takes shows another state in the second take, not an unsteady
               // picture of this one: a control the picture scrolls out from under the mouse loses its hover (#3021).
               if (unstable && (await marks()) === before && (await control.evaluate((el, p) => el.matches(p), pseudo))) {
                 unsteady.push(unstable);
+                await test.info().attach(`unsteady ${unsteady.length} geometry.txt`, { body: `take 1\n${measured}\n\ntake 2\n${measuredAgain}\n`, contentType: "text/plain" });
                 // Both takes go in the report, so a finding shows what moved.
                 for (const [n, take] of [shot, again!].entries())
                   await test.info().attach(`unsteady ${unsteady.length} take ${n + 1}.png`, {
@@ -169,10 +184,9 @@ export function statesSweep(mode: "light" | "dark", chunk: number) {
           await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await record("hover", ":hover");
-          await page.mouse.down();
+          const release = await holdPress(page);
           await record("active", ":active");
-          await page.mouse.move(0, 0);
-          await page.mouse.up();
+          await release();
           await page.keyboard.press("Shift");
           await control.focus();
           await record("focus", ":focus-visible");

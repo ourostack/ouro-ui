@@ -17,6 +17,7 @@ import {
   FieldRoot,
 } from "@/registry/ouro/components/ouro/field/field-parts";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { FieldOwnerContext, useField, type FieldOwner } from "@/registry/ouro/lib/ouro/use-field";
 
 const roots: Root[] = [];
@@ -488,7 +489,8 @@ describe("Field looks", () => {
         <FieldControl />
       </Field>,
     );
-    input.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(input);
     const style = getComputedStyle(input);
     expect(style.outlineStyle).toBe("solid");
   });
@@ -1004,5 +1006,33 @@ describe("Field under a press", () => {
     expect(removedFromForm).toHaveBeenCalledWith("pointerdown", expect.any(Function));
     expect(removed).toHaveBeenCalledWith("pointerup", expect.any(Function), true);
     await commands.pointerPress({ action: "up" });
+  });
+
+  it("sets font-metric centering padding on single-line inputs via FieldControl", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const { host } = await render(
+      <div style={{ font: '400 14px "OuroFieldCenterTest"' }}>
+        <Field label="Name">
+          <FieldControl />
+        </Field>
+        <FieldRoot>
+          <FieldLabel>Email</FieldLabel>
+          <FieldControl />
+        </FieldRoot>
+        <Field label="Search">
+          <FieldControl className="py-0" />
+        </Field>
+      </div>,
+    );
+    const [plain, part, custom] = [...host.querySelectorAll("input")];
+    for (const input of [plain!, part!]) {
+      expect(getComputedStyle(input).paddingBlockStart).toBe("0px");
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
+    }
+    expect(getComputedStyle(custom!).paddingBlockEnd).toBe("0px");
   });
 });

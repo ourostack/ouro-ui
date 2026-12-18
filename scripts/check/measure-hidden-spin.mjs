@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { launchBrowser } from "../chromium-launch.mjs";
 
 const wait = (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 const spinner = '<svg class="spinner" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="36 15"/></svg>';
@@ -54,7 +55,7 @@ const results = {};
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
   const rows = {};
   for (const [id, markup] of Object.entries(cases)) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       results[name] ??= { version: browser.version(), requestedWindowMs: 320, rows };
       const page = await browser.newPage();

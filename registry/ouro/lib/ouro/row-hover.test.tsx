@@ -123,6 +123,34 @@ describe("useRowHover", () => {
     expect(await listened(1000)).toBe(await listened(1));
   });
 
+  it("holds the element the pointer moved onto weakly, so a row removed while hovered can be collected", async () => {
+    await render(<List count={2} />);
+    const made: Element[] = [];
+    const Real = globalThis.WeakRef;
+    vi.stubGlobal(
+      "WeakRef",
+      class<T extends WeakKey> extends Real<T> {
+        constructor(target: T) {
+          super(target);
+          if (target instanceof Element) made.push(target);
+        }
+      },
+    );
+    try {
+      const target = row("r1").querySelector("[data-text]")!;
+      await act(async () => void pointer(target, "pointermove", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(target, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toContain(target);
+      made.length = 0;
+      await act(async () => void pointer(document as unknown as Element, "pointerdown", "mouse", { x: 5, y: 5 }));
+      expect(made).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("follows the pointer from row to row, on one row at a time, and hides when it leaves a row or the list", async () => {
     await render(<List count={4} />);
     await userEvent.hover(row("r1").querySelector("[data-text]")!);
@@ -182,6 +210,8 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
     // A key press makes the next focus a keyboard one.
     await userEvent.keyboard("{Shift}");
+    expect(layers()).toHaveLength(0);
+    await act(async () => row("r1").blur());
     await act(async () => row("r1").focus());
     expect(layerIn("r1")).not.toBeNull();
     expect(probe.hover.via).toBe("focus");
@@ -392,6 +422,76 @@ describe("useRowHover", () => {
     getSelection()!.removeAllRanges();
   });
 
+  it("a right-click opens the row menu even where the browser selects the word under the pointer first: only a selection held at the press keeps the browser's menu", async () => {
+    const menu = vi.fn(() => true);
+    await render(<List count={2} menu={menu} />);
+    const text = row("r0").querySelector("[data-text]")!;
+    const press = (init: MouseEventInit) => text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, ...init }));
+    const right = () => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 });
+      text.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // Selected by the press itself, after it went down.
+    press({ button: 2 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    // Already selected when it went down, by a secondary button or a control-click.
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    press({ button: 0, ctrlKey: true });
+    expect(right()).toBe(false);
+    // A selection in another row, or a plain left press, does not hold this row's menu.
+    getSelection()!.selectAllChildren(row("r1").querySelector("[data-text]")!);
+    press({ button: 2 });
+    expect(right()).toBe(true);
+    getSelection()!.selectAllChildren(text);
+    press({ button: 0 });
+    expect(right()).toBe(false);
+    press({ button: 1 });
+    expect(right()).toBe(false);
+    // Text selected inside a row: the range's container is a text node, whose element is the row's text.
+    const range = document.createRange();
+    range.setStart(text.firstChild!, 0);
+    range.setEnd(text.firstChild!, 2);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    // A plain press that held nothing does not stand for a later menu from elsewhere, and a child stopping the press does not hide it.
+    getSelection()!.removeAllRanges();
+    press({ button: 0 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(false);
+    getSelection()!.removeAllRanges();
+    text.addEventListener("mousedown", (event) => event.stopPropagation());
+    getSelection()!.selectAllChildren(text);
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    // Nothing held at a press a child stops: a selection made afterwards does not keep the browser's menu.
+    getSelection()!.removeAllRanges();
+    press({ button: 2 });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    getSelection()!.selectAllChildren(text);
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    // A control-click holding nothing opens the row menu; a control-click of another button is not a menu press.
+    getSelection()!.removeAllRanges();
+    press({ button: 0, ctrlKey: true });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(true);
+    getSelection()!.removeAllRanges();
+    press({ button: 1, ctrlKey: true });
+    getSelection()!.selectAllChildren(text);
+    expect(right()).toBe(false);
+    // The press is spent by the event it belongs to.
+    press({ button: 2 });
+    expect(right()).toBe(false);
+    getSelection()!.removeAllRanges();
+    expect(right()).toBe(true);
+  });
+
   it("a key that finds the row already shown leaves how it got there alone: a pointer's hover is not retagged as a keyboard focus", async () => {
     await render(<List count={2} />);
     await userEvent.hover(row("r0").querySelector("[data-text]")!);
@@ -465,6 +565,41 @@ describe("useRowHover", () => {
     expect(layers()).toHaveLength(0);
     await key(row("r0").querySelector("input")!, { key: "ArrowRight" });
     expect(layers()).toHaveLength(0);
+  });
+
+  it("a modifier key or a shortcut on a focused row shows nothing, and a plain key still does", async () => {
+    await render(<List count={2} />);
+    await act(async () => row("r0").focus());
+    for (const init of [{ key: "Meta" }, { key: "Control" }, { key: "Alt" }, { key: "Shift" }, { key: "e", metaKey: true }, { key: "e", ctrlKey: true }, { key: "e", altKey: true }]) {
+      await key(row("r0"), init);
+      expect(layers()).toHaveLength(0);
+    }
+    const taken = new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true });
+    row("r0").addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+    await act(async () => void row("r0").dispatchEvent(taken));
+    expect(layers()).toHaveLength(0);
+    await key(row("r0"), { key: "ArrowRight" });
+    expect(layerIn("r0")).not.toBeNull();
+    // A layer shown by a key is owned by focus, so leaving the list hides it.
+    await act(async () => row("r0").blur());
+    expect(layers()).toHaveLength(0);
+  });
+
+  it("hides on focus leaving the list in a later update, not inside the focus event", async () => {
+    await render(<List count={2} />);
+    await userEvent.keyboard("{Shift}");
+    await act(async () => row("r0").focus());
+    expect(layerIn("r0")).not.toBeNull();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    let during = -1;
+    await act(async () => {
+      list().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
+      during = layers().length;
+    });
+    expect(during).toBe(1);
+    expect(layers()).toHaveLength(0);
+    outside.remove();
   });
 
   it("an Escape landing directly on a row that is not yet shown does not summon it", async () => {
@@ -1173,7 +1308,10 @@ describe("useRowHover", () => {
     expect(probe.hover.via).toBe("pointer");
   });
 
-  it("shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", async () => {
+  it.each([
+    ["shows nothing on a row drawn under a pointer that has not moved since, until it moves: the page moved, not the person", false],
+    ["shows nothing on a row drawn under a pointer whose last press landed on the document, until it moves", true],
+  ])("%s", async (_name, pressedOnDocument) => {
     const layer = createRowLayer<string>();
     // A row the pointer went to, then another drawn in its place under the pointer, which stays still (a thread opened by a
     // press, drawn where the pointer pressed), then the layer's code arriving.
@@ -1206,6 +1344,7 @@ describe("useRowHover", () => {
     }
     const swapped = await render(<Swapped id="r0" ready={false} />);
     await userEvent.hover(row("r0"));
+    if (pressedOnDocument) await act(async () => void document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
     await swapped.rerender(<Swapped id="r1" ready={false} />);
     // The browser hit-tests the still pointer again: the new row is under it, and :hover says so.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1570,5 +1709,202 @@ describe("useRowHover", () => {
     }
     await render(<Harness />);
     expect(probe.hover.row).toBeNull();
+  });
+
+  it("skips elementFromPoint on mount when the pointer is outside the list or keyboard focus already owns a row", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Sidebar";
+    outside.style.cssText = "position:fixed;top:0;left:0;width:80px;height:40px";
+    document.body.append(outside);
+    try {
+      await userEvent.hover(outside);
+      const hitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await render(
+          <div style={{ marginLeft: 120 }}>
+            <List count={2} />
+          </div>,
+        );
+        expect(hitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        hitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // Keyboard focus on a row as the layer arrives skips elementFromPoint even while the pointer rests over the list.
+      const layer = createRowLayer<string>();
+      function FocusedWithPointer({ ready }: { ready: boolean }) {
+        const listRef = useRef<HTMLDivElement>(null);
+        const rowRef = useRef<HTMLDivElement>(null);
+        useLayoutEffect(() => {
+          layer.set(rowRef.current!, "r0");
+        }, []);
+        return (
+          <div ref={listRef} style={{ marginTop: 60 }}>
+            <div ref={rowRef} id="r0" tabIndex={-1} style={{ height: 40 }}>
+              Row
+            </div>
+            {ready ? <Layer list={listRef} /> : null}
+          </div>
+        );
+      }
+      function Layer({ list: listRef }: { list: RefObject<HTMLDivElement | null> }) {
+        const hover = useRowHover(listRef, layer);
+        useLayoutEffect(() => {
+          probe.hover = hover;
+        });
+        return null;
+      }
+      const view = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      await userEvent.keyboard("{Shift}");
+      await act(async () => row("r0").focus());
+      const keyboardHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await view.rerender(<FocusedWithPointer ready />);
+        expect(keyboardHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBe(row("r0"));
+        expect(probe.hover.via).toBe("focus");
+      } finally {
+        keyboardHitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // When root is physically hovered but pointerAt is off-screen, elementFromPoint returns null cleanly without throwing.
+      const offscreen = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: -1000, clientY: -1000 }));
+      await offscreen.rerender(<FocusedWithPointer ready />);
+      expect(probe.hover.row).toBeNull();
+      await act(async () => roots.pop()!.unmount());
+
+      // When root matches :hover but pointerAt was cleared to null (e.g. after touch), mount skips elementFromPoint instead of dereferencing null.
+      const touchCleared = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 1, clientY: 1 }));
+      const touchHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await touchCleared.rerender(<FocusedWithPointer ready />);
+        expect(touchHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        touchHitTest.mockRestore();
+      }
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("keeps and restores the layer while the pointer rests on a portaled tooltip owned by a row, and hides it once the pointer leaves the tooltip", async () => {
+    const tooltip = document.createElement("div");
+    tooltip.setAttribute("data-ouro", "tooltip");
+    const tipText = document.createElement("span");
+    tipText.textContent = "Reply";
+    tooltip.append(tipText);
+    const outside = document.createElement("div");
+    outside.textContent = "Outside";
+    document.body.append(tooltip, outside);
+    try {
+      await render(<List count={2} />);
+      const trigger = row("r0").querySelector("button")!;
+      trigger.setAttribute("data-base-ui-tooltip-trigger", "");
+      trigger.setAttribute("data-popup-open", "");
+      await userEvent.hover(row("r0").querySelector("[data-text]")!);
+      expect(layerIn("r0")).not.toBeNull();
+      // Moving straight from the list onto the portaled tooltip keeps the layer open.
+      await act(async () => void list().dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse", relatedTarget: tipText })));
+      expect(layerIn("r0")).not.toBeNull();
+      // Leaving the tooltip for something outside the list hides the layer, even while the trigger still carries data-popup-open.
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 1, y: 1 });
+        pointer(outside, "pointerover", "mouse", { x: 2, y: 2 });
+      });
+      expect(layers()).toHaveLength(0);
+      // Returning from outside onto the portaled tooltip restores the row's layer.
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 10, y: 10 });
+        pointer(tipText, "pointerover", "mouse", { x: 12, y: 12 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("pointer");
+      // A touch pointerover or resting pointerover over the tooltip, or a held layer, never shows it.
+      await act(async () => probe.hover.hide());
+      await act(async () => void pointer(tipText, "pointerover", "touch", { x: 14, y: 14 }));
+      expect(layers()).toHaveLength(0);
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 20, y: 20 });
+        pointer(tipText, "pointerover", "mouse", { x: 20, y: 20 });
+      });
+      expect(layers()).toHaveLength(0);
+      await act(async () => probe.hover.hold(true));
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 22, y: 22 });
+        pointer(tipText, "pointerover", "mouse", { x: 24, y: 24 });
+      });
+      expect(layers()).toHaveLength(0);
+      await act(async () => probe.hover.hold(false));
+      // A pointer moving outside the list never hides a keyboard-shown layer.
+      await userEvent.keyboard("{Shift}");
+      await act(async () => row("r0").focus());
+      expect(probe.hover.via).toBe("focus");
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 30, y: 30 });
+        pointer(outside, "pointerover", "mouse", { x: 32, y: 32 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("focus");
+      // Leaving the list for a tooltip owned by no trigger inside it still hides the layer.
+      trigger.removeAttribute("data-popup-open");
+      await userEvent.hover(row("r1").querySelector("[data-text]")!);
+      expect(probe.hover.via).toBe("pointer");
+      await act(async () => void list().dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse", relatedTarget: tipText })));
+      expect(layers()).toHaveLength(0);
+    } finally {
+      tooltip.remove();
+      outside.remove();
+    }
+  });
+
+  it("takes the document pointerover listener out with the layer whose effect added it: hovering outside after a layer swap never hides from the old one", async () => {
+    const oldLayer = createRowLayer<string>();
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    function Harness({ layer }: { layer: RowLayer<string> }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const rowRef = useRef<HTMLDivElement>(null);
+      const hover = useRowHover(ref, layer);
+      useLayoutEffect(() => {
+        probe.hover = hover;
+      });
+      useLayoutEffect(() => {
+        oldLayer.set(rowRef.current!, "r0");
+      }, []);
+      return (
+        <div ref={ref} data-testid="list" style={{ height: 200 }}>
+          <div ref={rowRef} id="r0" style={{ height: 40 }}>
+            <span data-text="">Row</span>
+          </div>
+          {hover.row && createPortal(<span role="toolbar" aria-label="Layer on r0" />, hover.row)}
+        </div>
+      );
+    }
+    try {
+      const { rerender } = await render(<Harness layer={oldLayer} />);
+      await act(async () => {
+        pointer(row("r0"), "pointermove", "mouse", { x: -500, y: -500 });
+        pointer(row("r0"), "pointerover", "mouse", { x: 10, y: 10 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      await rerender(<Harness layer={createRowLayer<string>()} />);
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 40, y: 40 });
+        pointer(outside, "pointerover", "mouse", { x: 42, y: 42 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("pointer");
+    } finally {
+      outside.remove();
+    }
   });
 });

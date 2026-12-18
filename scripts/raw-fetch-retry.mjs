@@ -5,7 +5,7 @@
 import { setTimeout as sleepFor } from "node:timers/promises";
 import { URL } from "node:url";
 
-const { Response } = globalThis;
+const { AbortSignal, Response } = globalThis;
 
 export const RAW_HOST = "raw.githubusercontent.com";
 const API_HOST = "api.github.com";
@@ -14,7 +14,17 @@ const BRANCH_LOOKUP = /^\/repos\/[^/]+\/[^/]+\/commits\/heads\//;
 /** Waits before the 2nd, 3rd and 4th tries. */
 export const RETRY_DELAYS_MS = [500, 1500, 4000];
 
+/** Per-attempt timeout so a blackholed raw.githubusercontent.com or GitHub API socket fails fast instead of hanging a CI job (#5152). */
+export const FETCH_TIMEOUT_MS = 30_000;
+
 const retriableStatus = (status) => status === 429 || status >= 500;
+
+function attemptInit(init, timeoutMs) {
+  if (!(timeoutMs > 0)) return init;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return { ...init, signal };
+}
 
 function reasonOf(error) {
   return String(error.cause?.code ?? error.cause?.message ?? error.message ?? error);
@@ -34,28 +44,45 @@ function urlOf(input) {
  * GitHub's API and reads the branch lookup (commits/heads/<ref>) first, reading the tag only after a 404. GitHub
  * answers 422, not 404, for a tag looked up as a branch, so that lookup failed for every tag whatever GitHub's
  * state. A 422 on a branch lookup is therefore answered by the tag lookup. A ref that is neither still gets 422.
+ * The tag lookup is tried again, with a logged warning each time, after a network error, a 429, a 5xx or a 422,
+ * because GitHub answered that lookup with 422 for a tag that exists (ourostack/ouro-ui run 47829979066).
  * Every other request and answer passes through.
  */
-export function withTagFallback(fetchImpl) {
+export function withTagFallback(fetchImpl, { delays = RETRY_DELAYS_MS, timeoutMs = FETCH_TIMEOUT_MS, log = () => {}, sleep = sleepFor } = {}) {
   return async function tagFallbackFetch(input, init) {
-    const response = await fetchImpl(input, init);
     const url = urlOf(input);
-    if (response.status !== 422 || url?.hostname !== API_HOST || !BRANCH_LOOKUP.test(url.pathname)) return response;
+    const isBranchLookup = url?.hostname === API_HOST && BRANCH_LOOKUP.test(url.pathname);
+    const response = await fetchImpl(input, isBranchLookup ? attemptInit(init, timeoutMs) : init);
+    if (response.status !== 422 || !isBranchLookup) return response;
     response.body?.cancel().catch(() => {});
     const tag = new URL(url.href);
     tag.pathname = url.pathname.replace("/commits/heads/", "/commits/tags/");
-    return fetchImpl(tag.href, init);
+    const tries = delays.length + 1;
+    for (let attempt = 1; ; attempt++) {
+      let reason;
+      try {
+        const answer = await fetchImpl(tag.href, attemptInit(init, timeoutMs));
+        if (attempt === tries || !(answer.status === 422 || retriableStatus(answer.status))) return answer;
+        reason = `HTTP ${answer.status}`;
+        answer.body?.cancel().catch(() => {});
+      } catch (error) {
+        if (attempt === tries || init?.signal?.aborted) throw error;
+        reason = reasonOf(error);
+      }
+      log(`raw-fetch-retry: ${tag.pathname} failed (${reason}); try ${attempt + 1} of ${tries} in ${delays[attempt - 1] / 1000}s`);
+      await sleep(delays[attempt - 1]);
+    }
   };
 }
 
 /**
- * Wraps `fetchImpl` so a request to one of `hosts` is tried again after a network error, a 429 or a 5xx,
+ * Wraps `fetchImpl` so a request to one of `hosts` is tried again after a network error, a timeout, a 429 or a 5xx,
  * or when a 2xx body ends early (shadcn reads registry.json that way, and the headers have already come).
  * A 2xx body is read here, so the caller gets a complete response. A 404 and other non-retriable statuses
  * return at once. After the last try, the last error is thrown and the last response is returned, so the
  * caller reports the failure it always did.
  */
-export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS_MS, log = () => {}, sleep = sleepFor } = {}) {
+export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS_MS, timeoutMs = FETCH_TIMEOUT_MS, log = () => {}, sleep = sleepFor } = {}) {
   const tries = delays.length + 1;
   return async function retryingFetch(input, init) {
     const url = urlOf(input);
@@ -63,7 +90,7 @@ export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS
     for (let attempt = 1; ; attempt++) {
       let reason;
       try {
-        const response = await fetchImpl(input, init);
+        const response = await fetchImpl(input, attemptInit(init, timeoutMs));
         if (retriableStatus(response.status)) {
           if (attempt === tries) return response;
           reason = `HTTP ${response.status}`;

@@ -174,6 +174,18 @@ describe("Avatar agent mark", () => {
     expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
   });
 
+  it("lifts the mark about a fifth of its size above the avatar by layout, which draws its edges on whole pixels, not by a transform", async () => {
+    const sizes = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const;
+    const { host } = await render(<>{sizes.map((size) => <Avatar key={size} name="Ana Lind" agent="own" size={size} />)}</>);
+    for (const [index, avatar] of Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')).entries()) {
+      const mark = avatar.querySelector<HTMLElement>("[data-ouro-avatar-agent]")!;
+      const style = getComputedStyle(mark);
+      expect([style.transform, style.translate], sizes[index]).toEqual(["none", "none"]);
+      const box = mark.getBoundingClientRect();
+      expect(Math.abs(avatar.getBoundingClientRect().top - box.top - box.height * 0.22), sizes[index]).toBeLessThan(0.5);
+    }
+  });
+
   it("does not clip the avatar's box where the mark overhangs it", async () => {
     const { host } = await render(
       <>
@@ -789,7 +801,7 @@ describe("Avatar shapes and icons", () => {
       <>
         <Avatar name="Design reviews" shape="square" size="lg" />
         <Avatar name="Design reviews" shape="square" size="lg" src={photo} />
-        <Avatar name="Halden" shape="agent" size="lg" presence="busy" presenceLabel="Busy" />
+        <Avatar name="Halden" shape="agent" size="lg" />
         <Avatar name="Ana Lind" size="lg" presence="busy" presenceLabel="Busy" />
       </>,
     );
@@ -842,6 +854,13 @@ describe("Avatar shapes and icons", () => {
     expect(picture.querySelector("img")!.getBoundingClientRect().width).toBe(picture.getBoundingClientRect().width);
   });
 
+  it("draws a neutral agent shape, never a sparkle, for an agent with no icon or picture", async () => {
+    const { avatar } = await render(<Avatar name="Halden Agent" shape="agent" />);
+    const paths = [...avatar.querySelectorAll("[data-ouro-avatar-glyph] path")].map((p) => p.getAttribute("d") ?? "");
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.some((d) => d.includes("M12 2l2.4 6.6"))).toBe(false);
+  });
+
   it("shows no presence on a square, and names the fix", async () => {
     const { avatar } = await render(<Avatar name="Design reviews" shape="square" presence="available" presenceLabel="Available" />);
     expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
@@ -851,19 +870,20 @@ describe("Avatar shapes and icons", () => {
     expect(warn).toHaveBeenCalledWith('[ouro-ui] Avatar: a team shows no presence, so a square draws no dot. Fix: <Avatar name="Design reviews" shape="square" />.');
   });
 
-  it("gives an agent a presence dot, like a person", async () => {
+  it("does not give an agent a human presence indicator, and names the fix", async () => {
     const { avatar } = await render(<Avatar name="Halden" shape="agent" presence="busy" presenceLabel="Busy" />);
-    expect(avatar.querySelector("[data-ouro-avatar-presence]")).not.toBeNull();
-    expect(avatar.getAttribute("aria-label")).toBe("Halden, Busy");
-    expect(warn).not.toHaveBeenCalled();
+    expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
+    expect(avatar.getAttribute("aria-label")).toBe("Halden");
+    expect(warn).toHaveBeenCalledWith('[ouro-ui] Avatar: an agent has no human presence indicator. Fix: <Avatar name="Halden" shape="agent" />.');
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("asks nothing of a square without presence, or of an agent or a circle with it", async () => {
+  it("asks nothing of a square or agent without presence, or a circle with it", async () => {
     await render(
       <>
         <Avatar name="Design reviews" shape="square" />
         <Avatar name="Ana Lind" presence="busy" presenceLabel="Busy" />
-        <Avatar name="Halden" shape="agent" presence="away" presenceLabel="Away" />
+        <Avatar name="Halden" shape="agent" />
       </>,
     );
     expect(warn).not.toHaveBeenCalled();
@@ -1086,15 +1106,30 @@ describe("Avatar presence", () => {
     expect(glyphDrawn("busy").some(Boolean)).toBe(false);
   });
 
+  it("draws the offline cross and the out of office arrow at every size, so a small ring never reads as an empty checkbox", async () => {
+    const { host } = await render(
+      <>
+        {sizes.map((size) => (
+          <Avatar key={`offline-${size}`} name="Ana Lind" size={size} presence="offline" presenceLabel="Offline" />
+        ))}
+        {sizes.map((size) => (
+          <Avatar key={`out-${size}`} name="Ben Ito" size={size} presence="out-of-office" presenceLabel="Out of office" />
+        ))}
+      </>,
+    );
+    const avatars = [...host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')];
+    expect(avatars).toHaveLength(sizes.length * 2);
+    for (const avatar of avatars) {
+      expect(avatar.querySelectorAll("[data-ouro-avatar-presence] path:not([data-ouro-presence-shape])")).toHaveLength(1);
+    }
+  });
+
   it("bites the dot out of the avatar's surface, so a non-plain background shows through the gap", async () => {
     for (const dir of ["ltr", "rtl"] as const) {
       const { host } = await render(
         <div dir={dir} style={{ background: "rgb(255, 0, 0)", padding: 20 }}>
           {sizes.map((size) => (
             <Avatar key={size} name="Ana Lind" size={size} presence="away" presenceLabel="Away" />
-          ))}
-          {sizes.map((size) => (
-            <Avatar key={`a${size}`} name="Halden" shape="agent" size={size} presence="busy" presenceLabel="Busy" />
           ))}
         </div>,
       );
@@ -1235,11 +1270,40 @@ describe("Avatar presence", () => {
     expect(getComputedStyle(busy!).fill).toBe(token("destructive"));
   });
 
-  it("renders the dot in server HTML", () => {
-    const html = renderToString(<Avatar name="Ana Lind" presence="do-not-disturb" presenceLabel="Do not disturb" shape="agent" />);
-    expect(html).toContain('aria-label="Ana Lind, Do not disturb"');
-    expect(html).toContain('data-presence="do-not-disturb"');
-    expect(html).toContain("data-ouro-avatar-presence");
+  it("draws the filled dot and ring as four cubic squircle curves rather than a segmented polygon, so WebKit paints both layers alike", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" presence="available" presenceLabel="Available" />
+        <Avatar name="Ben Ito" presence="offline" presenceLabel="Offline" />
+      </>,
+    );
+    const shapes = [...host.querySelectorAll<SVGPathElement>("[data-ouro-presence-shape]")];
+    expect(shapes).toHaveLength(2);
+    for (const [index, shape] of shapes.entries()) {
+      const d = shape.getAttribute("d") ?? "";
+      // Four cubic Bézier quarters, no straight-line polygon segments whose rasterizer can switch between layers.
+      expect(d.match(/C/g)).toHaveLength(4);
+      expect(d).not.toContain("L");
+      // Every point sampled along the path lies on |x - 8|^4 + |y - 8|^4 = r^4 within 0.05 viewBox units.
+      const radius = index === 0 ? 8 : 7;
+      const total = shape.getTotalLength();
+      expect(total).toBeGreaterThan(radius * 6);
+      for (let step = 0; step < 32; step++) {
+        const pt = shape.getPointAtLength((total * step) / 32);
+        const dx = pt.x - 8;
+        const dy = pt.y - 8;
+        const radial = Math.hypot(dx, dy);
+        const exact = radius * radial * Math.pow(dx ** 4 + dy ** 4, -0.25);
+        expect(Math.abs(radial - exact)).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it("refuses a human presence indicator on an agent in server HTML", () => {
+    const html = renderToString(<Avatar name="Halden" presence="do-not-disturb" presenceLabel="Do not disturb" shape="agent" />);
+    expect(html).toContain('aria-label="Halden"');
+    expect(html).not.toContain('data-presence="do-not-disturb"');
+    expect(html).not.toContain("data-ouro-avatar-presence");
   });
 });
 
@@ -1379,6 +1443,91 @@ describe("Avatar group chats", () => {
     expect([at.width, at.height]).toEqual([box.width, box.height]);
     expect(drawn(slice!)).toBe("A");
     expect(avatar.getAttribute("aria-label")).toBe("Just us, group chat with Ana Lind");
+  });
+
+  it("uses a one-to-one member's icon and color, retaining the group name", async () => {
+    const icon = <svg data-member-icon="" aria-hidden="true" />;
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", icon, color: "brand" }]} size="lg" />,
+    );
+    const [slice] = slicesOf(avatar);
+    const solo = (await render(<Avatar name="Halden" color="brand" />)).avatar;
+    expect(slice!.querySelector("[data-member-icon]")).not.toBeNull();
+    expect(slice!.hasAttribute("data-ouro-avatar-initials")).toBe(false);
+    const iconBox = slice!.querySelector("[data-member-icon]")!.getBoundingClientRect();
+    expect(iconBox.width / slice!.getBoundingClientRect().width).toBeCloseTo(0.55, 1);
+    expect(getComputedStyle(slice!, "::before").content).toBe("none");
+    expect(getComputedStyle(slice!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slice!).color).toBe(getComputedStyle(solo).color);
+    expect(avatar.getAttribute("aria-label")).toBe("Direct chat, group chat with Halden");
+  });
+
+  it("picks a one-to-one member's colorful hue from idForColor", async () => {
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", idForColor: "agent-007", color: "colorful" }]} />,
+    );
+    const solo = (await render(<Avatar name="Halden" idForColor="agent-007" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+  });
+
+  it("uses a one-to-one member's neutral color instead of the chat's color", async () => {
+    const { avatar } = await render(<Avatar name="Direct chat" color="brand" members={[{ name: "Halden", color: "neutral" }]} />);
+    const solo = (await render(<Avatar name="Halden" color="neutral" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slicesOf(avatar)[0]!).color).toBe(getComputedStyle(solo).color);
+  });
+
+  it("uses the initial and the chat's color when a one-to-one member has a null icon and no color", async () => {
+    const { avatar } = await render(<Avatar name="Direct chat" color="brand" members={[{ name: "Halden", icon: null }]} />);
+    const [slice] = slicesOf(avatar);
+    const solo = (await render(<Avatar name="Halden" color="brand" />)).avatar;
+    expect(drawn(slice!)).toBe("H");
+    expect(getComputedStyle(slice!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slice!).color).toBe(getComputedStyle(solo).color);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses a one-to-one member's picture before its icon", async () => {
+    const src = await freshPicture();
+    const icon = <svg data-member-icon="" aria-hidden="true" />;
+    const { avatar } = await render(<Avatar name="Direct chat" members={[{ name: "Halden", src, icon }]} />);
+    const [slice] = slicesOf(avatar);
+    await expect.poll(() => slice!.getAttribute("data-image")).toBe("loaded");
+    const picture = slice!.querySelector("img")!;
+    expect(picture.getBoundingClientRect().width).toBeCloseTo(slice!.getBoundingClientRect().width, 0);
+    expect(getComputedStyle(slice!, "::before").content).toBe("none");
+    expect(slice!.querySelector("[data-member-icon]")).toBeNull();
+  });
+
+  it("ignores member icons and colors in group slices", async () => {
+    const members = [
+      { name: "Ana Lind", icon: <svg data-member-icon="" aria-hidden="true" />, color: "brand" as const },
+      { name: "Ben Ito", icon: <svg data-member-icon="" aria-hidden="true" />, color: "neutral" as const },
+    ];
+    const { avatar } = await render(<Avatar name="Crew" members={members} size="lg" />);
+    const slices = slicesOf(avatar);
+    expect(slices.map((slice) => drawn(slice))).toEqual(["A", "B"]);
+    expect(avatar.querySelector("[data-member-icon]")).toBeNull();
+    const own = async (name: string) => getComputedStyle(surface((await render(<Avatar name={name} />)).avatar)).backgroundColor;
+    expect(getComputedStyle(slices[0]!).backgroundColor).toBe(await own("Ana Lind"));
+    expect(getComputedStyle(slices[1]!).backgroundColor).toBe(await own("Ben Ito"));
+  });
+
+  it("does not read or report a member's color in a group chat", async () => {
+    await render(<Avatar name="Crew" members={[{ name: "Ana Lind", color: "danger" as never }, { name: "Ben Ito" }]} />);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("names the color fix for a one-to-one member", async () => {
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", color: "danger" as never }]} />,
+    );
+    expect(avatar).toHaveAttribute("data-shape", "group");
+    const solo = (await render(<Avatar name="Halden" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(warn).toHaveBeenCalledWith(
+      '[ouro-ui] Avatar: members[0].color="danger" is not a color; use "colorful", "brand", "neutral". Fix: <Avatar name="Direct chat" members={[{ name: "Halden", color: "colorful" }]} />.',
+    );
   });
 
   it("draws no presence and takes no shape, and names the fix", async () => {

@@ -28,6 +28,16 @@ export function staleExemptions(exemptions, base = root) {
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+export const MAX_RUNNER_FACTOR = 1.5;
+
+/** The runner's relative speed from the reporter's timer intervals, capped like the latency harness. */
+export function runnerFactor(intervals, intervalMs = 250) {
+  const measured = intervals.filter((value) => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
+  if (measured.length < 3 || !Number.isFinite(intervalMs) || intervalMs <= 0) return 1;
+  const middle = measured.length / 2;
+  const median = measured.length % 2 ? measured[Math.floor(middle)] : (measured[middle - 1] + measured[middle]) / 2;
+  return Math.round(Math.min(MAX_RUNNER_FACTOR, Math.max(1, median / intervalMs)) * 100) / 100;
+}
 
 // Vitest names a browser project's tests with the browser in parentheses after the project's own
 // name (a project named "site" reports as "site (chromium)"), so an exemption naming an explicit
@@ -69,15 +79,17 @@ export const expiredExemptions = (exemptions, now = new Date()) => exemptions.fi
  * fails unless exempt. A stale exemption is found by `staleExemptions`. An exemption whose expiry has
  * passed (`expiredExemptions`) no longer exempts its test either, so a breach it once covered shows again.
  */
-export function headroomProblems(tests, exemptions, now = new Date()) {
+export function headroomProblems(tests, exemptions, now = new Date(), speed = 1) {
   const current = exemptions.filter((entry) => !isExpired(entry, now));
   const patterns = current.map(({ test }) => new RegExp(`^${test.split("*").map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`));
   const named = { has: (name) => patterns.some((pattern) => pattern.test(name)) };
   const problems = exemptionProblems(exemptions);
   for (const { name, durationMs, timeoutMs } of tests) {
-    const over = durationMs > timeoutMs / 2;
+    const adjusted = durationMs / speed;
+    const over = adjusted > timeoutMs / 2;
     if (over && !named.has(name)) {
-      problems.push(`[ouro-ui] Headroom: ${name} took ${seconds(durationMs)} against a budget of ${seconds(timeoutMs)}; a test over half its budget can time out on a loaded shard. Fix: make it faster or give it a bigger timeout, or name it in .github/headroom.json with a reason and an owner.`);
+      const calibration = speed > 1 ? ` (${seconds(adjusted)} at runner speed ${speed}×)` : "";
+      problems.push(`[ouro-ui] Headroom: ${name} took ${seconds(durationMs)}${calibration} against a budget of ${seconds(timeoutMs)}; a test over half its budget can time out on a loaded shard. Fix: make it faster, or name it in .github/headroom.json with a reason and an owner.`);
     }
   }
   return problems;
@@ -112,9 +124,9 @@ export const reportOnly = (event) => event !== undefined && event !== "" && even
  * its changed files count. `failures` fail the run; on a report-only `event` a breach is a `warnings` annotation
  * (and one `breaches` line) instead, while a malformed, stale, unsuffixed or expired exemption fails everywhere.
  */
-export function judge({ tests, exemptions, event, changed, now = new Date() }) {
+export function judge({ tests, exemptions, event, changed, now = new Date(), speed = 1 }) {
   const judged = changed ? tests.filter(({ file }) => changed.has(file)) : tests;
-  const breaches = headroomProblems(judged, exemptions, now).filter((problem) => !exemptionProblems(exemptions).includes(problem));
+  const breaches = headroomProblems(judged, exemptions, now, speed).filter((problem) => !exemptionProblems(exemptions).includes(problem));
   const failures = [...exemptionProblems(exemptions), ...staleExemptions(exemptions), ...unsuffixedProjectExemptions(exemptions), ...expiredExemptions(exemptions, now)];
   if (!reportOnly(event)) return { failures: [...failures, ...breaches], warnings: [], breaches: [] };
   return { failures, warnings: breaches.map((breach) => `::warning title=Headroom::${breach}`), breaches };

@@ -1,11 +1,11 @@
 "use client";
 
-import { Toggle as BaseToggle } from "@base-ui/react/toggle";
 import { useState, type ButtonHTMLAttributes, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { NativeToggle } from "@/registry/ouro/lib/ouro/native-button";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -209,7 +209,7 @@ export function Toggle(props: ToggleProps): JSX.Element {
   const state = reason.wrapped ? { pressed: pressed ?? inner, defaultPressed: undefined } : { pressed, defaultPressed };
 
   const toggle = (
-    <BaseToggle
+    <NativeToggle
       data-ouro-control="toggle"
       data-ouro-part="root"
       {...rest}
@@ -234,11 +234,11 @@ export function Toggle(props: ToggleProps): JSX.Element {
       data-shape={shape}
       className={cn(toggleBase, shapes[shape], sizes[size], looks[variant], iconOnly && squareClass, className)}
     >
-      <TouchTarget />
+      {TouchTarget({})}
       {Icon && <Icon aria-hidden="true" className={cn(iconClass, "relative", !hideLabel && "-ms-0.5")} />}
       {!iconOnly && <span className={cn("relative", hideLabel && "sr-only")}>{label}</span>}
       {reason.note}
-    </BaseToggle>
+    </NativeToggle>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{toggle}</Tooltip> : toggle;
 }

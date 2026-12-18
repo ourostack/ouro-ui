@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { scratchDir } from "./scratch.mjs";
 
-const { AbortController, DOMException, ReadableStream, Response, TextEncoder } = globalThis;
+const { AbortController, AbortSignal, clearTimeout, DOMException, ReadableStream, Response, setTimeout, TextEncoder } = globalThis;
 
 const RAW = "https://raw.githubusercontent.com/ourostack/ouro-ui/v1/registry.json";
 const notFound = () => new Response("gone", { status: 404 });
@@ -112,11 +113,17 @@ test("an aborted request is not tried again", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("the request's options, dispatcher included, reach every try unchanged", async () => {
+test("the request's options, dispatcher included, reach every try unchanged with a per-attempt timeout signal", async () => {
   const dispatcher = { name: "proxy" };
   const { fetch, calls } = harness([dropped, ok]);
   await fetch(RAW, { redirect: "manual", dispatcher });
-  assert.deepEqual(calls.map((call) => call.init), [{ redirect: "manual", dispatcher }, { redirect: "manual", dispatcher }]);
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.init.redirect, "manual");
+    assert.equal(call.init.dispatcher, dispatcher);
+    assert.ok(call.init.signal instanceof AbortSignal);
+  }
+  assert.notEqual(calls[0].init.signal, calls[1].init.signal);
 });
 
 test("a real connection dropped mid-request and a real 503 are both tried again", async () => {
@@ -170,6 +177,42 @@ test("a real response cut off mid-body is tried again", async () => {
   }
 });
 
+test("a stalled raw fetch times out per attempt and succeeds on retry, both before headers and mid-body", { timeout: 2000 }, async () => {
+  const hung = [];
+  let requests = 0;
+  const server = createServer((request, response) => {
+    requests += 1;
+    if (requests === 1) {
+      // Stall before sending headers.
+      hung.push(request.socket);
+      return;
+    }
+    if (requests === 2) {
+      // Send headers, then stall mid-body.
+      response.writeHead(200, { "Content-Length": 1000 });
+      response.write('{"items":');
+      hung.push(request.socket);
+      return;
+    }
+    response.writeHead(200).end("recovered");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/registry.json`;
+    const lines = [];
+    const fetch = withRetry(globalThis.fetch, { hosts: ["127.0.0.1"], timeoutMs: 80, log: (line) => lines.push(line), sleep: async () => {} });
+    const response = await fetch(url);
+    assert.equal(await response.text(), "recovered");
+    assert.equal(requests, 3);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /timeout|TimeoutError/i);
+    assert.match(lines[1], /timeout|TimeoutError/i);
+  } finally {
+    for (const socket of hung) socket.destroy();
+    server.close();
+  }
+});
+
 test("the preload wraps the global fetch in a process that imports it", () => {
   const preload = fileURLToPath(new URL("./raw-fetch-retry-preload.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8" });
@@ -195,14 +238,64 @@ test("a tag whose branch lookup GitHub answers 422 is looked up as a tag, and th
   assert.equal(response.status, 200);
   assert.equal(await response.text(), '{"sha":"6a5b"}');
   assert.deepEqual(calls.map((call) => call.url), [BRANCH_LOOKUP, TAG_LOOKUP]);
-  assert.deepEqual(calls[1].init, { redirect: "manual" });
+  assert.equal(calls[1].init.redirect, "manual");
+  assert.ok(calls[1].init.signal instanceof AbortSignal);
+});
+
+test("a stalled tag lookup times out per attempt and retries while respecting a caller abort", async () => {
+  const calls = [];
+  const stalled = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response("", { status: 422 });
+    if (calls.length === 2) {
+      return await new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+    }
+    return new Response('{"sha":"ok"}', { status: 200 });
+  };
+  const lines = [];
+  const keepAlive = setTimeout(() => {}, 2000);
+  try {
+    const response = await withTagFallback(stalled, { timeoutMs: 40, sleep: async () => {}, log: (line) => lines.push(line) })(BRANCH_LOOKUP);
+    assert.equal(response.status, 200);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+  assert.equal(calls.length, 3);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /timeout|TimeoutError/i);
+
+  // A caller abort still stops immediately without retrying even when timeoutMs is active.
+  const controller = new AbortController();
+  let abortedCalls = 0;
+  const aborting = async (url, init) => {
+    abortedCalls += 1;
+    if (abortedCalls === 1) return new Response("", { status: 422 });
+    controller.abort(new DOMException("caller cancelled", "AbortError"));
+    throw init.signal.reason;
+  };
+  await assert.rejects(
+    withTagFallback(aborting, { timeoutMs: 5000, sleep: async () => {} })(BRANCH_LOOKUP, { signal: controller.signal }),
+    /caller cancelled/,
+  );
+  assert.equal(abortedCalls, 2);
 });
 
 test("a ref that is neither a branch nor a tag still fails with GitHub's 422", async () => {
-  const { fetchImpl, calls } = scripted([status(422), status(422)]);
-  const response = await withTagFallback(fetchImpl)(BRANCH_LOOKUP);
+  const { fetchImpl, calls } = scripted([status(422), status(422), status(422), status(422), status(422)]);
+  const response = await withTagFallback(fetchImpl, { sleep: async () => {} })(BRANCH_LOOKUP);
   assert.equal(response.status, 422);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 5);
+});
+
+test("a tag lookup GitHub answers with a 422 or a 5xx once is tried again, and each retry is logged", async () => {
+  const { fetchImpl, calls } = scripted([status(422), status(422), status(503), dropped, ok]);
+  const lines = [];
+  const response = await withTagFallback(fetchImpl, { sleep: async () => {}, log: (line) => lines.push(line) })(BRANCH_LOOKUP);
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 5);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /commits\/tags\/v0\.1\.0 failed \(HTTP 422\); try 2 of 4/);
+  assert.match(lines[2], /ECONNRESET|socket hang up/);
 });
 
 test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other answers and URLs pass through once", async () => {
@@ -222,4 +315,23 @@ test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other 
   const branch = scripted([ok]);
   assert.equal((await withTagFallback(branch.fetchImpl)(BRANCH_LOOKUP)).status, 200);
   assert.equal(branch.calls.length, 1);
+});
+
+test("shadcn_add reruns an add whose npm install hit a registry flake, once logged, and leaves any other failure red", () => {
+  const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
+  const fn = script.match(/^shadcn_add\(\) \{\n[\s\S]*?^\}$/m)[0];
+  const run = (failure) => {
+    const dir = scratchDir("shadcn-add-");
+    const fake = `${dir}/fake.sh`;
+    writeFileSync(fake, `#!/bin/bash\nn=$(cat "${dir}/n" 2>/dev/null || echo 0); echo $((n + 1)) > "${dir}/n"\nif [ "$n" = 0 ]; then echo "Command failed with exit code 1: npm install -D x"; echo "${failure}"; exit 1; fi\necho added\n`, { mode: 0o755 });
+    const result = spawnSync("bash", ["-c", `set -euo pipefail; sleep() { :; }; shadcn=("${fake}"); ${fn}\nshadcn_add a b`], { encoding: "utf8" });
+    return { ...result, attempts: Number(readFileSync(`${dir}/n`, "utf8")) };
+  };
+  const flaky = run("npm error Found: storybook@undefined");
+  assert.equal(flaky.status, 0);
+  assert.equal(flaky.attempts, 2);
+  assert.match(flaky.stdout, /::warning::npm could not read the registry/);
+  const real = run("npm error code E404 no such version");
+  assert.notEqual(real.status, 0);
+  assert.equal(real.attempts, 1);
 });

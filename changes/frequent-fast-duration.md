@@ -1,0 +1,1 @@
+- Fixed: NavigationMenu opens and closes over the fast duration token, as a frequent action.

@@ -50,6 +50,8 @@ describe("Alert", () => {
     expect(alert.getAttribute("data-tone")).toBe("secondary");
     await expect.element(page.getByRole("status")).toHaveTextContent("Recipe savedIt's in your cookbook now.");
     expect(alert.querySelector("[data-ouro-alert-icon]")!.getAttribute("aria-hidden")).toBe("true");
+    // With no action, the title and description stack in the body's own column, with no text block.
+    expect(alert.querySelector("[data-slot='alert-text']")).toBeNull();
   });
 
   it.each([
@@ -106,42 +108,77 @@ describe("Alert", () => {
     }
   });
 
-  it("renders an action below the description", async () => {
+  it("runs its action when pressed", async () => {
     const retry = vi.fn();
-    const { alert } = await render(
-      <Alert
-        tone="destructive"
-        title="Not saved: you're offline"
-        description="Check your connection."
-        action={
-          <Button size="sm" onClick={retry}>
-            Try again
-          </Button>
-        }
-      />,
-    );
+    await render(<Alert tone="destructive" title="Not saved: you're offline" description="Check your connection." action={<Button size="sm" onClick={retry}>Try again</Button>} />);
     await userEvent.click(page.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
-    const description = alert.querySelector("[data-ouro-alert-description]")!;
-    const action = alert.querySelector("[data-ouro-alert-action]")!;
-    expect(action.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom);
   });
 
-  it("keeps a title alone, or a title with a description and an action, in a column", async () => {
+  it("keeps a title alone in a column of one line", async () => {
     const alone = await render(<Alert title="Saved" />);
     const body = alone.alert.querySelector("[data-slot='alert-body']")!.getBoundingClientRect();
     // The body is the title's line and no more: no foot kept for an action that overhangs.
     expect(body.height).toBeCloseTo(alone.alert.querySelector("[data-ouro-alert-title]")!.getBoundingClientRect().height, 0);
-    const full = await render(
-      <div style={{ width: "900px" }}>
-        <Alert title="Not saved" description="Check your connection." action={<Button size="sm">Try again</Button>} />
-      </div>,
+  });
+
+  it("puts an action at the end of the text's row where they fit, as one compact band, and under the text where they don't", async () => {
+    const band = (width: string) => (
+      <div style={{ width }}>
+        <Alert title="You're signed out of Teams" description="Sign in to see your meetings." action={<Button size="sm">Sign in</Button>} />
+      </div>
     );
-    const title = full.alert.querySelector("[data-ouro-alert-title]")!.getBoundingClientRect();
-    const description = full.alert.querySelector("[data-ouro-alert-description]")!.getBoundingClientRect();
-    const action = full.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
-    expect(description.top).toBeGreaterThanOrEqual(title.bottom);
-    expect(action.top).toBeGreaterThanOrEqual(description.bottom);
+    const wide = await render(band("900px"));
+    const box = (alert: HTMLElement, part: string) => alert.querySelector(part)!.getBoundingClientRect();
+    const text = box(wide.alert, "[data-slot='alert-text']");
+    const action = box(wide.alert, "[data-ouro-alert-action]");
+    expect(action.left).toBeGreaterThanOrEqual(text.right);
+    expect(Math.abs(action.top + action.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
+    // The title and the description share one line: a control's height and its padding, not a 120px slab.
+    expect(wide.alert.getBoundingClientRect().height).toBeLessThanOrEqual(action.height + 24);
+    const icon = box(wide.alert, "[data-ouro-alert-icon]");
+    // From the sm breakpoint the icon is centred on the band, level with the action; below it the icon stays on the first line.
+    const centred = window.matchMedia("(min-width: 640px)").matches;
+    expect(Math.abs(icon.top + icon.height / 2 - (action.top + action.height / 2)) <= 1).toBe(centred);
+    const title = box(wide.alert, "[data-ouro-alert-title]");
+    const description = box(wide.alert, "[data-ouro-alert-description]");
+    expect(description.left).toBeGreaterThanOrEqual(title.right + 6);
+    expect(Math.abs(description.top - title.top)).toBeLessThanOrEqual(1);
+    const narrow = await render(band("260px"));
+    const narrowText = box(narrow.alert, "[data-slot='alert-text']");
+    const wrapped = box(narrow.alert, "[data-ouro-alert-action]");
+    expect(wrapped.top).toBeGreaterThanOrEqual(narrowText.bottom);
+    expect(wrapped.left).toBeCloseTo(narrowText.left, 0);
+    // The description never starts mid-line after the title: it sits whole under it.
+    const narrowTitle = box(narrow.alert, "[data-ouro-alert-title]");
+    const narrowDescription = box(narrow.alert, "[data-ouro-alert-description]");
+    expect(narrowDescription.top).toBeGreaterThanOrEqual(narrowTitle.bottom);
+    expect(narrowDescription.left).toBeCloseTo(narrowTitle.left, 0);
+  });
+
+  it("is a one-line band about a control tall only with both a description and an action, from the sm breakpoint", async () => {
+    await page.viewport(1280, 800);
+    try {
+      const action = <Button size="sm">Sign in</Button>;
+      const band = await render(<Alert title="You're signed out of Teams" description="Sign in to see your meetings." action={action} />);
+      const control = band.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
+      const box = band.alert.getBoundingClientRect();
+      const icon = band.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+      // The band is the control and 8px above and below it, with the icon centred in it.
+      expect(box.height).toBeCloseTo(control.height + 16, 0);
+      expect(Math.abs(icon.top + icon.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(0.5);
+      const inner = parseFloat(getComputedStyle(band.alert).paddingRight);
+      expect(box.right - control.right).toBeCloseTo(inner, 0);
+      for (const node of [<Alert key="d" title="T" description="D" />, <Alert key="a" title="T" action={action} />]) {
+        const other = await render(node);
+        // Either part missing keeps the roomier padding, and the icon on the first line.
+        expect(parseFloat(getComputedStyle(other.alert).paddingTop)).toBe(16);
+        const otherIcon = other.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+        expect(otherIcon.top - other.alert.getBoundingClientRect().top).toBeCloseTo(16 + 2, 0);
+      }
+    } finally {
+      await page.viewport(414, 896);
+    }
   });
 
   it("puts an action beside a title with no description where they fit, and under it where they don't", async () => {
@@ -163,6 +200,8 @@ describe("Alert", () => {
     const title = () => wide.alert.querySelector("[data-ouro-alert-title]")!.getBoundingClientRect();
     const action = () => wide.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
     expect(action().left).toBeGreaterThanOrEqual(title().right);
+    // With no description the title sits straight in the row, with no text block around it.
+    expect(wide.alert.querySelector("[data-slot='alert-text']")).toBeNull();
     // On one line, level: the title, its buttons and the icon share a middle.
     const middle = (box: DOMRect) => box.top + box.height / 2;
     const button = wide.alert.querySelector("[data-ouro-alert-action] button")!.getBoundingClientRect();

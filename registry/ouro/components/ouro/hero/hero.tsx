@@ -108,7 +108,8 @@ export interface HeroPicture {
  * `colorSchemeScript`, with the same `picture`, as
  * `<script dangerouslySetInnerHTML={{ __html: colorSchemeScript() + heroPreloadScript({ light, dark }) }} />`.
  * The HTML then holds neither twin's address. An inline script after the pictures copies the shown
- * twin's address onto it, and the hidden twin stays empty until the page hydrates.
+ * twin's address onto it, leaving the hidden twin empty until the scheme changes or the page
+ * hydrates.
  * Without JavaScript, both twins sit in a `<noscript>`, and the CSS shows the one for the page's scheme.
  * A page that can't run inline scripts gets its picture from React after hydration.
  *
@@ -118,7 +119,7 @@ export interface HeroPicture {
  * @claim "fetch the twin for the page's scheme once" site/e2e/hero-preload.spec.ts verify:testExists(site/e2e/hero-preload.spec.ts::a hero whose twins both have priority > fetches the twin for the page's scheme once, for a stored dark choice with the system in light)
  * @claim "The HTML then holds neither twin's address" registry/ouro/components/ouro/hero/hero.test.tsx verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > holds neither twin's address in the HTML of a pair both priority, until the script copies the shown one's)
  * @claim "copies the shown twin's address onto it" registry/ouro/components/ouro/hero/hero.test.tsx verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > copies the shown twin's addresses onto it from server HTML, and leaves the hidden one empty)
- * @claim "the hidden twin stays empty until the page hydrates" registry/ouro/components/ouro/hero/hero.test.tsx verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > copies the shown twin's addresses onto it from server HTML, and leaves the hidden one empty)
+ * @claim "until the scheme changes" registry/ouro/components/ouro/hero/hero.test.tsx verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > copies the other twin's addresses when the scheme changes on server HTML that never hydrates)
  * @claim "both twins sit in a `<noscript>`" site/e2e/hero-preload.spec.ts verify:testExists(site/e2e/hero-preload.spec.ts::a hero whose twins both have priority > without JavaScript, the noscript twins are the pictures shown, and each file loads once)
  * @claim "A page that can't run inline" registry/ouro/components/ouro/hero/hero.test.tsx verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > gives the shown twin its address after hydration where the page's scripts did not run)
  * @claim "redefines it, as the theming guide's" docs/guides/theming.md verify:fileLine(docs/guides/theming.md, /@custom-variant dark/)
@@ -303,31 +304,21 @@ const schemeClass = { light: "dark:hidden", dark: "hidden dark:block" } as const
 // frame `data-loaded` once the picture shown has loaded. For urgent twins (`u`) it loads that
 // picture now, leaving the hidden one lazy, so it is never fetched. For a deferred pair (`d`) the
 // HTML holds the addresses in `data-` attributes, and it copies the shown twin's onto its sources
-// and `<img>`, sources first, so the browser picks the same candidate the preload did.
+// and `<img>`, sources first, so the browser picks the same candidate the preload did; when a twin
+// stays uncopied, it watches ancestor attributes and the system colour scheme, copies that twin as
+// soon as it shows, and stops once every twin has its addresses or leaves the DOM.
 const firstPaintScript = (urgent: boolean, deferred?: boolean) =>
-  `(function(s,u,d){function c(e,a){var v=e.getAttribute("data-"+a);if(v!==null)e.setAttribute(a,v)}var f=s.parentNode,p=f.children;for(var i=0;i<p.length;i++){var g=p[i].tagName==="PICTURE"&&getComputedStyle(p[i]).display!=="none"&&p[i].querySelector("img");if(g){if(d){for(var j=0,q=p[i].querySelectorAll("source");j<q.length;j++)c(q[j],"srcset");c(g,"srcset");c(g,"src")}if(u&&g.loading==="lazy")g.loading="eager";var e2=function(){f.setAttribute("data-loaded","")};if(g.complete&&g.naturalWidth)e2();else g.addEventListener("load",e2)}}})(document.currentScript,${urgent ? 1 : 0},${deferred ? 1 : 0})`;
+  `((s,u,d)=>{let f=s.parentElement,o,m,h=e=>f.isConnected&&getComputedStyle(e).display!="none",r=()=>{let n=0;if(f.isConnected)for(let t of f.children){let g=t.localName=="picture"&&t.lastElementChild;if(g&&(!d||!g.src&&g.dataset.src))if(h(t)){if(d){for(let q of t.children)q.dataset.srcset&&(q.srcset=q.dataset.srcset);g.src=g.dataset.src}u&&g.loading=="lazy"&&(g.loading="eager");let l=()=>h(t)&&(f.dataset.loaded="");g.complete&&g.naturalWidth?l():g.addEventListener("load",l,{once:1})}else n++}return n||o&&(o.disconnect(),o=m.onchange=null)};if(r()&&d){for(o=new MutationObserver(r);s;s=s.parentElement)o.observe(s,{attributes:1,childList:1});(m=matchMedia("(prefers-color-scheme: dark)")).onchange=r}})(document.currentScript,${urgent ? 1 : 0},${deferred ? 1 : 0})`;
 
 /** Whether the picture holding this image is the one shown, rather than its twin for the other scheme. */
 const isShown = (image: HTMLImageElement) => getComputedStyle(image.parentElement!).display !== "none";
 
-// Stryker disable next-line ArrowFunction: the type never changes after hydration, so nothing subscribes and the unsubscribe has nothing to undo.
+// Stryker disable next-line ArrowFunction: the snapshot never changes after hydration, so nothing subscribes and the unsubscribe has nothing to undo.
 const noSubscription = () => () => {};
-const clientScriptType = () => "text/plain";
-const serverScriptType = () => undefined;
-
-// A deferred pair's server HTML, and hydration, hold no addresses; a client render has them.
-const clientHasAddresses = () => true;
-// Stryker disable next-line ArrowFunction: undefined reads as false, the same "no addresses yet".
-const serverHasAddresses = () => false;
-
-/**
- * The script, in the server's HTML only. A client render marks it as data, which React neither runs
- * nor warns about; hydration keeps the server's type until it has adopted the script, which has run.
- */
-function FirstPaintScript({ urgent, deferred }: { urgent: boolean; deferred?: boolean }): JSX.Element {
-  const type = useSyncExternalStore(noSubscription, clientScriptType, serverScriptType);
-  return <script type={type} dangerouslySetInnerHTML={{ __html: firstPaintScript(urgent, deferred) }} />;
-}
+// Server HTML and initial hydration read false (script runnable, deferred addresses in `data-` attributes); client renders read true.
+const isClient = () => true;
+// Stryker disable next-line ArrowFunction: undefined reads as false, the same "still server HTML".
+const isServer = () => false;
 
 // The dark twin is the same scene as `day`, so it takes day's alt text, decorative flag and focus unless it has its own.
 // `eager` loads it straight from the HTML; `urgent` fetches it first once it loads, and lets the script flip it.
@@ -337,17 +328,20 @@ function renderPicture(
   picture: HeroPicture,
   crop: string | undefined,
   scheme: "light" | "dark" | undefined,
-  load: { eager: boolean; urgent: boolean; onLoad: (image: HTMLImageElement) => void; deferred?: "data" | "live" | undefined },
+  eager: boolean,
+  urgent: boolean,
+  onLoad: (image: HTMLImageElement) => void,
+  deferred?: "data" | "live",
   day?: HeroPicture,
 ): JSX.Element {
   const decorative = picture.decorative ?? day?.decorative;
-  const data = load.deferred === "data";
+  const data = deferred === "data";
   return (
     <picture
       key={scheme}
       data-scheme={scheme}
       aria-hidden={decorative ? true : undefined}
-      className={cn("block", scheme && schemeClass[scheme], load.deferred !== undefined && "[@media(scripting:none)]:hidden")}
+      className={cn("block", scheme && schemeClass[scheme], deferred !== undefined && "[@media(scripting:none)]:hidden")}
     >
       {picture.sources?.map((source) => {
         // Stryker disable next-line LogicalOperator,StringLiteral: the key only keeps React's list stable; no output reads it.
@@ -369,18 +363,18 @@ function renderPicture(
       <img
         data-slot="image"
         // Before the addresses: WebKit fetches an image given its address while it is still eager, as a hydrated twin is.
-        loading={load.eager ? undefined : "lazy"}
+        loading={eager ? undefined : "lazy"}
         {...(data ? { "data-src": picture.src, "data-srcset": picture.srcSet } : { src: picture.src, srcSet: picture.srcSet })}
         sizes={picture.sizes}
         width={picture.width}
         height={picture.height}
         alt={decorative ? "" : (picture.alt ?? day?.alt)}
         draggable={false}
-        fetchPriority={load.urgent ? "high" : undefined}
-        decoding={load.urgent ? undefined : "async"}
+        fetchPriority={urgent ? "high" : undefined}
+        decoding={urgent ? undefined : "async"}
         // The first-paint script may have set loading="eager" before React hydrates.
-        suppressHydrationWarning={load.urgent}
-        onLoad={(event) => load.onLoad(event.currentTarget)}
+        suppressHydrationWarning={urgent}
+        onLoad={(event) => onLoad(event.currentTarget)}
         style={{ objectPosition: picture.focus ?? day?.focus ?? "50% 42%", backgroundColor: picture.placeholder }}
         className={cn(
           "block h-auto w-full object-cover select-none",
@@ -388,42 +382,6 @@ function renderPicture(
         )}
       />
     </picture>
-  );
-}
-
-/**
- * A pair both `priority`. Its server HTML holds neither twin's addresses, so nothing loads until the first-paint
- * script copies the shown twin's onto it. A `<noscript>` carries both twins for a page without scripts. A client
- * render, and a page once it hydrates, has the addresses, both lazy: the shown twin, on screen, loads, and the
- * hidden one loads only on a change of scheme.
- */
-function TwinPictures({
-  light,
-  dark,
-  crop,
-  onLoad,
-}: {
-  light: HeroPicture;
-  dark: HeroPicture;
-  crop: string | undefined;
-  onLoad: (image: HTMLImageElement) => void;
-}): JSX.Element {
-  const live = useSyncExternalStore(noSubscription, clientHasAddresses, serverHasAddresses);
-  // Stryker disable next-line StringLiteral: renderPicture tests only "data" and undefined, so "live" and any other value render alike.
-  const deferred = live ? "live" : "data";
-  // In the HTML both wait eager, for the script to give the shown one its addresses. With addresses both are lazy:
-  // the shown one, on screen, loads (or has loaded), and the hidden one waits for a change of scheme. Which one shows
-  // is the page's CSS's to say, so it is not guessed from a class here.
-  return (
-    <>
-      {renderPicture(light, crop, "light", { eager: !live, urgent: true, onLoad, deferred })}
-      {renderPicture(dark, crop, "dark", { eager: !live, urgent: true, onLoad, deferred }, light)}
-      <FirstPaintScript urgent deferred />
-      <noscript>
-        {renderPicture(light, crop, "light", { eager: false, urgent: true, onLoad })}
-        {renderPicture(dark, crop, "dark", { eager: false, urgent: true, onLoad }, light)}
-      </noscript>
-    </>
   );
 }
 
@@ -491,6 +449,7 @@ export function Hero(props: HeroProps): JSX.Element {
   const headingLevel = headingLevelProp === 2 ? 2 : 1;
   // The marker names the rise for the motion evidence. It is set only once the rise is seen running here, never in the
   // server's HTML, so a page that never hydrates keeps no marker, and it goes when the rise ends.
+  const client = useSyncExternalStore(noSubscription, isClient, isServer);
   const [rising, setRising] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const onImageLoad = (image: HTMLImageElement) => {
@@ -568,26 +527,28 @@ export function Hero(props: HeroProps): JSX.Element {
       ? ({ maxWidth: `${mediaWidth}px` } as CSSProperties)
       : undefined;
   // Untyped code can still leave out the dark art: it is warned, and the light art then shows in both modes.
-  // A twin with `priority` loads from the HTML unless both have it; then the first-paint script loads the one shown.
-  const urgent = light?.priority === true || dark?.priority === true;
-  const deferred = light?.priority === true && dark?.priority === true;
+  // A twin with `priority` loads from the HTML unless both have it; then the first-paint script copies the shown
+  // twin's addresses onto it, and later the hidden twin's if the scheme changes before hydration. A client render
+  // marks the script as data (`text/plain`) and gives a deferred pair lazy addresses; hydration adopts the server
+  // HTML first, then switches both cleanly.
+  const lightPriority = light?.priority === true;
+  const darkPriority = dark?.priority === true;
+  const urgent = lightPriority || darkPriority;
+  const deferred = lightPriority && darkPriority;
+  // Stryker disable next-line StringLiteral: renderPicture tests only "data" and undefined, so "live" and any other value render alike.
+  const deferredMode = deferred ? (client ? "live" : "data") : undefined;
   const shown = light ? (
-    dark ? (
-      deferred ? (
-        <TwinPictures light={light} dark={dark} crop={crop} onLoad={onImageLoad} />
-      ) : (
-        <>
-          {renderPicture(light, crop, "light", { eager: light.priority === true, urgent, onLoad: onImageLoad })}
-          {renderPicture(dark, crop, "dark", { eager: dark.priority === true, urgent, onLoad: onImageLoad }, light)}
-          <FirstPaintScript urgent={urgent} />
-        </>
-      )
-    ) : (
-      <>
-        {renderPicture(light, crop, undefined, { eager: light.priority === true, urgent, onLoad: onImageLoad })}
-        <FirstPaintScript urgent={false} />
-      </>
-    )
+    <>
+      {renderPicture(light, crop, dark ? "light" : undefined, deferred ? !client : lightPriority, urgent, onImageLoad, deferredMode)}
+      {dark ? renderPicture(dark, crop, "dark", deferred ? !client : darkPriority, urgent, onImageLoad, deferredMode, light) : null}
+      <script type={client ? "text/plain" : undefined} dangerouslySetInnerHTML={{ __html: firstPaintScript(urgent, deferred) }} />
+      {deferred ? (
+        <noscript>
+          {renderPicture(light, crop, "light", false, true, onImageLoad)}
+          {renderPicture(dark!, crop, "dark", false, true, onImageLoad, undefined, light)}
+        </noscript>
+      ) : null}
+    </>
   ) : typeof media === "boolean" ? null : (
     // `media={isWide && <video … />}` passes false: no empty frame rises in its place.
     media

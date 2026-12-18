@@ -1,0 +1,2 @@
+- New: Toolbar `menu` keeps the More button in the row at any width and lists those entries after the controls that do not fit, so a pane's rarer actions stay reachable.
+- Changed: PaneHeader `floating` lets its pills shrink, the title pill first, so a Toolbar in `actions` moves controls into More instead of the pill being clipped.

@@ -1,4 +1,4 @@
-export { countClass, footerClass, headerClass, hoverClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
+export { countClass, drawnCountClass, footerClass, headerClass, hoverClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
 
 // Class strings are literal so the app's Tailwind finds them when it compiles.
 
@@ -88,7 +88,7 @@ const labelClass = {
   fits:
     "line-clamp-2 w-full text-center text-[0.6875rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:normal] group-data-selected/navigation-rail:font-semibold",
   squeezed:
-    "line-clamp-2 w-full text-center text-[0.625rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:anywhere] group-data-selected/navigation-rail:font-semibold",
+    "line-clamp-2 box-content w-full -mx-px px-px text-center text-[0.625rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:anywhere] group-data-selected/navigation-rail:font-semibold",
 } as const;
 
 /**
@@ -99,6 +99,12 @@ const labelClass = {
 const countClass =
   "absolute -end-ouro-2_5 -top-ouro-1 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
   "forced-colors:border forced-colors:border-solid";
+
+/**
+ * The count drawn from its `data-count` attribute instead of written as text, so the item's name
+ * covers its visible text (axe's label-content-name-mismatch counts hidden text as visible).
+ */
+const drawnCountClass = countClass + " after:content-[attr(data-count)]";
 
 /**
  * The count in words after the label, ", 5 new", for screen readers only: inline text of zero size in

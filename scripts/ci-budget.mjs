@@ -44,15 +44,19 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regressionMinutes: 3, ceilingMinutes: 10, ceilingFactor: 1.5 };
 
 /**
- * The steps that set a job up rather than do its work: the runner's own, the checkout, pnpm and
- * Node, the install, and the browsers and their system packages; a stalled checkout's clearings and its tries
- * too (ourostack/ouro-ui#1765), a failed pnpm setup's warning and its retry (#1911), and a failed pnpm i's warning
- * and its retry (#1914). Their time is the runner's and the network's more than the change's, so a regression is judged without them (`workSeconds`).
- * Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to this tree, so its time
- * grows with how many items the app must add again since the cache (every item an `ouro-base` change reaches),
- * once per pull request, while the install shards that test the app stay in the work time (#3927).
+ * The steps that set a job up rather than do its work: the runner's own (including GitHub Actions'
+ * built-in "Initialize containers" step, which pulls and starts a job's container image before
+ * checkout, #6040), the checkout, pnpm and Node, the install, and the browsers and their system
+ * packages; a stalled checkout's clearings and its tries too (ourostack/ouro-ui#1765), a failed
+ * pnpm setup's warning and its retry (#1911), and a failed pnpm i's warning and its retry (#1914).
+ * Their time is the runner's and the network's more than the change's, so a regression is judged
+ * without them (`workSeconds`), while the critical path, wall time and runner time still report
+ * them. Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to
+ * this tree, so its time grows with how many items the app must add again since the cache (every
+ * item an `ouro-base` change reaches), once per pull request, while the install shards that test
+ * the app stay in the work time (#3927).
  */
-export const setupSteps = [/^Set up job$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
+export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
 
 /**
  * The steps that wait for runners rather than use one for the change: the plan's yield to the
@@ -323,9 +327,10 @@ export function recordPassed(record) {
 
 /**
  * Main's baseline from merge queue runs, newest first, each `{ attempt, record }` with the run's own
- * ci-timings record: the median of the critical paths the first `count` that passed recorded, each
- * on its first attempt, since the jobs API of a re-run keeps the times of the jobs it did not run
- * again. Each run's critical path is the one its own ci.yml measured, not this run's job graph's.
+ * ci-timings record: the median of the critical paths the first `count` full-suite runs that passed
+ * recorded, each on its first attempt, since the jobs API of a re-run keeps the times of the jobs it
+ * did not run again and a scoped merge_group run (`full: false`) does not measure the whole suite.
+ * Each run's critical path is the one its own ci.yml measured, not this run's job graph's.
  * `{ seconds, values }`; seconds is null when none passed.
  */
 export function baseline(runs, count = budget.baselineRuns) {
@@ -333,7 +338,7 @@ export function baseline(runs, count = budget.baselineRuns) {
   const workValues = [];
   for (const run of runs) {
     if (values.length >= count) break;
-    if (run.attempt !== 1 || !recordPassed(run.record) || typeof run.record.criticalPathSeconds !== "number") continue;
+    if (run.attempt !== 1 || !recordPassed(run.record) || run.record.full === false || typeof run.record.criticalPathSeconds !== "number") continue;
     if (run.record.criticalPathSeconds > 0) {
       values.push(run.record.criticalPathSeconds);
       if (typeof run.record.workPathSeconds === "number") workValues.push(run.record.workPathSeconds);
@@ -379,7 +384,9 @@ const minutes = (value) => `${(value / 60).toFixed(1)} min`;
 /** GitHub would not answer: a 5xx or 429 on every try, or no answer at all. */
 export class ApiUnavailable extends Error {}
 
-export const retry = { tries: 6, baseSeconds: 10, maxSeconds: 60 };
+// requestSeconds bounds one try, its body included: without it a stalled connection waits for undici's
+// 300 s timeouts, and 6 tries of that run past the job's 15 minutes before ApiUnavailable can warn (#5156).
+export const retry = { tries: 6, baseSeconds: 10, maxSeconds: 60, requestSeconds: 30 };
 
 /** Seconds to wait before try `tries + 1`: the Retry-After header when GitHub sent one, else 10 s doubling to a 60 s cap. */
 export function backoffSeconds(tries, retryAfter, { baseSeconds, maxSeconds } = retry) {
@@ -393,16 +400,19 @@ export function backoffSeconds(tries, retryAfter, { baseSeconds, maxSeconds } = 
  * retried with a growing wait; when GitHub still does not answer it throws ApiUnavailable. Any other
  * status, a 4xx, throws at once.
  */
-export async function get(url, token, { raw = false, fetch = globalThis.fetch, sleep = (seconds) => delay(seconds * 1000) } = {}) {
+export async function get(url, token, { raw = false, fetch = globalThis.fetch, sleep = (seconds) => delay(seconds * 1000), timeoutSeconds = retry.requestSeconds } = {}) {
   for (let tries = 1; ; tries += 1) {
     let response;
     try {
+      // One deadline for the whole try: the request, any redirect and the body. A stall counts as a failed connection.
+      const signal = globalThis.AbortSignal.timeout(timeoutSeconds * 1000);
       // An artifact's download answers with a redirect to storage, which takes no GitHub token.
       response = await fetch(url, {
         headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
         redirect: raw ? "manual" : "follow",
+        signal,
       });
-      if (raw && response.status >= 300 && response.status < 400) response = await fetch(response.headers.get("location"));
+      if (raw && response.status >= 300 && response.status < 400) response = await fetch(response.headers.get("location"), { signal });
       // The body is read here too: GitHub can close the connection while it sends it ("terminated", #1356).
       if (response.ok) return raw ? Buffer.from(await response.arrayBuffer()) : await response.json();
     } catch (error) {
@@ -422,20 +432,20 @@ const getJson = (url, token) => get(url, token);
 /**
  * The address of main's latest merge queue runs of ci.yml that passed, newest first. Only the runs that
  * passed are asked for: a queue that is failing or cancelling its groups (each failure rebuilds the groups
- * behind it) leaves few passed runs among its latest 30 completed ones, and a baseline of fewer than
- * `baselineRuns` has no work time, which left the pull requests fixing that queue to the bare ceiling.
+ * behind it) leaves few passed runs among its latest completed ones, and scoped merge_group runs can
+ * sit between full-suite runs, so up to 100 are read to find `baselineRuns` full runs.
  */
-export const mergeQueueRunsUrl = (repository) => `https://api.github.com/repos/${repository}/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=30`;
+export const mergeQueueRunsUrl = (repository) => `https://api.github.com/repos/${repository}/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=100`;
 
 /**
  * Main's latest merge queue runs of ci.yml that passed and ran once, newest first, as
  * `{ attempt, record }` with each run's ci-timings record (null when it has none), until `count`
- * of them passed their own record's check (of the latest 30).
+ * full-suite runs (`full !== false`) passed their own record's check (of the latest 100).
  */
 export async function mergeQueueRunsFrom({ runs, recordOf }, count) {
   const found = [];
   for (const run of await runs()) {
-    if (found.filter((candidate) => recordPassed(candidate.record)).length >= count) break;
+    if (found.filter((candidate) => recordPassed(candidate.record) && candidate.record.full !== false).length >= count) break;
     if (run.run_attempt !== 1) continue;
     found.push({ attempt: 1, record: await recordOf(run.id) });
   }

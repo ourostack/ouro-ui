@@ -1,0 +1,1 @@
+- MessageList: preserve the longest gap across coalesced wheel events, reuse mounted message queries and window geometry between scroll frames, and batch viewport and slot ResizeObserver subscriptions without reobserving unchanged children.

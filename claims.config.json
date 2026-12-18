@@ -147,9 +147,19 @@
       "reason": "core's A2UI module, vendored by scripts/core-bundle.mts from the ouro-ui-core release test/fixtures/a2ui/core.json pins; its claims are checked in ouro-ui-core, and an edit here fails test/a2ui.test.ts"
     },
     {
+      "match": "^registry/ouro/check/ouro-accessible-name\\.mts$",
+      "mode": "input",
+      "reason": "core's accessible-name module, vendored byte for byte from the ouro-ui-core release test/fixtures/accessible-name/core.json pins; its claims are checked in ouro-ui-core, and an edit here fails scripts/check/check-accessible-name.test.mts"
+    },
+    {
       "match": "^registry/ouro/ax/fixtures/",
       "mode": "input",
       "reason": "the X-ray's test fixtures"
+    },
+    {
+      "match": "^ceiling-raises/",
+      "mode": "input",
+      "reason": "a size ceiling raise: scripts/size-gate.mjs reads each line's bytes as a delta added to that size's ceiling (readRaises), and the line names the CI run that measured the size"
     }
   ],
   "generated": [
@@ -257,23 +267,13 @@
     },
     {
       "file": "site/src/storybook.ts",
-      "sentence": "Inside a sleek high-speed train in low golden morning sun, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
+      "sentence": "Inside a sleek high-speed train, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
       "reason": "the storybook brand: what the scene's picture shows, its alt text, a description of a painting"
     },
     {
       "file": "site/src/storybook.ts",
-      "sentence": "On a meadow hillside at dawn, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
+      "sentence": "On a meadow hillside, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
       "reason": "the storybook brand: what the scene's picture shows, its alt text, a description of a painting"
-    },
-    {
-      "file": "site/src/storybook.ts",
-      "sentence": "Inside a sleek high-speed train late at night under warm ceiling lights, two small robots type at their laptops across a window table while a faceless glass person in a sage hoodie leans back across the aisle, hands in pocket, with Ouro the green snake curled on the seat beside them, under a station clock on the end wall.",
-      "reason": "the storybook brand: what the scene's night picture shows, its alt text, a description of a painting"
-    },
-    {
-      "file": "site/src/storybook.ts",
-      "sentence": "On a meadow hillside at night, two faceless glass friends wrapped in plaid throws share a picnic while a jade robot pours their tea and an amber robot lifts a loaf from the hamper, and Ouro, a smiling emerald snake curled into an O, dozes on a quilt beside them.",
-      "reason": "the storybook brand: what the scene's night picture shows, its alt text, a description of a painting"
     }
   ],
   "instructionVerbs": [

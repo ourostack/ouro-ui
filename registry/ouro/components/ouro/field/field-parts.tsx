@@ -3,7 +3,11 @@
 import { Field as BaseField } from "@base-ui/react/field";
 import { useMemo, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+// Parts can be installed and rendered without the Field component.
+import "@/registry/ouro/lib/ouro/last-input";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { FieldContext, useField, useFieldOwner, type FieldContextValue } from "@/registry/ouro/lib/ouro/use-field";
 import {
@@ -157,9 +161,10 @@ export type FieldControlProps = Omit<BaseField.Control.Props, "className"> & {
  * description and error. Render another element with
  * `render={<textarea />}`.
  */
-export function FieldControl({ className, required, ...props }: FieldControlProps): JSX.Element {
+export function FieldControl({ className, required, ref, ...props }: FieldControlProps): JSX.Element {
   const field = useFieldPart("FieldControl");
   useLayoutClassName("FieldControl", className);
+  const controlRef = useMergedRef(ref, centerInput);
   const isRequired = Boolean(field.required || required);
   const describedBy = [field.describedBy, props["aria-describedby"]].filter(Boolean).join(" ") || undefined;
   return (
@@ -168,6 +173,7 @@ export function FieldControl({ className, required, ...props }: FieldControlProp
       data-ouro-part="control"
       data-slot="field-control"
       {...props}
+      ref={controlRef}
       required={isRequired}
       // A passed `aria-required` says "required" without the browser's blocking check.
       aria-required={isRequired || props["aria-required"]}

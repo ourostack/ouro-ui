@@ -1,0 +1,6 @@
+ceiling-raise: home CSS, gzip bytes +86 Regular and Bold metric-adjusted `"Geist Fallback"` `@font-face` rules eliminate font-swap layout shift on Linux Chromium (#6163); CI job 151302279615 measured 62,335 bytes over the 62,249 ceiling.[^fallback]
+ceiling-raise: nautilus CSS, gzip bytes +86 Regular and Bold metric-adjusted `"Geist Fallback"` `@font-face` rules eliminate font-swap layout shift on Linux Chromium (#6163); CI job 151302279615 measured 62,335 bytes over the 62,249 ceiling.[^fallback]
+ceiling-raise: docs-demo CSS, gzip bytes +97 Regular and Bold metric-adjusted `"Geist Fallback"` `@font-face` rules eliminate font-swap layout shift on Linux Chromium (#6163); CI job 151302279615 measured 66,191 bytes over the 66,094 ceiling.[^fallback]
+ceiling-raise: composed-surface CSS, gzip bytes +105 Regular and Bold metric-adjusted `"Geist Fallback"` `@font-face` rules eliminate font-swap layout shift on Linux Chromium (#6163); CI job 151302279615 measured 44,483 bytes over the 44,378 ceiling.[^fallback]
+
+[^fallback]: https://github.com/ourostack/ouro-ui/actions/runs/49183202909/job/151302279615; site/src/themes/fonts.json verify:fileLine(site/src/themes/fonts.json, /"sizeAdjust": "102\.9%"/)

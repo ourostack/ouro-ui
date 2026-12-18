@@ -161,6 +161,13 @@ describe("HoverCard", () => {
     }
   });
 
+  it("opens over the fast duration, as a tooltip does, since people rest on links again and again", async () => {
+    await renderCard();
+    await userEvent.hover(link());
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    expect([...new Set(getComputedStyle(await shown()).transitionDuration.split(", "))]).toEqual([`${parseFloat(fast) / 1000}s`]);
+  });
+
   it("fades without scaling under reduced motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await renderCard();
@@ -295,6 +302,15 @@ describe("HoverCard", () => {
     await pressTab();
     await shown();
     await pressTab();
+    await expect.poll(() => card()).toBeNull();
+  });
+
+  it("closes when its link stops being laid out, so the card is not left in the window's corner", async () => {
+    await render(<div id="pane"><HoverCard trigger={<a href="#cooks/ari">Ari Mendelow</a>}>Preview</HoverCard></div>);
+    // Not the real pointer: the browser would send the card a leave once the link is gone, and the card must close without one.
+    await act(async () => link().dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
+    await shown();
+    document.getElementById("pane")!.style.display = "none";
     await expect.poll(() => card()).toBeNull();
   });
 

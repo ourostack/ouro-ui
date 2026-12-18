@@ -39,9 +39,9 @@ export interface AlertOwnProps {
     | (string & { 'danger and error are "destructive"; info is "primary"; neutral is "secondary"': never })
     | undefined;
   /**
-   * A control under the description, usually a small Button: `action={<Button size="sm">Retry</Button>}`. With no
-   * description it sits beside the title where they fit on one line, and under it where they don't.
-   * @claim "With no description it sits beside the title" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > puts an action beside a title with no description where they fit, and under it where they don't)
+   * A control, usually a small Button: `action={<Button size="sm">Retry</Button>}`. It sits at the end of the
+   * same row as the text where they fit, and under the text where they don't.
+   * @claim "It sits at the end of the" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > puts an action at the end of the text's row where they fit, as one compact band, and under the text where they don't)
    */
   action?: ReactNode;
   /**
@@ -83,7 +83,7 @@ const tones = {
     root: "bg-primary/10",
     accent: "text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
   },
-  secondary: { root: "bg-muted", accent: "text-foreground" },
+  secondary: { root: "bg-foreground/[0.04] ring-1 ring-inset ring-border/60", accent: "text-foreground" },
   destructive: {
     root: "bg-destructive/10",
     accent: "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
@@ -252,6 +252,8 @@ export function Alert(props: AlertProps): JSX.Element {
   );
   const Icon = icon === undefined ? icons[tone] : icon;
   const accent = tones[tone].accent;
+  // A banner (title, description and an action) sets its text on one line when it fits, and keeps its action level with it.
+  const compact = description !== undefined && action !== undefined;
   return (
     <div
       data-slot="alert"
@@ -261,29 +263,43 @@ export function Alert(props: AlertProps): JSX.Element {
       data-ouro="alert"
       data-tone={tone}
       className={cn(
-        "box-border flex w-full items-start gap-3 rounded-ouro-lg border-0 p-4 text-foreground forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]",
+        "box-border flex w-full items-start gap-3 rounded-ouro-lg border-0 text-foreground forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText] ouro-arrive",
+        compact ? "px-4 py-3 sm:items-center sm:py-2" : "p-4",
         tones[tone].root,
         className,
       )}
     >
-      {Icon && <Icon aria-hidden="true" data-slot="alert-icon" data-ouro-alert-icon="" className={cn("mt-0.5 size-ouro-5 shrink-0", accent)} />}
+      {Icon && <Icon aria-hidden="true" data-slot="alert-icon" data-ouro-alert-icon="" className={cn("mt-0.5 size-ouro-5 shrink-0", compact && "sm:mt-0", accent)} />}
       {/* A long word (an address in an error) wraps anywhere, so it stays inside the alert, however narrow. */}
       {/* With no description, the title and the action share a line where they fit: the title keeps its whole line
           before the action wraps under it. The action overhangs its line as the dismiss button does, so the line stays the
           title's, level with the icon and the dismiss button; the body's foot and the row gap give the overhang back, so a
           wrapped action sits 12px under the title and 16px over the alert's edge, as before. The action shrinks to the row,
           so a row of buttons in it wraps or scrolls inside the alert. */}
-      <div data-slot="alert-body" className={cn("flex min-w-0 flex-1 [overflow-wrap:anywhere]", description === undefined && action !== undefined ? "flex-row flex-wrap items-center gap-x-3 gap-y-[18px] pb-1.5" : "flex-col gap-1")}>
-        <div data-slot="alert-title" data-ouro-alert-title="" data-ouro-text="" className={cn("max-w-full shrink-0 text-base/6 font-medium sm:pointer-fine:text-sm/5", accent)}>
-          {title}
-        </div>
-        {description !== undefined && (
-          <div data-slot="alert-description" data-ouro-alert-description="" data-ouro-text="" className="text-base/6 sm:pointer-fine:text-sm/5">
-            {description}
+      <div data-slot="alert-body" className={cn("flex min-w-0 flex-1 [overflow-wrap:anywhere]", action === undefined ? "flex-col gap-1" : description === undefined ? "flex-row flex-wrap items-center gap-x-3 gap-y-[18px] pb-1.5" : "flex-row flex-wrap items-center gap-x-4 gap-y-3")}>
+        {description !== undefined && action !== undefined ? (
+          <div data-slot="alert-text" className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-baseline gap-x-1.5 gap-y-1">
+            <div data-slot="alert-title" data-ouro-alert-title="" data-ouro-text="" className={cn("max-w-full text-base/6 font-medium sm:pointer-fine:text-sm/5", accent)}>
+              {title}
+            </div>
+            <div data-slot="alert-description" data-ouro-alert-description="" data-ouro-text="" className="min-w-0 text-base/6 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm/5">
+              {description}
+            </div>
           </div>
+        ) : (
+          <>
+            <div data-slot="alert-title" data-ouro-alert-title="" data-ouro-text="" className={cn("max-w-full shrink-0 text-base/6 font-medium sm:pointer-fine:text-sm/5", accent)}>
+              {title}
+            </div>
+            {description !== undefined && (
+              <div data-slot="alert-description" data-ouro-alert-description="" data-ouro-text="" className="text-base/6 sm:pointer-fine:text-sm/5">
+                {description}
+              </div>
+            )}
+          </>
         )}
         {action !== undefined && (
-          <div data-slot="alert-action" data-ouro-alert-action="" className={cn("flex flex-wrap gap-2", description === undefined ? "-my-1.5 min-w-0" : "mt-2")}>
+          <div data-slot="alert-action" data-ouro-alert-action="" className={cn("flex flex-wrap gap-2", description === undefined ? "-my-1.5 min-w-0" : "max-w-full shrink-0")}>
             {action}
           </div>
         )}

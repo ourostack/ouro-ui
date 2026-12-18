@@ -10,13 +10,18 @@ import { sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
 import { HeadroomReporter } from "./scripts/headroom-reporter.mts";
 import { StallReporter } from "./scripts/stall-reporter.mts";
+import { QuarantineReporter } from "./scripts/quarantine-reporter.mts";
 import { proofPlugin } from "./site/scripts/proof.mts";
 import { squircleCorners } from "./registry/ouro/lib/ouro/squircle-corners.ts";
 import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
 import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
+import { behaviourCommands } from "./test/behaviour-command.ts";
 import { squircleCommands } from "./test/squircle-command.ts";
+import { CHROMIUM_KEYCHAIN_ARGS } from "./scripts/chromium-launch.mjs";
+
+const chromiumPlaywright = () => playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });
 
 const quarantinedList = quarantinedFilesNow();
 const quarantinedOnly = process.env["OURO_QUARANTINED_ONLY"] === "1";
@@ -56,6 +61,15 @@ const css = "./app.css";
 // test/motion.ts) come from the components' manifests and source on every run, never from git.
 writeMatrices();
 
+declare module "vitest" {
+  export interface ProvidedContext {
+    /** A mutation run's quarantined tests that apply now (scripts/mutation/setup.ts skips them): project, file and full title, `*` for a file. */
+    ouroQuarantined: { project: string; file: string; title: string }[];
+  }
+}
+
+const headroom = new HeadroomReporter();
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   css: { postcss: { plugins: [squircleCorners()] } },
@@ -83,6 +97,7 @@ export default defineConfig({
       "@base-ui/react/form",
       "@base-ui/react/menu",
       "@base-ui/react/menubar",
+      "@base-ui/react/meter",
       "@base-ui/react/merge-props",
       "@base-ui/react/navigation-menu",
       "@base-ui/react/number-field",
@@ -119,7 +134,14 @@ export default defineConfig({
     // stories the shared suites in test/ render; unset, they render every story (test/stories.tsx).
     // The host's platform, for the rules that depend on how text wraps: a host's fonts break lines differently, so the story
     // guard (test/stories.test.tsx) judges those rules on Linux only, where CI's baseline comes from.
-    provide: { ouroStories: process.env["OURO_STORIES"] ?? null, ouroSlice: shard, ouroShard: process.env["OURO_CONFORMANCE_SHARD"] ?? null, hostPlatform: process.platform },
+    // A mutation run's quarantined tests, which scripts/mutation/setup.ts skips (scripts/mutation.mjs reads which apply now).
+    provide: {
+      ouroStories: process.env["OURO_STORIES"] ?? null,
+      ouroSlice: shard,
+      ouroShard: process.env["OURO_CONFORMANCE_SHARD"] ?? null,
+      hostPlatform: process.platform,
+      ouroQuarantined: mutation ? JSON.parse(process.env["OURO_MUTATION_QUARANTINED"] ?? "[]") : [],
+    },
     // Each shard's files by measured time (scripts/shard-timings.json), and every shard the sliced suites.
     sequence: { sequencer: TimedSequencer },
     // Vitest's own reporters, and the motion evidence each run writes to .tmp/motion/ for
@@ -127,7 +149,14 @@ export default defineConfig({
     // motion and writes none, so it leaves `pnpm test`'s partitions as they were. A shard also writes
     // how long each file took, for the next split (`node scripts/shard.mjs refresh`).
     // A shard also fails a stall in minutes, naming the tests in flight (scripts/stall-reporter.mts, issue #671).
-    reporters: [...configDefaults.reporters, ...(browserShard ? [new WarmStories()] : []), ...(themes || conformance ? [] : [new MotionReporter()]), ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [new HeadroomReporter()] : [])] : [])],
+    // A browser shard's last reporter writes its failures for the quarantine (scripts/quarantine-reporter.mts), with the
+    // headroom reporter's, which it never forgives.
+    reporters: [
+      ...configDefaults.reporters,
+      ...(browserShard ? [new WarmStories()] : []),
+      ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
+    ],
     coverage: {
       provider: "istanbul",
       instrumenter: sharedInstrumenter,
@@ -143,6 +172,9 @@ export default defineConfig({
       // A shard writes its share as coverage/coverage-final.json; CI merges the shards' shares and
       // holds them to the same 100% (scripts/coverage-merge.mjs).
       reporter: shard ? ["json"] : ["text", "lcov"],
+      // A shard that fails only quarantined tests still passes (scripts/quarantine.mjs), and its share must be written all the same:
+      // by default Vitest writes none after a failed run, and the merge counts one file per shard.
+      ...(shard ? { reportOnFailure: true } : {}),
       ...(shard ? {} : { thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 } }),
     },
     projects: [
@@ -150,7 +182,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
@@ -176,11 +208,12 @@ export default defineConfig({
           name: "site",
           expect: { poll: { timeout: 10_000 } },
           setupFiles: ["./site/test/setup.ts"],
-          include: ["site/**/*.test.{ts,tsx}"],
+          include: quarantinedOnly ? quarantinedList.filter((file) => file.startsWith("site/")) : ["site/**/*.test.{ts,tsx}"],
+          exclude: [...configDefaults.exclude, ...(quarantinedOnly ? [] : quarantinedList)],
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            provider: chromiumPlaywright(),
             instances: [{ browser: "chromium" }],
             commands,
           },
@@ -198,7 +231,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands,
                 },
@@ -219,7 +252,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands,
                 },
@@ -239,7 +272,7 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
+                  provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands: { ...commands, ...conformanceCommands },
                 },
@@ -261,9 +294,12 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright(),
                   // WebKit shoots only the subjects that ask for it (`screenshot.webkit`), so its baselines stay few.
-                  instances: [{ browser: "chromium" as const }, { browser: "webkit" as const }],
+                  // Pass Chromium's mock-keychain flags on the Chromium instance alone: Linux WebKit rejects unknown flags.
+                  instances: [
+                    { browser: "chromium" as const, provider: chromiumPlaywright() },
+                    { browser: "webkit" as const, provider: playwright() },
+                  ],
                   commands,
                 },
               },

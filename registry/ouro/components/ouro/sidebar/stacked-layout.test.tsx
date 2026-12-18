@@ -251,6 +251,19 @@ describe("StackedLayout", () => {
     expect(bars.hasAttribute("data-closed")).toBe(false);
   });
 
+  it("keeps a sticky navbar and toolbar frosted over the page, so what scrolls under them shows through", async () => {
+    const { root, bars } = await render(
+      <StackedLayout navbar={navbar} toolbar={toolbar}>
+        {tall}
+      </StackedLayout>,
+    );
+    const alpha = (color: string) => Number(/\/\s*([\d.]+)\)$|,\s*([\d.]+)\)$/.exec(color)?.slice(1).find(Boolean) ?? 1);
+    expect(getComputedStyle(bars).backdropFilter).toContain("blur(");
+    expect(alpha(getComputedStyle(bars).backgroundColor)).toBeLessThan(1);
+    expect(getComputedStyle(root.querySelector('[data-ouro="navbar"]')!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(bars.querySelector("[data-ouro-stacked-layout-toolbar]")!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
   it("lets the navbar and toolbar scroll away with the page with navbarBehavior static", async () => {
     const { root, bars } = await render(
       <StackedLayout navbar={navbar} toolbar={toolbar} navbarBehavior="static">
@@ -259,6 +272,9 @@ describe("StackedLayout", () => {
     );
     expect(bars.getAttribute("data-behavior")).toBe("static");
     expect(getComputedStyle(bars).position).toBe("static");
+    const solid = getComputedStyle(root.querySelector('[data-ouro="navbar"]')!).backgroundColor;
+    expect(solid).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(bars.querySelector("[data-ouro-stacked-layout-toolbar]")!).backgroundColor).toBe(solid);
     scrollNow(800);
     expect(root.querySelector('[data-ouro="navbar"]')!.getBoundingClientRect().top).toBe(-800);
     expect(bars.getBoundingClientRect().bottom).toBeLessThan(0);

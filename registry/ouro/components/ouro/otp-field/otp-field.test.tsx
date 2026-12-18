@@ -407,4 +407,20 @@ describe("OtpField server rendering", () => {
     await userEvent.keyboard("12");
     expect(valueOf(slots)).toBe("12");
   });
+
+  it("applies font-metric centering padding to each slot input", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const view = await render(
+      <div style={{ font: '400 14px "OuroOtpFieldCenterTest"' }}>
+        <OtpField label="Code" length={4} />
+      </div>,
+    );
+    for (const slot of view.slots) {
+      expect(getComputedStyle(slot).paddingBlockEnd).toBe("2px");
+    }
+  });
 });

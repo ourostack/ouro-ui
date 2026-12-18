@@ -45,28 +45,50 @@ function Chat({ items }: { items: string[] }) {
 
 const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 
-/** Waits until the scroll position reads the same across two frames (touch scrolling coasts), and no message springs. */
+/**
+ * Waits until the scroll position, scroll height, and mounted slots read the same across two frames (touch scrolling coasts),
+ * with no message springing at either read, so where each is drawn is where it is laid out. Both hold in the same reads: a
+ * fling can start frames after the finger lifts, and the springs can come to rest while it still coasts.
+ */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
+  // The two frames awaited in each pass are the wait, so the poll adds none of its own.
   await expect
-    .poll(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const same = scroller.scrollTop === last;
-      last = scroller.scrollTop;
-      return same;
-    })
+    .poll(
+      async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const springing = scroller.querySelector("[data-ouro-settling]") !== null;
+        const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}|${springing}`;
+        const same = now === last && !springing;
+        last = now;
+        return same;
+      },
+      { interval: 0 },
+    )
     .toBe(true);
-  // And the messages have come to rest from the springs, so where each is drawn is where it is laid out.
-  await expect.poll(() => scroller.querySelector("[data-ouro-settling]")).toBeNull();
 }
 
-/** A real one-finger swipe on the list: positive `dy` drags the content down, toward older messages. */
-async function swipe(scroller: HTMLElement, dy: number) {
+/**
+ * A real one-finger swipe on the list: positive `dy` drags the content down, toward older messages. With `durationMs`, the
+ * touches carry that gesture's own timestamps, so its speed, and the fling after it, are the same on any machine.
+ */
+async function swipe(scroller: HTMLElement, dy: number, durationMs?: number) {
   const rect = scroller.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
   const y = rect.top + rect.height / 2 - dy / 2;
-  await commands.touchDrag({ from: [x, y], to: [x, y + dy], steps: 12 });
+  await commands.touchDrag({ from: [x, y], to: [x, y + dy], steps: 12, ...(durationMs === undefined ? {} : { durationMs }) });
   await settle(scroller);
+}
+
+/**
+ * Where a scrolled-up reader is: the first message whose top is in view, and how far below the view's top it sits. The list
+ * holds that message there; the scroll position under it may move, as rows above the view replace their estimated heights.
+ */
+function place(scroller: HTMLElement) {
+  const viewTop = () => scroller.getBoundingClientRect().top;
+  const message = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.getBoundingClientRect().top >= viewTop())!;
+  const offset = () => message.getBoundingClientRect().top - viewTop();
+  return { offset, at: offset() };
 }
 
 const jumpButton = () => page.getByRole("button", { name: "Jump to latest" });
@@ -174,24 +196,25 @@ it("stays at the bottom when the on-screen keyboard opens, and follows a new mes
 it("keeps a scrolled-up reader's place while the keyboard opens and closes and messages arrive", async () => {
   const items = make(0, 24);
   const { scroller, rerender } = await render(<PhoneChat items={items} height={800} />);
-  await swipe(scroller, 250);
-  const top = scroller.scrollTop;
+  // A quick swipe, stamped 300ms long: its fling starts only once that time has passed, after the swipe's own scroll has come to a stop.
+  await swipe(scroller, 260, 300);
+  const reader = place(scroller);
   await rerender(<PhoneChat items={items} height={800 - KEYBOARD} />);
   await settle(scroller);
-  expect(scroller.scrollTop).toBe(top);
+  expect(reader.offset()).toBe(reader.at);
   await rerender(<PhoneChat items={[...items, ...make(24, 2)]} height={800 - KEYBOARD} />);
   await settle(scroller);
-  expect(scroller.scrollTop).toBe(top);
+  expect(reader.offset()).toBe(reader.at);
   await rerender(<PhoneChat items={[...items, ...make(24, 2)]} height={800} />);
   await settle(scroller);
-  expect(scroller.scrollTop).toBe(top);
+  expect(reader.offset()).toBe(reader.at);
   await expect.element(jumpButton()).toBeVisible();
 });
 
 it("keeps the message a scrolled-up reader is on in place when older history loads above it", async () => {
   const items = make(10, 20);
   const { scroller, rerender } = await render(<PhoneChat items={items} height={800} />);
-  await swipe(scroller, 250);
+  await swipe(scroller, 320);
   const viewTop = scroller.getBoundingClientRect().top;
   const first = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.getBoundingClientRect().top >= viewTop)!;
   const before = first.getBoundingClientRect().top;

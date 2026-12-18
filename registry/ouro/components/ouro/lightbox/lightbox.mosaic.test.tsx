@@ -8,6 +8,7 @@ import { mosaicLayout } from "@/registry/ouro/components/ouro/lightbox/lightbox-
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // Runs in Chromium and WebKit: the mosaic layout, the still frame and the full-screen viewer.
 
@@ -82,12 +83,24 @@ afterEach(async () => {
 });
 
 describe("Lightbox mosaic", () => {
+  it("zooms a tile's picture on hover over the fast duration, as a mosaic people hover again and again should", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host } = await render(mosaic(offsite));
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    const pictures = [...host.querySelectorAll("img")];
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) expect(getComputedStyle(picture).transitionDuration).toBe(`${parseFloat(fast) / 1000}s`);
+  });
+
   it("draws a focused tile's ring above the count scrim", async () => {
     const { host } = await render(mosaic(offsite));
     host.style.setProperty("--ring", "rgb(255, 0, 0)");
     const tile = thumbnails(host).at(-1)!;
     await tile.querySelector("img")!.decode();
-    await act(async () => tile.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    for (const thumbnail of thumbnails(host)) {
+      await pressTab();
+      expect(document.activeElement).toBe(thumbnail);
+    }
     const image = new Image();
     image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: tile, animations: "disabled" })}`;
     await image.decode();
@@ -323,7 +336,8 @@ describe("Lightbox mosaic in a chat message", () => {
     return performance.now() - start;
   };
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  const median = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
+  // A busy machine only ever adds time, so the fastest of the layouts is the cost of the layout itself.
+  const fastest = (times: number[]) => Math.min(...times);
 
   // Each mosaic's size once its pictures had loaded, before they were pinned to their cells: in a 400px conversation the
   // bubble's column holds it to 340px, and in an 800px one it is as big as a chat shows pictures.
@@ -378,7 +392,7 @@ describe("Lightbox mosaic in a chat message", () => {
     // Turn about, each alone in the page, so a busy machine slows both alike.
     const control: number[] = [];
     const pictures: number[] = [];
-    for (let run = 0; run < 9; run++) {
+    for (let run = 1; run <= 9; run++) {
       for (const [host, times] of [[plain.host, control], [mosaics.host, pictures]] as const) {
         host.style.display = "";
         await frame();
@@ -387,8 +401,8 @@ describe("Lightbox mosaic in a chat message", () => {
       }
       await frame();
     }
-    const [mosaicMs, plainMs] = [median(pictures), median(control)];
-    await annotate(`a layout of 60 mosaics took ${mosaicMs.toFixed(1)} ms; of 60 plain grids, ${plainMs.toFixed(1)} ms (medians of 9)`);
+    const [mosaicMs, plainMs] = [fastest(pictures), fastest(control)];
+    await annotate(`a layout of 60 mosaics took ${mosaicMs.toFixed(1)} ms; of 60 plain grids, ${plainMs.toFixed(1)} ms (fastest of 9)`);
     // With each picture sized by a percentage height it took ten times the plain grids' (44 ms against 4 ms); pinned, under two.
     expect(mosaicMs, `mosaics ${pictures.map((ms) => ms.toFixed(0)).join(" ")} ms; plain grids ${control.map((ms) => ms.toFixed(0)).join(" ")} ms`).toBeLessThanOrEqual(3 * plainMs + 4);
   });

@@ -83,10 +83,13 @@ afterEach(async () => {
 });
 
 describe("an island", () => {
-  it("hydrates when its chunk loads, and the page marks itself ready", async () => {
+  it("hydrates when its chunk loads, drops its window listeners, and marks the page ready", async () => {
+    const removed = vi.spyOn(window, "removeEventListener");
     const load = vi.fn(() => Promise.resolve({ default: Chapter }));
     await hydrate(load);
     await expect.poll(ready).toBe(true);
+    // Hydrated with no held press: the temporary capture listeners are removed right away.
+    await expect.poll(() => removed.mock.calls.map(([type]) => type)).toEqual(expect.arrayContaining(["click", "pointerdown", "keydown"]));
     // Hydrated: a press on the island answers.
     await expect
       .poll(async () => {

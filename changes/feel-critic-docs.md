@@ -1,0 +1,1 @@
+- Changed: the README and the guardrails guide say what the Ouro Feel critic does and that it never gates a pull request ([source](feel/README.md "verify:fileLine(feel/README.md, /It stays off the merge path\./)")).

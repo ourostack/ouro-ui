@@ -1,0 +1,1 @@
+- Fixed: X-ray hides its scan band once it has slid off the screen.

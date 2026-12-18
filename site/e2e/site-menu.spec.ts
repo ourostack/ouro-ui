@@ -80,6 +80,7 @@ async function openMenu(page: Page): Promise<void> {
   // real clock: the menu stays open until it is closed; no timer ends it.
   await expect(sheet(page)).toBeVisible();
   await settled(page);
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
 }
 
 /**
@@ -186,10 +187,10 @@ test("the site's CSS has no rule that makes an open restyle more than it changes
 test("on a phone the menu lists every platform's four pages, then every part's, the page you are on marked", async ({ page }) => {
   await open(page, "apple/hx/");
   await openMenu(page);
+  await expect(sheet(page).getByRole("link", { name: "Ouro HX for Apple" })).toHaveAttribute("aria-current", "page");
   const paths = async () => sheet(page).getByRole("link").evaluateAll((elements) => elements.map((element) => new URL((element as HTMLAnchorElement).href).pathname));
   const byPlatform = await paths();
   for (const path of ["/", "/nautilus/", "/apple/", "/apple/hx/", "/apple/ax/", "/apple/start/", "/windows/", "/windows/hx/", "/windows/ax/", "/windows/start/", "/android/", "/android/hx/", "/android/ax/", "/android/start/", "/docs/installing/", "/proof/"]) expect(byPlatform).toContain(path);
-  await expect(sheet(page).getByRole("link", { name: "Ouro HX for Apple" })).toHaveAttribute("aria-current", "page");
   await sheet(page).getByRole("radio", { name: "By part" }).click();
   await expect(sheet(page).getByRole("link", { name: "Ouro HX", exact: true })).toBeVisible();
   const byPart = await paths();
@@ -698,11 +699,49 @@ test("on a phone the menu holds X-ray, which the bar has no room for, and closes
   await expect(page.getByRole("region", { name: "X-ray" })).toHaveCount(0);
 });
 
-test("on a phone the menu opens scrolled to a page far down it", async ({ page }) => {
+test("on a phone the menu opens scrolled to a page far down it, with no frame drawn at its top", async ({ page }) => {
+  await open(page, "docs/tooltip/");
+  // Each frame the menu is drawn (its sheet showing, its list not hidden), where the sheet's content is scrolled to.
+  await page.evaluate(() => {
+    const drawn: number[] = [];
+    const log: string[] = [];
+    Object.assign(window, { drawnScrolls: drawn, drawnLog: log });
+    const frame = (): void => {
+      const list = document.querySelector<HTMLElement>('[data-ouro="sheet"]:not([hidden]) [data-site-menu-list]');
+      const content = list?.closest<HTMLElement>("[data-ouro-sheet-content]");
+      if (list && content) {
+        const shown = getComputedStyle(list).visibility !== "hidden";
+        log.push(`${Math.round(performance.now())}ms scrollTop=${content.scrollTop} drawn=${shown} pending=${list.querySelectorAll("[data-nav-pending]").length} scrollHeight=${content.scrollHeight}`);
+        if (shown) drawn.push(content.scrollTop);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await openMenu(page);
+  // The list is drawn once it is scrolled into place; the frame loop has seen that frame by the next one.
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  const drawn = await page.evaluate(
+    () => new Promise<number[]>((done) => requestAnimationFrame(() => done((window as unknown as { drawnScrolls: number[] }).drawnScrolls))),
+  );
+  expect(drawn.length).toBeGreaterThan(0);
+  const log = await page.evaluate(() => (window as unknown as { drawnLog: string[] }).drawnLog);
+  expect(drawn.filter((top) => top === 0), log.join("\n")).toEqual([]);
+  await expect(sheet(page).locator("[data-site-menu-list]")).not.toHaveAttribute("data-site-menu-capped");
+  await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
+});
+
+test("on a phone the menu still shows its list when the panels' code never arrives", async ({ page }) => {
+  let held = 0;
+  await page.route(/\/assets\/nav-panels-[\w-]+\.js$/, () => {
+    held += 1;
+  });
   await open(page, "docs/tooltip/");
   await openMenu(page);
-  expect(await sheet(page).locator("[data-ouro-sheet-content]").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
+  expect(held).toBeGreaterThan(0);
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveAttribute("data-site-menu-capped");
 });
 
 test("on a phone the menu, kept between opens, opens afresh each time: the search empty, at the page you are on", async ({ page }) => {
@@ -712,6 +751,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   const body = sheet(page).locator("[data-ouro-sheet-content]");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   const at = await body.evaluate((element) => element.scrollTop);
   await sheet(page).getByRole("searchbox", { name: "Find a page or component" }).fill("but");
   await body.evaluate((element) => element.scrollTo(0, element.scrollHeight));
@@ -721,6 +761,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   await expect(sheet(page).getByRole("searchbox", { name: "Find a page or component" })).toHaveValue("");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
   expect(await body.evaluate((element) => element.scrollTop)).toBe(at);
 });
@@ -762,7 +803,19 @@ test("on a phone the docs menu's folded lists hold no pages until they unfold, t
   // halves the slide's length in this test only.
   // It assumes the Collapsible slides with a CSS transition on `grid-template-rows`, with no delay past half its length and no
   // easing that overshoots: a slide moved to `height` or `max-height`, a Web Animation or script fails it and needs this test changed.
-  await group.evaluate((element) => {
+  // Slow the row transition for the unfold so a loaded runner's delayed transitionrun still finds the live CSSTransition
+  // before it finishes (#3496); the test still verifies the unmodified shipped duration and finishes the slide at 10x speed.
+  const slow = 10;
+  await group.evaluate((element, factor) => {
+    const targetPanel = element.querySelector<HTMLElement>("[data-ouro-collapsible-panel]")!;
+    const style = getComputedStyle(targetPanel);
+    const props = style.transitionProperty.split(",").map((part) => part.trim());
+    const durations = style.transitionDuration.split(",").map((part) => part.trim());
+    const at = props.indexOf("grid-template-rows");
+    const raw = durations[at >= 0 ? at % durations.length : 0] ?? "0s";
+    const baseMs = raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000;
+    element.dataset["baseDuration"] = String(baseMs);
+    if (baseMs > 0) (element as HTMLElement).style.setProperty("--ouro-duration-base", `${baseMs * factor}ms`);
     const height = (event: Event) => (event as TransitionEvent).propertyName === "grid-template-rows" && (event.target as Element).matches("[data-ouro-collapsible-panel]");
     element.addEventListener("transitionrun", (event) => {
       if (!height(event) || element.dataset["midway"]) return;
@@ -773,23 +826,26 @@ test("on a phone the docs menu's folded lists hold no pages until they unfold, t
         return;
       }
       const duration = Number(slide.effect!.getComputedTiming().duration);
-      element.dataset["duration"] = String(duration);
+      element.dataset["duration"] = String(duration / factor);
       slide.pause();
       slide.currentTime = duration / 2;
       element.dataset["midway"] = String(target.getBoundingClientRect().height);
+      slide.playbackRate = factor;
       slide.play();
     });
     for (const [type, end] of [["transitionend", "ended"], ["transitioncancel", "cancelled"]] as const)
       element.addEventListener(type, (event) => {
         if (height(event) && element.dataset["midway"] && !element.dataset["slide"]) element.dataset["slide"] = end;
       });
-  });
+  }, slow);
   const heights = heightsUntilStill(panel);
   await group.locator('[aria-expanded="false"]').click();
   const full = (await heights).at(-1)!;
   expect(full).toBeGreaterThan(100);
   await expect(group).toHaveAttribute("data-slide", "ended");
-  // Long enough to be seen as a slide.
+  await group.evaluate((element) => (element as HTMLElement).style.removeProperty("--ouro-duration-base"));
+  // Long enough to be seen as a slide (both the unmodified CSS duration and the running transition's duration).
+  expect(Number(await group.getAttribute("data-base-duration"))).toBeGreaterThanOrEqual(100);
   expect(Number(await group.getAttribute("data-duration"))).toBeGreaterThanOrEqual(100);
   const midway = Number(await group.getAttribute("data-midway"));
   expect(midway).toBeGreaterThan(0);
@@ -868,6 +924,58 @@ test("on a phone the docs menu's search starts each search at the top of what it
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at);
     await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
   }
+});
+
+test("on a phone the docs menu lands at its final scroll without a height transition when the nav panels arrive late", async ({ page }) => {
+  // Hold the lazy nav-panels chunk until Crossfade has measured its 24px pending fallback inside the open sheet (#5850):
+  // Crossfade must snap to the loaded pane with no height transition, openMenu must wait for the list to reveal at its
+  // final scroll, and clearing a search must return to that exact scrollTop.
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/\/assets\/nav-panels-[\w-]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "docs/button/");
+  await page.evaluate(() => {
+    (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions = 0;
+    document.addEventListener(
+      "transitionstart",
+      (event) => {
+        if ((event.target as Element | null)?.matches("[data-site-crossfade]")) {
+          (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions += 1;
+        }
+      },
+      true,
+    );
+  });
+  const opening = openMenu(page);
+  await expect(sheet(page).locator("[data-site-crossfade]")).toHaveCSS("height", "24px");
+  release();
+  await opening;
+  const body = sheet(page).locator("[data-ouro-sheet-content]");
+  const field = sheet(page).getByRole("searchbox", { name: "Find a page or component" });
+  const crossfade = await sheet(page).locator("[data-site-crossfade]").evaluate((element) => {
+    const pane = element.querySelector<HTMLElement>("[data-site-pane]:not([inert])");
+    return {
+      animations: element.getAnimations().length,
+      transitions: (window as unknown as { __crossfadeTransitions: number }).__crossfadeTransitions,
+      diff: pane ? Math.abs((element as HTMLElement).offsetHeight - pane.offsetHeight) : -1,
+    };
+  });
+  expect(crossfade).toEqual({ animations: 0, transitions: 0, diff: 0 });
+  const at = await body.evaluate((element) => element.scrollTop);
+  expect(at).toBeGreaterThan(0);
+  await field.fill("a");
+  await body.evaluate((element, to) => (element.scrollTop = to), at - 150);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at - 150);
+  await field.fill("");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(at);
+  // Switching ways still turns Crossfade's height transition on.
+  await sheet(page).getByRole("radio", { name: "By part" }).click();
+  await expect.poll(() => sheet(page).locator("[data-site-crossfade]").evaluate((element) => getComputedStyle(element).transitionProperty)).toContain("height");
 });
 
 test("on a phone a heading you jump to on a docs page lands below the sticky header", async ({ page }) => {

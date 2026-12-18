@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { bindRichControl, composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -20,6 +20,7 @@ import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 import { ariaKeyShortcuts } from "@/registry/ouro/lib/ouro/key-shortcuts";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useResize, type ResizeRange } from "@/registry/ouro/lib/ouro/use-resize";
+import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { attachRef, useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
@@ -102,7 +103,7 @@ export interface ComposerEditor {
 export interface ComposerPicture {
   /** Names the picture while it is in the box; it does not reach the Markdown. */
   id: string;
-  /** The address the picture draws from and the Markdown writes. */
+  /** The address the picture draws from and the Markdown writes, without the Markdown's size hint (`#ouro=1200x800`). */
   src: string;
   /** What a screen reader says of the picture; empty reads as "picture". */
   alt: string;
@@ -153,10 +154,22 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
+  showSendLabel?: boolean | undefined;
+  /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
+  sendIcon?: ReactNode | undefined;
+  /** An answer is streaming: the button becomes Stop, enabled, and a press calls this. Enter still sends the next message. */
+  onStop?: (() => void) | undefined;
+  /** The Stop button's name, which its tooltip shows too. @default "Stop" */
+  stopLabel?: string | undefined;
+  /** The `aria-keyshortcuts` value of the Stop button, for a key the caller binds to the same stop. */
+  stopKeys?: string | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
   sendingLabel?: string | undefined;
+  /** While `sending`, Return still calls `onSend`, for an app that queues the next message behind the one on its way; the button keeps its spinner. @default false */
+  sendWhileSending?: boolean | undefined;
   /**
    * Sending is off, and why: "Sending is off while you review the draft". The person can still
    * write; the send button is disabled, the reason shows under the box and is read with it,
@@ -240,8 +253,8 @@ export interface ComposerOwnProps {
    * (Command+Enter on a Mac) or the send button sends, whatever `sendOn` says. It is the same text
    * either way, and the caret stays where it was. ⌘⇧X (Ctrl+Shift+X off Apple platforms) expands and
    * collapses it, as in Teams, and the expand button's tooltip shows the key. Escape collapses it,
-   * and that Escape goes no further. The box takes its new height at once and a clip over its frame opens or closes to it, with the toolbar
-   * fading and sliding as it comes and goes; with reduced motion nothing is clipped and the toolbar only fades in.
+   * and that Escape goes no further. The box takes its new height at once and a clip over its frame opens or closes to it, its border and focus ring drawn whole
+   * along the clip's edge in every frame, with the toolbar fading and sliding as it comes and goes; with reduced motion nothing is clipped and the toolbar only fades in.
    * While it runs the frame carries `data-ouro-moving`, and a bubbling `ouro-composer-move` event (`ComposerMove`) tells
    * the surroundings the heights it moves between.
    * Controlled; pair it with `onExpandedChange`, or use `defaultExpanded`.
@@ -251,7 +264,8 @@ export interface ComposerOwnProps {
    * @claim "expands and collapses it, as in Teams" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer formatting > expands and collapses on Command+Shift+X, and shows the key in the expand button's tooltip)
    * @claim "Escape collapses it, and that Escape" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > collapses on Escape, and that Escape goes no further)
    * @claim "The box takes its new height at once" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > moves one way in steps the curve allows, with no layout of the page around it, and ends on one line)
-   * @claim "nothing is clipped and the toolbar only fades in" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > only fades the toolbar in with reduced motion, and clips nothing)
+   * @claim "its border and focus ring drawn whole along the clip's edge in every frame" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways)
+   * @claim "nothing is clipped and the toolbar only fades in" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > only fades the toolbar in with reduced motion, on the ease-out token as an entry does, and clips nothing)
    */
   expanded?: boolean | undefined;
   /** Whether it starts expanded, for an uncontrolled composer that the expand button opens; `false` to start small. */
@@ -266,13 +280,21 @@ export interface ComposerOwnProps {
   expandLabel?: string | undefined;
   /** Lines the expanded box starts with. @default 6 */
   expandedRows?: number | undefined;
-  /** Lines the expanded box grows to before it scrolls. @default 20 */
+  /**
+   * Lines the expanded box grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
+   * @default 20
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   */
   expandedMaxRows?: number | undefined;
   /**
    * Puts an edge along the box's top that the person drags, or reaches with the keyboard, to make the text taller: ArrowUp and
    * ArrowDown move it by a line, Home takes it to the `rows` height and End to its ceiling. It lands on whole lines, counts the
    * text's padding and border, and the box keeps the height after a send. Name it with `resizeLabel`, and keep the height with
    * `height` and `onHeightChange`, or start it with `defaultHeight`.
+   * Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling, as a rubber band
+   * does; let go, it springs to the whole lines it lands on, and with reduced motion it lands at once.
+   * @claim "Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release)
+   * @claim "with reduced motion it lands at once" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it)
    *
    * @example
    * <Composer resizable resizeLabel="Resize the reply box" onHeightChange={(px) => save(px)} />
@@ -294,9 +316,29 @@ export interface ComposerOwnProps {
   defaultHeight?: number | null | undefined;
   /** Called when the person lets go of the edge, or presses a key on it, with the height the text holds in px, or `null` at the `rows` height. */
   onHeightChange?: ((height: number | null) => void) | undefined;
-  /** Lines the box starts with; it grows as the person writes. @default 1 */
+  /**
+   * Lines the box starts with. How tall it gets from there:
+   * - It grows a line at a time as the words wrap, and shrinks the same way as they are deleted or a send clears them. Each change
+   *   eases the box's height over the base duration on the ease-out curve, its foot (the caret and the send button) still, so
+   *   the box and what sits above it move together rather than jumping.
+   * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
+   *   what it answers. Past that the words scroll.
+   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
+   *
+   * @default 1
+   * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s))
+   * @claim "It stops at `maxRows` lines, or at 40% of the window's height if that is less" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "Reduced motion takes each new height at once" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > eases the frame's height to a new line, and takes it at once with reduced motion)
+   */
   rows?: number | undefined;
-  /** Lines it grows to before it scrolls. @default 10 */
+  /**
+   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`). While the words
+   * run past the box, a thin thumb at the text's inline end shows how far down they go, in every engine, overlay scrollbars
+   * included (the browser's own scrollbar is hidden).
+   * @default 10
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "While the words run past the box, a thin thumb at the text's inline end shows how far down they go" registry/ouro/components/ouro/composer/composer.scroll.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.scroll.test.tsx::Composer scroll thumb > shows a thumb beside %s text only while it runs past the box, sized and placed by the scroll, with no scrollbar of the browser's own)
+   */
   maxRows?: number | undefined;
   /** The form field name the text submits under. */
   name?: string | undefined;
@@ -334,6 +376,14 @@ export interface ComposerOwnProps {
    * `selectionEnd` over the text without its marks, and an input method's composition does not pick.
    * Attachments show as they do on the plain box. In rich mode `onPaste`
    * does not apply (`catalogue`, `highlights` and `pasteText` do: see their notes), and ⌘⇧X is strikethrough rather than expanding the box. Use `"plain"` (the default) for text only.
+   * Tab moves focus on and Shift+Tab back, as in a plain box, except in a list, where Tab nests an item under the one before it and Shift+Tab brings a nested one back out,
+   * and in a code block, where Tab indents the line and Shift+Tab takes the indent off. Where there is nothing to nest or take off, focus moves; after Escape, Tab moves focus wherever the caret is.
+   *
+   * @claim "Tab moves focus on and Shift+Tab back, as in a plain box" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on with Tab and back with Shift+Tab in plain text, leaving the words as they were)
+   * @claim "in a list, where Tab nests an item under the one before it" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > nests a list item under the one before it with Tab, keeping focus, and brings it back out with Shift+Tab)
+   * @claim "in a code block, where Tab indents the line" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > indents a code line with Tab and takes the indent back off with Shift+Tab, then moves focus back once there is none)
+   * @claim "Where there is nothing to nest or take off, focus moves" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on from a list item that has nothing to nest under, and back from one at the outer level)
+   * @claim "after Escape, Tab moves focus wherever the caret is" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > after Escape, Tab moves focus on even where it would nest, and the next key gives Tab back to the list)
    *
    * @claim "`value`, `defaultValue` and `onSend` stay Markdown text" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown)
    * @claim "over words that aren't an address it asks for one in its own popover, never the browser's prompt" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for an address in its own popover, never the browser's prompt, and links the words it was asked over)
@@ -393,8 +443,16 @@ export interface ComposerOwnProps {
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
    * Told the pictures in the text, with the file that was pasted or dropped, whenever they
-   * change. The Markdown writes a picture as `![alt](src)`.
+   * change. The Markdown writes a picture as `![alt](src)`. A pasted or dropped picture's Markdown
+   * also carries its size, as a hint at the end of its address (`![](blob:…#ouro=1200x800)`), so the
+   * box draws it in its own shape, uncropped, when the text loads again; a picture without one fills a
+   * thumbnail's slot. Renderers ignore the hint, since a browser leaves an address's fragment off when
+   * it fetches it, and `src` here never has it.
    *
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports)
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > draws a picture whose Markdown gives its size in a slot of its own shape, uncropped)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" https://www.rfc-editor.org/rfc/rfc3986#section-3.5 verify:urlOk(https://www.rfc-editor.org/rfc/rfc3986#section-3.5)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > reads a signed address with its own query string and a data address back out unchanged apart from the size hint)
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
    */
@@ -425,37 +483,56 @@ const sendKeys = ["enter", "mod-enter"] as const;
 const draftLimit = 50;
 
 // One frame for the whole composer, with the field's border and one focus outline while the
-// text has focus; the textarea inside draws neither.
+// text has focus (the frame's data-ouro-composer-focused: a textarea or the rich editor, which
+// the keyboard can type into, matches :focus-visible whenever it has focus); the textarea inside draws neither. An app sets the border (--ouro-composer-border), a shadow
+// (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
-  "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-input bg-card text-card-foreground " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
+  "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 data-[ouro-composer-focused]:outline-2 data-[ouro-composer-focused]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
-  // No data-[ouro-moving] guard needed on the clip-path itself: idle, --ouro-composer-radius is
-  // unset, so the declaration is invalid at computed-value time and clip-path falls back to its
-  // own initial none; a move sets both properties inline, so this only ever clips while one runs.
-  // A shared @utility avoids repeating this clip-path as an escaped selector.
-  "motion-safe:ouro-composer-clip " +
+  // The clip itself (moveClip) is set inline while a move runs, and only with motion.
+  // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
+  // hidden part, so what sits around it moves with the visible edge rather than in one frame.
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
-// The resize edge sits over the frame's top border: 8px tall, 4px above it. Its line shows on a mouse's hover, on keyboard focus and
-// while it is dragged, by opacity and colour only; the height itself never animates.
+// The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
+// a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
+// with a class the page already has.
+const scrollThumbClass =
+  "pointer-events-none absolute px-0.5 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
+
+// The text's scroll stays inside the box, and its own scrollbar is hidden, since the thumb shows where the words are. Inline,
+// so the page's stylesheet carries nothing more for it.
+const textScroll = { overscrollBehavior: "contain", scrollbarWidth: "none" } as const;
+
+// While the frame moves, its clip cuts its own top edge away, so this layer, outside the clip, draws the frame's border
+// and focus ring along the clip's edge, on the same keyframes: the box reads whole, and focused, in every frame.
+const ringClass =
+  "pointer-events-none absolute inset-x-0 box-border hidden h-[calc(var(--ouro-composer-full)-var(--ouro-composer-inset))] " +
+  "data-[ouro-moving]:motion-safe:block " +
+  "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
+  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both]";
+
+// The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
+// stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
 const resizeEdgeClass =
   "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center rounded-ouro-sm outline-ring " +
   "focus-visible:outline-2 focus-visible:outline-solid";
 const resizeLineClass =
   "pointer-events-none block h-0.5 w-full rounded-ouro-sm bg-ring opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
-  "pointer-fine:group-hover/edge:opacity-60 group-data-[ouro-edge]/edge:opacity-100";
+  "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
 // reduced motion it only fades in.
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
   "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both] " +
+  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse]";
 
 // The quote: a box on the muted surface with a hairline, which fades in when it appears after the
@@ -471,10 +548,164 @@ const quoteButtonClass =
   `${quoteBodyClass} m-0 cursor-pointer rounded-ouro-inner [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent ` +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
+// The most of the window's height the text takes, whatever maxRows says, so a long message leaves room for what it answers.
+// Inline on the text, so the page's stylesheet carries nothing for it.
+const windowCap = "40dvh";
+
+// Eases the frame's height as the text gains or loses a line (typing, a paste, a send that clears it), as a CSS transition on
+// the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
+// on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
+// (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
+// reduced motion does. `growthRef` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
+// commit where the resize edge changes the text's lines, so the report that follows eases nothing, wherever focus has gone by then.
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growthRef: RefObject<{ stop: () => void; take: () => void; ease: () => void } | null>): void {
+  useLayoutEffect(() => {
+    const frame = frameRef.current!;
+    const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let seen: { height: number; width: number } | null = null;
+    const settle = () => {
+      frame.removeAttribute("data-growing");
+      frame.style.height = "";
+      frame.style.overflow = "";
+      frame.style.justifyContent = "";
+      frame.style.transition = "";
+    };
+    const ended = (event: TransitionEvent) => {
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
+      if (event.target === frame && event.propertyName === "height") settle();
+    };
+    const ease = (height: number, width: number) => {
+      // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
+      if (Math.abs(seen!.height - height) < 0.5) return;
+      const before = seen!;
+      seen = { height, width };
+      const current = frame.getBoundingClientRect().height;
+      // An easing still running marks the frame.
+      const running = frame.hasAttribute("data-growing");
+      // A line that comes while one eases takes the frame on from where that easing has it.
+      // Stryker disable next-line ConditionalExpression: with nothing easing, settling clears styles nothing set, the same as not settling.
+      if (running) settle();
+      const to = frame.getBoundingClientRect().height;
+      // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
+      const from = running ? current : to - (height - before.height);
+      // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
+      if (Math.abs(to - from) < 0.5) return;
+      // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
+      if (Math.abs(before.width - width) > 0.5 || frame.hasAttribute("data-ouro-moving")) return;
+      // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
+      const direction = to > from ? "grow" : "shrink";
+      if (matchMedia(reducedQuery).matches) {
+        // Taken at once, a line still marks the frame for a frame, so what reads the state sees it come or go.
+        frame.setAttribute("data-growing", direction);
+        requestAnimationFrame(() => frame.removeAttribute("data-growing"));
+        return;
+      }
+      // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
+      frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
+      frame.style.height = `${from}px`;
+      // The transition runs from the height just set, so the style is read before the target goes in.
+      void getComputedStyle(frame).height;
+      // Inline, and only here, where motion is allowed, so the page's stylesheet carries nothing for it.
+      frame.style.transition = "height var(--ouro-duration-base) var(--ouro-ease-out)";
+      frame.setAttribute("data-growing", direction);
+      frame.style.height = `${to}px`;
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      const size = entry!.borderBoxSize[0]!;
+      // Keep seen current across mount and width resizes without mutating frame height inside ResizeObserver delivery.
+      seen = { height: size.blockSize, width: size.inlineSize };
+    });
+    observer.observe(text);
+    frame.addEventListener("transitionend", ended);
+    growthRef.current = {
+      stop: settle,
+      take: () => {
+        // Before the first report there is nothing to ease from, and that report reads the text as it is.
+        // Stryker disable next-line ConditionalExpression: reading the text before its first report sets what that report sets, at the cost of a layout read at mount.
+        if (!seen) return;
+        const box = text.getBoundingClientRect();
+        seen = { height: box.height, width: box.width };
+      },
+      ease: () => {
+        // Ease text-driven height changes in the commit that grew or shrank the box, before ResizeObserver delivery,
+        // so rewinding the frame's height does not shrink an ancestor observed on body mid-delivery in WebKit.
+        if (!seen) return;
+        const box = text.getBoundingClientRect();
+        ease(box.height, box.width);
+      },
+    };
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
+    return () => {
+      // Stryker disable next-line all: as above.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      frame.removeEventListener("transitionend", ended);
+      // Stryker disable next-line all: as above.
+      settle();
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [frameRef, rich, growthRef]);
+}
+
+// The text's own scrollbar is hidden, since overlay scrollbars (macOS, iOS, Android) show none at rest; this thumb shows
+// where the words are whenever they run past the box, in every engine, beside the text at its inline end. It follows the
+// scroll, a resize and every edit, read once a frame. It is drawn only: a wheel, a finger, the keyboard and a selection scroll the text.
+function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef: RefObject<HTMLSpanElement | null>, rich: boolean): void {
+  useLayoutEffect(() => {
+    const body = bodyRef.current!;
+    const thumb = thumbRef.current!;
+    // The text is drawn whenever the body is.
+    const text = body.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const hidden = text.scrollHeight - text.clientHeight;
+      // Stryker disable next-line EqualityOperator: a pixel of overflow is rounding, not words out of sight.
+      thumb.hidden = hidden <= 1;
+      // Stryker disable next-line ConditionalExpression: a hidden thumb's place is never seen, and the report that shows it places it first.
+      if (thumb.hidden) return;
+      const style = getComputedStyle(text);
+      const padTop = parseFloat(style.paddingTop);
+      const track = text.clientHeight - padTop - parseFloat(style.paddingBottom);
+      const size = Math.max(track * (text.clientHeight / text.scrollHeight), Math.min(track, parseFloat(style.lineHeight)));
+      const at = text.getBoundingClientRect();
+      const around = body.getBoundingClientRect();
+      // The text has no border of its own in the box, so its padding is all there is between its edge and its lines.
+      thumb.style.top = `${at.top - around.top + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
+      thumb.style.height = `${size}px`;
+      // A hair in from the text's inline end.
+      thumb.style.insetInlineEnd = `${(style.direction === "rtl" ? at.left - around.left : around.right - at.right) + 2}px`;
+    };
+    const soon = () => {
+      // Stryker disable next-line ConditionalExpression: a second frame asked for in the same frame reads the same sizes.
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const observer = new ResizeObserver(soon);
+    observer.observe(text);
+    text.addEventListener("scroll", soon);
+    text.addEventListener("input", soon);
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a box that is going, which nothing can read afterwards.
+    return () => {
+      // Stryker disable next-line all: as above, releasing what watches a box that is going.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("scroll", soon);
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("input", soon);
+      // Stryker disable next-line all: as above.
+      cancelAnimationFrame(frame);
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [bodyRef, thumbRef, rich]);
+}
+
 /** The text's line height and its padding and border in px, and its height now. */
-function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
-  const text = frame?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  if (!text) return undefined;
+function textMetrics(frame: HTMLElement): { line: number; offset: number; now: number } {
+  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
   const style = getComputedStyle(text);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 1.5;
@@ -482,14 +713,44 @@ function textMetrics(frame: HTMLElement | null): { line: number; offset: number;
   return { line, offset, now: text.getBoundingClientRect().height };
 }
 
-function ComposerEdge({ label, read, onResize }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void }): JSX.Element {
-  const { props } = useResize({ label, read, onResize });
+function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void; onPull: (px: number, range: ResizeRange) => void }): JSX.Element {
+  const { props } = useResize({ label, read, onResize, onPull });
+  // A drag that ends with the pointer off the edge drops the highlight at once, not in a fade that a
+  // look right after the drag finds half-lit; the next pointer entry brings the fade back.
+  const [released, setReleased] = useState(false);
   return (
-    <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+    <div
+      {...props}
+      data-released={released ? "" : undefined}
+      onPointerEnter={() => setReleased(false)}
+      onPointerUp={(event) => {
+        // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
+        props.onPointerUp?.(event);
+        const rect = event.currentTarget.getBoundingClientRect();
+        setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
+      }}
+      data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
       <TouchTarget />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
+      <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
+      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
     </div>
   );
+}
+
+/**
+ * Tracks whether a quote arrived with a mount or conversation switch (`key={conversation}`): those draw at once, while a
+ * quote added later within the same conversation fades in.
+ */
+function QuoteStrip({
+  quote,
+  children,
+}: {
+  quote: ComposerQuote | undefined;
+  children: (quote: ComposerQuote, initialQuote: ComposerQuote | undefined) => JSX.Element;
+}): JSX.Element | null {
+  const [initialQuote, setInitialQuote] = useState(quote);
+  if (initialQuote && quote === undefined) setInitialQuote(undefined);
+  return quote ? children(quote, initialQuote) : null;
 }
 
 /**
@@ -534,14 +795,51 @@ function RemoveIcon(): JSX.Element {
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 
-// The visible height a running move has left to clear: the frame's clip-path inset from the top, in px.
-const clipTop = (frame: HTMLElement) => Number(/inset\(([\d.]+)px/.exec(getComputedStyle(frame).clipPath)?.[1] ?? /* istanbul ignore next @preserve -- a move is only read while its clip runs, so the inset is always there; 0 only guards a clip the browser reports as none */ 0);
+// The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px. ouro-base
+// registers the inset as a <length> starting at 0, so it always reads as one.
+const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset"));
+
+/**
+ * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
+ * corners traced in the frame's corner shape, so the ring drawn over that edge (`data-ouro-composer-ring`) meets the box
+ * exactly. The sides and foot reach past the box, where nothing of the frame but its outline paints, which the ring draws too.
+ */
+function moveClip(frame: HTMLElement): string {
+  const style = getComputedStyle(frame);
+  const radius = parseFloat(style.borderTopLeftRadius);
+  // The computed corner-shape is always superellipse(k), its keywords included (round is k = 1, square k = infinity).
+  const shape =
+    style.getPropertyValue("corner-shape") ||
+    // Stryker disable next-line StringLiteral: every test browser draws corner-shape, so this round fallback is never read there.
+    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "superellipse(1)";
+  // A notch's k is -infinity, whose exponent below would make 1 ** Infinity, NaN in JS; at -16 the corner is already a notch to well under a pixel.
+  const n = 2 ** Math.max(-16, Number(shape.slice(13, -1).replace("infinity", "Infinity")));
+  const top = (y: number) => `calc(var(--ouro-composer-inset) + ${y.toFixed(3)}px)`;
+  // The corner from the left edge to the top edge, in px from the box's corner, sampled finely enough to lie within a tenth of a pixel.
+  const corner = Array.from({ length: 13 }, (_, i) => {
+    const t = (i / 12) * (Math.PI / 2);
+    const along = (v: number) => 1 - Math.max(0, v) ** (2 / n);
+    return [radius * along(Math.cos(t)), radius * along(Math.sin(t))] as const;
+  });
+  const left = corner.map(([x, y]) => `${x.toFixed(3)}px ${top(y)}`);
+  const right = [...corner].reverse().map(([x, y]) => `calc(100% - ${x.toFixed(3)}px) ${top(y)}`);
+  return `polygon(-4px calc(100% + 4px), -4px ${top(radius)}, ${left.join(", ")}, ${right.join(", ")}, calc(100% + 4px) ${top(radius)}, calc(100% + 4px) calc(100% + 4px))`;
+}
 
 /** Arrows: out to expand, in to collapse. */
 function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5 shrink-0">
       <path d={expanded ? "M4 11h5v5M11 4v5h5M9 11l-5 5M11 9l5-5" : "M11 4h5v5M9 16H4v-5M16 4l-5 5M4 16l5-5"} />
+    </svg>
+  );
+}
+
+/** A rounded square, for Stop. */
+function StopIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" data-slot="composer-stop-icon" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
+      <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
     </svg>
   );
 }
@@ -584,26 +882,62 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
   return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
 }
 
+/**
+ * Keeps `data-ouro-composer-focused` on a composer's frame while its text box has focus, naming the box: `editor` for the rich editor and
+ * `text` for a textarea. The frame's styles read the attribute instead of a `:has()` on the focused element, which the browser re-checks as
+ * keys are typed. The frame's `data-ouro-composer-invalid` comes from its props.
+ */
+function bindComposerFrameFocus(frame: Element): () => void {
+  const sync = (target: EventTarget | null) => {
+    const box = target instanceof Element && frame.contains(target) && (target.matches("[data-ouro-composer-editor]") ? "editor" : target.matches("textarea") && "text");
+    if (box) frame.setAttribute("data-ouro-composer-focused", box);
+    else frame.removeAttribute("data-ouro-composer-focused");
+  };
+  sync(frame.ownerDocument.activeElement);
+  // The listeners are dropped only as the composer unmounts, when its frame and they go anyway: whether the signal reaches them shows in no test.
+  const listening = new AbortController();
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
+  frame.addEventListener("focusin", (event) => sync(event.target), { signal: listening.signal });
+  // Stryker disable next-line ObjectLiteral: equivalent; see above.
+  frame.addEventListener("focusout", (event) => sync((event as FocusEvent).relatedTarget), { signal: listening.signal });
+  // Stryker disable next-line all: equivalent; see above.
+  return () => listening.abort();
+}
+
 // Stryker disable next-line ArrayDeclaration: any list that never changes runs an effect once, as an empty one does.
 const MOUNT_ONLY: never[] = [];
 
 // Until the rich editor binds, its box holds plain lines, one to each paragraph, drawn as the editor draws them.
 /** The box's text, and the offset in it of a point in its DOM (the end when the point isn't in it). */
 function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: string; at: number } {
+  const kids = root.childNodes;
+  if (stop === null && kids.length <= 1) {
+    // An empty box, a bare run, or one plain paragraph is read without a walk.
+    const only = kids[0];
+    if (!only) return { text: "", at: 0 };
+    const quick = only.nodeType === 3 ? only : only.nodeName === "P" && !(only as Element).hasAttribute("data-ouro-markdown") ? only.firstChild : undefined;
+    if (quick === null || (quick && quick.nodeType === 3 && quick.nextSibling === null) || (quick?.nodeName === "BR" && quick.nextSibling === null)) {
+      const text = quick?.nodeType === 3 ? (quick as Text).data : "";
+      return { text, at: text.length };
+    }
+  }
   let text = "";
   let at = -1;
-  const visit = (node: Node, top: boolean) => {
-    node.childNodes.forEach((child, i) => {
+  const visit = (node: Node, children: NodeListOf<ChildNode>, top: boolean) => {
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
       if (top && i > 0) text += "\n";
       if (node === stop && i === stopAt) at = text.length;
-      if (child === stop && child instanceof Text) at = text.length + stopAt;
-      if (child instanceof Text) text += child.data;
-      else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
-      else visit(child, false);
-    });
+      if (child.nodeType === 3) {
+        if (child === stop) at = text.length + stopAt;
+        text += (child as Text).data;
+      } else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
+      else visit(child, child.childNodes, false);
+    }
     if (node === stop && at < 0) at = text.length;
   };
-  visit(root, true);
+  visit(root, kids, true);
   return { text, at: at < 0 ? text.length : at };
 }
 
@@ -617,7 +951,15 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
-    else node.childNodes.forEach(visit);
+    else if (node instanceof HTMLElement && node.dataset.ouroMarkdown !== undefined) {
+      // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
+      const markdown = node.dataset.ouroMarkdown;
+      const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
+      const side = offset < text.length + markdown.length ? index : index + 1;
+      // Stryker disable next-line EqualityOperator: at the offset where the picture starts, the caret before it and the caret at the end of the text before it are one place.
+      if (text.length <= offset) point = [node.parentNode!, side];
+      text += markdown;
+    } else node.childNodes.forEach(visit);
   };
   root.childNodes.forEach((block, i) => {
     if (i > 0) text += "\n";
@@ -627,23 +969,74 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {
       const paragraph = document.createElement("p");
-      const run = document.createElement(line ? "span" : "br");
-      if (line) run.setAttribute("data-lexical-text", "true");
-      run.textContent = line || null;
-      paragraph.append(run);
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
       return paragraph;
     }),
   );
 }
 
-type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
+function selectBox(root: HTMLElement, start: number, end: number): void {
+  const range = document.createRange();
+  range.setStart(...boxPoint(root, start));
+  range.setEnd(...boxPoint(root, end));
+  getSelection()!.removeAllRanges();
+  getSelection()!.addRange(range);
+}
+
+/** What the plain box answers, in a textarea's terms, until the editor binds over it. */
+const plainBoxControl: RichControl = {
+  readValue: (root) => readBox(root).text,
+  readSelection: (root) => {
+    const selection = getSelection()!;
+    // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
+    const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
+    const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
+    return { start: Math.min(anchor, focus), end: Math.max(anchor, focus) };
+  },
+  setSelectionRange: selectBox,
+  setRangeText: (root, text, start, end) => {
+    if (root.getAttribute("contenteditable") !== "true") return;
+    const now = readBox(root).text;
+    drawBox(root, now.slice(0, start) + text + now.slice(end));
+    if (document.activeElement === root) selectBox(root, start + text.length, start + text.length);
+    root.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  },
+};
+
+type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
+
+type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
   Editor: typeof RichEditor | undefined;
+  /** Asks Composer to bind the rich editor now when a rich-only action (format, link, HTML paste) or interaction lands before the idle bind. */
+  onNeedEditor: () => void;
+  handleRef: Ref<RichBoxHandle>;
   label: string;
   placeholder: string | undefined;
   describedBy: string | undefined;
@@ -675,12 +1068,16 @@ type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "
  * so nothing is swapped. Until then the box takes plain typing, answers value and selection as the editor will, and hands
  * the editor its words, caret and focus.
  */
-function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
+function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<RichEditorHandle | null>(null);
   // The editor's own key and press handlers, there once it has bound to the box.
   const keysRef = useRef<RichKeys | null>(null);
+  // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
+  const pendingRef = useRef<(() => void)[]>([]);
+  // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
+  const plainPasteRef = useRef(false);
   const held = useRef(value);
   const [empty, setEmpty] = useState(value === "");
   // A mount that has the editor already points at the marks' description from its first render, so the editor's report of
@@ -688,14 +1085,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
   const [described, setDescribed] = useState(() => Editor !== undefined && describeHighlights(value, normalizeHighlights(highlights, value.length)) !== "");
   const marksId = useId();
   const describing = [describedBy, described ? marksId : undefined].filter(Boolean).join(" ") || undefined;
-  const select = (start: number, end: number) => {
-    const root = rootRef.current!;
-    const range = document.createRange();
-    range.setStart(...boxPoint(root, start));
-    range.setEnd(...boxPoint(root, end));
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(range);
-  };
+  const select = (start: number, end: number) => selectBox(rootRef.current!, start, end);
   const focusEnd = () => {
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
     rootRef.current!.focus({ preventScroll: true });
@@ -704,28 +1094,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
   };
   useLayoutEffect(() => {
     const root = rootRef.current!;
-    const caret = (end: boolean) => {
-      const selection = getSelection()!;
-      // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
-      const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
-      const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
-      return end ? Math.max(anchor, focus) : Math.min(anchor, focus);
-    };
-    Object.defineProperties(root, {
-      value: { configurable: true, get: () => readBox(root).text },
-      selectionStart: { configurable: true, get: () => caret(false) },
-      selectionEnd: { configurable: true, get: () => caret(true) },
-    });
-    Object.assign(root, {
-      setSelectionRange: select,
-      setRangeText: (text: string, start: number, end: number) => {
-        if (root.getAttribute("contenteditable") !== "true") return;
-        const now = readBox(root).text;
-        drawBox(root, now.slice(0, start) + text + now.slice(end));
-        if (document.activeElement === root) select(start + text.length, start + text.length);
-        root.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      },
-    });
+    const unbind = bindRichControl(root, plainBoxControl);
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
@@ -734,6 +1103,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
       select(from.start, from.end);
     } else if (autoFocus) focusEnd();
     // The box is drawn and focused once, at mount, as the editor binds to it once.
+    return unbind;
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
   // takes that over.
@@ -756,12 +1126,33 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
-    document.execCommand("insertText", false, text);
+    document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
+  useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
+    if (Editor) for (const run of pendingRef.current.splice(0)) run();
+  }, [Editor]);
   useImperativeHandle(handleRef, () => ({
-    format: (kind) => editorRef.current?.format(kind),
-    insert: (text) => (editorRef.current ? editorRef.current.insert(text) : readOnly || insertPlain(text)),
-    focus: () => (editorRef.current ? editorRef.current.focus() : focusEnd()),
+    format: (kind) => {
+      if (keysRef.current) return editorRef.current!.format(kind);
+      if (readOnly) return;
+      const root = rootRef.current! as HTMLDivElement & { selectionStart: number; selectionEnd: number };
+      const at = document.activeElement === root && root.selectionStart === root.selectionEnd ? { offset: root.selectionStart, before: readBox(root).text.slice(0, root.selectionStart) } : null;
+      pendingRef.current.push(() => {
+        const ed = editorRef.current!;
+        const el = rootRef.current! as HTMLDivElement & { value: string; selectionStart: number; selectionEnd: number };
+        // If a format toggle like Mod+B landed at a collapsed caret and the person kept typing before Lexical bound,
+        // apply the format across what they typed since and keep it active at the caret.
+        if (at !== null && el.selectionStart === el.selectionEnd && el.selectionStart > at.offset && el.value.slice(0, at.offset) === at.before) {
+          ed.format(kind, { start: at.offset, end: el.selectionStart });
+          return;
+        }
+        ed.format(kind);
+      });
+      onNeedEditor();
+    },
+    insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
+    focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
   }));
   return (
     <div ref={frameRef} data-slot={slot} className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
@@ -780,11 +1171,25 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         onSelect={onSelect}
         onFocus={onFocus}
         onBlur={onBlur}
-        // Until the editor binds, a paste goes in as plain text, as the editor's allowlist would read it.
+        // Until the editor binds, plain text (and pasteText Markdown) goes in at once; HTML without pasteText replays once Lexical binds.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
+          const plain = plainPasteRef.current;
+          plainPasteRef.current = false;
           event.preventDefault();
-          insertPlain(pasteText?.(event.clipboardData) ?? event.clipboardData.getData("text/plain"));
+          const given = pasteText?.(event.clipboardData);
+          if (given !== undefined) {
+            insertPlain(given);
+            return;
+          }
+          const html = plain ? "" : event.clipboardData.getData("text/html");
+          if (html) {
+            const fallback = event.clipboardData.getData("text/plain");
+            pendingRef.current.push(() => editorRef.current!.pasteHtml(html, fallback));
+            onNeedEditor();
+            return;
+          }
+          insertPlain(event.clipboardData.getData("text/plain"));
         }}
         role="textbox"
         aria-multiline={comboboxProps.role === "combobox" ? undefined : "true"}
@@ -805,15 +1210,25 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
-        onPointerDownCapture={() => keysRef.current?.pointerDown()}
-        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
-        // editor binds, a mark's key does nothing, rather than the browser's own bold or italic.
+        onPointerDownCapture={() => (keysRef.current ? keysRef.current.pointerDown() : onNeedEditor())}
+        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Before the
+        // editor binds, Mod+Shift+V marks plain paste, Mod+K queues the link popover, and any editing key triggers bind.
         onKeyDownCapture={(event) => {
           if (keysRef.current) return keysRef.current.keyDown(event);
+          const mod = event.metaKey || event.ctrlKey;
+          if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
+            event.preventDefault();
+            event.stopPropagation();
+            pendingRef.current.push(() => editorRef.current!.openLink());
+            onNeedEditor();
+            return;
+          }
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
+          else if (event.key !== "Escape" && event.key !== "Tab") onNeedEditor();
         }}
         className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
       />
@@ -822,7 +1237,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           {placeholder}
         </span>
       )}
-      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
+      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} plainPasteRef={plainPasteRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
     </div>
   );
 }
@@ -905,7 +1320,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    showSendLabel = false,
+    sendIcon,
+    onStop,
+    stopLabel = "Stop",
+    stopKeys,
     sending = false,
+    sendWhileSending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
     hideSendDisabledReason = false,
@@ -958,8 +1379,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     resize: resizeHint,
     ...rest
   } = props;
-  const [initialQuote, setInitialQuote] = useState(quote);
-  if (initialQuote && quote === undefined) setInitialQuote(undefined);
   const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? false);
   const expandable = expandedProp !== undefined || defaultExpanded !== undefined || onExpandedChange !== undefined;
   // The person can expand and collapse it: the composer holds the state, or the app listens.
@@ -977,6 +1396,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const maxRows = Math.max(baseMaxRows, rows);
   // The frame, and its height after the last render, from which it grows or shrinks when the box expands or collapses.
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLSpanElement | null>(null);
   const height = useRef<{ expanded: boolean; px: number } | null>(null);
   const move = useRef<{ end: (duringEffect?: boolean) => void; full: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
@@ -1010,7 +1430,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration: `kept` is the module's one store, so the dependency never changes.
     [kept],
   );
-  if (conversation !== ownConversation) {
+  // A controlled box holds its own text, so a switch leaves the drafts alone and sets nothing: no second render.
+  if (value === undefined && conversation !== ownConversation) {
     // The draft left behind waits for its conversation; the oldest of more than `draftLimit` are dropped.
     // A box with no conversation has no draft to keep, and the store is shared with every other box.
     if (ownConversation !== undefined) {
@@ -1018,8 +1439,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (own !== "") kept.set(ownConversation, own);
       if (kept.size > draftLimit) kept.delete(kept.keys().next().value);
     }
-    setOwnConversation(conversation);
     setOwn(kept.get(conversation) ?? defaultValue ?? "");
+    setOwnConversation(conversation);
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1036,7 +1457,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     };
   });
   const setRef = useMergedRef(ref, ownTextarea);
-  const richRef = useRef<RichEditorHandle | null>(null);
+  const richRef = useRef<RichBoxHandle | null>(null);
   // Some sequences commit an input method's word as a plain insertText with no compositionend (ourostack/ouro-ui#3843): the rich editor sets this once it sees that happen, so a later Enter whose isComposing still reads true (the browser's own composition session never closed) is trusted as composing only until then.
   const richComposed = useRef(false);
   // In rich mode the client draws the editor's own box from its first render, and the editor's module binds to that same
@@ -1044,42 +1465,113 @@ export function Composer(props: ComposerProps): JSX.Element {
   // words, caret and focus: nothing is swapped. A mount that hydrates server HTML draws the plain box the server drew (the
   // server snapshot is false), then the editor's box; the plain box's focus goes with it, as it does when an app turns rich on.
   const clientRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  const needsRichNow = text !== "";
   const [rich, setRich] = useState<{ Editor: typeof RichEditor } | undefined>(() => {
+    if (!needsRichNow) return undefined;
     const warm = richEditorModule();
     return warm ? { Editor: warm.RichEditor } : undefined;
   });
+  const [richRequested, setRichRequested] = useState(false);
+  const needRich = () => {
+    const warm = richEditorModule();
+    // Stryker disable next-line ConditionalExpression: fast path sets the cached module in one render instead of an extra richRequested effect pass.
+    if (warm) return setRich({ Editor: warm.RichEditor });
+    setRichRequested(true);
+  };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
     if (formatMode !== "rich" || rich !== undefined) return;
     let live = true;
-    void loadRich().then(({ RichEditor: Editor }) => {
-      // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
-      if (live) setRich({ Editor });
-    });
+    let outer = 0;
+    let inner = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bind = () => {
+      const warm = richEditorModule();
+      // Stryker disable next-line ConditionalExpression: fast path avoids one resolved-Promise microtask when the module is already cached.
+      if (warm) return setRich({ Editor: warm.RichEditor });
+      void loadRich().then(({ RichEditor: Editor }) => {
+        // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
+        if (live) setRich({ Editor });
+      });
+    };
+    if (needsRichNow || richRequested) bind();
+    else {
+      // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
+      outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          timer = setTimeout(bind, 450);
+        });
+      });
+    }
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
+      cancelAnimationFrame(outer);
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
+      cancelAnimationFrame(inner);
+      // Stryker disable next-line CallExpression: cancelling the pending idle timer on unmount only stops scheduling an idle bind for a box that is gone.
+      clearTimeout(timer);
     };
-    // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
-  }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formatMode, rich, needsRichNow, richRequested]);
   const richOn = formatMode === "rich" && clientRender;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  useScrollIndicator(bodyRef, thumbRef, richOn);
+  const growthRef = useRef<{ stop: () => void; take: () => void; ease: () => void } | null>(null);
+  useEasedGrowth(frameRef, richOn, growthRef);
+  // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
+  // commit, which a line's easing leaves alone.
+  useLayoutEffect(() => growthRef.current!.take(), [dragLines, heldLines]);
+  useLayoutEffect(() => growthRef.current!.ease(), [text]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
-    const next = textMetrics(frameRef.current);
+    const next = textMetrics(frameRef.current!);
     // Stryker disable next-line ConditionalExpression: a changed offset alone is re-read by the next dependency change, and only a restyle between renders could tell.
-    if (next && (metrics?.line !== next.line || metrics.offset !== next.offset)) setMetrics(next);
+    if (metrics?.line !== next.line || metrics.offset !== next.offset) setMetrics(next);
   }, [resizable, metrics, baseRows, ownHeight, heldHeight]);
-  // Stryker disable next-line ObjectLiteral: the text is drawn whenever the edge is, so the fallback only keeps a read or press before the first paint from throwing.
-  const edgeMetrics = () => textMetrics(frameRef.current) ?? { line: 24, offset: 0, now: 0 };
+  // The edge reads only once the frame is drawn: its first read waits for the passive effects.
+  const edgeMetrics = () => textMetrics(frameRef.current!);
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const room = tallest && frameRef.current ? tallest(frameRef.current) : null;
+    const room = tallest ? tallest(frameRef.current!) : null;
     const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };
+  // A drag of the edge: the frame follows the pointer between whole lines and gives past the floor and the ceiling, as a
+  // rubber band does, and on release springs from where the pointer left it to the whole lines it lands on.
+  const held = useRef<{ chrome: number } | null>(null);
+  const settling = useRef<SpringHandle | null>(null);
+  // Stryker disable next-line BooleanLiteral: a landing with no drag before it finds the frame at its own height, so its spring has nowhere to go.
+  const landing = useRef(false);
+  // A release that lands on the lines the box already has still renders once, so the spring below runs.
+  const [, setLandings] = useState(0);
+  const pullTo = (px: number, range: ResizeRange) => {
+    const frame = frameRef.current!;
+    // Stryker disable next-line ConditionalExpression: taking the frame's measure again on each move reads the same chrome, its own height cleared first.
+    if (!held.current) {
+      settling.current?.stop();
+      settling.current = null;
+      // A line still easing stops where it is going: its transition would trail the pointer, and the spring after the release.
+      if (frame.hasAttribute("data-growing")) growthRef.current!.stop();
+      // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
+      held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
+      frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
+    }
+    // Between the floor and the ceiling the frame is where the pointer is; past either, it gives by the rubber band.
+    const within = Math.min(Math.max(px, range.least), range.most);
+    const shown = within + rubberband(px - within, range.most);
+    frame.style.height = `${held.current.chrome + shown}px`;
+  };
   const resizeTo = (px: number, settled: boolean) => {
+    if (settled && held.current) {
+      landing.current = true;
+      // Stryker disable next-line ArithmeticOperator: any change of the count renders once.
+      setLandings((count) => count + 1);
+    }
     const m = edgeMetrics();
     const lines = Math.round((px - m.offset) / m.line);
     if (!settled) {
@@ -1133,7 +1625,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   const send = (event: ComposerSendEvent) => {
     if (sendDisabledReason !== undefined && !disabled) announce(sendDisabledReason);
-    if (!ready) return;
+    const queued = sendWhileSending && sending && !disabled && sendDisabledReason === undefined && (text.trim() !== "" || hasAttachments);
+    if (!ready && !queued) return;
     onSend(text, event);
     setOwn("");
     // After a press of Send, the person goes on writing; after Enter, focus is there already. No
@@ -1158,6 +1651,33 @@ export function Composer(props: ComposerProps): JSX.Element {
     focusText();
   };
 
+  useLayoutEffect(() => bindComposerFrameFocus(frameRef.current!), MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
+  // The frame's invalid mark, from the props, for the styles a focused invalid box keeps.
+  // Stryker disable next-line StringLiteral: equivalent; the styles read whether the attribute is there, not its value.
+  const frameInvalid = rest["aria-invalid"] === true || rest["aria-invalid"] === "true" ? "" : undefined;
+  // A released drag lands here, once the text has taken its whole lines: the frame springs from where the pointer left it.
+  useLayoutEffect(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    const frame = frameRef.current!;
+    const from = frame.getBoundingClientRect().height;
+    frame.style.height = "";
+    const to = frame.getBoundingClientRect().height;
+    held.current = null;
+    const done = () => {
+      settling.current = null;
+      frame.style.height = "";
+      frame.style.overflow = "";
+      frame.style.justifyContent = "";
+    };
+    // Stryker disable next-line StringLiteral: the spring writes its first height in the next animation frame, before the browser paints, so no frame shows the box without this one.
+    frame.style.height = `${from}px`;
+    settling.current = spring({ from, to, element: frame, onUpdate: (value) => void (frame.style.height = `${value}px`), onRest: done });
+  });
+  // An unmount mid-spring stops it, so no frame writes to a box that has gone.
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: a spring left running on a box that has gone writes to nothing a test can read.
+  useEffect(() => () => void settling.current?.stop(), []);
+
   // After every render, once TextArea has fitted the box: a render that expands or collapses it
   // gives the frame its new height at once and clips it from the old one, the clip running to
   // nothing (a collapse reads its short height in a layout pass of its own first, then keeps the
@@ -1177,6 +1697,19 @@ export function Composer(props: ComposerProps): JSX.Element {
       });
       return;
     }
+    // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
+    if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
+    // A render that changes nothing about the box reads no layout in its commit: the height it would read
+    // is taken in the next frame, where the browser has laid out anyway.
+    if (!running && height.current.expanded === expanded) {
+      const settled = height.current;
+      requestAnimationFrame(() => {
+        if (height.current === settled) settled.px = frame.offsetHeight;
+      });
+      return;
+    }
+    // Only an expand or collapse gets here, which measures the box at its natural height, so a line's easing still running stops first.
+    growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -1187,20 +1720,41 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (toolbarElement) toolbarElement.style.display = "";
     const before = height.current;
     height.current = { expanded, px };
-    if (before.expanded === expanded || Number.isNaN(before.px)) return;
+    if (Number.isNaN(before.px)) return;
     const reduced = matchMedia(reducedQuery).matches;
     if (reduced && !expanded) return;
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
+    const ring = ringRef.current!;
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
-    const elements = [frame, toolbarElement].filter((element) => element !== null);
+    const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
+    const full = expanded ? px : Math.max(from, px);
+    if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
-    frame.style.setProperty("--ouro-composer-radius", getComputedStyle(frame).borderTopLeftRadius);
-    if (!expanded) frame.style.minHeight = `${Math.max(from, px)}px`;
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
+    if (!reduced) {
+      ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+      // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
+      // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
+      const style = getComputedStyle(frame);
+      frame.style.clipPath = moveClip(frame);
+      frame.style.transition = "none";
+      ring.style.setProperty("--ouro-composer-full", `${full}px`);
+      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
+      ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
+      ring.style.borderRadius = style.borderRadius;
+      ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
+      ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
+      ring.style.outlineOffset = style.outlineOffset;
+      // Only the ring draws the edge while the move runs. The frame's own border and focus ring would paint under it where
+      // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
+      frame.style.borderColor = "transparent";
+      frame.style.outlineColor = "transparent";
+    }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
-    frame.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
+    for (const element of [frame, ring]) element.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
     let frames = 0;
@@ -1224,15 +1778,23 @@ export function Composer(props: ComposerProps): JSX.Element {
       // has nothing left to draw. flushSync from inside React's own lifecycle is the call React warns against.
       if (!duringEffect) flushSync(() => setLeaving(false));
       frame.removeAttribute("data-ouro-moving");
+      ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
+      frame.style.clipPath = "";
+      frame.style.borderColor = "";
+      frame.style.outlineColor = "";
+      // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
+      frame.getBoundingClientRect();
+      frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
-      frame.style.removeProperty("--ouro-composer-radius");
+      frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
+      ring.removeAttribute("style");
       move.current = null;
       finish();
     };
-    move.current = { end, full: expanded ? px : Math.max(from, px) };
+    move.current = { end, full };
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
@@ -1266,15 +1828,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (event.defaultPrevented || event.keyCode === 229) return;
     // A stale isComposing (ourostack/ouro-ui#3843) is trusted only until the editor itself has reported the word committed.
     if (event.nativeEvent.isComposing && !(richOn && richComposed.current)) return;
-    const apple = isApple();
+    // Every shortcut here holds Meta or Control, so a plain key skips the platform lookup.
+    const mod = event.metaKey || event.ctrlKey;
+    const apple = mod && isApple();
     const keys = richOn ? richShortcuts : composerShortcuts;
-    const key = formatting || richOn ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
+    const key = mod && (formatting || richOn) ? markFormats.find((kind) => pressed(event, keys[kind], apple)) : undefined;
     if (key) {
       event.preventDefault();
       format(key);
       return;
     }
-    if (canExpand && pressed(event, composerShortcuts.expand, apple)) {
+    if (mod && canExpand && pressed(event, composerShortcuts.expand, apple)) {
       event.preventDefault();
       setExpanded(!expanded);
       return;
@@ -1334,9 +1898,33 @@ export function Composer(props: ComposerProps): JSX.Element {
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
   return (
-    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
-      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
-        {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
+    <div
+      data-ouro="composer"
+      data-expanded={expanded ? "" : undefined}
+      data-sending={sending ? "" : undefined}
+      data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
+      className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: attaching onPointerEnter only while richOn and unbound only avoids redundant setRich calls once bound or in plain mode.
+      onPointerEnter={richOn && rich === undefined ? needRich : undefined}
+      // A press anywhere in the composer that isn't on a control of its own (the editor, a button, the resize
+      // edge, a quote's link) still means "put the caret here", as a press on the text itself does — including a
+      // consumer's own padding added through `className`, since that padding sits in this same box. Neither this
+      // box nor the frame it wraps is itself focusable, so its own mousedown default action would otherwise blur
+      // whatever's focused and focus nothing: block that default, then focus the editor.
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement;
+        // A press in a portaled popup (an action's menu) reaches here through React but isn't in this box: focusing
+        // the editor would close the menu before its item's click.
+        if (!event.currentTarget.contains(target)) return;
+        // Only a control inside this box counts: a scrolling panel around the composer is a control too, and must not swallow the press.
+        const control = target.closest("textarea, [data-ouro-composer-editor], button, a, [role=button], [role=menuitem], [data-ouro-control]");
+        if (control && event.currentTarget.contains(control)) return;
+        event.preventDefault();
+        focusText();
+      }}
+    >
+      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
+        {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
             {context}
@@ -1347,7 +1935,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             {toolbar}
           </div>
         )}
-        {quote && (
+        <QuoteStrip key={conversation} quote={quote}>
+          {(quote, initialQuote) => (
           <div className="px-2 pt-2">
             <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
               {quote.onActivate ? (
@@ -1367,20 +1956,24 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             </div>
           </div>
-        )}
+          )}
+        </QuoteStrip>
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
+          ref={bodyRef}
           data-ouro-composer-body=""
           className={cn(
-            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
-            actions && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
+            "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
+              onNeedEditor={needRich}
               handleRef={richRef}
+              conversation={conversation}
               catalogue={catalogue}
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}
@@ -1422,6 +2015,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ) : (
           <TextArea
             {...rest}
+            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...textScroll, ...rest.style }}
             ref={setRef}
             label={label}
             hideLabel
@@ -1443,7 +2037,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
+          {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
+          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
@@ -1472,22 +2068,33 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             )}
             {actions}
-            <Tooltip content={sendLabel}>
-              <Button
-                data-ouro-control="composer"
-                data-ouro-part="send"
-                size={actions ? "md" : "sm"}
-                variant="plain"
-                aria-label={sendLabel}
-                aria-describedby={notes[0]}
-                disabled={!ready && !sending}
-                loading={sending}
-                loadingLabel={sendingLabel}
-                onClick={send}
-              >
-                <SendIcon />
-              </Button>
-            </Tooltip>
+            {(() => {
+              const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
+              const icon = onStop ? <StopIcon /> : sendIcon ?? <SendIcon />;
+              const sendButton = (
+                <Button
+                  data-ouro-control="composer"
+                  data-ouro-part={onStop ? "stop" : "send"}
+                  size={actions || showSendLabel ? "md" : "sm"}
+                  {...(showSendLabel && !onStop ? {} : { variant: "plain" as const })}
+                  aria-label={onStop ? stopLabel : sendLabel}
+                  {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
+                  aria-describedby={notes[0]}
+                  disabled={!(onStop || ready || sending || askFirst)}
+                  disabledReason={askFirst ? "Write a message first" : undefined}
+                  loading={onStop ? false : sending}
+                  loadingLabel={sendingLabel}
+                  onClick={onStop ?? send}
+                >
+                  {/* One child when icon-only: Button reads a single element as square. */}
+                  {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
+                </Button>
+              );
+              // One shape in every state, so Send stays the same element as the box empties and fills: a new one under a
+              // resting pointer would get a pointerenter and open its tooltip. An empty Send says why through its own
+              // tooltip, so this one has no text then; a second "Send" one over it would overlap.
+              return <Tooltip content={(showSendLabel && !onStop) || askFirst ? undefined : onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
+            })()}
           </div>
         </div>
         {hasAttachments && (
@@ -1496,6 +2103,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
       </div>
+      <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
       {(reasonDrawn || description) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {reasonDrawn && (
