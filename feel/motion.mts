@@ -532,7 +532,7 @@ for (const engine of engines) {
               const t0 = performance.now(), r0 = attempt.actions.reset ?? 0;
               const result = await locateInner(target, ancestors, focus, rest);
               const took = performance.now() - t0;
-              if (took > 800) (attempt.skipped ??= []).push(`DEBUG locate ${Math.round(took)}ms focus=${focus} resets+${(attempt.actions.reset ?? 0) - r0} reached=${!!result?.reachable || !!result?.focused} ${target.slice(-60)}`);
+              if (took > 800) (attempt.skipped ??= []).push(`DEBUG locate ${Math.round(took)}ms focus=${focus} resets+${(attempt.actions.reset ?? 0) - r0} reached=${!!result?.reachable || !!result?.focused} focused=${!!result?.focused} absent=${result?.absent ?? "-"} blocked=${result?.blocked ?? "-"} focusedOn=${result?.focusedOn?.slice(-60) ?? "-"} ${target.slice(-60)}`);
               return result;
             }
             async function locateInner(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
