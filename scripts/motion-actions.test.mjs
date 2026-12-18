@@ -398,6 +398,7 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
   assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
+  assert.deepEqual(actionsFor("takes no key: a tooltip's content, which no key reaches"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);
   assert.deepEqual(actionsFor("its menu press 2 went to div, not to it, so it is not counted"), ["menu"]);
   assert.deepEqual(actionsFor("visually hidden, so only the keyboard reaches it"), ["hover", "click", "reversal"]);

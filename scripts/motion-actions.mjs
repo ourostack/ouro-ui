@@ -30,14 +30,14 @@ const interactions = ["exercise", "frequent"];
 /**
  * The actions a skipped or incomplete entry's reason covers. A reason naming one action ("gone before Tab",
  * "not reachable for repeated hover: ...") covers only that action; one naming a group ("takes no focus, so no key
- * reaches it", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
+ * reaches it", "takes no key: a tooltip's content, ...", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
  */
 export function actionsFor(reason) {
   const single = /^(?:gone before|takes focus but did not for) ([A-Za-z]+)\b/.exec(reason);
   if (single && actions.includes(single[1])) return [single[1]];
   const unjudged = /^unjudged for ([A-Za-z]+)\b/.exec(reason);
   if (unjudged && keyActions.includes(unjudged[1])) return keyActions.slice(keyActions.indexOf(unjudged[1]));
-  if (/^takes no focus\b/.test(reason)) return keyActions;
+  if (/^takes no (?:focus|key)\b/.test(reason)) return keyActions;
   if (/^(?:not reachable for repeated hover\b|its (?:resting )?hover\b)|\b(?:no pointer hovers it|not hovered(?: again)?)$/.test(reason)) return ["hover"];
   if (/^its press \d+\b|\bnot pressed again$/.test(reason)) return ["click", "reversal"];
   if (/^(?:menu trigger not reachable\b|its menu press \d+\b)/.test(reason)) return ["menu"];
