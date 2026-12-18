@@ -276,6 +276,31 @@ describe("Tooltip", () => {
     await expect.poll(() => tooltip()).toBeNull();
   });
 
+  it("lets Escape go on to the focused control when a hovered tooltip closes", async () => {
+    const seen: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && seen.push(event.key);
+    // The window is past where Base UI listens, so it hears Escape only when the tooltip lets it through.
+    window.addEventListener("keydown", onKeyDown);
+    try {
+      await render(
+        <div>
+          <input aria-label="Notes" />
+          <Tooltip content="Add to cookbook">
+            <Button>Save</Button>
+          </Tooltip>
+        </div>,
+      );
+      await userEvent.hover(trigger());
+      await shown();
+      document.querySelector<HTMLInputElement>("input")!.focus();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => tooltip()).toBeNull();
+      expect(seen).toEqual(["Escape"]);
+    } finally {
+      window.removeEventListener("keydown", onKeyDown);
+    }
+  });
+
   it("takes the first Escape itself, so what holds the trigger sees only the next", async () => {
     const onKeyDown = vi.fn();
     await render(
@@ -553,12 +578,13 @@ describe("Tooltip", () => {
     }
   });
 
-  it("fades without scaling under reduced motion", async () => {
+  it("fades without scaling under reduced motion, over the fast duration as it does with motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await renderTooltip();
     await userEvent.hover(trigger());
     const element = await shown();
     expect(getComputedStyle(element).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(element).transitionDuration).toBe(`${parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`);
   });
 
   it("closes on a click, and stays closed while its trigger's menu is open", async () => {
