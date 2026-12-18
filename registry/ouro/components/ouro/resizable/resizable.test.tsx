@@ -1245,10 +1245,10 @@ describe("Resizable handle (window splitter)", () => {
       expect(widths(screen.panels)).not.toEqual(before);
       await act(async () => {
         handle.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId }));
-        expect(screen.panels[2]!.style.flexGrow).toBe("50");
       });
       expect(widths(screen.panels)).toEqual(before);
-      expect(screen.panels[2]!.style.flexGrow).toBe("50");
+      expect(screen.panels[2]!.style.flexGrow).toBe("var(--ouro-split-2, 50)");
+      expect(screen.group.style.getPropertyValue("--ouro-split-2")).toBe("");
     } finally {
       await commands.pointerPress({ action: "up" });
     }
