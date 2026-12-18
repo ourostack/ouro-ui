@@ -623,7 +623,7 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              if (story.includes("LongConversationFind")) (attempt.trace ??= []).push(`reset for ${target}: found=${found ? JSON.stringify({ absent: found.absent, reachable: found.reachable, concealed: found.concealed, blocked: found.blocked }) : "none"} ancestors=${ancestors.length}`);
+              if (story.includes("LongConversationFind")) (attempt.trace ??= []).push(`reset for ${target}: found=${found ? JSON.stringify({ absent: found.absent, reachable: found.reachable, concealed: found.concealed, blocked: found.blocked }) : "none"} ancestors=${ancestors.length} via=${(new Error().stack ?? "").split("\n").slice(2, 7).map((line) => line.trim().replace(/\(.*[\\/]/, "(").slice(0, 60)).join(" < ")}`);
               return settled(await reset(target, ancestors, focus, rest));
             }
             /**
