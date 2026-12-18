@@ -85,7 +85,9 @@ describe("AgentChange", () => {
     const start = performance.now();
     await render(<Pane />);
     expect(field("Text size").value).toBe("medium");
+    expect(row("Text size").getAttribute("data-ouro-replay-pending")).toBe("");
     await expect.poll(() => field("Text size").value).toBe("large");
+    expect(row("Text size").hasAttribute("data-ouro-replay-pending")).toBe(false);
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
     expect(getComputedStyle(row("Text size")).transitionProperty).toBe("background-color");
@@ -136,6 +138,7 @@ describe("AgentChange", () => {
     );
     expect(field("Text size").value).toBe("large");
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
+    expect(row("Text size").hasAttribute("data-ouro-replay-pending")).toBe(false);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
   });
 
