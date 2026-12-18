@@ -36,7 +36,7 @@ jobs:
       - name: Look for layout that is unstable after first paint or an interaction
         continue-on-error: true
         run: |
-          for n in 1 2 3 4; do node feel/stability.mts --engine ${{ matrix.shard }} --story agent-presence/Compact --story composer/Expanded --out .tmp/feel/stability-$n || true; done
+          for n in 1 2 3 4; do node feel/stability.mts --engine ${{ matrix.shard }} --story agent-presence/Compact --story composer/Expanded --out .tmp/feel/stability/$n || true; done
       - name: Fixtures (reversal and negative-delay controls)
         continue-on-error: true
         run: node feel/stability.mts --engine ${{ matrix.shard }} --fixtures --all --out .tmp/feel/fixtures
