@@ -458,17 +458,24 @@ export function unitNodeExclusions(ids, units) {
 
 /**
  * By file, the lines a shard shares with other node units (a range that is no spanning unit's) and the
- * nodes it owns there: what `scopeReport` keeps a mutant on those lines against, apart from
- * `unitNodeExclusions`, which only names nodes inside the shard's own, never an ancestor.
+ * nodes it owns there (`nodes`) and the node units' other nodes (`others`): what `scopeReport` keeps a mutant
+ * on those lines against, apart from `unitNodeExclusions`, which only names nodes inside the shard's own,
+ * never an ancestor. A result belongs to the innermost node that holds it, so a sibling's node between two
+ * owned ones (which instrumentation cannot exclude) still drops its own results.
  */
 export function unitOwnedNodes(ids, units) {
   const owned = {};
   for (const id of ids) {
-    const { path, range, nodes, parts } = units[id];
+    const { path, range, nodes, parts, nodeParts } = units[id];
     if (!nodes || parts) continue;
-    const entry = (owned[path] ??= { lines: [], nodes: [] });
+    const entry = (owned[path] ??= { lines: [], nodes: [], others: [] });
     if (!entry.lines.some(([start, end]) => start === range[0] && end === range[1])) entry.lines.push(range);
     entry.nodes.push(...nodes);
+    for (const node of [...nodeParts.flatMap((part) => part.nodes), ...(nodeParts.wrappers ?? [])]) entry.others.push(node);
+  }
+  for (const entry of Object.values(owned)) {
+    const keys = new Set(entry.nodes.map((node) => JSON.stringify(node)));
+    entry.others = entry.others.filter((node) => !keys.has(JSON.stringify(node)));
   }
   return owned;
 }

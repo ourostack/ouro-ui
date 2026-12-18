@@ -1115,6 +1115,58 @@ test("spanningNodeUnits and nodeUnits' own unitMutateRanges and unitNodeExclusio
     assert.deepEqual(baseline.filter((key) => !seen.has(key)), [], "even/odd shard grouping dropped mutants");
   }
 
+  // Result ownership for those same non-contiguous groups: the shard holding @0 and @2 cannot exclude @1
+  // (it contains @2), so its own instrumentation runs @1's mutants, and its results and report must still
+  // drop them, whatever status a cache gave a sibling's mutant, while the true owner's fresh result wins in either merge order.
+  {
+    const file = "registry/ouro/components/ouro/heavy/same-line.tsx";
+    const text = "export function pick(a, b, c, d, e) {\n  return a ? (b ? (c ? d : e) : a && b) : (c || d) && (a ? b : c);\n}\n";
+    const range = [1, text.split("\n").length];
+    const parts = nodeUnits(text, file, range, 1);
+    const units = Object.fromEntries(parts.map((part, index) => [`${file}:${range[0]}-${range[1]}@${index}`, { path: file, range, nodes: part.nodes, nodeParts: parts, mutants: part.mutants }]));
+    const ids = Object.keys(units);
+    assert.ok(ids.length >= 3, "the fixture splits into at least three node units");
+    const baseline = await instrumentWith(file, text, true, {});
+    const asReported = (mutant, status) => ({
+      id: mutantKey(mutant), mutatorName: mutant.mutatorName, replacement: mutant.replacement, status,
+      location: { start: { line: mutant.location.start.line + 1, column: mutant.location.start.column + 1 }, end: { line: mutant.location.end.line + 1, column: mutant.location.end.column + 1 } },
+    });
+    const groups = [ids.filter((_, index) => index % 2 === 0), ids.filter((_, index) => index % 2 === 1)];
+    const scoped = (group, status) => {
+      const args = [unitChanges(group, units), {}, unitNodeExclusions(group, units), unitOwnedNodes(group, units)];
+      return { args, report: scopeReport({ files: { [file]: { mutants: baseline.map((mutant) => asReported(mutant, status)) } } }, ...args) };
+    };
+    const kept = groups.map((group) => new Set(scoped(group, "Survived").report.files[file]?.mutants.map(({ id }) => id)));
+    const every = baseline.map(mutantKey);
+    assert.deepEqual(every.filter((key) => kept.filter((set) => set.has(key)).length !== 1), [], "every mutant belongs to exactly one group's report");
+    for (const [index, group] of groups.entries()) {
+      const mutate = unitMutateRanges(group, units).map((pattern) => parseMutateRange(pattern, file));
+      const ran = new Set((await instrumentWith(file, text, mutate, unitNodeExclusions(group, units))).filter(({ status }) => status !== "Ignored").map(mutantKey));
+      assert.deepEqual([...kept[index]].filter((key) => !ran.has(key)), [], `group ${index} keeps a mutant its run did not run`);
+      for (const mutant of baseline.filter((one) => kept[index].has(mutantKey(one)))) {
+        assert.equal(inScope({ ...asReported(mutant, "Survived"), fileName: file }, ...scoped(group, "Survived").args), true);
+      }
+      for (const mutant of baseline.filter((one) => !kept[index].has(mutantKey(one)))) {
+        for (const status of ["Survived", "NoCoverage", "Killed"]) assert.equal(inScope({ ...asReported(mutant, status), fileName: file }, ...scoped(group, status).args), false, `group ${index} takes a sibling's ${status} ${mutantKey(mutant)}`);
+      }
+    }
+    // The mutants of the whole condition lie in the first group's outer node and hold the second group's inner one.
+    const foreign = baseline.filter((mutant) => kept[1].has(mutantKey(mutant)) && !kept[0].has(mutantKey(mutant)));
+    assert.ok(foreign.length > 0, "the second group owns mutants");
+    for (const [owner, other] of [[1, 0], [0, 1]]) {
+      const own = baseline.filter((mutant) => kept[owner].has(mutantKey(mutant)));
+      const fresh = own.map((mutant) => asReported(mutant, "Survived"));
+      const stale = own.map((mutant) => asReported(mutant, "Killed"));
+      const ownerReport = scoped(groups[owner], "Survived").report;
+      const siblingReport = scopeReport({ files: { [file]: { mutants: [...stale, ...baseline.map((mutant) => asReported(mutant, "Survived"))] } } }, ...scoped(groups[other], "Survived").args);
+      for (const order of [[ownerReport, siblingReport], [siblingReport, ownerReport]]) {
+        const merged = mergeReports(order).files[file].mutants;
+        for (const mutant of fresh) assert.equal(merged.find(({ id }) => id === mutant.id).status, "Survived", `a fresh survivor ${mutant.id} survives the merge`);
+        assert.equal(merged.length, every.length, "the merge keeps every mutant once");
+      }
+    }
+  }
+
   // Multi-line heavy range with a dense line (message-list-styles.ts's rawKey in #6241): line-based
   // splitting cannot cut inside line 4, so shardUnits falls back to AST-node units capped at
   // HANG_UNIT_MUTANTS and leaves every real Stryker mutant covered across single and merged shards.

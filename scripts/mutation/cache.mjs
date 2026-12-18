@@ -319,9 +319,15 @@ const schemaLocation = ({ start, end }) => ({
 export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const files = {};
   const before = (a, b) => a.line < b.line || (a.line === b.line && a.column <= b.column);
-  const ownedBy = (location, { lines, nodes }) =>
-    !within(location, lines) ||
-    nodes.map(schemaLocation).some((node) => before(node.start, location.start) && before(location.end, node.end));
+  const ownedBy = (location, { lines, nodes, others = [] }) => {
+    if (!within(location, lines)) return true;
+    const holds = (node) => before(node.start, location.start) && before(location.end, node.end);
+    const inside = (outer, node) => before(outer.start, node.start) && before(node.end, outer.end);
+    const owning = nodes.map(schemaLocation).filter(holds);
+    const sibling = others.map(schemaLocation).filter(holds);
+    // Innermost holder wins: an owned node counts unless a sibling's node lies within it and holds the result too.
+    return owning.some((node) => !sibling.some((other) => inside(node, other) && !inside(other, node)));
+  };
   for (const [path, file] of Object.entries(report.files ?? {})) {
     const ranges = changes[path] ?? [];
     const nodes = (excludedNodes[path] ?? []).map(schemaLocation);
