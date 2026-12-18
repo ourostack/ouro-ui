@@ -499,10 +499,6 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
-          // The tooltips keyboard focus showed on their trigger (Send's "Write a message first", as a Tab lands there), each with
-          // that trigger and what it says, and the control whose Tab gave it focus, with that control's way: the way back
-          // presses that Tab again and holds to the same trigger.
-          const focusShownBy = new Map<string, { trigger: string; look: string; from: string; way: Step[] }>();
           // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
           const hoverNotShownAgain = new Set<string>();
           // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
@@ -584,39 +580,6 @@ for (const engine of engines) {
              */
             async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
-              // A tooltip keyboard focus showed on a held-off trigger is its trigger's: it is taken as it shows only while that
-              // trigger, the same one, holds keyboard focus and shows it, and is shown again by the Tab that gave that trigger
-              // focus, on the page as it stands or else on a fresh render with the way opened again. Otherwise the exercise is
-              // incomplete, saying why, and no other tooltip in its place answers for it.
-              const focused = focusShownBy.get(target);
-              if (focused !== undefined) {
-                type Tip = { trigger: string; look: string; tip?: string; why?: string } | undefined;
-                if (await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
-                const tab = async (from: Located | undefined): Promise<Tip> => {
-                  if (!from?.focused) return undefined;
-                  await page.keyboard.press("Tab");
-                  await paint(page);
-                  return await call<Tip>(service, "focusTip");
-                };
-                const same = (tip: Tip) => tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target;
-                let from = await locate(focused.from, focused.way, true);
-                let tip = await tab(from);
-                if (!same(tip)) {
-                  from = await reset(focused.from, focused.way, true, false);
-                  tip = await tab(from);
-                }
-                if (same(tip) && await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
-                const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
-                  : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
-                  : tip.trigger !== focused.trigger ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
-                  : tip.look !== focused.look ? `its trigger ${focused.trigger} says something else now`
-                  : tip.why !== undefined ? `its trigger ${focused.trigger} took keyboard focus, and ${tip.why}`
-                  : tip.tip !== target ? `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`
-                  : `its trigger ${focused.trigger} no longer shows it`;
-                const note = `${target}: ${why}`;
-                if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
-                return { ...(await call<Located>(service, "locate", target, focus, rest)), absent: why };
-              }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
@@ -1228,7 +1191,6 @@ for (const engine of engines) {
                   const shape = (target: string) => target.replace(/:\d+/g, ":#");
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
-                  const focusShown: Target[] = [];
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
@@ -1270,19 +1232,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
-                    // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
-                    // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
-                    // stays there, and is the trigger's, not this key's.
-                    const tip = key === "Tab" ? await call<{ trigger: string; look: string; tip?: string; why?: string } | undefined>(service, "focusTip") : undefined;
-                    if (tip?.tip !== undefined && !focusShownBy.has(tip.tip) && !seen.has(tip.tip) && !queued.has(tip.tip)) focusShownBy.set(tip.tip, { trigger: tip.trigger, look: tip.look, from: target.target, way: ancestors });
-                    else if (tip?.why !== undefined) {
-                      const note = `${tip.trigger}: took keyboard focus from a Tab on ${target.target}, and ${tip.why}`;
-                      if (!(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
-                    }
-                    for (const item of await look()) {
-                      if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
-                    }
+                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
@@ -1308,8 +1258,6 @@ for (const engine of engines) {
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
-                  // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
-                  if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
                   for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
                 } catch (error) {
