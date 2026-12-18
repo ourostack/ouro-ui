@@ -1,0 +1,108 @@
+name: Compare source and clean install input metrics with an app font
+on:
+  push:
+    branches: [probe/inputs-installed-5cb78dc2, probe/inputs-isolated-5cb78dc2]
+permissions:
+  packages: read
+  contents: read
+jobs:
+  metrics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        mode: [source, installed]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch --detach HEAD^
+          mkdir -p reports
+          git log -1 --format='%H %T' > reports/revision.log
+          git hash-object registry/ouro/lib/ouro/input-center.ts registry/ouro/theme/ouro-base.css >> reports/revision.log
+          pnpm i --frozen-lockfile > reports/deps.log 2>&1
+          if test '${{ matrix.mode }}' = installed; then
+            OURO_PREPARE_ONLY=1 scripts/install-test.sh shadcn "$RUNNER_TEMP/clean" > reports/install.log 2>&1
+            grep -B1 -A2 'ouro-input-py' "$RUNNER_TEMP/clean/src/index.css" >> reports/revision.log
+          fi
+      - id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          results="$PWD/reports"
+          prefix=registry/ouro/components/ouro
+          css=app.css
+          if test '${{ matrix.mode }}' = installed; then
+            cd "$RUNNER_TEMP/clean"
+            prefix=src/components/ouro
+            css=src/index.css
+          fi
+          tests=("$prefix"/{field/field.test,combobox/combobox.test,combobox/combobox.touch.test,number-field/number-field.test}.tsx)
+          node --input-type=module - "${tests[@]}" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          for(const file of process.argv.slice(2)){
+            const src=readFileSync(file,'utf8');
+            const marked=src.replace(/expect\(getComputedStyle\(([\w.]+)\)\.paddingBlockEnd\)\.toBe\("2px"\);/g, (all,input)=>`await inspectMetric(${input}); ${all}`);
+            assert.notEqual(src,marked,file);
+            writeFileSync(file,marked+`
+          async function inspectMetric(el: HTMLInputElement) {
+            const s = getComputedStyle(el);
+            const prop = "--ouro-input-py";
+            const written = el.style.getPropertyValue(prop);
+            const reported = { file: ${JSON.stringify(file.split('/').pop())}, agent: navigator.userAgent.includes("Chrome")?"chromium":"webkit", font:s.fontFamily, fontSize:s.fontSize, hasClass:el.classList.contains("ouro-input"), written, computed:s.getPropertyValue(prop), end:s.paddingBlockEnd, calls:vi.mocked(CanvasRenderingContext2D.prototype.measureText).mock.calls.filter(([v])=>v==="H").length };
+            el.style.setProperty(prop, "0 7px");
+            const consumed=s.paddingBlockEnd;
+            if(written) el.style.setProperty(prop,written); else el.style.removeProperty(prop);
+            await commands.saveTimeline("metric-"+reported.file+"-"+reported.agent+"-"+reported.calls,JSON.stringify({...reported,consumed}));
+          }
+          `)}
+          NODE
+          warm='font-metric centering|is a labeled combobox input built on the Field contract|associates the label with the control|is a labeled number input built on the Field contract|keeps the first result in place when the first selection is made'
+          for mode in clean-cold clean-warm cold warm; do
+            pattern="$warm"
+            if test "$mode" = clean-cold; then pattern='font-metric centering'; fi
+            if test "$mode" = cold; then
+              printf '\ninput { font-family: "Application UI", Arial, sans-serif; }\n' >> "$css"
+              pattern='font-metric centering'
+            fi
+            rc=0
+            node_modules/.bin/vitest run --project ouro-chromium --project ouro-webkit --project ouro-touch --reporter=verbose "${tests[@]}" -t "$pattern" > "$results/$mode.log" 2>&1 || rc=$?
+            echo "$mode exit=$rc" >> "$results/revision.log"
+            mkdir -p "$results/$mode"
+            mv .vitest/timelines/metric-*.json "$results/$mode/"
+          done
+      - if: always()
+        shell: bash
+        run: |
+          mkdir -p reports
+          echo "Setup ${{ steps.setup.outcome }}; comparison ${{ steps.compare.outcome }}" >> reports/revision.log
+          cat reports/revision.log >> "$GITHUB_STEP_SUMMARY"
+          for f in reports/*/metric-*.json; do if test -f "$f"; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi; done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-${{ matrix.mode }}
+          path: reports/
+          retention-days: 2
