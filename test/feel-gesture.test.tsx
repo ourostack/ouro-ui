@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { measureGestures, pauseClock, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
 import { sliced } from "./slice.ts";
@@ -44,10 +44,11 @@ async function gesturesOf({ id, Story, parameters }: StoryEntry): Promise<string
   return problems;
 }
 
+beforeAll(async () => {
+  await page.viewport(1280, 800);
+});
+
 describe("gestures in every story", () => {
-  beforeEach(async () => {
-    await page.viewport(1280, 800);
-  });
   afterEach(async () => {
     stopGestures();
     await cleanupStories();
@@ -65,6 +66,8 @@ type Fault = "clean" | "stayPut" | "chase" | "half" | "jumpOnCatch" | "jumpOnCat
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
  * except for its one fault.
  */
+const activeSprings = new Set<SpringHandle>();
+
 function mountSurface(fault: Fault): HTMLElement {
   const surface = document.createElement("div");
   surface.dataset["ouro"] = "feel-fixture";
@@ -156,11 +159,13 @@ function mountSurface(fault: Fault): HTMLElement {
     // useDrag's speed: up to the lift itself, from where the finger is as it lifts (its last move).
     const atLift = fault === "liftSpeed" && first ? (samples.at(-1)!.x - first.x) / (event.timeStamp - first.t) : 0;
     const velocity = fault === "liftSpeed" ? atLift : fault !== "settleFromRest" && first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-    const go = () =>
-      (settling = spring({ from: offset, to: 0, velocity, response: fault === "liftSpeed" ? STIFFEST_RESPONSE : 0.4, reduced: false, onUpdate: (value) => {
+    const go = () => {
+      settling = spring({ from: offset, to: 0, velocity, response: fault === "liftSpeed" ? STIFFEST_RESPONSE : 0.4, reduced: false, onUpdate: (value) => {
         offset = value;
         draw();
-      } }));
+      } });
+      activeSprings.add(settling);
+    };
     // Kept speed, but a frame late: it waits for the next frame to start, so it stands still for its first.
     if (fault === "lateStart") requestAnimationFrame(go);
     else {
@@ -185,11 +190,10 @@ const measures = (reports: GestureReport[]) => {
 
 describe("gestures prove they can fail", () => {
   let reports: GestureReport[] = [];
-  beforeEach(async () => {
-    await page.viewport(1280, 800);
-  });
   afterEach(() => {
     stopGestures();
+    for (const handle of activeSprings) handle.stop();
+    activeSprings.clear();
     document.body.replaceChildren();
   });
 
@@ -335,6 +339,28 @@ describe("gestures prove they can fail", () => {
     const reports = await measureGestures();
     expect(reports.map((report) => report.measured)).toEqual([true]);
     expect(measures(reports), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+  });
+
+  it("drains a catch's spring on the held clock before the flick starts, so the flick begins from rest with no running settle", async () => {
+    const surface = mountSurface("clean");
+    const offsets: number[] = [];
+    surface.addEventListener(
+      "pointerdown",
+      () => {
+        const match = /translateX\(([-.\d]+)px\)/.exec(surface.firstElementChild!.getAttribute("style") ?? "");
+        offsets.push(match ? Number(match[1]) : 0);
+      },
+      true,
+    );
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    // Order per direction: stroke press (from 0), catch grab (mid-settle), flick press (must be back at 0).
+    expect(offsets).toHaveLength(6);
+    expect(offsets[0]).toBe(0);
+    expect(Math.abs(offsets[1]!)).toBeGreaterThan(1);
+    expect(offsets[2]).toBe(0);
+    expect(offsets[3]).toBe(0);
+    expect(Math.abs(offsets[4]!)).toBeGreaterThan(1);
+    expect(offsets[5]).toBe(0);
   });
 
   it("leaves out a surface that nothing under the finger follows, a clear layer, and a scroller that takes both pans", async () => {

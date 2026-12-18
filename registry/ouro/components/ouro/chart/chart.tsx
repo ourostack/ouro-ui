@@ -968,7 +968,9 @@ export const ChartTooltip = /* @__PURE__ */ memo(
       if (process.env.NODE_ENV !== "production") checkPartContent(ChartTooltip, props, warnKey);
     });
     if (!parts) return null;
-    return <parts.Tooltip cursor content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
+    // Recharts glides the card on its own timing; it glides as Chart's own tooltip does, and with reduced motion not at all:
+    // ouro-base sets --ouro-state-duration to 0s then, so the style needs no script and a chart drawn by type carries none of it.
+    return <parts.Tooltip cursor wrapperStyle={{ transition: "transform var(--ouro-state-duration, var(--ouro-duration-fast)) var(--ouro-ease-out)" }} content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
   }, { ouroChartPart: { name: "ChartTooltip", load: loadRecharts } satisfies PartTag }),
 );
 

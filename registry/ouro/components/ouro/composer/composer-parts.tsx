@@ -166,6 +166,18 @@ function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: 
   $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
   $restoreMarkMemory(node ?? $getRoot());
+  $keepLiteralBackslashes(node ?? $getRoot(), markdown);
+}
+
+// Markdown reads `\\` as one backslash, but a draft with no mark in it is plain text whose backslashes are its own, so each line goes back in as it was written.
+function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
+  const lines = markdown.split("\n");
+  if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
+  const blocks = root.getChildren();
+  // With new lines kept, Lexical's import makes each line a block of its own and gives it a text node, an empty line an empty one. Only a list item that takes the next line in, or a code fence, spans lines, and neither is a paragraph, so the check below turns that draft away.
+  const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
+  if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
+  leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
@@ -692,6 +704,12 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
 
+// A line whose backslashes are the person's own words: each run of them stands before an `_`, with no mark that one could open and no `_` that could pair, so the engine keeps it as typed and sends it as typed, and neither import nor export may take a backslash off it or put one on. A backslash before anything else (`\-`, `\\ `) stays Markdown's escape.
+function literalBackslashLine(line: string): boolean {
+  if (!line.includes("\\") || /\\(?![\\_])|[*~`\uE000]/.test(line) || PLAIN_BLOCK_LINE.test(line)) return false;
+  return !/(?<![\\\w])_|(?<!\\)_(?!\w)/.test(line);
+}
+
 /**
  * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
  * @internal
@@ -756,7 +774,7 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
       for (const node of block.getChildren()) {
         if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
-        if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;
+        if (PLAIN_MARKDOWN_UNSAFE.test(text) && !literalBackslashLine(text)) return null;
         line += text;
       }
       line = line.replaceAll("\u200b", "");
@@ -864,8 +882,9 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+const $plainValue = () => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n"));
 function readPlainValue(editor: LexicalEditor): string {
-  return editor.read(() => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n")));
+  return editor.read($plainValue);
 }
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
@@ -1567,6 +1586,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (value !== held.current) {
       held.current = value;
       const focused = document.activeElement === editor.getRootElement();
+      // Where the person's caret or selection is, in the box's own words, to keep if the value reads back as the same words.
+      const kept = focused && !switched ? readControl(editor) : null;
       editor.update(
         () => {
           // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
@@ -1583,7 +1604,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
               return;
             }
             root.clear().append($createParagraphNode());
-          } else $fromMarkdown(value, readingRef.current, undefined, true);
+          } else {
+            $fromMarkdown(value, readingRef.current, undefined, true);
+            // The same words in other Markdown (a saved draft's escapes) leave the caret or selection where the person had it.
+            if (kept?.value === $plainValue()) {
+              $selectText(kept.start, kept.end);
+              return;
+            }
+          }
           // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
           if (focused) $getRoot().selectEnd();
         },
