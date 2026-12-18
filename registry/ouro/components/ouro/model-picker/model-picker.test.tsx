@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
@@ -1122,5 +1123,14 @@ describe("ModelPicker dev messages", () => {
   it("names the fix for an appearance class", async () => {
     await render(<ModelPicker label="Model" models={models} className="bg-red-500" />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; ModelPicker sets its own look from the theme'));
+  });
+
+  it("applies font-metric centering padding to the search input", async () => {
+    mockInputMetrics();
+    await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
+    await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
+    await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

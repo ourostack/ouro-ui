@@ -31,6 +31,18 @@ test("the motion sweep waits for a tooltip a press puts under the pointer, follo
   }
 });
 
+test("the motion sweep still presses the later keys of a control whose focus missed once for Tab", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FocusMissOnce"]);
+  const exercises = ["normal", "reduced"].map((motion) => attempt("FocusMissOnce", "exercise", motion));
+  // The miss is said for Tab, in the first exercise, and only for Tab.
+  assert.ok(exercises.some((exercise) => exercise.incomplete.some((entry) => /\[fixture:miss\](?::\d+)?: takes focus but did not for Tab$/.test(entry))), run.output);
+  for (const exercise of exercises) {
+    assert.ok(!exercise.incomplete.some((entry) => /did not for (Enter|Space)|no later key/.test(entry)), run.output);
+    const [counts] = Object.entries(exercise.controls).filter(([name]) => /\[fixture:miss\]/.test(name)).map(([, value]) => value);
+    assert.ok(counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(exercise.controls));
+  }
+});
+
 test("the motion sweep waits out a modal's slow close before pressing keys, and calls a control a modal never uncovers unjudged, never gone", { timeout: 300_000 }, async () => {
   const { run, attempt: findAttempt } = await sweep(["SlowModalEscape", "StuckModal"]);
   const attempt = (story) => findAttempt(story, "exercise", "normal");
@@ -69,9 +81,15 @@ test("the motion sweep waits for a resting tooltip when a capped alike press put
   assert.ok(capped, run.output);
   assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
   // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
-  // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and visited in full.
+  // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and
+  // hovered and pressed in full; as Ouro's tooltip content wrapper it takes no key, and says so.
   assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
-  assert.ok(Object.entries(capped.controls).some(([name, counts]) => /button:1⇢div>div:0>div:0$/.test(name) && counts.hover === 2 && counts.click === 3 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(capped.controls));
+  const tip = Object.entries(capped.controls).find(([name]) => /button:1⇢div>div:0>div:0$/.test(name));
+  assert.ok(tip && tip[1].hover === 2 && tip[1].click === 3 && tip[1].reversal === 1 && !tip[1].Tab && !tip[1].Enter && !tip[1].Space, JSON.stringify(capped.controls));
+  assert.ok((capped.skipped ?? []).includes(`${tip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(capped.skipped));
+  // Its trigger, Quick, keeps every key, counted under the name it was visited by before Add shifted it from `:0` to `:1`.
+  const trigger = capped.controls[tip[0].split("⇢")[0].replace(/button:1$/, "button:0")];
+  assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(capped.controls));
 });
 
 test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {
@@ -151,15 +169,40 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
   }
 });
 
+test("the motion sweep follows a shifted popup opener but never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
+  const { attempt } = await sweep(["ShiftedOpener", "LateOpener", "OtherOpener"]);
+  for (const motion of ["normal", "reduced"]) {
+    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
+    for (const story of ["ShiftedOpener", "LateOpener"]) {
+      const shifted = attempt(story, "exercise", motion);
+      assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+      assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
+      assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
+      assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
+      for (const [, counts] of choices(shifted)) {
+        assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
+      }
+    }
+    const wrong = attempt("OtherOpener", "exercise", motion);
+    assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
+    assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
+  }
+});
+
 test("the motion sweep closes a trigger's own open popup before resting for its tooltip, visiting both the tooltip and the menu items in full", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TooltipOnMenuTrigger"]);
   for (const motion of ["normal", "reduced"]) {
     const row = attempt("TooltipOnMenuTrigger", "exercise", motion);
     assert.ok(row, run.output);
     assert.deepEqual(row.incomplete, [], JSON.stringify(row.incomplete));
-    // The second button's tooltip is visited in full (3 clicks and keys), not lost when a menu item's close briefly focuses the trigger.
+    // The second button's tooltip is hovered and pressed in full, not lost when a menu item's close briefly focuses the
+    // trigger; as Ouro's tooltip content wrapper it takes no key, and says so.
     const moreTip = Object.entries(row.controls).find(([name]) => name.endsWith("button:1⇢div>div:0>div:0"));
-    assert.ok(moreTip && moreTip[1].hover === 2 && moreTip[1].click === 3 && moreTip[1].Tab === 1 && moreTip[1].Enter === 1 && moreTip[1].Space === 1, JSON.stringify(row.controls));
+    assert.ok(moreTip && moreTip[1].hover === 2 && moreTip[1].click === 3 && moreTip[1].reversal === 1 && !moreTip[1].Tab && !moreTip[1].Enter && !moreTip[1].Space, JSON.stringify(row.controls));
+    assert.ok((row.skipped ?? []).includes(`${moreTip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(row.skipped));
+    // Its trigger keeps every key.
+    const trigger = row.controls[moreTip[0].split("⇢")[0]];
+    assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(row.controls));
     // Both menu items are still reached after the tooltip visit closed the menu.
     const menuItems = Object.entries(row.controls).filter(([name]) => /button:1⇢div>div:\d+$/.test(name));
     assert.equal(menuItems.length, 2, JSON.stringify(row.controls));

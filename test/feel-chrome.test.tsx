@@ -475,7 +475,7 @@ describe("chrome check fixtures", () => {
     }
   });
 
-  it("finds no off-centre text in a text field whose text is trimmed to its cap height", async () => {
+  it("finds no off-centre text in an untrimmed text field", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     hosts.push(host);
