@@ -1520,6 +1520,7 @@ function CommandList({
       stopMetrics();
       listNodeRef.current = null;
     };
+  // Stryker disable next-line ArrayDeclaration: equivalent; both dependencies are refs from the Command root (useRef at its list-node and suppress-metrics declarations), the same objects for its life, so any constant list runs this effect once.
   }, [listNodeRef, suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
