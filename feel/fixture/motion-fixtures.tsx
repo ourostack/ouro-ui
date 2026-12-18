@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -2230,6 +2230,64 @@ function OwnedPanels() {
 }
 
 /**
+ * A stand-in for Tooltip's trigger that shows its tooltip a few frames after keyboard focus, as a page's first tooltip does
+ * while its popup's code loads, and hides it as focus leaves. `menu` gives it a menu, open at first, that keeps the
+ * tooltip shut while it is open, as Tooltip does; `hop` hands focus straight on to the next button.
+ */
+function LateTip({ label, menu = false, hop = false }: { label: string; menu?: boolean; hop?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(menu);
+  const frames = useRef(0);
+  return (
+    <>
+      <button
+        type="button"
+        data-base-ui-tooltip-trigger=""
+        {...(shown ? { "data-popup-open": "" } : {})}
+        {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": menuOpen } : {})}
+        onClick={() => menu && setMenuOpen((open) => !open)}
+        onFocus={(event) => {
+          const trigger = event.currentTarget;
+          if (hop) (trigger.nextElementSibling as HTMLElement | null)?.focus();
+          if (!trigger.matches(":focus-visible") || (menu && menuOpen)) return;
+          let left = 6;
+          const step = () => {
+            if (document.activeElement !== trigger) return;
+            if (--left > 0) frames.current = requestAnimationFrame(step);
+            else setShown(true);
+          };
+          frames.current = requestAnimationFrame(step);
+        }}
+        onBlur={() => {
+          cancelAnimationFrame(frames.current);
+          setShown(false);
+        }}
+      >
+        {label}
+      </button>
+      {hop && <button type="button">Landing</button>}
+      {menu && menuOpen && <div role="menu"><button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Item</button></div>}
+      {shown && createPortal(
+        <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ position: "fixed", left: 48, top: 160, padding: 8, background: "var(--popover)" }}>
+          {`${label} tip`}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+/** A button before a tooltip's trigger, whose Tab lands on it: the trigger's tooltip is the trigger's, not this key's. */
+function FocusTip({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button">First</button>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Two stacked triggers whose popups are portalled over the row below, as stacked ModelPickers' effort lists sit over the
  * picker underneath them (#6449). Pressing the first popup's list once leaves it open and pressing it a second time closes
  * it, leaving the second trigger directly under the pointer: without stopping after the second press removes its control,
@@ -2571,6 +2629,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
   "feel-reach-fixture/KeyOpensViewer": KeyOpensViewer,
+  "feel-reach-fixture/FocusTipLate": () => <FocusTip><LateTip label="Second" /></FocusTip>,
+  "feel-reach-fixture/FocusTipDisabled": () => <FocusTip><Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip></FocusTip>,
+  "feel-reach-fixture/FocusTipSuppressed": () => <FocusTip><LateTip label="More" menu /></FocusTip>,
+  "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

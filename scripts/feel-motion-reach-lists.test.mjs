@@ -123,6 +123,27 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
+  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop"];
+  const { run, attempt } = await sweep(stories);
+  const tips = (row) => Object.entries(row.controls).filter(([name]) => name.startsWith("div{}"));
+  for (const motion of ["normal", "reduced"]) {
+    for (const story of stories) assert.deepEqual(attempt(story, "exercise", motion).incomplete, [], `${story} ${motion}: ${run.output}`);
+    // The tooltip shows six frames after focus lands, and once Send's popup code has loaded: each is visited, and takes no key.
+    for (const story of ["FocusTipLate", "FocusTipDisabled"]) {
+      const shown = tips(attempt(story, "exercise", motion));
+      assert.equal(shown.length, 1, `${story} ${motion}: ${JSON.stringify(attempt(story, "exercise", motion).controls)}`);
+      assert.ok(shown[0][1].hover >= 1 && shown[0][1].click >= 1 && !shown[0][1].Tab, `${story} ${motion}: ${JSON.stringify(shown)}`);
+    }
+    // An open menu keeps its trigger's tooltip shut, and a trigger that hands focus on has none: nothing is waited for.
+    for (const story of ["FocusTipSuppressed", "FocusTipHop"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.ok(!(row.skipped ?? []).some((entry) => entry.includes("its tooltip did not show")), `${story} ${motion}: ${JSON.stringify(row.skipped)}`);
+    }
+    assert.deepEqual(tips(attempt("FocusTipHop", "exercise", motion)), [], JSON.stringify(attempt("FocusTipHop", "exercise", motion).controls));
+  }
+});
+
 test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TypedReveal"]);
   for (const motion of ["normal", "reduced"]) {

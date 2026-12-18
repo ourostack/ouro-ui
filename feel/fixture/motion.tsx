@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import "../../app.css";
+import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
@@ -963,8 +964,69 @@ function storyPopupOver(element: Element): Element | null {
   return layer && !layer.contains(element) && storyPopups.has(layer) ? layer : null;
 }
 
+/** A short hash of a string, to tell one control from another under the same name. */
+function hashOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+/** What a tooltip's trigger says, but not whether its tooltip is open, so the same trigger is known again shut. */
+const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
+/**
+ * The control keyboard focus is on, when it is a tooltip's trigger whose tooltip that focus shows: focus a key or script
+ * gave it that the page draws as keyboard focus (`:focus-visible`), with its own menu or popover shut and the last input
+ * not a touch, as Tooltip opens on focus. One disabled with a reason (`aria-disabled`) takes it too.
+ */
+function tipFocused(): HTMLElement | undefined {
+  const element = document.activeElement;
+  if (!(element instanceof HTMLElement) || !element.hasAttribute("data-base-ui-tooltip-trigger") || !element.matches(":focus-visible")) return undefined;
+  const haspopup = element.getAttribute("aria-haspopup");
+  if (element.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== "false") return undefined;
+  return lastInput() === "touch" ? undefined : element;
+}
+const openTips = () => [...document.querySelectorAll('div[data-ouro="tooltip"][data-slot="tooltip-content"]')].filter((tip) => operable(tip));
+/**
+ * Waits, up to `REST_MS` and only while focus stays on it, for the tooltip the focused trigger opens: a page's first tooltip
+ * loads its popup's code before it can show (Tooltip's lazy popup). The tooltip is the trigger's once the trigger says it is
+ * open and it is the one tooltip showing, as one shows at a time.
+ */
+async function tipShown(trigger: HTMLElement): Promise<Element | undefined> {
+  const start = performance.now();
+  let tips = openTips();
+  while (document.activeElement === trigger && !(trigger.hasAttribute("data-popup-open") && tips.length === 1) && performance.now() - start < REST_MS) {
+    await frame();
+    tips = openTips();
+  }
+  if (document.activeElement !== trigger || !trigger.hasAttribute("data-popup-open") || tips.length !== 1) return undefined;
+  await settleRunning();
+  return tips[0];
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
+  /** The tooltip a Tab's keyboard focus showed on the control it landed on, with that trigger: none when it shows none. */
+  async focusTip(): Promise<{ trigger: string; look: string; tip?: string } | undefined> {
+    const trigger = tipFocused();
+    if (!trigger) return undefined;
+    const tip = await tipShown(trigger);
+    return { trigger: describe(trigger), look: triggerLook(trigger), ...(tip ? { tip: describe(tip) } : {}) };
+  },
+  /**
+   * Shows `tip` again as its trigger showed it: keyboard focus on that trigger, the same one (`look`), in this render.
+   * Says why not when it cannot: the trigger gone, another in its place, focus the page does not draw as keyboard focus,
+   * or another tooltip.
+   */
+  async focusTrigger(trigger: string, look: string, tip: string): Promise<"shown" | "absent" | string> {
+    const element = [...document.querySelectorAll<HTMLElement>("[data-base-ui-tooltip-trigger]")].find((candidate) => describe(candidate) === trigger);
+    if (!element) return "absent";
+    if (triggerLook(element) !== look) return `its trigger ${trigger} is another control now`;
+    bringIntoView(element);
+    element.focus();
+    if (tipFocused() !== element) return `its trigger ${trigger} took focus the page does not draw as keyboard focus, so its tooltip stays shut`;
+    const shown = await tipShown(element);
+    if (!shown) return `its trigger ${trigger} took keyboard focus, and its tooltip did not show within ${REST_MS / 1000} s`;
+    return describe(shown) === tip ? "shown" : `its trigger ${trigger} showed another tooltip, ${describe(shown)}`;
+  },
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
