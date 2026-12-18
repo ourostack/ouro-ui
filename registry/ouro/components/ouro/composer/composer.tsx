@@ -502,10 +502,12 @@ const frameClass =
   // The content follows the clip as the move sets it (--ouro-composer-follow and --ouro-composer-offset), so it starts where it
   // was drawn and ends where it rests: a translate, which lays nothing out, on each child. The shift is worked out on the frame,
   // from its own inset as it animates, and reaches the children as an ordinary inherited value: WebKit does not update a
-  // child that takes the animated inset by `inherit`. What the content carries past the foot is cut there.
+  // child that takes the animated inset by `inherit`. The children's own children drop it, so each frame restyles only them.
+  // What the content carries past the foot is cut there.
   "motion-safe:data-[ouro-moving]:overflow-clip " +
   "motion-safe:data-[ouro-moving]:[--ouro-composer-shift:calc(var(--ouro-composer-inset)*var(--ouro-composer-follow,0)_+_var(--ouro-composer-offset,0px))] " +
-  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_var(--ouro-composer-shift,0px)]";
+  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_var(--ouro-composer-shift,0px)] " +
+  "motion-safe:data-[ouro-moving]:[&>*>*]:[--ouro-composer-shift:initial]";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
@@ -1755,7 +1757,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
     const full = expanded ? px : Math.max(from, px);
     const gap = Math.abs(px - from);
-    let [top, follow, offset] = [rest, 0, 0];
+    let top = rest;
+    let follow = 0;
+    let offset = 0;
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
     frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
@@ -1767,18 +1771,17 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.clipPath = moveClip(frame);
       frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
-      const foot = (frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom;
       // The content keeps its place on screen: the body starts where it was drawn and ends where it rests, both measured from
-      // the clip's top edge, and between them follows that edge's inset in step. Read in the layout the foot was just read from.
+      // the clip's top edge, and between them follows that edge's inset in step. Read in the one layout the ring's foot reads below.
       top = body.offsetTop;
       const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
       const was = running ? running.top - inset + running.follow * inset + running.offset : before.top;
       const [startShift, endShift] = [was - top + startInset, rest - top + endInset];
       follow = gap > 0 ? (startShift - endShift) / (startInset - endInset) : 0;
       offset = endShift - follow * endInset;
+      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
       frame.style.setProperty("--ouro-composer-follow", `${follow}`);
       frame.style.setProperty("--ouro-composer-offset", `${offset}px`);
-      ring.style.bottom = `${foot}px`;
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
       ring.style.borderRadius = style.borderRadius;
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
