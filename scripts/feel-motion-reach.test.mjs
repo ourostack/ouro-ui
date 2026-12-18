@@ -61,6 +61,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       assert.ok(slotNames.every((name) => /quick\]:\d/.test(name)), JSON.stringify(slotNames));
       assert.equal(Object.keys(slots.controls).filter((name) => name.includes("⇢")).length, 2, JSON.stringify(slots.controls));
       assert.ok(Object.values(slots.controls).every((counts) => counts.hover >= 1), JSON.stringify(slots.controls));
+      // Each tooltip is named by its own slot (two different owner prefixes), and each is pressed, reversed and tabbed.
+      const tipNames = Object.keys(slots.controls).filter((name) => name.includes("⇢"));
+      const owners = tipNames.map((name) => name.split("⇢")[0]);
+      assert.equal(new Set(owners).size, 2, JSON.stringify(tipNames));
+      assert.ok(owners.every((owner) => slotNames.includes(owner)), JSON.stringify({ owners, slotNames }));
+      assert.ok(tipNames.every((name) => slots.controls[name].click >= 1 && slots.controls[name].reversal >= 1 && slots.controls[name].Tab >= 1), JSON.stringify(slots.controls));
+      assert.ok(slotNames.every((name) => slots.controls[name].click >= 1 && slots.controls[name].Tab >= 1), JSON.stringify(slots.controls));
       // With one slot truly missing, only the other is reported, with one tooltip: no sibling is credited with its visits.
       const alone = attempt("QuickSlotAlone", "exercise", motion);
       assert.deepEqual(alone.incomplete, [], run.output);
