@@ -233,4 +233,167 @@ const calls = {
   },
 };
 
+// PROBE ONLY (diag/behind-backdrop-panel-toggle): per-frame trace of Composer's expand move.
+type R = { x: number; y: number; w: number; h: number } | null;
+const rect = (element: Element | null | undefined): R => {
+  if (!element) return null;
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { x: round(x), y: round(y), w: round(width), h: round(height) };
+};
+const cut = (box: R, top: number, bottom: number): R => {
+  if (!box) return null;
+  const y0 = Math.max(box.y, top);
+  const y1 = Math.min(box.y + box.h, bottom);
+  return y1 > y0 ? { x: box.x, y: Math.round(y0 * 100) / 100, w: box.w, h: Math.round((y1 - y0) * 100) / 100 } : null;
+};
+function bbSnap(origin: number) {
+  const composer = document.querySelector('[data-ouro="composer"]')!;
+  const frameEl = composer.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+  const ring = composer.querySelector<HTMLElement>("[data-ouro-composer-ring]");
+  const toolbar = frameEl.querySelector("[data-ouro-composer-toolbar]");
+  const textarea = frameEl.querySelector("textarea");
+  const toolRow = frameEl.children[0] ?? null;
+  const surface = composer.parentElement!;
+  const backdrop = surface.parentElement!;
+  const story = backdrop.parentElement!;
+  const style = getComputedStyle(frameEl);
+  const inset = parseFloat(style.getPropertyValue("--ouro-composer-inset")) || 0;
+  const frameBox = rect(frameEl)!;
+  const clipped = style.clipPath !== "none";
+  // The clip's top edge is the frame's top plus --ouro-composer-inset (moveClip); its sides and foot reach past the box.
+  const visTop = clipped ? frameBox.y + inset : frameBox.y;
+  const visBottom = frameBox.y + frameBox.h;
+  const scrolls: string[] = [];
+  for (let node: Element | null = composer; node; node = node.parentElement) {
+    if (node.scrollTop || node.scrollLeft) scrolls.push(`${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}:${node.scrollTop}/${node.scrollLeft}`);
+  }
+  const animations = frameEl.getAnimations({ subtree: true }).concat(ring ? ring.getAnimations() : []).map((animation) => ({
+    name: (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty ?? "?",
+    target: ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.getAttribute("data-ouro-part") ?? ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.tagName ?? "?",
+    play: animation.playState,
+    pending: animation.pending,
+    t: animation.currentTime === null ? null : Math.round(Number(animation.currentTime)),
+  }));
+  return {
+    ms: Math.round((performance.now() - origin) * 10) / 10,
+    scrollY,
+    scrolls,
+    moving: frameEl.getAttribute("data-ouro-moving"),
+    expanded: composer.hasAttribute("data-expanded"),
+    inset,
+    gap: style.getPropertyValue("--ouro-composer-gap"),
+    clip: style.clipPath === "none" ? "none" : `${style.clipPath.slice(0, 90)}…`,
+    minHeight: style.minHeight,
+    marginTop: style.marginTop,
+    justify: style.justifyContent,
+    storyRoot: rect(story),
+    backdrop: rect(backdrop),
+    surface: rect(surface),
+    composer: rect(composer),
+    frame: frameBox,
+    ring: rect(ring),
+    ringDisplay: ring ? getComputedStyle(ring).display : null,
+    toolRow: rect(toolRow),
+    toolbar: rect(toolbar),
+    textarea: rect(textarea),
+    visibleFrame: { y: Math.round(visTop * 100) / 100, h: Math.round((visBottom - visTop) * 100) / 100 },
+    visibleToolRow: cut(rect(toolRow), visTop, visBottom),
+    visibleTextarea: cut(rect(textarea), visTop, visBottom),
+    animations,
+  };
+}
+async function bbPrepare(name: string, index: number) {
+  render(name);
+  await document.fonts.ready;
+  await play(name);
+  await settle(frame, STREAM_QUIET_MS);
+  await delay(600);
+  const settled = await settle(frame, STREAM_QUIET_MS);
+  const target = controls()[index]!;
+  return { target, settled };
+}
+Object.assign(calls, {
+  async bbTargets(name: string) {
+    render(name);
+    await document.fonts.ready;
+    await settle(frame, STREAM_QUIET_MS);
+    return controls().map(describe);
+  },
+  /** The sweep's own panel run, with a snapshot in the task after every rAF (what that frame painted). */
+  async bbTrace(name: string, index: number, frames = 16, withWatch = true) {
+    const { target, settled } = await bbPrepare(name, index);
+    const path = describe(target);
+    const watch = withWatch ? window.ouroFeel!.layoutStability() : null;
+    const origin = performance.now();
+    const samples: unknown[] = [];
+    let result: LayoutStabilityResult | null = null;
+    let pressWall = 0;
+    try {
+      if (watch) {
+        await watch.ready();
+        const controlled = target.getAttribute("aria-controls");
+        watch.phase("panel-toggle", controlled === null ? null : document.getElementById(controlled));
+      }
+      samples.push({ label: "before-press", ...bbSnap(origin) });
+      const channel = new MessageChannel();
+      let count = 0;
+      let done!: () => void;
+      const finished = new Promise<void>((resolve) => (done = resolve));
+      channel.port1.onmessage = (event: MessageEvent<number>) => {
+        samples.push({ label: `frame ${count}`, rafMs: event.data, ...bbSnap(origin) });
+        count += 1;
+        if (count >= frames) done();
+        else requestAnimationFrame(next);
+      };
+      const next = () => channel.port2.postMessage(Math.round((performance.now() - origin) * 10) / 10);
+      requestAnimationFrame(next);
+      pressWall = Date.now();
+      click(target);
+      samples.push({ label: "after-press-sync", ...bbSnap(origin) });
+      await Promise.resolve();
+      samples.push({ label: "after-press-microtask", ...bbSnap(origin) });
+      await finished;
+      channel.port1.close();
+      if (watch) {
+        await delay(800);
+        await settle(() => window.ouroFeel!.painted());
+      }
+    } finally {
+      if (watch) result = watch.stop();
+    }
+    const findings = result?.details.filter((detail) => detail.measure === "panelToggleGeometryJumps") ?? [];
+    return { target: path, settled, pressWall, samples, findings: findings.map((f) => ({ element: f.element, frame: f.frame, atMs: f.atMs, valuePx: f.valuePx, before: f.before, after: f.after })), measures: result?.measures ?? null };
+  },
+  /** Presses, then holds every animation at its start, so the page can be pictured at chosen animation times. */
+  async bbFreeze(name: string, index: number) {
+    const { target } = await bbPrepare(name, index);
+    const origin = performance.now();
+    const before = bbSnap(origin);
+    click(target);
+    await frame();
+    const held = document.getAnimations();
+    for (const animation of held) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    window.bbHeld = held;
+    await frame();
+    await frame();
+    return { before, held: held.length, at0: bbSnap(origin) };
+  },
+  async bbStep(ms: number) {
+    for (const animation of window.bbHeld ?? []) animation.currentTime = ms;
+    await frame();
+    await frame();
+    return bbSnap(performance.now());
+  },
+});
+
+declare global {
+  interface Window {
+    bbHeld?: Animation[];
+  }
+}
+
 window.ouroFeelCalls = calls as unknown as Record<string, (...args: never[]) => unknown>;

@@ -1,0 +1,53 @@
+name: Probe BehindBackdrop panel toggle
+# PROBE ONLY: diag of composer/BehindBackdrop's panelToggleGeometryJumps. Every job and step continues on error.
+on:
+  push:
+    branches: ["probe/bb-panel-toggle-*"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    name: Probe (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: Sweep, narrowed to the story, 6 repeats
+        continue-on-error: true
+        run: |
+          for i in 1 2 3 4 5 6; do
+            reuse=""; [ "$i" -gt 1 ] && reuse="--reuse-build"
+            node feel/stability.mts --story composer/BehindBackdrop --engine ${{ matrix.engine }} $reuse --out .tmp/feel/out/sweep-$i || true
+            echo "sweep $i: $(grep -c panelToggleGeometryJumps .tmp/feel/out/sweep-$i/stability-report.json || true) mentions"
+          done
+      - name: Per-frame trace
+        continue-on-error: true
+        run: node feel/bb-trace.mts --engine ${{ matrix.engine }} --repeats 6 --reuse-build --out .tmp/feel/out/trace
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bb-probe-${{ matrix.engine }}
+          path: .tmp/feel/out
+          if-no-files-found: warn
