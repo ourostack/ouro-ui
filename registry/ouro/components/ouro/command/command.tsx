@@ -860,7 +860,7 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
-  const listNodeRef = useRef<HTMLDivElement | null>(null);
+  const listNodeRef = useRef<HTMLElement | null>(null);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -1501,7 +1501,7 @@ function CommandList({
   className: string;
   holding: boolean;
   snap: boolean;
-  listNodeRef: { current: HTMLDivElement | null };
+  listNodeRef: { current: HTMLElement | null };
   suppressMetricsRef: { readonly current: boolean };
 }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
