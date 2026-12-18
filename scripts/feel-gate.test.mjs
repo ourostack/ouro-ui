@@ -220,10 +220,11 @@ test("the Feel gate skips claims-only files and still sweeps stories when paired
 test("the Feel gate CLI skips a docs pin and sweeps when anything outside the version literal changes", () => {
   const dir = realpathSync(scratchDir("feel-pin-"));
   mkdirSync(join(dir, "scripts"), { recursive: true });
-  for (const file of ["feel-gate.mjs", "pin-only.mjs", "latest-release.mjs"]) copyFileSync(join(root, "scripts", file), join(dir, "scripts", file));
+  for (const file of ["feel-gate.mjs", "ci-paths.mjs", "pin-only.mjs", "latest-release.mjs"]) copyFileSync(join(root, "scripts", file), join(dir, "scripts", file));
   const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
   git("init", "-q");
   writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.0.0", ouro: { latestRelease: "v1.0.0" } }));
+  writeFileSync(join(dir, "app.css"), ".shared { display: block; }\n");
   writeFileSync(join(dir, "README.md"), "npm i ouro#v1.0.0\n");
   git("add", ".");
   git("commit", "-q", "-m", "base");
@@ -247,4 +248,11 @@ test("the Feel gate CLI skips a docs pin and sweeps when anything outside the ve
   assert.equal(nonPin.status, 0, nonPin.output);
   assert.match(nonPin.output, /^run=true\n/m, nonPin.output);
   assert.match(nonPin.output, new RegExp(`^shards=${fullShards}\n`, "m"), nonPin.output);
+
+  mkdirSync(join(dir, "test"));
+  git("mv", "app.css", "test/hx-overlays.test.tsx");
+  git("commit", "-q", "-m", "move shared input to a test path");
+  const moved = plan("HEAD~1", "HEAD");
+  assert.equal(moved.status, 0, moved.output);
+  assert.match(moved.output, /^run=true\n/m, moved.output);
 });

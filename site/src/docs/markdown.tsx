@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from "react";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { CodeBlock, InlineCode } from "../components/code";
+import { ClaimSources } from "./claim-sources";
 import { GITHUB } from "../paths";
 import { Table } from "./markdown-table";
 
@@ -10,7 +11,7 @@ import { Table } from "./markdown-table";
  * so a parser this size covers it: `#` headings, paragraphs, fenced code, pipe tables,
  * `-` lists, inline code, links and `**bold**`, and the claim syntax (docs/guides/claims.md): a link's
  * `"verify:…"` title, and footnotes (`[^id]` with `[^id]: <source> verify:<check>`), which
- * gather into a Claim sources list at the end. Anything else would be a gen-docs change, and the
+ * gather into a Claim sources list at the end, closed until asked for (`ClaimSources`). Anything else would be a gen-docs change, and the
  * docs tests would show it.
  */
 export type Block =
@@ -256,15 +257,17 @@ export function Markdown({ blocks, link }: { blocks: Block[]; link?: (href: stri
                 <Heading level={2} size="lg" id="claim-sources" className="mb-4">
                   Claim sources
                 </Heading>
-                <ul className="grid max-w-[68ch] gap-2" data-ouro-allow="lone-word" data-ouro-allow-why="a source is a path, a test name or a check as written, which breaks where its characters allow">
-                  {block.items.map((item) => (
-                    <li key={item.id} id={`source-${slug(item.id)}`}>
-                      <Text as="span">
-                        <span className="font-medium text-foreground">{item.id}:</span> {sourceBody(item.text)}
-                      </Text>
-                    </li>
-                  ))}
-                </ul>
+                <ClaimSources count={block.items.length}>
+                  <ul className="grid max-w-[68ch] gap-2 pt-2" data-ouro-allow="lone-word" data-ouro-allow-why="a source is a path, a test name or a check as written, which breaks where its characters allow">
+                    {block.items.map((item) => (
+                      <li key={item.id} id={`source-${slug(item.id)}`}>
+                        <Text as="span">
+                          <span className="font-medium text-foreground">{item.id}:</span> {sourceBody(item.text)}
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                </ClaimSources>
               </section>
             );
         }
