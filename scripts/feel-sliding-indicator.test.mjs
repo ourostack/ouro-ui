@@ -321,8 +321,19 @@ for (const scale of SCALES) {
         tabsShell({
           transitionCss: "transition: transform 120ms ease-out, width 120ms ease-out;",
           onClickJs: `
+            const from = ind.getBoundingClientRect().x;
+            const began = performance.now();
             place(tab, true);
-            requestAnimationFrame(() => { const end = performance.now() + 900; while (performance.now() < end); });`,
+            // The stall starts once the slide has been seen under way, so the frames before it hold an in-between box however early the first frame lands.
+            const stall = () => {
+              if (Math.abs(ind.getBoundingClientRect().x - from) < 20 && performance.now() - began < 100) {
+                requestAnimationFrame(stall);
+                return;
+              }
+              const end = performance.now() + 900;
+              while (performance.now() < end);
+            };
+            requestAnimationFrame(stall);`,
         }),
       );
       assert.deepEqual(result.findings, [], JSON.stringify(result));
