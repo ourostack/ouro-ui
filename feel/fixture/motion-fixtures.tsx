@@ -181,7 +181,7 @@ function TypedElsewhere() {
 /**
  * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
  * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
- * hovered again, never pressed as if they opened one.
+ * hovered again, never pressed as if they opened one. Beside it, a button that says it opens a menu and never does.
  */
 function MenuOpeners() {
   return (
@@ -208,6 +208,8 @@ function MenuOpeners() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
+      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. */}
+      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
     </div>
   );
 }
