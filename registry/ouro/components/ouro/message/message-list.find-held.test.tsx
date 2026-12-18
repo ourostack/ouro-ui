@@ -47,6 +47,23 @@ function matchInView(host: HTMLElement): boolean {
   return match.top >= view.top - 1 && match.bottom <= view.bottom + 1;
 }
 
+// Samples every frame; a frame that shows the messages with the match out of view is the wrong row showing before the jump.
+function watchFrames(host: HTMLElement) {
+  const wrong: string[] = [];
+  let live = true;
+  const sample = () => {
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]");
+    if (content && getComputedStyle(content).visibility === "visible" && !matchInView(host)) wrong.push("shown away from the match");
+  };
+  const frame = () => {
+    if (!live) return;
+    sample();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  return { wrong, sample, stop: () => { live = false; } };
+}
+
 const chat = (initialAnchor?: string) => (
   <MessageList label="Chat" style={{ height: 240 }} initialAnchor={initialAnchor} find={{ query: "lunch", current: 0 }}>
     {Array.from({ length: 300 }, (_, index) => (
@@ -87,8 +104,12 @@ describe("MessageList find, at the list's opening", () => {
           ))}
         </MessageList>,
       ));
+      const frames = watchFrames(host);
       await act(async () => vi.advanceTimersByTime(300));
+      frames.sample();
       await expect.poll(() => matchInView(host)).toBe(true);
+      frames.stop();
+      expect(frames.wrong).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
@@ -107,8 +128,12 @@ describe("MessageList find, at the list's opening", () => {
           ))}
         </MessageList>,
       ));
+      const frames = watchFrames(host);
       await act(async () => vi.advanceTimersByTime(300));
+      frames.sample();
       await expect.poll(() => matchInView(host)).toBe(true);
+      frames.stop();
+      expect(frames.wrong).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
@@ -158,6 +183,7 @@ describe("MessageList find, at the list's opening", () => {
     const { root, host } = mount();
     try {
       flushSync(() => root.render(chat()));
+      const frames = watchFrames(host);
       const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
       expect(getComputedStyle(content).visibility).toBe("hidden");
       const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content).visibility)));
@@ -167,7 +193,10 @@ describe("MessageList find, at the list's opening", () => {
       await act(async () => vi.advanceTimersByTime(1));
       expect(getComputedStyle(content).visibility).toBe("visible");
       // It opened at the match's message, so the cap's end shows that message, not the newest.
+      frames.sample();
       await expect.poll(() => matchInView(host)).toBe(true);
+      frames.stop();
+      expect(frames.wrong).toEqual([]);
       // The code is still held: the find has drawn no match, and its scroll is still owed.
       expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
       expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
