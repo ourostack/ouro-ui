@@ -133,6 +133,11 @@ export interface OuroFeel {
   cutMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
+  /**
+   * Lets the motion watch see the page's own timers from now on: each `setTimeout` callback tells it when it was set, so motion
+   * that a timer set before a hover starts as the hover lands is not put down to the hover. The motion sweep calls it.
+   */
+  watchTimers(): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
   rest(frames?: number, timeoutMs?: number): Promise<boolean>;
   /** Resolves after the next frame has painted. */
@@ -503,6 +508,7 @@ function p95(values: number[]): number {
 
 function install(): OuroFeel {
   let motionWatch: ReturnType<typeof createMotionProbe> | undefined;
+  let timersWatched = false;
   let motionCase = "";
   prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
@@ -990,6 +996,19 @@ function install(): OuroFeel {
     },
     inputMoved(px) {
       inputSinceSample += px;
+    },
+    watchTimers() {
+      if (timersWatched) return;
+      timersWatched = true;
+      const native = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        if (typeof handler !== "function") return native(handler, timeout, ...args);
+        const set = performance.now();
+        return native((...given: unknown[]) => {
+          motionWatch?.timerFired(set);
+          handler(...given);
+        }, timeout, ...args);
+      }) as typeof window.setTimeout;
     },
     painted() {
       const done = new Promise<void>((resolve) => paintWaiters.push(resolve));

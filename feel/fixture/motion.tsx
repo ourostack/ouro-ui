@@ -36,6 +36,8 @@ const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 // A story that declares `ouroCheck.holdIntervals` moves on an interval for as long as it shows (RouteProgress's trickle).
 // Its intervals run while the sweep interacts, and are held once it waits for the story to rest, as Ouro check holds them.
 let holding = false;
+// The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover.
+window.ouroFeel?.watchTimers();
 const setIntervalNative = window.setInterval.bind(window);
 window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
   setIntervalNative(() => {

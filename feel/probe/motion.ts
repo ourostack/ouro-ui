@@ -50,6 +50,13 @@ export interface CustomPropertyEffect {
 const ALLOWED_PROPERTIES = new Set(["transform", "translate", "rotate", "scale", "opacity"]);
 /** Spatial properties, which no animation changes under reduced motion. */
 const REDUCED_FORBIDDEN = /^(transform|translate|rotate|scale|top|right|bottom|left|inset(?:Block|Inline)?(?:Start|End)?|(?:min|max)?(?:Width|Height|InlineSize|BlockSize)|width|height|inlineSize|blockSize|margin.*|padding.*|gap|rowGap|columnGap|flexBasis|gridTemplate(?:Columns|Rows)|fontSize|lineHeight|letterSpacing|wordSpacing)$/;
+/**
+ * The frames after a hover in which motion inside the hovered control or content is the hover's: the style change shows
+ * in the next frame, or the one after when a handler answers it a frame later. What starts later (a value the page changes
+ * on its own timer while the pointer rests there) is not the hover's, unless it is in what the control names or a popup
+ * that opened since.
+ */
+const HOVER_FRAMES = 3;
 /** A custom-property watch reads at most this many elements: the animated element and those it holds. */
 const CUSTOM_ELEMENTS = 64;
 /** The custom-property watches of one attempt spend at most this long, in ms, reading styles. */
@@ -447,14 +454,26 @@ export function createMotionProbe(options: MotionOptions) {
   let actionTarget: Element | null = null;
   let actionKind = "hover";
   let appeared: Element[] = [];
+  // Frames sampled since the watch began, and the one the last hover or press came in; when it came, and whether a timer the
+  // page set before it has fired since (`watchTimers`).
+  let ticks = 0;
+  let actionTick = 0;
+  let actionAt = 0;
+  let timerSinceAction = false;
   const caused = (el: Element): boolean => {
     if (!actionTarget) return false;
+    const prompt = actionKind !== "hover" || ticks - actionTick <= HOVER_FRAMES;
     // The control's own component: a hovered card link grows the card's picture, a hovered row shows the row's actions.
     // Plain content that is no control (a layout's padding the pointer crossed) answers for itself alone.
     const control = actionTarget.closest("[data-ouro-control]");
     const item = control?.getAttribute("data-ouro-control");
     const scope = (item ? control!.closest(`[data-ouro="${CSS.escape(item)}"]`) : null) ?? actionTarget;
-    if (scope.contains(el)) return true;
+    if (prompt && scope.contains(el)) {
+      // A change the page timed itself that lands as the hover does (a replay of a setting) looks just like the hover's own.
+      if (actionKind !== "hover" || !timerSinceAction) return true;
+      unmeasured.motionFrequent ??= `a timer the page set before the hover on ${name(actionTarget)} fired as ${name(el)} began to move, so the hover may not have started it`;
+      return false;
+    }
     // What the control names (a menu it controls, a tooltip that describes it), and a popup that opened since, in a portal.
     const naming = actionTarget.closest("[aria-controls], [aria-describedby], [aria-owns]");
     const named = ["aria-controls", "aria-describedby", "aria-owns"].flatMap((attribute) => (naming?.getAttribute(attribute) ?? "").split(/\s+/)).flatMap((id) => (id && document.getElementById(id)) || []);
@@ -874,6 +893,7 @@ export function createMotionProbe(options: MotionOptions) {
   };
   const tick = (now: number) => {
     if (!active) return;
+    ticks++;
     sampled = true;
     sampleSettles(now);
     scan();
@@ -916,6 +936,9 @@ export function createMotionProbe(options: MotionOptions) {
     scan();
     if (event.target instanceof Element) {
       actionTarget = event.target;
+      actionTick = ticks;
+      actionAt = performance.now();
+      timerSinceAction = false;
       actionKind = "press";
       appeared = [];
     }
@@ -985,6 +1008,9 @@ export function createMotionProbe(options: MotionOptions) {
     actionId++;
     if (event.target instanceof Element) {
       actionTarget = event.target;
+      actionTick = ticks;
+      actionAt = performance.now();
+      timerSinceAction = false;
       actionKind = "hover";
       appeared = [];
     }
@@ -1011,6 +1037,9 @@ export function createMotionProbe(options: MotionOptions) {
   return {
     // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
     // new press cuts one, so what it showed so far is not judged as a whole settle.
+    timerFired(set: number) {
+      if (actionTarget && set < actionAt) timerSinceAction = true;
+    },
     cut() {
       for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
       // The sweep scrolled the page to bring a control into view: what moves next, until a hover or press, is that scroll's.

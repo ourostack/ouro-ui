@@ -31,11 +31,18 @@ const fixture = `<style>
 #gap { transition: --t-c 500ms linear; }
 #overlap { background-image: linear-gradient(color-mix(in srgb, currentColor calc(var(--t-c) + var(--t-d)), transparent) 0 0); }
 #overlap.on { --t-c: 14%; --t-d: 10%; }
+#slowhover, #keyfrom, #keyto, .load { background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
+#slowhover { display: inline-block; width: 40px; height: 40px; transition: --t-c 150ms var(--ouro-ease-out), scale 400ms var(--ouro-ease-out); }
+#slowhover:hover { --t-c: 14%; scale: 1.2; }
+#keyfrom, #keyto { width: 40px; height: 40px; transition: --t-c 150ms var(--ouro-ease-out), translate 400ms var(--ouro-ease-out); }
+#keyto:focus-visible { --t-c: 14%; translate: 6px; }
+.load { display: inline-block; width: 8px; height: 8px; transition: --t-c 400ms linear; }
+.load.on { --t-c: 14%; }
 #steady { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
 #steady.on { --t-c: 14%; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -187,6 +194,43 @@ describe("Feel motion's custom-property attribution", () => {
       }
       assert.ok(Math.abs(runs.watched.frames - runs.unwatched.frames) <= 2, `${engine}: ${JSON.stringify(runs)}`);
       assert.deepEqual(runs.watched.verdicts, ["allowed"], engine);
+    });
+  });
+
+  test("keeps a slow hover response and a slow key response visible while custom properties animate on the same element and across the page, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      // Thirty more custom-property animations start with each response, so the probe follows them all as it judges it.
+      await page.evaluate(() => {
+        const loads = [...document.querySelectorAll(".load")];
+        const toggle = () => loads.forEach((load) => load.classList.toggle("on"));
+        document.getElementById("slowhover").addEventListener("pointerenter", toggle);
+        document.getElementById("keyto").addEventListener("focus", toggle);
+      });
+      const settle = () => page.evaluate(async () => {
+        for (let i = 0; i < 50; i++) await new Promise((done) => requestAnimationFrame(done));
+      });
+      const box = await page.locator("#slowhover").boundingBox();
+      await page.mouse.move(1, 1);
+      await settle();
+      await page.evaluate(() => ouroFeel.watchMotion({ case: "slow-hover", frequent: true }));
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await settle();
+      const hover = await page.evaluate(() => ouroFeel.stopMotion(true));
+      log("hover", hover);
+      await page.mouse.move(1, 1);
+      await page.focus("#keyfrom");
+      await settle();
+      await page.evaluate(() => ouroFeel.watchMotion({ case: "slow-key" }));
+      await page.keyboard.press("Tab");
+      await settle();
+      const key = await page.evaluate(() => ouroFeel.stopMotion(true));
+      log("key", key);
+      assert.ok(hover.customPropertySampling.watches >= 31, `${engine}: ${JSON.stringify(hover.customPropertySampling)}`);
+      assert.ok(hover.customProperties.some(({ element, verdict }) => element === "div#slowhover" && verdict === "allowed"), `${engine}: ${JSON.stringify(hover.customProperties)}`);
+      assert.match(detail(hover, "motionFrequent", "div#slowhover"), /duration 400ms/, engine);
+      assert.ok(key.customPropertySampling.watches >= 31, `${engine}: ${JSON.stringify(key.customPropertySampling)}`);
+      assert.ok(key.customProperties.some(({ element }) => element === "button#keyto"), `${engine}: ${JSON.stringify(key.customProperties)}`);
+      assert.match(detail(key, "motionKeyboard", "button#keyto"), /motion lasting 400ms \(animating translate\) on the element focus moved to/, engine);
     });
   });
 
