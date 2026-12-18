@@ -532,6 +532,15 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+@utility ouro-option {
+  background-color: var(--ouro-option-highlighted-bg, var(--accent));
+  outline: var(--ouro-option-highlighted-outline, none);
+}
+@utility ouro-option-ring {
+  background-color: var(--ouro-option-highlighted-bg, var(--accent));
+  outline: var(--ouro-option-highlighted-outline, 2px solid var(--ring));
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
