@@ -596,7 +596,7 @@ export async function probeSlidingIndicatorOnPage(
                   const keyframes = effect && typeof effect.getKeyframes === "function" ? effect.getKeyframes() : [];
                   for (const keyframe of keyframes) for (const key of Object.keys(keyframe)) names.push(key);
                   return names.some((name) =>
-                    /^(transform|translate|scale|rotate|offset.*|inset.*|left|right|top|bottom|width|height|min-?width|max-?width|margin.*|padding.*|border.*width|borderWidth.*)$/i.test(name),
+                    /^(transform|translate|scale|rotate|offset[-A-Z].*|inset.*|left|right|top|bottom|width|height|min-?width|max-?width|margin.*|padding.*|border.*width|borderWidth.*)$/i.test(name),
                   );
                 })
               : false;
