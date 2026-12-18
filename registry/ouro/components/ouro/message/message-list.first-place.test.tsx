@@ -1,9 +1,9 @@
-import { useLayoutEffect, useState } from "react";
+import { createRef, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -41,6 +41,42 @@ const spyPlaceReads = () => {
   });
   return { placed, restore: () => spy.mockRestore() };
 };
+
+const openingList = (windowing: boolean, count = 40, actionsRef?: React.RefObject<MessageListActions | null>) => (
+  <MessageList label="Conversation" actionsRef={actionsRef} windowing={windowing} springy={false} style={{ height: 300, width: 360 }}>
+    {Array.from({ length: count }, (_, id) => (
+      <Message key={id} id={`m${id}`} role="assistant" name="Ana" style={{ height: 80 }}>
+        {`Message ${id}`}
+      </Message>
+    ))}
+  </MessageList>
+);
+
+it.each(["scrollTo", "scrollBy", "keydown", "pointerdown", "touchstart", "no input", "stay after delivery"])("keeps a same-position %s before the opening event from using stale row heights", async (input) => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(false, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const newest = host.querySelector<HTMLElement>("#m39")!;
+  const top = scroller.scrollTop;
+  const range = scroller.scrollHeight;
+  if (input !== "stay after delivery") actions.current!.stay();
+  if (input === "scrollTo") scroller.scrollTo(0, top);
+  else if (input === "scrollBy") scroller.scrollBy(0, 0);
+  else if (input !== "no input" && input !== "stay after delivery") scroller.dispatchEvent(new Event(input, { bubbles: true }));
+  // Two rows changed height in opposite directions. Neither the scroll range nor the
+  // reported position distinguishes this frame from the one the list opened at.
+  host.querySelector<HTMLElement>("#m0")!.style.height = "40px";
+  newest.style.height = "120px";
+  expect(scroller.scrollHeight).toBe(range);
+  expect(scroller.scrollTop).toBe(top);
+  const before = newest.getBoundingClientRect().top;
+  scroller.dispatchEvent(new Event("scroll"));
+  if (input === "stay after delivery") actions.current!.stay();
+  actions.current!.holdPlace();
+  expect(newest.getBoundingClientRect().top).toBe(before);
+  expect(scroller.scrollTop).toBe(top);
+});
 
 it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
   const { host, root } = mountHost();
