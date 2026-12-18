@@ -673,6 +673,94 @@ describe("Switch look and motion", () => {
   });
 });
 
+/** The properties of the thumb's transitions, as each starts. */
+function watchSlides(thumb: Element): string[] {
+  const slides: string[] = [];
+  thumb.addEventListener("transitionrun", (event) => slides.push((event as TransitionEvent).propertyName));
+  return slides;
+}
+/** Two frames, by which a transition the last change started has run. */
+const frames = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+/** A switch whose change arrives 100 ms after it is asked for, as a setting saved to a server does. */
+function Delayed() {
+  const [on, setOn] = useState(false);
+  return <Switch label="Wi-Fi" checked={on} onCheckedChange={(next) => setTimeout(() => setOn(next), 100)} />;
+}
+
+describe("Switch turned by a key", () => {
+  it.each([
+    ["Space", " ", "no-preference"],
+    ["Enter", "{Enter}", "no-preference"],
+    ["Space", " ", "reduce"],
+  ] as const)("lands the thumb on the frame %s turns it, with nothing moving (%s motion)", async (_name, key, reducedMotion) => {
+    await commands.emulateMedia({ reducedMotion });
+    const { track, thumb } = await render(<Switch label="Wi-Fi" />);
+    await settled(thumb);
+    const slides = watchSlides(thumb);
+    track.focus();
+    await userEvent.keyboard(key);
+    await frames();
+    expect(track.getAttribute("aria-checked")).toBe("true");
+    expect(slides).toEqual([]);
+    expect(thumb.getAnimations()).toEqual([]);
+  });
+
+  it("lands at once both ways when keys turn it on and straight back off", async () => {
+    const { track, thumb } = await render(<Switch label="Wi-Fi" />);
+    await settled(thumb);
+    const slides = watchSlides(thumb);
+    track.focus();
+    await userEvent.keyboard("  ");
+    await frames();
+    expect(track.getAttribute("aria-checked")).toBe("false");
+    expect(slides).toEqual([]);
+  });
+
+  it("lands at once when the change a key asked for arrives later, as a saved setting's does", async () => {
+    const { track, thumb } = await render(<Delayed />);
+    await settled(thumb);
+    const slides = watchSlides(thumb);
+    track.focus();
+    await userEvent.keyboard(" ");
+    await expect.poll(() => track.getAttribute("aria-checked")).toBe("true");
+    await frames();
+    expect(slides).toEqual([]);
+  });
+
+  it("slides again for a pointer after a key has turned it, on the track and on its label", async () => {
+    const { track, thumb, label } = await render(<Switch label="Wi-Fi" />);
+    await settled(thumb);
+    track.focus();
+    await userEvent.keyboard(" ");
+    const slides = watchSlides(thumb);
+    await userEvent.click(track);
+    await frames();
+    expect(track.getAttribute("aria-checked")).toBe("false");
+    expect(slides).toContain("translate");
+    await settled(thumb);
+    track.focus();
+    await userEvent.keyboard(" ");
+    await frames();
+    slides.length = 0;
+    await userEvent.click(label);
+    await frames();
+    expect(track.getAttribute("aria-checked")).toBe("false");
+    expect(slides).toContain("translate");
+  });
+
+  it("still slides when its value changes from elsewhere after a key that turns nothing", async () => {
+    const view = await render(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);
+    await settled(view.thumb);
+    view.track.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const slides = watchSlides(view.thumb);
+    await view.rerender(<Switch label="Wi-Fi" checked onCheckedChange={() => {}} />);
+    await frames();
+    expect(slides).toContain("translate");
+  });
+});
+
 describe("Switch development messages", () => {
   const messages = () => warn.mock.calls.map((call: unknown[]) => String(call[0]));
 
