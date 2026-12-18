@@ -1,0 +1,77 @@
+name: Check the bounded Feel gate entry point
+on:
+  push:
+    branches: [probe/feel-gate-check-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: deadline, engine: webkit, shard: 5/12, stories: "", slots: 1 }
+          - { name: selected, engine: chromium, shard: 1/1, stories: agent-change, slots: 1 }
+          - { name: light, engine: webkit, shard: 1/1, stories: "freshness,relative-time", slots: 3 }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' > revision.log
+          pnpm i --frozen-lockfile
+          git diff --exit-code --stat
+      - id: gate
+        timeout-minutes: 22
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SHARD: ${{ matrix.shard }}
+          STORIES: ${{ matrix.stories }}
+        run: |
+          set -eo pipefail
+          node scripts/feel-gate.mjs run --engine "$ENGINE" --shard "$SHARD" --stories "$STORIES" | tee gate.log
+          grep -q 'Feel gate: ${{ matrix.slots }} stability' gate.log
+          grep -q '## Ouro Feel gate' "$GITHUB_STEP_SUMMARY"
+          grep -q '## Ouro Feel motion gate' "$GITHUB_STEP_SUMMARY"
+      - id: checks
+        if: ${{ always() && steps.setup.outcome == 'success' && matrix.name == 'light' }}
+        run: |
+          pnpm claims:check > claims.log 2>&1
+          node --test scripts/feel-gate.test.mjs scripts/motion-actions.test.mjs > scripts.log 2>&1
+          node --test --test-name-pattern="the Feel gate sweeps the stories in Chromium and WebKit" scripts/workflows.test.mjs > workflow.log 2>&1
+          pnpm exec eslint scripts/feel-gate.mjs scripts/feel-gate.test.mjs
+      - if: always()
+        run: |
+          echo "Setup ${{ steps.setup.outcome }}; gate ${{ steps.gate.outcome }}; checks ${{ steps.checks.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-${{ matrix.name }}
+          path: |
+            .tmp/feel/gate/
+            *.log
+          include-hidden-files: true
+          retention-days: 7
