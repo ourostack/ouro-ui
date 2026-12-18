@@ -202,6 +202,45 @@ function OpenMenuCovers() {
 }
 
 /**
+ * Rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer, under a
+ * menu the story renders open, as a "row menu" story does: its backdrop covers the rows, and every fresh render opens it
+ * again. Row b's Dismiss takes row b away until a fresh render, so each key on it goes back through a fresh render and a
+ * hover of row b under the story's menu, which a person closes with Escape first.
+ */
+function SharedBarUnderMenu() {
+  const [active, setActive] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <div onPointerLeave={() => setActive(null)}>
+        {(dismissed ? ["a"] : ["a", "b"]).map((id) => (
+          <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+            <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }} onPointerOver={() => setActive(id)}>
+              <button type="button">Row {id}</button>
+              {active === id ? (
+                <span>
+                  <button type="button" data-ouro-control="fixture" data-ouro-part="dismiss" onClick={() => { if (id === "b") setDismissed(true); setActive(null); }}>Dismiss</button>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A plain layer over a button, while an unrelated menu stands open beside it without a backdrop: the layer is no popup's,
  * so the sweep presses no Escape and says the button is covered.
  */
@@ -2428,6 +2467,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
+  "feel-reach-fixture/SharedBarUnderMenu": SharedBarUnderMenu,
   "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
   "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
   "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,

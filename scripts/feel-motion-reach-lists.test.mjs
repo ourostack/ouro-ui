@@ -295,6 +295,18 @@ test("the motion sweep points at and presses Ouro's tooltip content wrapper but 
   }
 });
 
+test("the motion sweep closes the story's own menu that covers a row with Escape before it hovers that row to show its bar again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SharedBarUnderMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    // Each key on row b's Dismiss comes after a fresh render, which opens the story's menu over the rows again: the sweep
+    // closes it, as a person would, and hovers row b, so Dismiss is reached by Enter and Space rather than lost under it.
+    const page = attempt("SharedBarUnderMenu", "exercise", motion);
+    const [dismiss] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:dismiss]")).map(([, counts]) => counts);
+    assert.ok(dismiss?.Enter >= 1 && dismiss?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => /@b>.*\[fixture:dismiss\].*(Enter|Space)$/.test(entry)), run.output);
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
