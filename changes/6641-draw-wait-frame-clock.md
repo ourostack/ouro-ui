@@ -1,0 +1,1 @@
+- Fixed: `MessageList` draws the rows of a page of older messages a frame later by the document timeline's clock, the one a frame callback is timed on, so a page that moves its own clock ahead no longer keeps those rows waiting for ever.
