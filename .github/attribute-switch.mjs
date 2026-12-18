@@ -52,6 +52,21 @@ insert(fixture, 'element.scrollIntoView({ block: "center", inline: "center", beh
 insert(fixture, 'if (focus) element.focus();', `
     if (focus) globalThis.__scrollEvent?.("sweep-focus", element);
 `);
+insert(fixture, 'async aim(target: string, x: number, y: number) {', `
+    const control = find(target);
+    const row = control?.closest("article")?.id;
+    if (row === "theo-3" || row === "mara-3") {
+      const following = document.getElementById(row.replace("-3", "-4"));
+      if (following?.hasAttribute("data-ouro-settling")) {
+        globalThis.__scrollEvent("controlled-press-after-settle", control);
+        for (let i = 0; i < 90 && following.hasAttribute("data-ouro-settling"); i++) await frame();
+        if (following.hasAttribute("data-ouro-settling")) throw Error("following row never rested");
+        await frame();
+        await frame();
+        await frame();
+      }
+    }
+`);
 insert(list, "if (kick !== 0 || push !== 0) {", `
       globalThis.__scrollEvent?.("spring", document.activeElement, { kick, push, scrolled, elapsed, top, finger });
       if (kick === 198 && document.activeElement?.closest("article")?.id === "mara-2" && !globalThis.__induced) {

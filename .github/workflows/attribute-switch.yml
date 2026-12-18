@@ -1,7 +1,7 @@
-name: Observe one induced long frame in WebKit Switching
+name: Contrast interrupted and completed WebKit Switching settles
 on:
   push:
-    branches: [probe/switch-75462-frame]
+    branches: [probe/switch-75462-completion]
 permissions:
   contents: read
   packages: read
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 4
+          fetch-depth: 6
           persist-credentials: false
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
