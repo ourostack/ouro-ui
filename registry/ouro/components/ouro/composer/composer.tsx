@@ -530,12 +530,12 @@ const resizeLineClass =
   "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
-// reduced motion it only fades in.
+// reduced motion it only fades in. It waits with the clip while --ouro-composer-play is paused.
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
-  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse]";
+  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
+  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_var(--ouro-composer-play,running)] " +
+  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse_var(--ouro-composer-play,running)]";
 
 // While the box expands or collapses, its parts ride the clip's edge: each runs the clip's own keyframes on a length of its
 // own (--ouro-composer-inset, over its own --ouro-composer-gap) and is translated by it, so every frame draws them from the
@@ -551,6 +551,17 @@ const contextClass = `flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-f
 const contentClass =
   `flex min-w-0 flex-col ${rideClass} group-data-[ouro-moving]/frame:[--ouro-composer-gap:var(--ouro-composer-travel)] ` +
   "group-data-[ouro-moving]/frame:motion-safe:[translate:0_calc(var(--ouro-composer-shift)_+_var(--ouro-composer-inset))]";
+// Text that the box's new width rewraps fades from the lines it was drawn with (drawn-text, a copy at the width it had) to its
+// new ones (next-text, a copy at the new width), the two summed so the words they share stay whole, while the text itself
+// waits unseen under them; with reduced motion it fades the same way over a moment.
+const rewrapClass = "pointer-events-none absolute start-0 top-0 isolate";
+const drawnTextClass =
+  "absolute start-0 top-0 mix-blend-plus-lighter motion-safe:animate-[ouro-composer-fade-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse_var(--ouro-composer-play,running)] " +
+  "motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_both_reverse]";
+const nextTextClass =
+  "absolute start-0 top-0 motion-safe:animate-[ouro-composer-fade-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
+  "motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_both]";
+
 // The buttons, which a collapse puts beside the text and an expand under it, go there inside the text's row.
 const actionsClass =
   "ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse] " +
@@ -829,6 +840,53 @@ const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPr
 
 // How far an element's translate moves it down now, in px: 0 with none.
 const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1]!) || 0;
+
+const textSelector = "textarea, [data-ouro-composer-editor]";
+/** The text's own box (the textarea, or the rich editor) as it is drawn: its size and how far it is scrolled. */
+type TextPlace = { width: number; height: number; scroll: number };
+function textPlace(body: HTMLElement): TextPlace {
+  const box = body.querySelector<HTMLElement>(textSelector)!;
+  return { width: box.offsetWidth, height: box.offsetHeight, scroll: box.scrollTop };
+}
+
+/**
+ * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: two copies of its
+ * box beside it in the body, which the move carries with it, hidden from assistive technology and the pointer. Returns what
+ * takes them away; they also go once their fades have played.
+ */
+function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): () => void {
+  const box = body.firstElementChild as HTMLElement;
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+  layer.inert = true;
+  layer.className = rewrapClass;
+  const scrolls = ([["drawn-text", drawn, drawnTextClass], ["next-text", next, nextTextClass]] as const).map(([part, place, className]) => {
+    const copy = box.cloneNode(true) as HTMLElement;
+    const text = copy.matches(textSelector) ? copy : copy.querySelector<HTMLElement>(textSelector)!;
+    // The copy is no control, and names nothing the page holds once.
+    for (const element of [copy, ...copy.querySelectorAll("*")]) {
+      for (const name of element.getAttributeNames()) if (/^(id|name|for|data-ouro.*|data-lexical.*)$/.test(name)) element.removeAttribute(name);
+    }
+    copy.setAttribute("data-ouro-part", part);
+    copy.classList.add(...className.split(" "));
+    copy.style.width = `${place.width}px`;
+    // The sizes were read as offset sizes, which take in the padding and the border.
+    for (const element of [copy, text]) element.style.boxSizing = "border-box";
+    text.style.height = `${place.height}px`;
+    layer.append(copy);
+    return () => void (text.scrollTop = place.scroll);
+  });
+  box.after(layer);
+  for (const scroll of scrolls) scroll();
+  frame.setAttribute("data-ouro-composer-rewrap", "");
+  const end = () => {
+    layer.remove();
+    frame.removeAttribute("data-ouro-composer-rewrap");
+    done();
+  };
+  void Promise.all(layer.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(end, () => {});
+  return end;
+}
 
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
@@ -1429,7 +1487,9 @@ export function Composer(props: ComposerProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLSpanElement | null>(null);
   // With the height, the top of the text's row (the body) in the frame and of the buttons in that row, which a move keeps where they were drawn.
-  const height = useRef<{ expanded: boolean; px: number; top: number; actions: number } | null>(null);
+  const height = useRef<{ expanded: boolean; px: number; top: number; actions: number; text: TextPlace | null } | null>(null);
+  // Takes away the copies of the text a rewrap crossfades between, while there are any.
+  const fadeRef = useRef<(() => void) | null>(null);
   // A running move: the body's top and the buttons' top in it, in the layout the move holds, and how it takes in a part that mounts mid-way.
   const move = useRef<{ end: (duringEffect?: boolean) => void; join: () => void; full: number; top: number; actions: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
@@ -1673,6 +1733,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       height.current.px = frameRef.current!.offsetHeight;
       height.current.top = bodyRef.current!.offsetTop;
       height.current.actions = actionsRef.current!.offsetTop;
+      height.current.text = textPlace(bodyRef.current!);
     }
     setOwnExpanded(next);
     onExpandedChange?.(next);
@@ -1733,13 +1794,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // Let the browser take the initial layout in its own frame, without forcing it in the commit.
     if (height.current === null) {
-      const first = { expanded, px: Number.NaN, top: Number.NaN, actions: Number.NaN };
+      const first = { expanded, px: Number.NaN, top: Number.NaN, actions: Number.NaN, text: null as TextPlace | null };
       height.current = first;
       requestAnimationFrame(() => {
         if (height.current !== first) return;
         first.px = frame.offsetHeight;
         first.top = body.offsetTop;
         first.actions = actions.offsetTop;
+        first.text = textPlace(body);
       });
       return;
     }
@@ -1754,6 +1816,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         settled.px = frame.offsetHeight;
         settled.top = body.offsetTop;
         settled.actions = actions.offsetTop;
+        settled.text = textPlace(body);
       });
       return;
     }
@@ -1765,25 +1828,36 @@ export function Composer(props: ComposerProps): JSX.Element {
     const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(content), running.actions + shiftOf(actions)] : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
+    const toolbarDisplay = toolbarElement?.style.display;
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
     let px = frame.offsetHeight;
     // Where the body and its buttons rest once the move is over, read in the same layout as the height.
     let rest = body.offsetTop;
     const restActions = actions.offsetTop;
-    // Stryker disable next-line ConditionalExpression,StringLiteral: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
-    if (toolbarElement) toolbarElement.style.display = "";
+    const restText = textPlace(body);
+    // Stryker disable next-line ConditionalExpression: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
+    if (toolbarElement) toolbarElement.style.display = toolbarDisplay!;
     const before = height.current;
-    height.current = { expanded, px, top: rest, actions: restActions };
+    height.current = { expanded, px, top: rest, actions: restActions, text: restText };
     if (Number.isNaN(before.px)) return;
     const reduced = matchMedia(reducedQuery).matches;
+    // A move this one turns round leaves its crossfade, if it had one, at once.
+    fadeRef.current?.();
+    // Stryker disable next-line EqualityOperator: a change of exactly half a pixel rewraps nothing.
+    if (text !== "" && Math.abs(before.text!.width - restText.width) >= 0.5) {
+      const fade = crossfadeText(frame, body, before.text!, restText, () => {
+        if (fadeRef.current === fade) fadeRef.current = null;
+      });
+      fadeRef.current = fade;
+    }
     if (reduced && !expanded) return;
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     const ring = ringRef.current!;
-    // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
-    const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
+    // The frame and the ring hold their animations paused for two frames; the parts inside wait on --ouro-composer-play.
+    const elements = [frame, ring];
     let full = expanded ? px : Math.max(from, px);
     let gap = Math.abs(px - from);
     let top = rest;
@@ -1867,6 +1941,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.getBoundingClientRect();
       frame.style.transition = "";
       for (const name of ["gap", "margin", "play", "shift", "travel", "actions-shift", "actions-travel"]) frame.style.removeProperty(`--ouro-composer-${name}`);
+      fadeRef.current?.();
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
@@ -1899,8 +1974,16 @@ export function Composer(props: ComposerProps): JSX.Element {
         frame.style.minHeight = `${full}px`;
         for (const element of [frame, ring]) element.style.setProperty("--ouro-composer-gap", `${gap}px`);
         ride("", shifts);
+        // The running keyframes take the new lengths too: WebKit keeps the ones it read from the gaps when they started.
+        for (const [element, length] of [[frame, gap], [ring, gap], [context, gap], [content, shifts[1] - shifts[0]]] as const) {
+          for (const animation of element?.getAnimations() ?? []) {
+            if (!(animation instanceof CSSAnimation)) continue;
+            const effect = animation.effect as KeyframeEffect;
+            effect.setKeyframes([{ offset: 0, easing: effect.getKeyframes()[0]!.easing, "--ouro-composer-inset": "0px" }, { offset: 1, "--ouro-composer-inset": `${length}px` }]);
+          }
+        }
       }
-      height.current = { expanded, px, top: rest, actions: restActions };
+      height.current = { expanded, px, top: rest, actions: restActions, text: restText };
       Object.assign(state, { full, top, actions: placed });
     };
     const state = { end, join, full, top, actions: placed };
@@ -2075,7 +2158,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             ref={bodyRef}
             data-ouro-composer-body=""
             className={cn(
-              "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+              "relative flex min-w-0 flex-wrap items-end group-data-[ouro-composer-rewrap]/frame:[&>:first-child]:opacity-0 [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
               (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
               canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
             )}

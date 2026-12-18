@@ -2125,9 +2125,12 @@ describe("Composer expanded motion", () => {
   });
 
   it("clips and fades the box in over a moment, and only fades the toolbar in with reduced motion", async () => {
-    const { root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} context="Out until Monday" onSend={() => {}} />);
+    // Text long enough that the wider box rewraps it, so it crossfades between its two sets of lines.
+    const long = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun by the river. ".repeat(3).trim();
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} context="Out until Monday" defaultValue={long} onSend={() => {}} />, 640);
     const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]')!;
     const riders = () => ["context", "content", "actions"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!);
+    const texts = () => ["drawn-text", "next-text"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!);
     const fast = token("--ouro-duration-fast");
     const slow = token("--ouro-duration-slow");
     try {
@@ -2142,6 +2145,7 @@ describe("Composer expanded motion", () => {
             expectNoMotion(ringOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced }),
             ...riders().map((part) => expectNoMotion(part, { stem: "composer", state: "data-expanded", reduced })),
+            ...texts().map((part) => expectMotion(part, { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced })),
           ]);
         } else {
           await Promise.all([
@@ -2149,6 +2153,7 @@ describe("Composer expanded motion", () => {
             expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
             ...riders().map((part) => expectMotion(part, { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced })),
+            ...texts().map((part) => expectMotion(part, { stem: "composer", state: "data-expanded", properties: { opacity: slow }, reduced })),
           ]);
         }
         await userEvent.click(expandButton()!);
@@ -2448,6 +2453,81 @@ describe("Composer expanded motion", () => {
     for (const at of [...held, end]) for (const key of ["context", "quote", "attachments"] as const) expect(Math.abs(at[key] - rest[key]), key).toBeLessThan(1);
     expect(Math.abs(end.text - rest.text)).toBeLessThan(1);
     expect(Math.abs(end.height - rest.height)).toBeLessThan(1);
+  });
+
+  const longText = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun by the river. ".repeat(3).trim();
+  /** The copies a rewrap crossfades between, and the layer around them. */
+  const copies = (root: HTMLElement) => ["drawn-text", "next-text"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`));
+  /** Every attribute in a copy that names something the page holds once, or marks a control or a part. */
+  const named = (copy: HTMLElement) =>
+    [copy, ...copy.querySelectorAll("*")].flatMap((element) => element.getAttributeNames().filter((name) => /^(id|name|for|data-lexical)/.test(name) || (name.startsWith("data-ouro") && !(element === copy && name === "data-ouro-part"))));
+
+  it.each([
+    ["collapses", true],
+    ["expands", false],
+  ] as const)("crossfades text it rewraps as it %s, from a copy at the width it was drawn to one at its new width, scrolled as it was, and leaves nothing behind", async (_, startExpanded) => {
+    const { host, root, textarea } = await render(<Composer id="reply" label="Reply" name="reply" defaultExpanded={startExpanded} defaultValue={longText} maxRows={2} expandedMaxRows={2} onSend={() => {}} />, 640);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    textarea.scrollTop = textarea.scrollHeight;
+    const drawn = { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop };
+    expect(drawn.scroll).toBeGreaterThan(0);
+    await act(async () => expandButton()!.click());
+    const frame = frameOf(root);
+    const [was, next] = copies(root) as [HTMLElement, HTMLElement];
+    const layer = was.parentElement!;
+    expect(next.parentElement).toBe(layer);
+    // Beside the text in its row, which carries it with the move, unseen by assistive technology and the pointer.
+    expect(layer.previousElementSibling).toBe(textarea.closest("[data-ouro-composer-body] > *"));
+    expect([layer.getAttribute("aria-hidden"), layer.inert, getComputedStyle(layer).position, getComputedStyle(layer).isolation, getComputedStyle(layer).pointerEvents]).toEqual(["true", true, "absolute", "isolate", "none"]);
+    expect(frame.hasAttribute("data-ouro-composer-rewrap")).toBe(true);
+    expect(getComputedStyle(textarea.closest("[data-ouro-composer-body] > *")!).opacity).toBe("0");
+    for (const [copy, place] of [[was, drawn], [next, { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop }]] as const) {
+      const text = copy.querySelector("textarea")!;
+      expect([text.value, copy.offsetWidth, text.offsetHeight, text.scrollTop, getComputedStyle(copy).position]).toEqual([longText, place.width, place.height, place.scroll, "absolute"]);
+      expect(named(copy)).toEqual([]);
+    }
+    expect(getComputedStyle(was).mixBlendMode).toBe("plus-lighter");
+    await moves[0]!.playing;
+    expect(copies(root)).toEqual([null, null]);
+    expect(layer.isConnected).toBe(false);
+    expect(frame.hasAttribute("data-ouro-composer-rewrap")).toBe(false);
+    expect(getComputedStyle(textarea.closest("[data-ouro-composer-body] > *")!).opacity).toBe("1");
+  });
+
+  it("crossfades a rich composer's text it rewraps from copies of its editor that are no editor", async () => {
+    const { host, root } = await render(<Composer label="Reply" format="rich" defaultExpanded defaultValue={longText} onSend={() => {}} />, 640);
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await act(async () => expandButton()!.click());
+    const [was, next] = copies(root) as [HTMLElement, HTMLElement];
+    for (const copy of [was, next]) {
+      expect(copy.textContent).toContain("then naps in the warm afternoon sun");
+      expect(named(copy)).toEqual([]);
+    }
+    expect(was.offsetWidth).toBeGreaterThan(next.offsetWidth);
+    await expect.poll(() => copies(root)).toEqual([null, null]);
+  });
+
+  it("turns a crossfade round with the move, and crossfades nothing when the text is empty", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded defaultValue={longText} onSend={() => {}} />, 640);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => expandButton()!.click());
+    const [first] = copies(root);
+    await act(async () => expandButton()!.click());
+    // The first move's copies go as it turns round, and the move back crossfades from the lines it was heading to.
+    expect(first!.isConnected).toBe(false);
+    const [back] = copies(root);
+    expect(back!.isConnected).toBe(true);
+    expect(back!.offsetWidth).toBeLessThan(root.querySelector("textarea")!.offsetWidth);
+    await moves[1]!.playing;
+    expect(copies(root)).toEqual([null, null]);
+    await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+    const empty = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />, 640);
+    await act(async () => expandButton()!.click());
+    expect(frameOf(empty.root).hasAttribute("data-ouro-moving")).toBe(true);
+    expect(copies(empty.root)).toEqual([null, null]);
   });
 
   it("puts the text where it rests at once when motion is reduced, both ways, with no frame between", async () => {

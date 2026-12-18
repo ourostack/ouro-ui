@@ -38,7 +38,8 @@ const greyText = { background: "#999", color: "#999", caretColor: "transparent" 
 async function render(node: ReactNode, width: number) {
   const host = document.createElement("div");
   Object.assign(host.style, { width: `${width}px`, height: "520px", boxSizing: "border-box", padding: "16px", display: "flex", flexDirection: "column", justifyContent: "flex-end", background: "#fff" });
-  for (const [name, value] of [["--ouro-composer-border", "#000"], ["--ring", "#000"], ["--ouro-composer-focus-stroke", "transparent"]]) host.style.setProperty(name!, value!);
+  // A move three times its usual length, so even WebKit's screencast, which sends fewer frames, paints many of them.
+  for (const [name, value] of [["--ouro-composer-border", "#000"], ["--ring", "#000"], ["--ouro-composer-focus-stroke", "transparent"], ["--ouro-duration-slow", "900ms"]]) host.style.setProperty(name!, value!);
   const sentinel = document.createElement("div");
   Object.assign(sentinel.style, { position: "absolute", width: "6px", height: "6px", background: "#fff" });
   host.append(sentinel);
@@ -73,12 +74,13 @@ const expand = () => act(async () => document.querySelector<HTMLButtonElement>('
 const cover = (value: number, bright: number, dark: number) => Math.min(1, Math.max(0, (bright - value) / (bright - dark)));
 
 /**
- * Where a block's top edge is down a column, in image rows: the first row past `from` more than half as dark as the block
- * (its own darkest row a little below), with the rows on either side giving the fraction of a row. Null when none is.
+ * Where a block's top edge is down a column, in image rows: the first row past `from` that starts three rows darker than
+ * `threshold` (so a one-pixel line, such as the frame's foot, is no block), with the rows on either side, against the block's
+ * own darkest row, giving the fraction of a row. Null when there is none.
  */
 function blockTop(values: number[], from: number, bright: number, threshold: number): number | null {
-  for (let i = Math.max(1, Math.ceil(from)); i < values.length; i++) {
-    if (values[i]! >= threshold) continue;
+  for (let i = Math.max(1, Math.ceil(from)); i < values.length - 2; i++) {
+    if (values[i]! >= threshold || values[i + 1]! >= threshold || values[i + 2]! >= threshold) continue;
     const dark = Math.min(...values.slice(i, i + 4));
     return i - cover(values[i - 1]!, bright, dark) + (1 - cover(values[i]!, bright, dark));
   }
@@ -114,8 +116,11 @@ interface Tracked {
   parts: Record<string, number | null>;
 }
 
-/** The column through the middle of the frame, which finds its edge and foot, and one column per part, with how to find its top. */
-type Part = { x: number; bright: number; threshold: number };
+/**
+ * A part to find down its own column: how bright what is above it is, how dark it must be, and where its top is at rest
+ * before the press (the page's own reading), which the first frame must agree with, so the column finds the part itself.
+ */
+type Part = { x: number; bright: number; threshold: number; at: number };
 
 async function capture(view: Awaited<ReturnType<typeof render>>, parts: Record<string, Part>, run: () => Promise<void>, keep: string, region?: PaintedRegion) {
   const hostBox = view.host.getBoundingClientRect();
@@ -150,7 +155,24 @@ async function capture(view: Awaited<ReturnType<typeof render>>, parts: Record<s
       ),
     };
   });
+  for (const name of names) {
+    const found = tracked[0]!.parts[name] ?? null;
+    const at = parts[name]!.at;
+    const agrees = Number.isNaN(at) ? found === null : found !== null && Math.abs(found - at) <= 1.5;
+    if (!agrees) throw new Error(`the first painted frame finds ${name} at ${found}, not at its top on the page, ${at} (${keep})`);
+  }
   return { tracked, painted };
+}
+
+/** Runs frames until the clip's edge has gone `share` of the way, read from the page. */
+async function until(frame: HTMLElement, share: number) {
+  const inset = () => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
+  const gap = parseFloat(frame.style.getPropertyValue("--ouro-composer-gap"));
+  const start = inset();
+  await expect.poll(async () => {
+    await nextFrame();
+    return Math.abs(inset() - start) / gap;
+  }).toBeGreaterThanOrEqual(share);
 }
 
 /**
@@ -202,16 +224,18 @@ describe("Composer's expand and collapse, in painted frames", () => {
       640,
     );
     const frameLeft = view.frame().getBoundingClientRect().left;
-    const actionsMark = view.host.querySelector<HTMLElement>('[data-ouro-composer-body] span[style*="background"]')!.getBoundingClientRect();
+    const top = (selector: string) => view.host.querySelector(selector)!.getBoundingClientRect();
+    const actionsMark = top('[data-ouro-composer-body] span[style*="background"]');
     const parts = {
-      text: { x: frameLeft + 140, bright: 255, threshold: 204 },
-      buttons: { x: actionsMark.left + 8, bright: 255, threshold: 64 },
-      context: { x: frameLeft + 420, bright: 255, threshold: 64 },
+      text: { x: frameLeft + 140, bright: 255, threshold: 204, at: top("textarea").top },
+      buttons: { x: actionsMark.left + 8, bright: 255, threshold: 64, at: actionsMark.top },
+      context: { x: frameLeft + 420, bright: 255, threshold: 64, at: top('[data-ouro-composer-context] span[style*="background"]').top },
     };
     let stalled = 0;
     const { tracked } = await capture(view, parts, async () => {
       await expand();
-      await frames(3);
+      // A stall of a sixth of the move, once the edge is on its way.
+      await until(view.frame(), 0.15);
       const start = performance.now();
       busy(150);
       stalled = performance.now() - start;
@@ -241,14 +265,15 @@ describe("Composer's expand and collapse, in painted frames", () => {
     );
     const view = await render(composer(false), 640);
     const frameLeft = view.frame().getBoundingClientRect().left;
+    // Before they arrive, the quote's and the attachment's columns find nothing (NaN): the frame's foot is no block.
     const parts = {
-      text: { x: frameLeft + 140, bright: 255, threshold: 204 },
-      quote: { x: frameLeft + 34, bright: 255, threshold: 64 },
-      attachment: { x: frameLeft + 76, bright: 255, threshold: 64 },
+      text: { x: frameLeft + 140, bright: 255, threshold: 204, at: view.textarea().getBoundingClientRect().top },
+      quote: { x: frameLeft + 34, bright: 255, threshold: 64, at: Number.NaN },
+      attachment: { x: frameLeft + 76, bright: 255, threshold: 64, at: Number.NaN },
     };
     const { tracked } = await capture(view, parts, async () => {
       await expand();
-      await frames(4);
+      await until(view.frame(), 0.15);
       await view.rerender(composer(true));
       await view.moves[0]!.playing;
     }, `arrive-${direction}`);
@@ -277,11 +302,11 @@ describe("Composer's expand and collapse, in painted frames", () => {
   const long = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun by the river. ".repeat(3).trim();
 
   it.each([
-    ["collapses", true, 640],
-    ["expands", false, 640],
-    ["collapses", true, 420],
-    ["expands", false, 420],
-  ] as const)("redraws long text that wraps differently at its two widths with no jump and no cut as it %s at %ipx", async (direction, startExpanded, width) => {
+    ["collapses", 640, true],
+    ["expands", 640, false],
+    ["collapses", 420, true],
+    ["expands", 420, false],
+  ] as const)("redraws long text that wraps differently at its two widths with no jump and no cut as it %s at %ipx", async (direction, width, startExpanded) => {
     const view = await render(
       <Composer
         label="Reply"
@@ -294,37 +319,55 @@ describe("Composer's expand and collapse, in painted frames", () => {
       width,
     );
     const before = view.textarea().getBoundingClientRect();
-    const parts = { text: { x: before.left + 4, bright: 255, threshold: 208 } };
+    const parts = { text: { x: before.left + 4, bright: 255, threshold: 208, at: before.top } };
     let after = before;
-    const region = { x: before.left, y: view.host.getBoundingClientRect().top, width: before.width, height: view.host.getBoundingClientRect().height };
+    const hostBox = view.host.getBoundingClientRect();
+    const region = { x: before.left, y: hostBox.top, width: Math.max(before.width, view.frame().getBoundingClientRect().width - 2), height: hostBox.height };
     const { tracked, painted } = await capture(view, parts, async () => {
       await expand();
       after = view.textarea().getBoundingClientRect();
       await view.moves[0]!.playing;
     }, `rewrap-${direction}-${width}`, region);
-    // The text box keeps inside the box, under its edge and over its foot, in every frame the edge moves in.
-    const moving = tracked.filter((frame) => frame.edge !== tracked[0]!.edge && frame.edge !== tracked.at(-1)!.edge);
+    const first = tracked[0]!;
+    const last = tracked.at(-1)!;
+    // The text's box keeps inside the frame, under its edge and over its foot, in every frame the edge moves in: the lines
+    // it was drawn with while they are the stronger, its new ones after.
+    const moving = tracked.filter((frame) => frame.edge !== first.edge && frame.edge !== last.edge);
     expect(moving.length).toBeGreaterThan(3);
-    const cut = moving.filter((frame) => frame.parts.text === null || frame.parts.text < frame.edge - 1 || frame.parts.text + after.height > frame.foot + 1);
-    expect(cut.map((frame) => ({ edge: frame.edge, foot: frame.foot, text: frame.parts.text, height: after.height }))).toEqual([]);
+    const cut = moving.filter((frame) => {
+      const height = (frame.edge - first.edge) / (last.edge - first.edge) < 0.5 ? before.height : after.height;
+      return frame.parts.text === null || frame.parts.text < frame.edge - 1 || frame.parts.text + height > frame.foot + 1;
+    });
+    expect(cut.map((frame) => ({ edge: frame.edge, foot: frame.foot, text: frame.parts.text }))).toEqual([]);
     // Between any two frames, the words inside the text box, read from its top, change by less than a jump: a word that
-    // moves to another line at once turns pixels from the box's grey to black, or back, in one frame.
+    // moves to another line at once darkens or lightens whole letters in one frame, which stays so with the frame softened
+    // over five pixels, where a box that moves by a fraction of a pixel, or a fade by one frame's step, does not.
     const inner = { left: 14, width: Math.min(before.width, after.width) - 28, height: Math.min(before.height, after.height) - 8 };
-    const rows = (index: number) => {
+    const size = { width: Math.round(inner.width * painted.scale), height: Math.floor(inner.height * painted.scale) };
+    const softened = (index: number) => {
       const shot = painted.frames[index]!.region!;
       const bytes = Uint8Array.from(atob(shot.data), (char) => char.charCodeAt(0));
       const top = Math.round(tracked[index]!.parts.text! * painted.scale + painted.offset) - shot.top + 4;
-      const read: number[] = [];
-      for (let r = 0; r < Math.floor(inner.height * painted.scale); r++) {
-        for (let c = Math.round(inner.left * painted.scale); c < Math.round((inner.left + inner.width) * painted.scale); c++) read.push(bytes[(top + r) * shot.width + c] ?? 255);
+      const left = Math.round(inner.left * painted.scale);
+      const read = (r: number, c: number) => bytes[(top + r) * shot.width + left + c] ?? 255;
+      const out = new Float32Array(size.width * size.height);
+      for (let r = 0; r < size.height; r++) {
+        for (let c = 0; c < size.width; c++) {
+          let sum = 0;
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) sum += read(r + dr, Math.min(size.width - 1, Math.max(0, c + dc)));
+          out[r * size.width + c] = sum / 25;
+        }
       }
-      return read;
+      return out;
     };
     const jumps: { index: number; share: number }[] = [];
+    let was = softened(0);
     for (let index = 1; index < tracked.length; index++) {
-      const [was, now] = [rows(index - 1), rows(index)];
-      const changed = now.filter((value, i) => Math.abs(value - was[i]!) > 100).length / now.length;
-      if (changed > 0.005) jumps.push({ index, share: Math.round(changed * 1000) / 1000 });
+      const now = softened(index);
+      let changed = 0;
+      for (let i = 0; i < now.length; i++) if (Math.abs(now[i]! - was[i]!) > 40) changed++;
+      if (changed / now.length > 0.01) jumps.push({ index, share: Math.round((changed / now.length) * 1000) / 1000 });
+      was = now;
     }
     expect(jumps).toEqual([]);
   });
