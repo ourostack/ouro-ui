@@ -416,6 +416,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       data-name={name}
       data-ouro-allow="near-miss"
       data-ouro-allow-why="The row's fading wash is a highlight behind a setting, not a surface standing apart from its neighbours."
+      data-ouro-replay-pending={replayed ? undefined : ""}
       data-highlighted={highlighted ? "" : undefined}
       className={cn(targetClass, highlighted && highlightClass, className)}
       onPointerDownCapture={finish}
