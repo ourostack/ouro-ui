@@ -33,6 +33,7 @@ import {
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -55,6 +56,8 @@ import {
   matchesQuery,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type TextRange,
 } from "@/registry/ouro/components/ouro/command/command-styles";
 
@@ -1463,6 +1466,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
+  const selfCut = useRef<SelfCutState | null>(null);
   // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
   useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
@@ -1475,9 +1479,18 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
       if (!snap || !node) return;
       const box = node.parentElement!;
-      const fit = () => {
+      const fit = (entries?: readonly ResizeObserverEntry[]) => {
+        const boxEntry = entries?.find((entry) => entry.target === box);
+        const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
+        const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
+        // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
+        if (shouldSkipSelfCutFit(boxEntry !== undefined, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+          selfCut.current = null;
+          return;
+        }
+        selfCut.current = null;
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (node.hidden || box.clientHeight === 0) {
+        if (node.hidden || (boxContentH ?? box.clientHeight) === 0) {
           settled.current = 0;
           return;
         }
@@ -1492,9 +1505,25 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
         const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
+        const boxClientH = boxContentH === undefined ? box.clientHeight : boxContentH + padding;
+        let room = (Number.isFinite(max) ? Math.max(boxClientH, tallest) : boxClientH) - padding;
+        let hasSibling = false;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
+        for (const other of box.children) {
+          if (other === node) continue;
+          room -= (other as HTMLElement).offsetHeight;
+          if (other.childNodes.length > 0) hasSibling = true;
+        }
+        const resolvedBoxWidth = boxWidth ?? box.clientWidth;
+        // A list that fits whole with room to spare needs no cut, and reading its height would lay the page out again.
+        if (!node.style.maxHeight) {
+          const nodeStyle = getComputedStyle(node);
+          const nodeMax = nodeStyle.maxHeight.endsWith("px") ? parseFloat(nodeStyle.maxHeight) : Infinity;
+          if (canSkipOverflowFit(boxContentH, "", room, nodeMax, hasSibling)) {
+            settled.current = Math.round(boxContentH!);
+            return;
+          }
+        }
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;
@@ -1521,29 +1550,33 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         const cut = cutPx > 0 ? `${cutPx}px` : "";
         const prevCut = node.style.maxHeight;
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
-        if (prevCut !== cut) node.style.maxHeight = cut;
+        if (prevCut !== cut) {
+          node.style.maxHeight = cut;
+          selfCut.current = { cut, winH: innerHeight, boxWidth: resolvedBoxWidth };
+        }
         // Avoid forcing a synchronous read-after-write layout after changing maxHeight: compute settled height from pre-write geometry.
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
       // A window resize is fitted once the page has laid out, in a one-shot observer on the box, rather than inside the listener where the reads lay the page out early. The watch observer's own delivery in that frame fits already, so it cancels the one-shot.
       let afterLayout: ResizeObserver | undefined;
-      const watch = new ResizeObserver(() => {
+      const watch = new ResizeObserver((entries) => {
         afterLayout?.disconnect();
         afterLayout = undefined;
-        fit();
+        fit(entries);
       });
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
       const onResize = () => {
+        selfCut.current = null;
         if (typeof ResizeObserver === "undefined") return fit();
         if (afterLayout) return;
-        const once: ResizeObserver = new ResizeObserver(() => {
+        const once: ResizeObserver = new ResizeObserver((entries) => {
           // Stryker disable next-line CallExpression: the box's next resize also reaches the watch observer, whose fit is the same one, so an observer left connected repeats it without a visible change.
           once.disconnect();
           afterLayout = undefined;
-          fit();
+          fit(entries);
         });
         afterLayout = once;
         once.observe(box);
@@ -1590,6 +1623,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
     const last = fitted.current;
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
+    selfCut.current = null;
     const node = list.current!;
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: an empty list with no cut to clear has nothing to fit, so watching it anyway changes no layout.
     if (empty && !node.style.maxHeight) return;

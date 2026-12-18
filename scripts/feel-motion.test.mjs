@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, ouroFeel, KeyboardEvent, PointerEvent, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, FocusEvent, KeyboardEvent, PointerEvent, requestAnimationFrame */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -192,6 +192,25 @@ test("Feel motion does not count a modal's entrance as frequent, but counts a me
         return result;
       };
       return [await run({ "aria-modal": "true", role: "dialog" }), await run({ role: "menu" })];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
+  } finally { await page.close(); }
+});
+
+test("Feel motion does not count a spinner's loop as a frequent interaction, but counts the same length run once", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const run = async (iterations) => {
+        ouroFeel.watchMotion({ case: "spinner", frequent: true });
+        const animation = document.querySelector("#item").animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 800, easing: "linear", iterations });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result;
+      };
+      return [await run(Infinity), await run(1)];
     });
     assert.equal(results[0].measures.motionFrequent, 0);
     assert.equal(results[1].measures.motionFrequent, 1);
@@ -494,6 +513,44 @@ test("Feel motion attributes keyboard effects to the target or its controlled el
   } finally { await page.close(); }
 });
 
+test("Feel motion lets the pressed control acknowledge a key with a colour, its state wash or an icon's turn, and still counts focus, selection and the rest", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option"></div></div>';
+      const run = async (animate, { focus } = {}) => {
+        ouroFeel.watchMotion({ case: "acknowledge" });
+        el.querySelector("#pressed").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = animate();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      const pressed = el.querySelector("#pressed");
+      return {
+        wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
+        colour: await run(() => pressed.animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
+        chevron: await run(() => el.querySelector("#chevron").animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        // The control itself fades or turns: more than an acknowledgement.
+        fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
+        turn: await run(() => pressed.animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        // Focus moved on to another control, whose colour fades in: focus that arrives late.
+        focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
+        // A highlight moves in the list the control names: a selection that arrives late.
+        selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
+        // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
+        focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
+        // Keyframes that change nothing move nothing.
+        still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
+      };
+    });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
+  } finally { await page.close(); }
+});
+
 test("Feel motion lets a reduced-motion fade follow keyboard input but still counts a reduced transform", async () => {
   const page = await pageWithProbe();
   try {
@@ -618,6 +675,26 @@ test("Feel motion accepts an interrupted animation cancelled in place", async ()
       return ouroFeel.stopMotion(true);
     });
     assert.equal(result.measures.motionInterruption, 0);
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves a colour fade a press runs through out of the interruption measure, and still counts motion beside it", async () => {
+  const page = await pageWithProbe();
+  try {
+    const run = (moves) => page.evaluate(async (moves) => {
+      const el = document.querySelector("#item");
+      // A pressed handle's colour change (Resizable's) runs through the press: it moves nothing, so it is no interruption.
+      el.animate([{ backgroundColor: "rgb(255, 0, 0)" }, { backgroundColor: "rgb(0, 0, 255)" }], { duration: 2000 });
+      if (moves) el.animate([{ translate: "0px" }, { translate: "100px" }], { duration: 2000 });
+      ouroFeel.watchMotion({ case: moves ? "interrupt-colour-and-move" : "interrupt-colour", gesture: "#item" });
+      el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      for (const animation of el.getAnimations()) animation.cancel();
+      return result;
+    }, moves);
+    assert.equal((await run(false)).measures.motionInterruption, 0);
+    assert.equal((await run(true)).measures.motionInterruption, 1);
   } finally { await page.close(); }
 });
 
