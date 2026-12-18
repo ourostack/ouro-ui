@@ -129,7 +129,7 @@ test("the motion sweep closes an open popup that covers a control with Escape, a
     const page = attempt("OpenMenuCovers", "exercise", motion);
     assert.ok(!page.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
     assert.ok(page.actions.Escape >= 1, JSON.stringify(page.actions));
-    const beside = Object.entries(page.controls).filter(([name]) => /button:1$/.test(name));
+    const beside = Object.entries(page.controls).filter(([name]) => /\[fixture:beside\]/.test(name));
     assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(page.controls));
   }
 });

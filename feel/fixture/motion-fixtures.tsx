@@ -142,7 +142,7 @@ function OpenMenuCovers() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
-      <button type="button">Beside</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
     </div>
   );
 }
