@@ -866,7 +866,7 @@ function textPlace(body: HTMLElement): TextPlace {
  * pointer. The fade waits as long as the clip does. Returns what takes the copies away; they also go a frame after the fade
  * ends. Text whose lines fit the narrower box unbroken breaks alike in both, and is left as it is: it returns null.
  */
-function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): (() => void) | null {
+function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace): (() => void) | null {
   const box = body.firstElementChild as HTMLElement;
   const copyOf = (place: TextPlace) => {
     const copy = box.cloneNode(true) as HTMLElement;
@@ -880,7 +880,6 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
     // The sizes were read as offset sizes, which take in the padding and the border, and hold whatever bounds the text grows within.
     for (const element of [copy, text]) element.style.boxSizing = "border-box";
     Object.assign(text.style, { height: `${place.height}px`, minHeight: "0", maxHeight: "none" });
-    text.style.setProperty("field-sizing", "fixed");
     return { copy, text };
   };
   const layer = document.createElement("div");
@@ -911,16 +910,17 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   });
   // Summed, so a word both copies draw in one place stays whole through the fade.
   layer.firstElementChild!.classList.add("mix-blend-plus-lighter");
+  // Stryker disable next-line StringLiteral: the styles read whether the attribute is there, not its value.
   frame.setAttribute("data-ouro-composer-rewrap", "");
   const end = () => {
-    // Stryker disable next-line ConditionalExpression,BlockStatement: a layer already taken away reaches here only when a move turns round in the frame its fade ends in, which a test cannot sample.
+    // The fades of a crossfade a turned move took away settle too, and leave the one that replaced it alone.
     if (!layer.isConnected) return;
     layer.remove();
     frame.removeAttribute("data-ouro-composer-rewrap");
-    done();
   };
   // Each copy starts where it is drawn, and its fade is held there until the clip plays.
   for (const { copy, to } of copies) {
+    // Stryker disable next-line StringLiteral: reading any of the copy's computed style settles its start the same.
     void getComputedStyle(copy).getPropertyValue("--ouro-state");
     copy.style.setProperty("--ouro-state", to);
   }
@@ -929,7 +929,8 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       for (const fade of fades) fade.play();
-      void Promise.all(fades.map((fade) => fade.finished)).then(() => requestAnimationFrame(end), () => {});
+      // A fade cut short goes with its layer, which end then leaves alone.
+      void Promise.allSettled(fades.map((fade) => fade.finished)).then(() => requestAnimationFrame(end));
     }),
   );
   return end;
@@ -1890,13 +1891,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     const reduced = matchMedia(reducedQuery).matches;
     // A move this one turns round leaves its crossfade, if it had one, at once.
     fadeRef.current?.();
-    // Stryker disable next-line EqualityOperator: a change of exactly half a pixel rewraps nothing.
-    if (text !== "" && Math.abs(before.text!.width - restText.width) >= 0.5) {
-      const fade = crossfadeText(frame, body, before.text!, restText, () => {
-        if (fadeRef.current === fade) fadeRef.current = null;
-      });
-      fadeRef.current = fade;
-    }
+    fadeRef.current = null;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral,EqualityOperator,ArithmeticOperator: only spares the copy crossfadeText makes to find that no line needs a crossfade; empty text, or a box that keeps its width, breaks its lines alike at both sizes, which that copy finds too.
+    if (text !== "" && Math.abs(before.text!.width - restText.width) >= 0.5) fadeRef.current = crossfadeText(frame, body, before.text!, restText);
     if (reduced && !expanded) return;
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
@@ -1913,7 +1910,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     let held = 0;
     // Where the content starts and ends, below the frame's top; each part's length runs from its travel to 0 as the box
     // expands, and from 0 to it as it collapses, so its translate (its shift plus that length) goes from one to the other.
-    let shifts: [number, number] = [0, 0];
+    let shifts!: [number, number];
     const ride = (name: string, [start, end]: readonly [number, number]) => {
       frame.style.setProperty(`--ouro-composer-${name}shift`, `${expanded ? end : start}px`);
       frame.style.setProperty(`--ouro-composer-${name}travel`, `${expanded ? start - end : end - start}px`);
@@ -2001,10 +1998,12 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (ended) return;
       const start = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)?.startTime ?? null;
       const context = frame.querySelector("[data-ouro-composer-context]");
-      if (start !== null && context) for (const animation of context.getAnimations()) animation.startTime = start;
+      // A context that mounts mid-way takes the clip's start; while the clip waits, unstarted, so does the context.
+      if (context) for (const animation of context.getAnimations()) animation.startTime = start;
+      // Stryker disable next-line ConditionalExpression: with reduced motion nothing rides the clip, so what follows aims nothing, and the next move measures the box afresh.
       if (reduced) return;
       const tall = holding();
-      // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a render that changes nothing about what the frame holds aims the move at the lengths it already has.
       if (Math.abs(tall - held) < 0.5) return;
       px += tall - held;
       held = tall;
@@ -2019,13 +2018,12 @@ export function Composer(props: ComposerProps): JSX.Element {
         shifts = [shifts[0], shifts[1] + full - px - gap];
         gap = full - px;
         frame.style.minHeight = `${full}px`;
-        for (const element of [frame, ring]) element.style.setProperty("--ouro-composer-gap", `${gap}px`);
-        ride("", shifts);
-        // The running keyframes take the new lengths too: WebKit keeps the ones it read from the gaps when they started.
+        // The running keyframes take the new lengths in place of the ones they read from the gaps when they started.
         for (const [element, length] of [[frame, gap], [ring, gap], [context, gap], [content, shifts[1] - shifts[0]]] as const) {
           for (const animation of element?.getAnimations() ?? []) {
             if (!(animation instanceof CSSAnimation)) continue;
             const effect = animation.effect as KeyframeEffect;
+            // Stryker disable next-line StringLiteral: the inset is registered with 0 as its initial value, which a start with no value takes.
             effect.setKeyframes([{ offset: 0, easing: effect.getKeyframes()[0]!.easing, "--ouro-composer-inset": "0px" }, { offset: 1, "--ouro-composer-inset": `${length}px` }]);
           }
         }
@@ -2249,9 +2247,6 @@ export function Composer(props: ComposerProps): JSX.Element {
                 comboboxProps={{
                   role: rest["aria-autocomplete"] ? "combobox" : rest.role,
                   "aria-expanded": rest["aria-autocomplete"] ? !!rest["aria-controls"] : undefined,
-                  "aria-autocomplete": rest["aria-autocomplete"],
-                  "aria-controls": rest["aria-controls"],
-                  "aria-activedescendant": rest["aria-activedescendant"],
                 }}
                 data-slot="composer-rich"
                 className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}

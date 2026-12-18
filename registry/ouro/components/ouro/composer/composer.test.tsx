@@ -2242,22 +2242,32 @@ describe("Composer expanded motion", () => {
   const threeLines = "One\nTwo\nThree";
 
   it.each([
-    ["collapses", true],
-    ["expands", false],
-  ] as const)("keeps the toolbar and the text where they were on the first frame it %s, then moves them with the clip's edge to where they rest", async (_, startExpanded) => {
-    const { host, root } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    ["collapses", true, false],
+    ["expands", false, false],
+    ["collapses at the foot of a column", true, true],
+    ["expands at the foot of a column", false, true],
+  ] as const)("keeps the toolbar and the text where they were on the first frame it %s, then moves them with the clip's edge to where they rest", async (_, startExpanded, foot) => {
+    const composer = <Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />;
+    // At the foot of a column the box grows and shrinks upward, so its top is somewhere else in each layout it reads.
+    const { host, root } = await render(foot ? <div style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", height: 420 }}>{composer}</div> : composer);
     const frame = frameOf(root);
     const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]');
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
-    const before = { edge: frame.getBoundingClientRect().top, content: tops(content(root)), toolbar: toolbar()?.getBoundingClientRect().top };
+    const drawn = () => ({ edge: frame.getBoundingClientRect().top + clipTop(frame), foot: frame.getBoundingClientRect().bottom, content: tops(content(root)) });
+    /** The first frame a move paints: the clip's edge, the frame's foot, the text and the send button are each where they were. */
+    const expectWhereDrawn = (before: ReturnType<typeof drawn>) => {
+      const now = drawn();
+      expect(Math.abs(now.edge - before.edge)).toBeLessThan(1);
+      expect(Math.abs(now.foot - before.foot)).toBeLessThan(1);
+      expect(offBy(now.content, before.content)).toEqual([]);
+    };
+    const before = { ...drawn(), toolbar: toolbar()?.getBoundingClientRect().top };
     const release = holdFrames();
     try {
       await act(async () => expandButton()!.click());
       expect(frame.getAttribute("data-ouro-moving")).toBe(startExpanded ? "shrink" : "grow");
-      // The first frame the move paints: the clip's edge, the text, the send button and a toolbar that stays are each where they were.
-      expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge)).toBeLessThan(1);
-      expect(offBy(tops(content(root)), before.content)).toEqual([]);
+      expectWhereDrawn(before);
       if (startExpanded) expect(Math.abs(toolbar()!.getBoundingClientRect().top - before.toolbar!)).toBeLessThan(1);
       const end = expectInStepWithEdge(root, before.content.map((top) => top - before.edge));
       letRun(root);
@@ -2268,12 +2278,29 @@ describe("Composer expanded motion", () => {
     } finally {
       release();
     }
+    // The next move starts from where this one left the box.
+    const after = drawn();
+    const again = holdFrames();
+    try {
+      await act(async () => expandButton()!.click());
+      expectWhereDrawn(after);
+    } finally {
+      again();
+    }
+    await moves[1]!.playing;
   });
 
   it.each([
     ["a collapse", true],
     ["an expand", false],
   ] as const)("keeps the text where it was drawn each time %s turns round mid-way, twice, and moves it with the clip's edge from there", async (_, startExpanded) => {
+    // Where the text and the send button rest in each state, below the box's top.
+    const rests = { grow: [] as number[], shrink: [] as number[] };
+    for (const expanded of [true, false]) {
+      const reference = await render(<Composer label="Reply" defaultExpanded={expanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+      rests[expanded ? "grow" : "shrink"] = content(reference.root).map((element) => belowEdge(reference.root, element));
+      await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+    }
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
     const moves: ComposerMove[] = [];
@@ -2289,6 +2316,7 @@ describe("Composer expanded motion", () => {
         expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge), `turn ${turn}`).toBeLessThan(1);
         expect(offBy(tops(content(root)), before.content), `turn ${turn}`).toEqual([]);
         const end = expectInStepWithEdge(root, before.content.map((top) => top - before.edge));
+        expect(offBy(end, rests[(turn === 1) === startExpanded ? "grow" : "shrink"]), `turn ${turn} ends where they rest`).toEqual([]);
         if (turn === 2) {
           letRun(root);
           release();
@@ -2384,6 +2412,8 @@ describe("Composer expanded motion", () => {
       void getComputedStyle(part).backgroundColor;
       part.style.backgroundColor = "rgb(1, 2, 3)";
     }
+    // An app's own animation inside the box, which never ends: the move ends on its own animations alone.
+    root.querySelector<HTMLElement>("[data-ouro-composer-body]")!.style.animation = "ouro-pulse 60s linear infinite";
     const styles = parts.map((part) => part.getAttribute("style"));
     const fading = () => parts.map((part) => part.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "background-color")?.playState);
     expect(fading()).toEqual(parts.map(() => "running"));
@@ -2429,13 +2459,25 @@ describe("Composer expanded motion", () => {
     const frame = frameOf(root);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const contentPart = root.querySelector<HTMLElement>('[data-ouro-part="content"]')!;
+    // An app's own transition on the content, which the move leaves as it is.
+    contentPart.style.transition = "background-color 60s linear";
+    void getComputedStyle(contentPart).backgroundColor;
+    contentPart.style.backgroundColor = "rgb(1, 2, 3)";
+    const curve = (element: Element) => element.getAnimations().filter((animation) => animation instanceof CSSAnimation).map((animation) => (animation.effect as KeyframeEffect).getKeyframes()[0]!.easing);
     await act(async () => expandButton()!.click());
     await expect.poll(() => clipTop(frame) !== (startExpanded ? 0 : parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")))).toBe(true);
+    const easing = curve(frame);
+    expect(easing).toHaveLength(1);
     await rerender(composer(true));
     const clip = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)!;
     const context = root.querySelector<HTMLElement>("[data-ouro-composer-context]")!;
     // The context, which starts its own keyframes as it mounts, takes the clip's start.
     expect(context.getAnimations().map((animation) => animation.startTime)).toEqual([clip.startTime]);
+    // Aimed at the box's new height, the move keeps its curve on every part, and the app's transition keeps its own keyframes.
+    for (const element of [frame, ringOf(root), contentPart, context]) expect(curve(element), element.getAttribute("data-ouro-part") ?? "").toEqual(easing);
+    const transitions = contentPart.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    expect(transitions.map((transition) => [transition.transitionProperty, "backgroundColor" in (transition.effect as KeyframeEffect).getKeyframes()[0]!])).toEqual([["background-color", true]]);
     const top = (selector: string) => root.querySelector(selector)!.getBoundingClientRect().top;
     const place = () => ({
       context: belowEdge(root, context),
@@ -2457,6 +2499,55 @@ describe("Composer expanded motion", () => {
     expect(Math.abs(end.height - rest.height)).toBeLessThan(1);
   });
 
+  it.each([
+    ["a collapse", true],
+    ["an expand", false],
+  ] as const)("starts the next move where %s that took in a quote mid-way left the box, and turns round where one it lost mid-way has it", async (_, startExpanded) => {
+    const quote = { author: "Ana", excerpt: "Lunch?", onRemove: () => {} };
+    const composer = (arrived: boolean) => (
+      <Composer
+        label="Reply"
+        defaultExpanded={startExpanded}
+        toolbar={<span>Tools</span>}
+        defaultValue={threeLines}
+        quote={arrived ? quote : undefined}
+        attachments={arrived ? <span style={{ display: "block", height: 24 }}>File</span> : undefined}
+        context={arrived ? "Out until Monday" : undefined}
+        onSend={() => {}}
+      />
+    );
+    const { host, root, rerender } = await render(composer(false));
+    const frame = frameOf(root);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const drawn = () => ({ edge: frame.getBoundingClientRect().top + clipTop(frame), foot: frame.getBoundingClientRect().bottom, content: tops(content(root)) });
+    /** Presses the expand button with the frames held, and checks the first frame the move paints draws everything where it was. */
+    const pressWhereDrawn = async (label: string) => {
+      const before = drawn();
+      const release = holdFrames();
+      try {
+        await act(async () => expandButton()!.click());
+        const now = drawn();
+        expect(Math.abs(now.edge - before.edge), `${label}: the edge`).toBeLessThan(1);
+        expect(Math.abs(now.foot - before.foot), `${label}: the foot`).toBeLessThan(1);
+        expect(offBy(now.content, before.content), `${label}: the text and the send button`).toEqual([]);
+      } finally {
+        release();
+      }
+    };
+    const midway = () => expect.poll(() => clipTop(frame) > 1 && clipTop(frame) < parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")) - 1).toBe(true);
+    await act(async () => expandButton()!.click());
+    await midway();
+    await rerender(composer(true));
+    await moves[0]!.playing;
+    await pressWhereDrawn("the next move");
+    await midway();
+    await rerender(composer(false));
+    holdAt(root, moveDuration(root) / 2);
+    await pressWhereDrawn("the turn");
+    await moves[2]!.playing;
+  });
+
   const longText = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun by the river. ".repeat(3).trim();
   /** The copies a rewrap crossfades between, and the layer around them. */
   const copies = (root: HTMLElement) => ["drawn-text", "next-text"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`));
@@ -2470,33 +2561,49 @@ describe("Composer expanded motion", () => {
     ["collapses", true],
     ["expands", false],
   ] as const)("crossfades text it rewraps as it %s, from a copy at the width it was drawn to one at its new width, scrolled as it was, and leaves nothing behind", async (_, startExpanded) => {
-    const { host, root, textarea } = await render(<Composer id="reply" label="Reply" name="reply" defaultExpanded={startExpanded} defaultValue={`${longText} ${longText}`} maxRows={2} expandedRows={2} expandedMaxRows={2} onSend={() => {}} />, 640);
+    const { host, root, textarea } = await render(<Composer id="reply" label="Reply" name="reply" aria-invalid defaultExpanded={startExpanded} defaultValue={`${longText} ${longText}`} maxRows={2} expandedRows={4} expandedMaxRows={4} onSend={() => {}} />, 640);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    // A box sized by its content, as an app's stylesheet may have it: the copies keep the size it was drawn at all the same.
+    textarea.style.boxSizing = "content-box";
     textarea.scrollTop = textarea.scrollHeight;
     const drawn = { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop };
     expect(drawn.scroll).toBeGreaterThan(0);
-    await act(async () => expandButton()!.click());
+    const release = holdFrames();
+    let fades: Animation[] = [];
+    let layer!: HTMLElement;
     const frame = frameOf(root);
-    const [was, next] = copies(root) as [HTMLElement, HTMLElement];
-    const layer = was.parentElement!;
-    expect(next.parentElement).toBe(layer);
-    // Beside the text in its row, which carries it with the move, unseen by assistive technology and the pointer.
-    expect(layer.previousElementSibling).toBe(textarea.closest("[data-ouro-composer-body] > *"));
-    const drawnAs = getComputedStyle(layer);
-    expect([layer.getAttribute("aria-hidden"), layer.inert, drawnAs.position, drawnAs.isolation, drawnAs.pointerEvents, drawnAs.overflow, drawnAs.zIndex]).toEqual(["true", true, "absolute", "isolate", "none", "clip", "-1"]);
-    // Cut to the text's row, and under its buttons there.
-    const body = layer.parentElement!;
-    expect([layer.offsetWidth, layer.offsetHeight, getComputedStyle(body).isolation]).toEqual([body.clientWidth, body.clientHeight, "isolate"]);
-    expect(frame.hasAttribute("data-ouro-composer-rewrap")).toBe(true);
-    expect(getComputedStyle(textarea.closest("[data-ouro-composer-body] > *")!).opacity).toBe("0");
-    for (const [copy, place] of [[was, drawn], [next, { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop }]] as const) {
-      const text = copy.querySelector("textarea")!;
-      expect([text.value, copy.offsetWidth, text.offsetHeight, text.scrollTop, getComputedStyle(copy).position]).toEqual([`${longText} ${longText}`, place.width, place.height, place.scroll, "absolute"]);
-      expect(named(copy)).toEqual([]);
+    try {
+      await act(async () => expandButton()!.click());
+      const [was, next] = copies(root) as [HTMLElement, HTMLElement];
+      layer = was.parentElement!;
+      expect(next.parentElement).toBe(layer);
+      // Beside the text in its row, which carries it with the move, unseen by assistive technology and the pointer.
+      expect(layer.previousElementSibling).toBe(textarea.closest("[data-ouro-composer-body] > *"));
+      const drawnAs = getComputedStyle(layer);
+      expect([layer.getAttribute("aria-hidden"), layer.inert, drawnAs.position, drawnAs.isolation, drawnAs.pointerEvents, drawnAs.overflow, drawnAs.zIndex]).toEqual(["true", true, "absolute", "isolate", "none", "clip", "-1"]);
+      // Cut to the text's row, and under its buttons there.
+      const body = layer.parentElement!;
+      expect([layer.offsetWidth, layer.offsetHeight, getComputedStyle(body).isolation]).toEqual([body.clientWidth, body.clientHeight, "isolate"]);
+      expect(frame.hasAttribute("data-ouro-composer-rewrap")).toBe(true);
+      expect(getComputedStyle(textarea.closest("[data-ouro-composer-body] > *")!).opacity).toBe("0");
+      // Each copy is as tall as the box it copies was, whatever bounds the text's rows put on the box now.
+      for (const [copy, place] of [[was, drawn], [next, { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop }]] as const) {
+        const text = copy.querySelector("textarea")!;
+        expect([text.value, copy.offsetWidth, text.offsetHeight, text.scrollTop, getComputedStyle(copy).position]).toEqual([`${longText} ${longText}`, place.width, place.height, place.scroll, "absolute"]);
+        expect(named(copy)).toEqual([]);
+        // It keeps what styles it.
+        expect(text.getAttribute("aria-invalid")).toBe("true");
+      }
+      expect(was.querySelector("textarea")!.offsetHeight).not.toBe(next.querySelector("textarea")!.offsetHeight);
+      // The drawn lines show and the new ones wait, held with the clip; the two are summed.
+      expect([getComputedStyle(was).opacity, getComputedStyle(next).opacity, getComputedStyle(was).mixBlendMode, getComputedStyle(next).mixBlendMode]).toEqual(["1", "0", "plus-lighter", "normal"]);
+      fades = [was, next].flatMap((copy) => copy.getAnimations());
+      expect(fades.map((fade) => fade.playState)).toEqual(["paused", "paused"]);
+    } finally {
+      release();
     }
-    // The drawn lines show and the new ones wait, until the clip plays; the two are summed.
-    expect([getComputedStyle(was).opacity, getComputedStyle(next).opacity, getComputedStyle(was).mixBlendMode, getComputedStyle(next).mixBlendMode]).toEqual(["1", "0", "plus-lighter", "normal"]);
+    await expect.poll(() => fades.every((fade) => fade.playState !== "paused")).toBe(true);
     await moves[0]!.playing;
     expect(copies(root)).toEqual([null, null]);
     expect(layer.isConnected).toBe(false);
@@ -2513,12 +2620,14 @@ describe("Composer expanded motion", () => {
     for (const copy of [was, next]) {
       expect(copy.textContent).toContain("then naps in the warm afternoon sun");
       expect(named(copy)).toEqual([]);
+      // It keeps what styles it.
+      expect(copy.querySelectorAll("[data-ouro-composer-editor]")).toHaveLength(1);
     }
     expect(was.offsetWidth).toBeGreaterThan(next.offsetWidth);
     await expect.poll(() => copies(root)).toEqual([null, null]);
   });
 
-  it("turns a crossfade round with the move, and crossfades nothing when the text is empty or its lines fit both widths", async () => {
+  it("turns a crossfade round with the move, crossfades a line only the wider box holds unbroken, and crossfades nothing when the text is empty or its lines fit both widths", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded defaultValue={longText} onSend={() => {}} />, 640);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
@@ -2531,8 +2640,29 @@ describe("Composer expanded motion", () => {
     const [back] = copies(root);
     expect(back!.isConnected).toBe(true);
     expect(back!.offsetWidth).toBeLessThan(root.querySelector("textarea")!.offsetWidth);
+    // The ends of the fades it took away leave the crossfade that replaced them alone.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect([back!.isConnected, frameOf(root).hasAttribute("data-ouro-composer-rewrap")]).toEqual([true, true]);
     await moves[1]!.playing;
     expect(copies(root)).toEqual([null, null]);
+    // A line that fits the wide box but not the narrow one breaks differently in each, and crossfades.
+    const widths: number[] = [];
+    const measure = document.createElement("canvas").getContext("2d")!;
+    for (const expanded of [true, false]) {
+      await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+      const probe = await render(<Composer label="Reply" defaultExpanded={expanded} defaultValue="" onSend={() => {}} />, 640);
+      const style = getComputedStyle(probe.textarea);
+      measure.font = style.font;
+      widths.push(probe.textarea.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd));
+    }
+    const [wide, narrow] = widths as [number, number];
+    expect(wide - narrow).toBeGreaterThan(40);
+    let line = "word";
+    while (measure.measureText(`${line} word`).width < (wide + narrow) / 2) line = `${line} word`;
+    await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+    const between = await render(<Composer label="Reply" defaultExpanded defaultValue={line} onSend={() => {}} />, 640);
+    await act(async () => expandButton()!.click());
+    expect(frameOf(between.root).hasAttribute("data-ouro-composer-rewrap")).toBe(true);
     await act(async () => roots.splice(0).forEach((each) => each.unmount()));
     for (const value of ["", threeLines]) {
       await act(async () => roots.splice(0).forEach((each) => each.unmount()));
@@ -2565,6 +2695,30 @@ describe("Composer expanded motion", () => {
         await expect.poll(() => root.getAnimations({ subtree: true }).length).toBe(0);
         expect(Math.abs(belowEdge(root, textarea) - first), direction).toBeLessThan(0.5);
       }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("takes in a quote that arrives while motion is reduced, and leaves no variables behind when it collapses again before its expand has played", async () => {
+    const quote = { author: "Ana", excerpt: "Lunch?", onRemove: () => {} };
+    const composer = (withQuote: boolean) => <Composer label="Reply" toolbar={<span>Tools</span>} defaultValue={threeLines} quote={withQuote ? quote : undefined} onSend={() => {}} />;
+    const { root, rerender } = await render(composer(false));
+    const frame = frameOf(root);
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const release = holdFrames();
+      try {
+        await act(async () => expandButton()!.click());
+        expect(frame.getAttribute("data-ouro-moving")).toBe("grow");
+        await rerender(composer(true));
+        expect(root.querySelector("[data-ouro-composer-quote]")).not.toBeNull();
+        await act(async () => expandButton()!.click());
+      } finally {
+        release();
+      }
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+      expect(frame.getAttribute("style") ?? "").not.toContain("--ouro-composer");
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
