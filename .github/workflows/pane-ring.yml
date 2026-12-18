@@ -1,5 +1,7 @@
 name: Pane ring probe
 on:
+  push:
+    branches: [probe/pane-toggle-offset]
   workflow_dispatch:
 permissions:
   contents: read
