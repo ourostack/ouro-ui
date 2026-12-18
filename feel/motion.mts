@@ -1190,6 +1190,11 @@ for (const engine of engines) {
                   const beforeKeys = new Set(lookedBeforeKeys.map((item) => item.target));
                   const shape = (target: string) => target.replace(/:\d+/g, ":#");
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
+                  // More of a kind the page already showed (rows a key scrolled to) is that kind's sample's to visit; a part
+                  // of which the page showed none before the keys (a list's Jump to latest, which a key that scrolls shows)
+                  // is the key's.
+                  const kindsBeforeKeys = new Set(lookedBeforeKeys.flatMap((item) => [item.catalogue, item.kind].filter((name) => name !== undefined)));
+                  const moreOfAKind = (item: Target) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) || (item.kind !== undefined && kindsBeforeKeys.has(item.kind)));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
@@ -1232,7 +1237,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
-                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
