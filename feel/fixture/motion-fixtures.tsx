@@ -516,39 +516,28 @@ function TooltipContentKeys() {
 }
 
 // Kept across fresh renders, as the page keeps it.
-const lateRow = { moved: false };
+const rekeyedRow = { moved: false };
 /**
- * One row of a long list (a MessageList slot, which draws no box of its own) whose Move re-keys the row's own node as row b,
- * as a windowed list gives a node another key: Move is then the same control, moved, and not visited again. Close, after
- * the row, goes at its first press, so its keys come after a fresh render, which draws row b anew with a Move of its own
- * that no step has visited and only a look after the sweep's last step finds. Space on that Move draws an Archive beside
- * it, which a visit of the Move alone never reaches.
+ * One row of a long list (a MessageList slot, which draws no box of its own) whose Act re-keys the row's own node as row b,
+ * as a windowed list gives a node another key, with no fresh render: the same node is then row b's Act, which acts on row
+ * b and is a control of its own, though nothing about the node changed but its row.
  */
-function LateRow() {
-  const [moved, setMoved] = useState(lateRow.moved);
-  // Whether this render drew row b anew, rather than re-keying row a's node: as at mount.
-  const [fresh] = useState(lateRow.moved);
-  const [archive, setArchive] = useState(false);
-  const [closed, setClosed] = useState(false);
+function RekeyedRow() {
+  const [moved, setMoved] = useState(rekeyedRow.moved);
   return (
     <div>
       <div data-ouro-message-list-slot={moved ? "b" : "a"} style={{ display: "contents" }}>
         <div style={{ display: "flex", gap: 8, padding: 8 }}>
           <span>Row {moved ? "b" : "a"}</span>
-          <button type="button" data-ouro-control="fixture" data-ouro-part="move"
+          <button type="button" data-ouro-control="fixture" data-ouro-part="act"
             onClick={() => {
-              lateRow.moved = true;
+              rekeyedRow.moved = true;
               setMoved(true);
-            }}
-            onKeyDown={(event) => {
-              if (fresh && event.key === " ") setArchive(true);
             }}>
-            Move
+            Act
           </button>
-          {archive ? <button type="button" data-ouro-control="fixture" data-ouro-part="archive">Archive</button> : null}
         </div>
       </div>
-      {closed ? null : <button type="button" data-ouro-control="fixture" data-ouro-part="close" onClick={() => setClosed(true)}>Close</button>}
     </div>
   );
 }
@@ -2515,7 +2504,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
-  "feel-reach-fixture/LateRow": LateRow,
+  "feel-reach-fixture/RekeyedRow": RekeyedRow,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,

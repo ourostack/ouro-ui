@@ -1250,16 +1250,8 @@ for (const engine of engines) {
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
-            let met = new Set(catalogues.values());
-            let last = await look();
-            // What first appeared after the sweep's last step (the bar a fresh render drew in another row of a list) gets one
-            // visit of its own, and the sweep looks once more: anything that visit leaves unvisited is said below, as before.
-            const late = last.filter((item) => !item.undrawn && !seen.has(item.target) && !queued.has(item.target) && !(item.catalogue !== undefined && met.has(item.catalogue)));
-            if (late.length > 0) {
-              await visit(late, []);
-              met = new Set(catalogues.values());
-              last = await look();
-            }
+            const met = new Set(catalogues.values());
+            const last = await look();
             const present = new Set(last.map((item) => item.target));
             for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
               if (item.undrawn || seen.has(item.target) || queued.has(item.target)) continue;

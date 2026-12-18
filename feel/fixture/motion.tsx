@@ -97,13 +97,21 @@ function leavingBeside(element: Element): boolean {
   return !!leaving?.parentElement && [...leaving.parentElement.children].some((sibling) => sibling !== leaving && !sibling.hasAttribute("data-ending-style"));
 }
 
+/** The rows a name says its control is in (`@<key>` segments), as one string. */
+const rowsIn = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
+
 function describe(element: Element): string {
   const known = named.get(element);
   let currentOwner: Element | undefined;
   if (known !== undefined) {
-    if (known.owner === undefined) return known.name;
-    currentOwner = portalOwner(element);
-    if (currentOwner === undefined || known.owner.deref() === currentOwner) return known.name;
+    // A node a windowed list gave another row's key is that row's control now, not the one it was first found as: it is
+    // named anew, so the sweep visits it there while it is in the page.
+    const rekeyed = known.name.includes("@") && rowsIn(known.name) !== rowsIn(place(element));
+    if (!rekeyed) {
+      if (known.owner === undefined) return known.name;
+      currentOwner = portalOwner(element);
+      if (currentOwner === undefined || known.owner.deref() === currentOwner) return known.name;
+    }
     if (holdersOf.get(known.name)?.deref() === element) holdersOf.delete(known.name);
   }
   const activeOwner = currentOwner ?? portalOwner(element);
