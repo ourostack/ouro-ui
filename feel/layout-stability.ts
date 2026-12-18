@@ -51,6 +51,8 @@ interface Snapshot {
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
   animated: Set<Element>;
+  /** The part of animated that is not just a toggle's pending first frame: the only set a panel-toggle jump comparison is suppressed by. */
+  moving: Set<Element>;
   hidden: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
@@ -1035,7 +1037,7 @@ function hasScrollBoundary(
   }
   return false;
 }
-function snapshot(): Snapshot {
+function snapshot(phase: LayoutPhase): Snapshot {
   const boxes = new Map<Element, Box>();
   const visibleBoxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
@@ -1139,6 +1141,7 @@ function snapshot(): Snapshot {
   const splitContent = new Map<Element, Box>();
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
+  const moving = new Set<Element>();
   const finiteAnimated = new Set<Element>();
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const layoutFiniteAnimated = new Set<Element>();
@@ -1233,11 +1236,26 @@ function snapshot(): Snapshot {
     }
     // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
+    // An animation still pending, with its effect at its first keyframe, has not moved anything yet: a box that jumps in that
+    // frame was not moved by it (WebKit paints a collapse's first frame with its animations pending, and a reversed one
+    // starts at progress 1, which is its first keyframe). One with travel already (a reversal part-way, a negative delay,
+    // whose currentTime is 0) excuses the frame.
+    const timing = effect.getComputedTiming();
+    const iteration = timing.currentIteration ?? 0;
+    const reversed = timing.direction === "reverse" || (timing.direction === "alternate" && iteration % 2 === 1) || (timing.direction === "alternate-reverse" && iteration % 2 === 0);
+    // An effect with no progress reading is unknown: it keeps excusing the frame, as before.
+    const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
+    // Only a toggle's own first painted frame, and only for an animation that starts at once: boot and a delayed start keep their suppression.
+    const unstarted = phase === "panel-toggle" && animation.pending && travelled === 0 && timing.delay === 0;
     if (isGeometry) {
-      animated.add(target);
-      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
+      const mark = (element: Element) => {
+        animated.add(element);
+        if (!unstarted) moving.add(element);
+      };
+      mark(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) mark(target.parentElement);
       const componentRoot = target.closest("[data-ouro]");
-      if (componentRoot) animated.add(componentRoot);
+      if (componentRoot) mark(componentRoot);
     }
   }
   const pinnedMemo = new Map<Element, boolean>();
@@ -1463,7 +1481,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, moving, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -1478,8 +1496,8 @@ function scrolled(before: Snapshot, after: Snapshot): boolean {
   return false;
 }
 
-function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot): number {
-  if (!before || !previous || previous.animated.size > 0 || sample.animated.size > 0) return 0;
+function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot, suppressing: (snapshot: Snapshot) => Set<Element> = (snapshot) => snapshot.animated): number {
+  if (!before || !previous || suppressing(previous).size > 0 || suppressing(sample).size > 0) return 0;
   return [...after.keys()].filter((element) => before.has(element)).length;
 }
 
@@ -2375,7 +2393,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
-    if (sample.animated.size > 0) suppressedFrames[phase] += 1;
+    if ((phase === "panel-toggle" ? sample.moving : sample.animated).size > 0) suppressedFrames[phase] += 1;
     if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {
       for (const [element, after] of sample.boxes) {
         const before = previous.boxes.get(element);
@@ -2450,8 +2468,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
-      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
+      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample, (snapshot) => snapshot.moving);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
@@ -2486,12 +2504,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
       readyResolve();
       return;
     }
-    update(hooks.quietly(snapshot), performance.now() - started);
+    update(hooks.quietly(() => snapshot(phase)), performance.now() - started);
     readyResolve();
     while (active) {
       await hooks.painted();
       if (!active) break;
-      const current = hooks.quietly(snapshot);
+      const current = hooks.quietly(() => snapshot(phase));
       update(current, performance.now() - started);
     }
   }
@@ -2510,7 +2528,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       endedTransitions.clear();
       if (previous !== undefined) {
         prevPrev = undefined;
-        previous = hooks.quietly(snapshot);
+        previous = hooks.quietly(() => snapshot(phase));
         for (const [element, state] of previous.visibility) {
           if (isClearlyVisible(state)) transientTrack.set(element, { status: "visible", beforeBox: state.visible });
         }
