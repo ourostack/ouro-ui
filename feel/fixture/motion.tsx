@@ -99,14 +99,27 @@ function leavingBeside(element: Element): boolean {
 
 /** The rows a name says its control is in (`@<key>` segments), as one string. */
 const rowsIn = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
+// The rows each control of a list's rows has been named in, by its name with the rows left out: a node a list re-keys is
+// named as its new row's own in the first three rows, as a list's rows are sampled, and keeps its name after that.
+const ROW_SAMPLE = 3;
+const namedRows = new Map<string, Set<string>>();
+const rowShape = (name: string) => name.replace(/@[^>⇢]*/g, "@");
+function nameInRow(name: string): void {
+  if (!name.includes("@")) return;
+  const rows = namedRows.get(rowShape(name)) ?? new Set<string>();
+  rows.add(rowsIn(name));
+  namedRows.set(rowShape(name), rows);
+}
 
 function describe(element: Element): string {
   const known = named.get(element);
   let currentOwner: Element | undefined;
   if (known !== undefined) {
     // A node a windowed list gave another row's key is that row's control now, not the one it was first found as: it is
-    // named anew, so the sweep visits it there while it is in the page.
-    const rekeyed = known.name.includes("@") && rowsIn(known.name) !== rowsIn(place(element));
+    // named anew, so the sweep visits it there while it is in the page, in the rows a list's rows are sampled in.
+    const now = known.name.includes("@") ? place(element) : known.name;
+    const sampled = namedRows.get(rowShape(now));
+    const rekeyed = rowsIn(known.name) !== rowsIn(now) && (sampled === undefined || sampled.has(rowsIn(now)) || sampled.size < ROW_SAMPLE);
     if (!rekeyed) {
       if (known.owner === undefined) return known.name;
       currentOwner = portalOwner(element);
@@ -126,6 +139,7 @@ function describe(element: Element): string {
   }
   named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
   holdersOf.set(name, new WeakRef(element));
+  nameInRow(name);
   return name;
 }
 
