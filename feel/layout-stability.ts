@@ -31,7 +31,7 @@ interface SettleOpen {
   openedAtMs: number;
 }
 
-/** Snapshot memberships of one element: a name alone is its own, a name with ^ is inherited from an ancestor. */
+/** Snapshot memberships of one element. The baseline lists its own only, since an ancestor chain is read from the live tree; the finding's also lists ones inherited from an ancestor now, marked with ^. */
 interface SettleMembership {
   opener: string[];
   member: string[];
@@ -2205,7 +2205,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       openedAtMs: Math.round(atMs),
     });
 
-    const membershipsOf = (element: Element, snapshot: Snapshot): string[] => {
+    const membershipsOf = (element: Element, snapshot: Snapshot, inherited: boolean): string[] => {
       const sets: [string, Set<Element>][] = [
         ["animated", snapshot.animated], ["finite", snapshot.finiteAnimated], ["transforming", snapshot.transforming],
         ["layout", snapshot.layoutFiniteAnimated], ["border", snapshot.borderAnimated], ["hidden", snapshot.hidden],
@@ -2213,15 +2213,15 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const names: string[] = [];
       for (const [name, set] of sets) {
         if (set.has(element)) names.push(name);
-        else if (hasAnimatedAncestor(element, set)) names.push(`${name}^`);
+        else if (inherited && hasAnimatedAncestor(element, set)) names.push(`${name}^`);
       }
       return names;
     };
 
     const traceOf = (open: SettleOpen, member: Element, route: SettleTrace["route"], baseline: Snapshot, baselineFrame: number, rebases: number): SettleTrace => {
       if (!elementIds.has(open.opener)) elementIds.set(open.opener, elementIds.size);
-      const dtMs = Math.round(atMs - previousAtMs);
-      const prevDtMs = Math.round(previousAtMs - prevPrevAtMs);
+      const dtMs = atMs - previousAtMs;
+      const prevDtMs = previousAtMs - prevPrevAtMs;
       return {
         route,
         opener: { id: elementIds.get(open.opener)!, tag: open.opener.tagName.toLowerCase() },
@@ -2233,11 +2233,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
         openedAtMs: open.openedAtMs,
         baselineFrame,
         rebases,
-        dtMs,
-        prevDtMs,
+        dtMs: Math.round(dtMs),
+        prevDtMs: Math.round(prevDtMs),
         stalled: dtMs > STALLED_SAMPLE_GAP_MS || prevDtMs > STALLED_SAMPLE_GAP_MS,
-        baseline: { opener: membershipsOf(open.opener, baseline), member: membershipsOf(member, baseline) },
-        found: { opener: membershipsOf(open.opener, after), member: membershipsOf(member, after) },
+        baseline: { opener: membershipsOf(open.opener, baseline, false), member: membershipsOf(member, baseline, false) },
+        found: { opener: membershipsOf(open.opener, after, true), member: membershipsOf(member, after, true) },
       };
     };
 
