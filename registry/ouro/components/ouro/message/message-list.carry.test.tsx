@@ -693,7 +693,7 @@ describe("MessageList carry and reach", () => {
     // Wheel DOWN at scrollTop 0 with negative carry does not pay inside passive onWheel (delta < 0 guard).
     await act(async () => root.render(<Chat items={items(200, 20)} windowing={false} springy={false} />));
     await settle(scroller);
-    await scrollTo(scroller, 150);
+    await scrollTo(scroller, 160);
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
     await act(async () => root.render(<Chat items={items(140, 20)} windowing={false} springy={false} />));
     await frame();
@@ -1039,5 +1039,202 @@ describe("MessageList carry and reach", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("MessageList paying into a stale scroll echo", () => {
+  // The list pays what it carried (a message above the reader grew by `words`), then WebKit's scroll thread delivers the scroll
+  // position from before the pay, before the wheel's own event: returns where the pay put the list, and where the list ends up.
+  async function echo(words: number, more: number, step = 0, mode = 0, late = 0, base = 0) {
+    const { scroller, root } = await render(<Chat items={conversation(500)} />);
+    await scrollTo(scroller, 3000);
+    const reading = firstVisible(scroller);
+    const above = Number(reading.message.id.slice(1)) - 1;
+    if (base > 0) {
+      await act(async () => root.render(<Chat items={conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(base) } : item))} />));
+      await settle(scroller);
+    }
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const grown = (count: number) => conversation(500).map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(count) } : item));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const from = scroller.scrollTop;
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+      root.render(<Chat items={grown(words)} />);
+    });
+    // Wait for the ResizeObserver carry while the wheel clock is still turning, before advancing `now`.
+    for (let step = 0; step < 10 && content.style.translate === ""; step++) await frame();
+    expect(content.style.translate).not.toBe("");
+    now += 10_000;
+    await frame();
+    // Wait for pay()'s own scroll event so Chromium cannot coalesce from -> to -> from into zero scroll events.
+    const paid = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+    await act(async () => root.render(<Chat items={grown(more)} />));
+    for (let step = 0; step < 10 && content.style.translate !== ""; step++) await frame();
+    expect(content.style.translate).toBe("");
+    await paid;
+    const to = scroller.scrollTop;
+    // No wheel event has reached the main thread: the scroll lands where the list was before the pay.
+    now += late;
+    const deltaY = mode === 1 ? step / 40 : mode === 2 ? step / scroller.clientHeight : step;
+    if (step !== 0) await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode: mode })));
+    const echoed = new Promise<number>((resolve) => scroller.addEventListener("scroll", () => resolve(scroller.scrollTop), { once: true }));
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, from + step);
+    const after = await echoed;
+    await frame();
+    expect(scroller.scrollTop).toBe(after);
+    return { from, to, after };
+  }
+
+  it("leaves a scroll that lands where the list was before a small pay, as it may be the wheel's step that came first", async () => {
+    const { from, to, after } = await echo(6, 12);
+    expect(to - from).toBeGreaterThan(4);
+    expect(to - from).toBeLessThan(240);
+    expect(after).toBe(from);
+  });
+
+  it("puts the list back where a large pay left it when the scroll thread delivers the position from before it", async () => {
+    const { from, to, after } = await echo(100, 200);
+    expect(to - from).toBeGreaterThanOrEqual(240);
+    expect(Math.abs(after - to)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it.each([
+    ["pixels", 0, -30],
+    ["lines", 1, -40],
+    ["pages", 2, -200],
+  ])("keeps a wheel step in %s that reached the main thread after the pay, as part of where the list goes back to", async (_, mode, step) => {
+    const { to, after } = await echo(100, 200, step, mode);
+    expect(Math.abs(after - (to + step))).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("puts the list back after a smaller pay in the way the wheel turns, which a wheel moving back toward where the list was is not mistaken for", async () => {
+    const { from, to, after } = await echo(195, 180, 0, 0, 0, 200);
+    expect(from - to).toBeGreaterThanOrEqual(80);
+    expect(from - to).toBeLessThan(240);
+    expect(Math.abs(after - to)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("leaves a scroll alone after a pay in the way the wheel turns once the wheel turns back, as the reader's own step", async () => {
+    const { from, after } = await echo(195, 180, 30, 0, 0, 200);
+    expect(after).toBe(from + 30);
+  });
+
+  it("leaves a scroll alone once the pay is long past", async () => {
+    const { from, after } = await echo(100, 200, -30, 0, 300);
+    expect(after).toBe(from - 30);
+  });
+
+  // Unlike wrapped text, a fixed change above the reader puts the write exactly on a boundary.
+  async function pay(by: number) {
+    const chat = (height: number) => <Chat items={conversation(40).map((item) => ({ ...item, tall: item.id ? 60 : height }))} windowing={false} springy={false} />;
+    const { scroller, root } = await render(chat(500));
+    const from = 1800;
+    await scrollTo(scroller, from);
+    const anchor = firstVisible(scroller);
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const wheel = (deltaY: number, deltaMode = 0) => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode }));
+    wheel(-20);
+    await act(async () => root.render(chat(500 + by)));
+    await frame();
+    expect(scroller.scrollTop).toBe(from);
+    const paid = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+    now += 1000;
+    vi.advanceTimersByTime(1000);
+    await paid;
+    expect(scroller.scrollTop).toBe(from + by);
+    expect(anchor.message.getBoundingClientRect().top).toBe(anchor.top);
+    // Deliver the compositor's position without invoking the app's setter. Observe the reader's
+    // message in that very scroll event, before another frame or a resize can repair a bad write.
+    const deliver = (step: number, age = 0) => {
+      now += age;
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, from + step);
+      scroller.dispatchEvent(new Event("scroll"));
+      return anchor.top - anchor.message.getBoundingClientRect().top;
+    };
+    return { scroller, from, wheel, deliver };
+  }
+
+  it.each([
+    [-79, 1, 80],
+    [-80, 0, 0],
+    [239, -1, -240],
+    [240, 0, 0],
+  ] as const)("judges a %i px payment by the movement that landed, before the first paint", async (by, step, expected) => {
+    const { deliver } = await pay(by);
+    expect(deliver(step)).toBe(expected);
+  });
+
+  it("corrects successive echoes from the latest wheel position without extending the original deadline", async () => {
+    const { deliver, wheel } = await pay(240);
+    wheel(-1, 1);
+    wheel(-20);
+    expect(deliver(-60, 249)).toBe(-60);
+    wheel(-0.5, 2);
+    expect(deliver(-260, 1)).toBe(-260);
+    expect(deliver(-260, 1)).toBe(-500);
+  });
+
+  it("keeps an early wheel turn in the same direction and stops correcting after a real step lands", async () => {
+    const { wheel, deliver } = await pay(-80);
+    wheel(-20);
+    expect(deliver(-20)).toBe(-20);
+    wheel(-20);
+    expect(deliver(-120)).toBe(-40);
+    expect(deliver(-40)).toBe(40);
+  });
+
+  it.each(["wheel", "pointerdown", "focusin", "write"])("honours a deliberate %s back to the pre-payment position", async (input) => {
+    const { scroller, wheel, from, deliver } = await pay(-80);
+    if (input === "wheel") wheel(20);
+    else if (input === "write") scroller.scrollTop = from;
+    else scroller.dispatchEvent(new Event(input));
+    expect(deliver(20)).toBe(100);
+  });
+});
+
+describe("MessageList paying at the top", () => {
+  const rows = (from: number, to: number, tall = 100) => Array.from({ length: to - from }, (_, at) => ({ id: from + at, text: "", tall }));
+
+  it("pays a carry of rows that came in above once the reader is within the margin of them, as it does at the bottom", async () => {
+    const chat = (first: number) => <Chat items={rows(10, 300).map((item) => (item.id === 10 ? { ...item, tall: first } : item))} windowing={false} springy={false} />;
+    const { scroller, rerender } = await render(chat(400));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const shrunk = 300;
+    await scrollTo(scroller, shrunk + scroller.clientHeight / 4 - 1);
+    const anchor = firstVisible(scroller);
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(100));
+    expect(content.style.translate).toBe("");
+    expect(scroller.scrollTop).toBe(99);
+    expect(anchor.message.getBoundingClientRect().top).toBe(anchor.top);
+  });
+
+  it("takes rows that came in above out of the space kept above the first message before it scrolls, so older pages do not pile it up", async () => {
+    const chat = (from: number, shrunk: boolean) => (
+      <Chat items={rows(from, 300).map((item) => (item.id === 100 ? { ...item, tall: shrunk ? 20 : 300 } : item))} windowing={false} springy={false} />
+    );
+    const { scroller, rerender } = await render(chat(100, false));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 100);
+    vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(100, true));
+    const kept = parseFloat(content.style.marginBlockStart);
+    expect(kept).toBe(180);
+    const anchor = firstVisible(scroller);
+    const originalHeight = content.offsetHeight;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(chat(94, true));
+    expect(content.style.marginBlockStart).toBe("0px");
+    expect(scroller.scrollTop).toBe(content.offsetHeight - originalHeight - kept);
+    expect(anchor.message.getBoundingClientRect().top).toBe(anchor.top);
   });
 });
