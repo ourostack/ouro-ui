@@ -139,7 +139,7 @@ describe("MessageList arrival", () => {
     await frames(4);
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
     // Scroll well above the bottom with focus outside the list.
     scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
@@ -167,10 +167,20 @@ describe("MessageList arrival", () => {
       // Focusing into the list flushes aria-setsize synchronously to 46 on every rendered article.
       articles()[0]!.focus();
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
-      // While focus stays inside the list, a new tail arrival updates aria-setsize immediately.
+      // While focus stays inside the list, a new tail arrival updates the focused message's aria-setsize at once and
+      // leaves the others, which each flush when focus reaches them.
+      const focused = articles()[0]!;
+      const others = new Set(articles().slice(1));
+      observer.takeRecords();
+      existingMutations = 0;
       items = [...items, { id: "arrived-focused", text: "Focused arrival" }];
       await act(async () => root.render(view(items)));
-      expect(articles().every((article) => article.getAttribute("aria-setsize") === "47")).toBe(true);
+      expect(focused.getAttribute("aria-setsize")).toBe("47");
+      expect([...others].every((article) => article.getAttribute("aria-setsize") === "46")).toBe(true);
+      await Promise.resolve();
+      expect(existingMutations).toBe(1);
+      articles()[1]!.focus();
+      expect(articles()[1]!.getAttribute("aria-setsize")).toBe("47");
       // Blurring out and receiving a tail arrival defers again; a keyboard event inside the scroller flushes synchronously.
       (document.activeElement as HTMLElement).blur();
       existingMutations = 0;
@@ -208,6 +218,57 @@ describe("MessageList arrival", () => {
       scroller.scrollTop = scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
       expect(articles().every((article) => article.getAttribute("aria-setsize") === "52")).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("holds aria-setsize on direct Message children during scrolled-up tail arrivals, and updates immediately on prepend or removal", async () => {
+    const view = (items: { id: string; text: string }[]) => (
+      <MessageList label="Direct channel" springy={false} style={{ height: 400, width: 360 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={item.id} role="assistant" name="Ouro" style={{ minHeight: 88 }}>
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items = Array.from({ length: 40 }, (_, index) => ({ id: `d-${index}`, text: `Direct ${index}` }));
+    await act(async () => root.render(view(items)));
+    await frames(4);
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const articles = () => [...content.querySelectorAll<HTMLElement>("article")];
+    scroller.scrollTop = Math.round(scroller.scrollHeight * 0.35);
+    scroller.dispatchEvent(new Event("scroll"));
+    await frames(4);
+    const existing = new Set<Element>(articles());
+    expect(existing.size).toBeGreaterThanOrEqual(5);
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if (record.attributeName === "aria-setsize" && existing.has(record.target as Element)) mutations++;
+    });
+    observer.observe(content, { subtree: true, attributes: true, attributeFilter: ["aria-setsize"] });
+    try {
+      // Tail arrival while scrolled up keeps each already-drawn direct Message's aria-setsize untouched.
+      items = [...items, { id: "d-tail", text: "Direct arrival" }];
+      await act(async () => root.render(view(items)));
+      await Promise.resolve();
+      expect(mutations).toBe(0);
+      expect([...existing].every((node) => node.getAttribute("aria-setsize") === "40")).toBe(true);
+      // Prepending an older message shifts pos and immediately updates aria-setsize.
+      items = [{ id: "d-older", text: "Direct older" }, ...items];
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "42")).toBe(true);
+      // Removing a tail message shrinks size (< prior.size) and immediately updates aria-setsize.
+      items = items.slice(0, -1);
+      await act(async () => root.render(view(items)));
+      expect(articles().every((article) => article.getAttribute("aria-setsize") === "41")).toBe(true);
     } finally {
       observer.disconnect();
     }
@@ -321,7 +382,7 @@ describe("MessageList arrival", () => {
     await act(async () => root.render(view(items)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const liveObserver = new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) spoken.push(node.textContent ?? "");
@@ -513,7 +574,7 @@ describe("MessageList arrival", () => {
       await act(async () => root3.render(makeRows(25)));
       const scroller3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
       await settle(scroller3);
-      const live3 = host3.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      const live3 = [...document.querySelectorAll<HTMLElement>("[data-ouro-message-list-live]")].at(-1)!;
       scroller3.scrollTop = 0;
       scroller3.dispatchEvent(new Event("scroll"));
       await settle(scroller3);
@@ -1190,7 +1251,7 @@ describe("MessageList arrival", () => {
     await settle(scroller);
 
     // Pure windowing redraw emits no announcements; a genuinely new message afterwards still announces.
-    const live = host.querySelector<HTMLElement>('[aria-live="polite"]')!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     const spoken: string[] = [];
     const obs = new MutationObserver((records) => {
       for (const r of records) for (const node of r.addedNodes) if (node.textContent) spoken.push(node.textContent);

@@ -851,6 +851,7 @@ export const Find: Story = {
   render: () => <FindChat />,
   play: async ({ canvasElement }) => {
     await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
     // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
     const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     let still = 0;
@@ -860,6 +861,9 @@ export const Find: Story = {
       last = scroller.scrollTop;
       return still >= 5;
     });
+    // The reveal can leave the list at its newest message, where no jump button shows. Rest above it, as the sweep needs the button.
+    if (!canvasElement.querySelector("[data-ouro-message-list-jump]")) scroller.scrollTop = 0;
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
   },
 };
 

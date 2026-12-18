@@ -114,6 +114,15 @@ test("the motion sweep presses a scroller in the gap around the control it holds
   }
 });
 
+test("the motion sweep visits a control only a key reveals, instead of leaving it for the last look", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyOpensViewer"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("KeyOpensViewer", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    assert.ok(Object.values(row.controls).some((counts) => counts.click >= 1 && counts.Tab >= 1), JSON.stringify(row.controls));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
