@@ -23,6 +23,7 @@ interface LayoutDetail {
 interface LayoutResult {
   measures: Record<string, number>;
   unmeasured?: Record<string, string>;
+  frameLog?: unknown[];
   details: LayoutDetail[];
 }
 
@@ -1665,6 +1666,40 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  const frameLog: unknown[] = [];
+  function logFrame(sample: Snapshot, atMs: number): void {
+    if (phase !== "panel-toggle" || frameLog.length > 400) return;
+    const round = (n: number) => Math.round(n * 100) / 100;
+    const rows: unknown[] = [];
+    const seenTargets = new Set<Element>();
+    for (const animation of document.getAnimations()) {
+      const target = (animation.effect as KeyframeEffect | null)?.target;
+      if (!target) continue;
+      const timing = animation.effect!.getComputedTiming();
+      const s = getComputedStyle(target);
+      const box = sample.boxes.get(target);
+      const parent = target.parentElement && sample.boxes.get(target.parentElement);
+      rows.push({
+        el: describe(target).slice(-70), name: (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty,
+        playState: animation.playState, pending: animation.pending, currentTime: animation.currentTime === null ? null : round(Number(animation.currentTime)),
+        progress: timing.progress == null ? null : round(timing.progress), direction: timing.direction, delay: timing.delay,
+        transform: s.transform, scale: s.scale, opacity: s.opacity,
+        box: box && { x: round(box.x), y: round(box.y), w: round(box.width), h: round(box.height) },
+        parent: parent && { x: round(parent.x), y: round(parent.y), w: round(parent.width), h: round(parent.height) },
+        layout: target instanceof HTMLElement ? { l: target.offsetLeft, t: target.offsetTop, w: target.offsetWidth, h: target.offsetHeight } : null,
+      });
+      seenTargets.add(target);
+    }
+    const changed: unknown[] = [];
+    if (previous) for (const [element, after] of sample.boxes) {
+      const before = previous.boxes.get(element);
+      if (!before || seenTargets.has(element)) continue;
+      const d = Math.max(Math.abs(after.x - before.x), Math.abs(after.y - before.y), Math.abs(after.width - before.width), Math.abs(after.height - before.height));
+      if (d > 0.5 && changed.length < 12) changed.push({ el: describe(element).slice(-70), d: round(d), before: { x: round(before.x), y: round(before.y), w: round(before.width), h: round(before.height) }, after: { x: round(after.x), y: round(after.y), w: round(after.width), h: round(after.height) } });
+    }
+    frameLog.push({ frame, atMs: Math.round(atMs), moving: sample.moving.size, animated: sample.animated.size, elements: sample.boxes.size, animations: rows.slice(0, 12), changed });
+  }
+
   function traceFor(element: Element, hidden?: [Set<Element>, Set<Element>]): unknown {
     const round = (n: number) => Math.round(n * 100) / 100;
     const boxOf = (box?: Box) => box && { x: round(box.x), y: round(box.y), w: round(box.width), h: round(box.height) };
@@ -2434,6 +2469,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
+    logFrame(sample, atMs);
     if ((phase === "panel-toggle" ? sample.moving : sample.animated).size > 0) suppressedFrames[phase] += 1;
     if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {
       for (const [element, after] of sample.boxes) {
@@ -2665,7 +2701,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       for (const measure of Object.keys(measures) as Finding["measure"][]) {
         measures[measure] = foundElements.get(measure)?.size ?? 0;
       }
-      const result: LayoutResult = { measures, details: [...findings.values()] };
+      const result: LayoutResult = { measures, details: [...findings.values()], frameLog };
       if (Object.keys(unmeasured).length > 0) {
         for (const measure of Object.keys(unmeasured)) delete result.measures[measure];
         result.unmeasured = unmeasured;
