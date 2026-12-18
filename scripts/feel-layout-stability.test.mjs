@@ -299,6 +299,43 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
   }
 });
 
+test("pending animations: a box that jumps on a frame whose animations are still pending at progress 0 is a finding, and a stationary pending animation, a pending one that starts part-way or a running one is not, in Chromium and WebKit", async () => {
+  const html = '<div id="anim" style="width:100px;height:20px"></div><div id="wrap"><div id="jumper" style="height:20px">Row</div><p style="margin:0">After</p></div>';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, state, jumps, expected] of [
+        ["pending at progress 0 while a box jumps", { pending: true, currentTime: 0 }, true, true],
+        ["pending at progress 0 and nothing moves", { pending: true, currentTime: 0 }, false, false],
+        ["pending but starting part-way (a reversal) while a box jumps", { pending: true, currentTime: 60 }, true, false],
+        ["running while a box jumps", { pending: false, currentTime: 60 }, true, false],
+      ]) {
+        const result = await watchScript(
+          tab,
+          html,
+          `watch.phase("panel-toggle");
+          const target = document.getElementById("anim");
+          const fake = new Animation(new KeyframeEffect(target, [{ width: "100px" }, { width: "120px" }], 100000), document.timeline);
+          const state = ${JSON.stringify(state)};
+          Object.defineProperties(fake, { pending: { get: () => state.pending }, playState: { get: () => "running" }, currentTime: { get: () => state.currentTime } });
+          document.getAnimations = () => [fake];
+          ${jumps ? 'document.getElementById("jumper").style.marginTop = "30px";' : ""}
+          await frames(3);`,
+        );
+        const name = `${engine.name()} ${label}`;
+        assert.equal(result.unmeasured?.panelToggleGeometryJumps, undefined, name);
+        const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+        assert.equal(found.length > 0, expected, `${name} ${JSON.stringify(found)}`);
+        if (expected) assert.ok(found.some((d) => d.element.includes("#jumper") && d.valuePx >= 29), name);
+      }
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("pinned control drift: a control in a fixed or sticky bar that moves sideways while the page scrolls is a finding, transitioned or not, and a bar that only changes color or a control that slides on purpose is not, in Chromium and WebKit", async () => {
   const page = (position) => `<style>body { margin:0; height:3000px } #bar { position:${position}; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box; transition:padding 150ms linear }
     #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;

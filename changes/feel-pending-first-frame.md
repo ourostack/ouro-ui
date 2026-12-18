@@ -1,0 +1,1 @@
+- Fixed: Ouro Feel's layout watch counts a box that jumps on a frame whose animations are still pending at progress 0, which WebKit paints for the first frame of a collapse.
