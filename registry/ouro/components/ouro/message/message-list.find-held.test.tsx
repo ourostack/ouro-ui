@@ -41,7 +41,7 @@ function mount(): { root: Root; host: HTMLElement } {
 // The opening scroll settles over animation frames, which a held clock does not stop, so the match is polled for.
 function matchInView(host: HTMLElement): boolean {
   const view = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!.getBoundingClientRect();
-  const row = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"));
+  const row = [...host.querySelectorAll("[data-ouro="message"]")].find((node) => node.textContent?.includes("Lunch at noon"));
   if (!row) return false;
   const match = row.getBoundingClientRect();
   return match.top >= view.top - 1 && match.bottom <= view.bottom + 1;
@@ -57,9 +57,9 @@ async function settledAtMatch(host: HTMLElement) {
 function where(host: HTMLElement): string {
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   const view = scroller.getBoundingClientRect();
-  const row = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"));
+  const row = [...host.querySelectorAll("[data-ouro="message"]")].find((node) => node.textContent?.includes("Lunch at noon"));
   const match = row?.getBoundingClientRect();
-  return `view ${Math.round(view.top)}-${Math.round(view.bottom)}, match ${match ? `${Math.round(match.top)}-${Math.round(match.bottom)}` : "not drawn"}, scrollTop ${Math.round(scroller.scrollTop)}, rows ${host.querySelectorAll("[data-ouro-message]").length}, innerHeight ${window.innerHeight}`;
+  return `view ${Math.round(view.top)}-${Math.round(view.bottom)}, match ${match ? `${Math.round(match.top)}-${Math.round(match.bottom)}` : "not drawn"}, scrollTop ${Math.round(scroller.scrollTop)}, rows ${host.querySelectorAll("[data-ouro="message"]").length}, innerHeight ${window.innerHeight}`;
 }
 
 // Samples every frame; a frame that shows the messages with the match out of view is the wrong row showing before the jump.
