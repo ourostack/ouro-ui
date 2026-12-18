@@ -985,7 +985,7 @@ const calls = {
     feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
     if (trace) await new Promise((r) => setTimeout(r, 2000));
-    return { playError: trace ? `TRACE ${log.join(" || ")}` : playError, drew };
+    return { playError: trace ? `TRACE ${[...log.map((l) => l.replace(/ at .*/, "")), ...(((window as any).__ml as string[]) ?? [])].join(" || ")}` : playError, drew };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {

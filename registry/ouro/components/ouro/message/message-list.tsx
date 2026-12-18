@@ -2955,6 +2955,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         owed = moved;
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
+          ((window as any).__ml ??= []).push(`${Math.round(performance.now())} HOLD moved=${moved.toFixed(2)} before=${before} sh=${scroller.scrollHeight} held=${held.map((h) => `${h.at.toFixed(0)}:${h.moved.toFixed(1)}`).join(",")}`);
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           if (placed !== null) placed = readTop(scroller);
@@ -3483,6 +3484,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             const estimate = estimated.current ? measured.estimate : averageOf(heights);
             // Kept for the next list handed the cache, which opens with it.
             cacheRef.current.set(CACHED_ESTIMATE, estimate);
+            ((window as any).__ml ??= []).push(`${Math.round(performance.now())} MEASURED n=${heights.size} est=${estimate} gap=${gap}`);
             setMeasured({ heights, gap, estimate, bucket });
             estimated.current = wide.current;
             return;
@@ -3727,7 +3729,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           setting.current = id;
           settingTransition.current = scrollTransition;
           // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
-          const applyBand = () => setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+          const applyBand = () => { ((window as any).__ml ??= []).push(`${Math.round(performance.now())} BAND ${keys[from]}-${keys[to]}`); setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) })); };
           if (scrollTransition) startTransition(applyBand);
           else applyBand();
         }
