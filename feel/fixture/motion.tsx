@@ -249,18 +249,23 @@ const storyPopups = new Set<Element>();
 let storyWatch: MutationObserver | undefined;
 const forgetChanged = (records: MutationRecord[]) => {
   for (const record of records) {
-    if (record.type === "attributes") storyPopups.delete(record.target as Element);
+    // An added `data-open` (it was absent: the popup closed and opened again) or a removed one ends the story's opening;
+    // the same value set again does not.
+    if (record.type === "attributes" && (record.oldValue === null || !(record.target as Element).hasAttribute("data-open"))) storyPopups.delete(record.target as Element);
     for (const node of record.removedNodes) {
       for (const popup of [...storyPopups]) if (node === popup || node.contains(popup)) storyPopups.delete(popup);
     }
   }
 };
-function markStoryPopups(): void {
+async function markStoryPopups(): Promise<void> {
   storyWatch?.disconnect();
   storyPopups.clear();
+  // A popup the story opens is marked once its opening has ended, not while it is still arriving: up to a second.
+  const by = performance.now() + 1000;
+  while (document.querySelector("[data-starting-style]") && performance.now() < by) await frame();
   for (const popup of document.querySelectorAll(openPopup)) if (popup.getClientRects().length > 0) storyPopups.add(popup);
   storyWatch = new MutationObserver(forgetChanged);
-  storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-open"] });
+  storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-open"] });
 }
 
 /** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
@@ -1038,7 +1043,7 @@ const calls = {
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Marks the popups open now, right after a fresh render, as the story's own. */
-  markStoryPopups: () => { markStoryPopups(); },
+  markStoryPopups: () => markStoryPopups(),
   /**
    * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
    * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it

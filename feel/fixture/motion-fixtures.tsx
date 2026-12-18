@@ -196,8 +196,8 @@ function ReopenedPopup() {
   };
   return (
     <div style={{ display: "flex", gap: 8 }}>
-      <button type="button" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
-      <button type="button">Beside</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="toggle" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
       {wrong ? <button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button> : null}
       <div role="dialog" aria-label="Layer" data-open={open ? "" : undefined} style={{ position: "fixed", inset: 0, display: open ? "block" : "none" }} />
     </div>

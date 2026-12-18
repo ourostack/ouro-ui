@@ -165,8 +165,10 @@ test("the motion sweep presses no Escape on a story's popup its own press closed
   // The story's own popup, as a fresh render draws it, still gives way to Escape so Beside is reached.
   for (const motion of ["normal", "reduced"]) {
     const exercise = attempts.find((a) => a.interaction === "exercise" && a.motion === motion);
-    assert.ok(exercise.actions.Escape >= 1, JSON.stringify(exercise.actions));
+    assert.ok(exercise.actions.Escape >= 1, JSON.stringify(exercise));
     assert.ok(!exercise.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    const beside = Object.entries(exercise.controls).filter(([name]) => /\[fixture:beside\]/.test(name));
+    assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(exercise));
   }
 });
 
