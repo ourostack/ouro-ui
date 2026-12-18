@@ -1424,6 +1424,8 @@ describe("Composer expanded", () => {
     expect(send.getBoundingClientRect().top).toBeGreaterThanOrEqual(textarea.getBoundingClientRect().bottom);
     await rerender(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
     await userEvent.click(expandButton()!);
+    // The collapse moves the buttons up beside the text in step with its edge, so they are there once it ends.
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
     expect(send.getBoundingClientRect().top).toBeLessThan(textarea.getBoundingClientRect().bottom);
   });
 
@@ -2384,8 +2386,7 @@ describe("Composer expanded motion", () => {
       try {
         await act(async () => expandButton()!.click());
         expect(parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")), direction).toBeCloseTo(gap, 0);
-        const moved = [...frame.children, root.querySelector("[data-ouro-composer-actions]")!];
-        const drawn = () => [frame.getAttribute("style") ?? "", ...moved.map((element) => getComputedStyle(element).translate)].join(" ");
+        const drawn = () => [frame.getAttribute("style") ?? "", ...[...frame.querySelectorAll("*")].map((element) => getComputedStyle(element).translate)].join(" ");
         expect(drawn()).not.toMatch(/NaN|Infinity/);
         expect(tops(content(root)).every(Number.isFinite)).toBe(true);
         // With a gap to move through, the text and the send button start where they were.
