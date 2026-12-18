@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
@@ -1125,21 +1126,11 @@ describe("ModelPicker dev messages", () => {
   });
 
   it("applies font-metric centering padding to the search input", async () => {
-    const prev = document.body.style.fontFamily;
-    document.body.style.fontFamily = '"OuroModelPickerCenterTest"';
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    try {
-      await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
-      await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
-      await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
-      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
-      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
-    } finally {
-      document.body.style.fontFamily = prev;
-    }
+    mockInputMetrics();
+    await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
+    await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
+    await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });
