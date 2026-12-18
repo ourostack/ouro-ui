@@ -612,6 +612,20 @@ describe("Command search focus", () => {
     await act(async () => input().element().focus());
     expect(line()).toBe(getComputedStyle(ring).borderTopColor);
   });
+
+  it("tints the magnifier and the caret the primary colour while the search input has keyboard focus", async () => {
+    const element = await openPalette();
+    const primary = document.createElement("i");
+    primary.className = "text-primary";
+    document.body.append(primary);
+    mounted.push(primary);
+    const icon = () => getComputedStyle(element.querySelector("[data-ouro-command-search] > svg")!).color;
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(icon()).toBe(getComputedStyle(primary).color);
+    expect(getComputedStyle(input().element()).caretColor).toBe(getComputedStyle(primary).color);
+    (input().element() as HTMLElement).blur();
+    await expect.poll(icon).not.toBe(getComputedStyle(primary).color);
+  });
 });
 
 describe("Command typing layout reads", () => {
@@ -2652,5 +2666,22 @@ describe("Command kept mounted and closed (#4696)", () => {
     flushSync(() => root.render(<Command title="Command palette" items={entries()} open={false} onOpenChange={() => {}} keepMounted />));
     flushSync(() => root.render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} keepMounted />));
     expect(palette()).not.toBeNull();
+  });
+
+  it("applies font-metric centering padding to the command search input", async () => {
+    const prev = document.body.style.fontFamily;
+    document.body.style.fontFamily = '"OuroCommandCenterTest"';
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    try {
+      await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
+      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
+    } finally {
+      document.body.style.fontFamily = prev;
+    }
   });
 });

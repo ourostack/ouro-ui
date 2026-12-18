@@ -178,6 +178,56 @@ function TypedElsewhere() {
   );
 }
 
+/**
+ * Ouro's tooltip content wrapper beside two controls that also sit at `tabindex="-1"`: the wrapper, which Base UI makes
+ * focusable only to manage focus and which has no semantics of its own, is pointed at and pressed but takes no keys; the
+ * same markup given a role of its own, or marked as an Ouro control without a role, and a plain button role, are real
+ * controls and take every key.
+ */
+function TooltipContentKeys() {
+  const [said, setSaid] = useState("");
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ padding: 8, border: "1px solid var(--border)" }}>Like (1)</div>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="roled"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("roled"); }} onClick={() => setSaid("roled")} style={{ padding: 8 }}>Pin</div>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("marked"); }} onClick={() => setSaid("marked")} style={{ padding: 8 }}>Star</div>
+      <div tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="plain"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("plain"); }} onClick={() => setSaid("plain")} style={{ padding: 8 }}>Mark</div>
+      <span>{said}</span>
+    </div>
+  );
+}
+
+let focusMisses = 0;
+/**
+ * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
+ * missed once, which must not stop the sweep pressing the keys after it. A press's own focus comes between its pointerdown
+ * and pointerup, so no timing decides which focus is the press's, however slow the runner.
+ */
+function FocusMissOnce() {
+  const pressing = useRef(false);
+  return (
+    <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
+      onPointerDown={() => { pressing.current = true; }}
+      // A press leaves it unfocused (Chromium focuses a pressed button, WebKit does not), so the first key's focus is a
+      // focus of its own in both engines, the one it refuses.
+      onPointerUp={(event) => {
+        pressing.current = false;
+        event.currentTarget.blur();
+      }}
+      onPointerCancel={() => { pressing.current = false; }}
+      onFocus={(event) => {
+        if (pressing.current || focusMisses >= 2) return;
+        focusMisses++;
+        event.currentTarget.blur();
+      }}>
+      Miss once
+    </button>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2101,6 +2151,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

@@ -1123,4 +1123,23 @@ describe("ModelPicker dev messages", () => {
     await render(<ModelPicker label="Model" models={models} className="bg-red-500" />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; ModelPicker sets its own look from the theme'));
   });
+
+  it("applies font-metric centering padding to the search input", async () => {
+    const prev = document.body.style.fontFamily;
+    document.body.style.fontFamily = '"OuroModelPickerCenterTest"';
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    try {
+      await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
+      await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
+      await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
+      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
+    } finally {
+      document.body.style.fontFamily = prev;
+    }
+  });
 });
