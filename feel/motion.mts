@@ -601,6 +601,7 @@ for (const engine of engines) {
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
               const trigger = restedOn.get(target);
+              if (target.includes("⇢")) (attempt.skipped ??= []).push(`DEBUG ways rested=${trigger?.slice(-60) ?? "-"} shownBy=${hoverShownBy.get(target)?.slice(-60) ?? "-"} notAgain=${hoverNotShownAgain.has(target)} ancestors=[${ancestors.map((step) => `${step.target.slice(-50)}${hoverShownBy.has(step.target) ? "(h)" : ""}${restedOn.has(step.target) ? "(r)" : ""}`).join(" | ")}] el=${await call<string>(service, "debugWhat", target)} for ${target.slice(-60)}`);
               if (trigger !== undefined && trigger !== target) {
                 const at = ancestors.findLastIndex((step) => step.target === trigger);
                 const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);

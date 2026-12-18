@@ -1103,6 +1103,11 @@ const calls = {
    * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
    * layer is no popup's, whatever else is open.
    */
+  debugWhat: (target: string): string => {
+    const element = find(target) ?? holdersOf.get(target)?.deref();
+    if (!element) return "none";
+    return element.outerHTML.slice(0, 220).replace(/\s+/g, " ") + ` connected=${element.isConnected}`;
+  },
   coveredByPopup: (target: string): string | null => {
     const element = find(target) ?? holdersOf.get(target)?.deref();
     const layer = element?.isConnected ? storyPopupOver(element) : null;
