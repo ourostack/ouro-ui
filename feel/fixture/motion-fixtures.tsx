@@ -181,7 +181,8 @@ function TypedElsewhere() {
 /**
  * Ouro's tooltip content wrapper beside two controls that also sit at `tabindex="-1"`: the wrapper, which Base UI makes
  * focusable only to manage focus and which has no semantics of its own, is pointed at and pressed but takes no keys; the
- * same wrapper given a role of its own, and a plain button role, are real controls and take every key.
+ * same markup given a role of its own, or marked as an Ouro control without a role, and a plain button role, are real
+ * controls and take every key.
  */
 function TooltipContentKeys() {
   const [said, setSaid] = useState("");
@@ -190,6 +191,8 @@ function TooltipContentKeys() {
       <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ padding: 8, border: "1px solid var(--border)" }}>Like (1)</div>
       <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="roled"
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("roled"); }} onClick={() => setSaid("roled")} style={{ padding: 8 }}>Pin</div>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("marked"); }} onClick={() => setSaid("marked")} style={{ padding: 8 }}>Star</div>
       <div tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="plain"
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("plain"); }} onClick={() => setSaid("plain")} style={{ padding: 8 }}>Mark</div>
       <span>{said}</span>
