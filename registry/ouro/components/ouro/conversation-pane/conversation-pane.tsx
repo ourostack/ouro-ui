@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { MessageList, type MessageListProps } from "@/registry/ouro/components/ouro/message/message-list";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
@@ -115,7 +115,8 @@ export function ConversationPane({
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  useEffect(() => {
+  // Measure before the first paint, so an open pin never grows the header a frame later.
+  useLayoutEffect(() => {
     const body = detail.current;
     if (!body) return;
     const measure = () => {
@@ -128,6 +129,7 @@ export function ConversationPane({
     };
     const resize = new ResizeObserver(measure);
     const changes = new MutationObserver(measure);
+    measure();
     const frame = requestAnimationFrame(() => {
       measure();
       resize.observe(root.current!);

@@ -96,6 +96,15 @@ describe("ConversationPane", () => {
     expect(getComputedStyle(pinToggle(host)).outlineOffset).toBe("-2px");
   });
 
+  it("opens a pin that fits in the first commit, before any frame", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted.push({ host, root });
+    await act(async () => root.render(<Chat />));
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("bounds the header and compacts a pin on resize and content growth", async () => {
     const { host, rerender } = await render(<Chat />);
     expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
