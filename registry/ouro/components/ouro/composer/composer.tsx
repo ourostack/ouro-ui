@@ -1973,7 +1973,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       // above) runs after that render already set leaving for the move that replaces it, true for a
       // collapse, so the toolbar stays while it closes, and a move cut short by the box unmounting
       // has nothing left to draw. flushSync from inside React's own lifecycle is the call React warns against.
-      if (!duringEffect) flushSync(() => setLeaving(false));
+      // Only a collapse has a toolbar leaving: an expand's end that set it anyway would queue an update React can apply
+      // after the render of a collapse the app starts at once, which takes that collapse's toolbar away on its first frame.
+      if (!duringEffect && !expanded) flushSync(() => setLeaving(false));
       frame.removeAttribute("data-ouro-moving");
       ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
