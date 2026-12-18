@@ -167,11 +167,13 @@ test("the motion sweep looks for a row again after scrolling it into view, so a 
   const { run, attempt } = await sweep(["RecycledRows"]);
   for (const motion of ["normal", "reduced"]) {
     const page = attempt("RecycledRows", "exercise", motion);
-    // Scrolling row b into view to show its bar again recycles its node as row c: the sweep finds no row b and hovers
-    // nothing, so it never hovers row c, which would have put Wrong on the page, and says what it missed.
+    // Scrolling row b into view to show its bar again recycles its node as row c once the list redraws: the sweep looks for
+    // row b again, finds none and hovers nothing, so it never moves onto row c, which would have put Wrong on the page.
     const named = [...Object.keys(page.controls), ...page.incomplete, ...(page.skipped ?? [])];
     assert.deepEqual(named.filter((entry) => entry.includes("[fixture:wrong]") || entry.includes("@c>")), [], run.output);
-    assert.ok(page.incomplete.some((entry) => /@b>.*\[fixture:act\]/.test(entry)), JSON.stringify(page.incomplete));
+    // A fresh render brings row b back, where its own hover shows its Act again for every key.
+    const [act] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:act]")).map(([, counts]) => counts);
+    assert.ok(act?.Tab >= 1 && act?.Enter >= 1 && act?.Space >= 1, JSON.stringify(page.controls));
   }
 });
 
