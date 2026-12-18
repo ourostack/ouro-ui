@@ -60,39 +60,36 @@ const settle = async (scroller: HTMLElement) => {
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>("[data-ouro-message-content]")!;
 
 describe("MessageList arrival", () => {
-  it("draws an arriving message at once while the reader types, with or without reduced motion", async () => {
-    for (const reduced of [false, true]) {
-      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-      const ids = [`u1-${reduced}`, `a1-${reduced}`];
-      const render = await start(ids);
-      const composer = document.createElement("textarea");
-      document.body.append(composer);
-      hosts.push(composer);
-      composer.focus();
-      await userEvent.type(composer, "draft");
-      const arrived = `a2-${reduced}`;
-      const arrivals: string[] = [];
-      const onAnimationStart = (event: Event) => {
-        const name = (event as AnimationEvent).animationName;
-        if (name.startsWith("ouro-message-")) arrivals.push(name);
-      };
-      document.addEventListener("animationstart", onAnimationStart, true);
-      try {
-        await render([...ids, arrived]);
-        const article = document.getElementById(arrived)!;
-        await frames(2);
-        expect(document.activeElement).toBe(composer);
-        expect(composer.value).toBe("draft");
-        expect(bubble(arrived).textContent).toBe(`Message ${arrived}`);
-        expect(article.hasAttribute("data-starting-style")).toBe(false);
-        expect(article.getAnimations({ subtree: true })).toEqual([]);
-        expect(arrivals).toEqual([]);
-        await userEvent.type(composer, " more");
-        expect(composer.value).toBe("draft more");
-        expect(article.getAnimations({ subtree: true })).toEqual([]);
-      } finally {
-        document.removeEventListener("animationstart", onAnimationStart, true);
-      }
+  it.each(["no-preference", "reduce"] as const)("draws an arriving message at once while the reader types, motion %s", async (reducedMotion) => {
+    await commands.emulateMedia({ reducedMotion });
+    const ids = ["u1", "a1"];
+    const render = await start(ids);
+    const composer = document.createElement("textarea");
+    document.body.append(composer);
+    hosts.push(composer);
+    composer.focus();
+    await userEvent.keyboard("draft");
+    const arrivals: string[] = [];
+    const onAnimationStart = (event: Event) => {
+      const name = (event as AnimationEvent).animationName;
+      if (name.startsWith("ouro-message-")) arrivals.push(name);
+    };
+    document.addEventListener("animationstart", onAnimationStart, true);
+    try {
+      await render([...ids, "a2"]);
+      const article = document.getElementById("a2")!;
+      await frames(2);
+      expect(document.activeElement).toBe(composer);
+      expect(composer.value).toBe("draft");
+      expect(bubble("a2").textContent).toBe("Message a2");
+      expect(article.hasAttribute("data-starting-style")).toBe(false);
+      expect(article.getAnimations({ subtree: true })).toEqual([]);
+      expect(arrivals).toEqual([]);
+      await userEvent.keyboard(" more");
+      expect(composer.value).toBe("draft more");
+      expect(article.getAnimations({ subtree: true })).toEqual([]);
+    } finally {
+      document.removeEventListener("animationstart", onAnimationStart, true);
     }
   });
 
@@ -1786,6 +1783,14 @@ describe("MessageList arrival", () => {
       expect(selectors.filter((sel) => sel.includes("data-ouro-message-list-slot"))).toHaveLength(0);
       expect(selectors.filter((sel) => sel.includes("focus-guard"))).toHaveLength(0);
       expect(selectors.length).toBeLessThanOrEqual(2);
+
+      // Formatting the new bubble before the deferred sync is not another arrival.
+      qsaSpy.mockClear();
+      const emphasis = document.createElement("strong");
+      emphasis.textContent = " edited";
+      bubble("fp-60").append(emphasis);
+      await Promise.resolve();
+      expect(qsaSpy).not.toHaveBeenCalledWith(expect.stringContaining("data-ouro-message-list-item"));
       qsaSpy.mockRestore();
 
       // Flush Frame 2, then verify an assistant message still announces normally after the user fast path updated lastKeys/lastHeard.
