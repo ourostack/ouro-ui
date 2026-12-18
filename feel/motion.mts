@@ -489,6 +489,7 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[] }[] = [];
+          const wayFailedFor = new Set<string>();
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -583,7 +584,10 @@ for (const engine of engines) {
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
-              if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
+              if (reached(found) || found?.concealed || (focus && found?.reachable)) {
+                if (wayFailedFor.has(target)) (attempt.skipped ??= []).push(`DEBUG after-fail IN PLACE ${target.slice(-50)} focus=${focus} focusedNow=${!!found?.focused}`);
+                return found;
+              }
               // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
               // modal as a person would, with Escape, and reach the control again before its next key.
               if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
@@ -656,7 +660,10 @@ for (const engine of engines) {
                   await paint(page);
                   await drawnOut();
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
-                  if (reached(found)) return found;
+                  if (reached(found)) {
+                    if (wayFailedFor.has(target)) (attempt.skipped ??= []).push(`DEBUG after-fail VIA PRESS IN PLACE ${target.slice(-50)} pressed=${ancestor.target.slice(-40)}`);
+                    return found;
+                  }
                 }
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
@@ -948,6 +955,7 @@ for (const engine of engines) {
                 found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
                 const lastStep = ancestors.at(-1);
                 const near = (await look()).map((item) => item.target).filter((name) => lastStep && name.startsWith(lastStep.target)).map((name) => name.slice(-45));
+                if (found?.absent) wayFailedFor.add(target); else if (wayFailedFor.has(target)) (attempt.skipped ??= []).push(`DEBUG after-fail VIA WAY ${target.slice(-50)}`);
                 (attempt.skipped ??= []).push(`DEBUG way ${found?.absent ? "FAILED" : "ok"} ${target.slice(-50)} last=${lastStep ? JSON.stringify({ ...lastStep, target: lastStep.target.slice(-40) }) : "-"} expanded=${lastStep ? await call<string | null>(service, "expanded", lastStep.target) : "-"} shut=${shut ?? "-"} under=${JSON.stringify(near.slice(0, 6))}`);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
