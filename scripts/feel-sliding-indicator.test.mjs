@@ -354,6 +354,27 @@ for (const scale of SCALES) {
     test(`a script-driven slide that moves into place only after the limit reads unsettled at ${scale}x`, lateSettle("bad-script-settles-after-limit", 0, 1400));
     test(`a stalled thread whose slide moves into place only after the limit reads unsettled at ${scale}x`, lateSettle("bad-stall-then-settles", 900, 400));
 
+    test(`a box short of its target at the cutoff stays unsettled when it then moves a little closer at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-short-then-nudged",
+        scale,
+        tabsShell({
+          transitionCss: "transition: none;",
+          onClickJs: `
+            requestAnimationFrame(() => {
+              const end = performance.now() + 900;
+              while (performance.now() < end);
+              ind.style.transform = "translateX(" + (tab.offsetLeft - 2.2) + "px)";
+              ind.style.width = tab.offsetWidth + "px";
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                ind.style.transform = "translateX(" + (tab.offsetLeft - 1.9) + "px)";
+              }));
+            });`,
+        }),
+      );
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    });
+
     test(`a slide still running at the limit reads unsettled, though it would end on target just after at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
         "bad-ends-after-limit",

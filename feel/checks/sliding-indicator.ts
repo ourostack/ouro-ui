@@ -621,6 +621,7 @@ export async function probeSlidingIndicatorOnPage(
                 Math.abs(box.height - prevBoxBeforeStep.height),
               );
               if (moved > 0.25) {
+                frameSample.running = true;
                 finish();
                 return;
               }
