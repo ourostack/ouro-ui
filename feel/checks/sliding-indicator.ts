@@ -19,6 +19,8 @@ export interface IndicatorFrameSample {
   opacity: number;
   /** Whether the indicator is connected and visibly rendered (`display !== "none"`, `visibility !== "hidden"`). */
   visible: boolean;
+  /** Whether the indicator still had a running animation when this frame was taken; set once the input has landed. */
+  running?: boolean | undefined;
 }
 
 /** Complete transition observation of a sliding indicator moving from `fromItemBox` to `toItemBox`. */
@@ -359,7 +361,9 @@ export function judgeSlidingIndicator(
     const settleErrH = Math.abs(last.box.height - expectedEnd.height);
     const maxSettleErr = Math.max(settleErrX, settleErrY, settleErrW, settleErrH);
 
-    if (tailMove > 0.5) {
+    // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
+    const stillRunning = last.running === true;
+    if (tailMove > 0.5 || stillRunning) {
       findings.push({
         measure: "slidingIndicatorJumps",
         target: obs.id,
@@ -367,6 +371,7 @@ export function judgeSlidingIndicator(
         kind: "unsettled",
         measurements: {
           tailMovePx: round2(tailMove),
+          animationRunningAtEnd: stillRunning ? 1 : 0,
           maxSettleErrorPx: round2(maxSettleErr),
           lastFrame: last.frame,
           lastAtMs: round2(last.atMs),
@@ -552,7 +557,7 @@ export async function probeSlidingIndicatorOnPage(
             visible = !hidden && opacity > 0;
             box = { x: r.x, y: r.y, width: r.width, height: r.height };
           }
-          const frameSample = { frame: frame++, atMs: now, box, opacity, visible };
+          const frameSample: IndicatorFrameSample = { frame: frame++, atMs: now, box, opacity, visible };
           if (inputAt === null && frames.length > 1) frames.pop();
           frames.push(frameSample);
           if (inputAt === null) {
@@ -579,6 +584,23 @@ export async function probeSlidingIndicatorOnPage(
             el && typeof el.getAnimations === "function"
               ? el.getAnimations().some((anim) => anim.playState === "running")
               : false;
+          // Only motion that can move or resize the box counts as the slide still running; a colour or opacity animation may outlast it.
+          const boxMotionRunning =
+            el && typeof el.getAnimations === "function"
+              ? el.getAnimations().some((anim) => {
+                  if (anim.playState !== "running") return false;
+                  const names: string[] = [];
+                  const transitionProperty = (anim as { transitionProperty?: unknown }).transitionProperty;
+                  if (typeof transitionProperty === "string") names.push(transitionProperty);
+                  const effect = anim.effect as { getKeyframes?: () => object[] } | null;
+                  const keyframes = effect && typeof effect.getKeyframes === "function" ? effect.getKeyframes() : [];
+                  for (const keyframe of keyframes) for (const key of Object.keys(keyframe)) names.push(key);
+                  return names.some((name) =>
+                    /^(transform|translate|scale|rotate|offset[-A-Z].*|inset.*|left|right|top|bottom|width|height|min-?width|max-?width|margin.*|padding.*|border.*width|borderWidth.*)$/i.test(name),
+                  );
+                })
+              : false;
+          frameSample.running = boxMotionRunning;
           if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || now - inputAt >= maxMs) {
             finish();
             return;
