@@ -101,8 +101,13 @@ describe("ConversationPane", () => {
     document.body.append(host);
     const root = createRoot(host);
     mounted.push({ host, root });
-    await act(async () => root.render(<Chat />));
-    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+    const held = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      await act(async () => root.render(<Chat />));
+      expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      held.mockRestore();
+    }
   });
 
   it("bounds the header and compacts a pin on resize and content growth", async () => {

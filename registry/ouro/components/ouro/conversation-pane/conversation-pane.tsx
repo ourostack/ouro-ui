@@ -131,7 +131,6 @@ export function ConversationPane({
     const changes = new MutationObserver(measure);
     measure();
     const frame = requestAnimationFrame(() => {
-      measure();
       resize.observe(root.current!);
       resize.observe(headerContent.current!);
       resize.observe(body);
