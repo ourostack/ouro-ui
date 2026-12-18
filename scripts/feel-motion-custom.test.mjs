@@ -6,13 +6,16 @@ import { feelProbeScript } from "./registry.mts";
 import { launchBrowser } from "./chromium-launch.mjs";
 
 // Custom properties that feed what an element draws, each started by a CSS transition: one drives a width, an inherited one a
-// child's padding, one only a colour (and, beside it, a class widens that element), one nothing at all; and two whose effect
-// the probe cannot follow to its end.
+// child's padding, one only a colour (and, beside it, a class widens that element), one a colour and then, once a class
+// goes, nothing, one nothing at all; one beside another on the same element that drives nothing; two that drive the same
+// colour together; and three whose effect the probe cannot follow to its end.
 const fixture = `<style>
 :root { --ouro-duration-fast: 150ms; --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1) }
 @property --t-x { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --t-y { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --t-c { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --t-d { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --t-z { syntax: "<number>"; inherits: false; initial-value: 0; }
 .t { display: inline-block; vertical-align: top; height: 40px; transition: --t-x 150ms var(--ouro-ease-out), --t-y 150ms var(--ouro-ease-out), --t-c 150ms var(--ouro-ease-out); }
 #width { width: calc(40px + var(--t-x) * 1px); }
 #width.on { --t-x: 60; }
@@ -21,11 +24,18 @@ const fixture = `<style>
 #colour, #beside, #gone, #crowd { width: 40px; border: 1px solid color-mix(in srgb, currentColor var(--t-c), transparent); background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
 #colour.on, #beside.on, #gone.on, #crowd.on, #idle.on { --t-c: 14%; }
 #beside.wide { width: 80px; outline: 2px solid; }
+#fade, #pair, #overlap, #gap { display: inline-block; width: 40px; height: 40px; transition: --t-c 300ms linear, --t-d 300ms linear, --t-z 300ms linear; }
+#fade.lit, #pair, #gap { background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
+#fade.on, #pair.on, #gap.on { --t-c: 14%; }
+#pair.on { --t-z: 5; }
+#gap { transition: --t-c 500ms linear; }
+#overlap { background-image: linear-gradient(color-mix(in srgb, currentColor calc(var(--t-c) + var(--t-d)), transparent) 0 0); }
+#overlap.on { --t-c: 14%; --t-d: 10%; }
 #steady { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
 #steady.on { --t-c: 14%; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -38,11 +48,18 @@ async function attempts(page, ids, { move = false } = {}) {
       el.classList.add("on");
       // A translate that runs beside it: the transform and reduced-motion rules judge it on their own.
       const mover = move ? document.getElementById("mover").animate([{ translate: "0px" }, { translate: "10px" }], { duration: 150 }) : undefined;
-      if (id === "gone" || id === "beside") {
+      if (["gone", "beside", "fade", "gap"].includes(id)) {
+        await frame();
         await frame();
         await frame();
         if (id === "gone") el.remove();
-        else el.classList.add("wide");
+        else if (id === "beside") el.classList.add("wide");
+        else if (id === "fade") el.classList.remove("lit");
+        else {
+          // A long task: the next frame comes over 100 ms later.
+          const until = performance.now() + 200;
+          while (performance.now() < until) { /* busy */ }
+        }
       }
       const end = performance.now() + 400;
       while (performance.now() < end) await frame();
@@ -76,9 +93,9 @@ const detail = (result, measure, element) => result.motionDetails.find((d) => d.
 describe("Feel motion's custom-property attribution", () => {
   test("judges what a custom property drives by the probe's property rules, naming the property and the element, in Chromium and WebKit", async (t) => {
     await inEngines(t, async (page, log, engine) => {
-      const results = await attempts(page, ["width", "padding", "colour", "beside"]);
+      const results = await attempts(page, ["width", "padding", "colour", "beside", "fade"]);
       for (const [id, result] of Object.entries(results)) log(id, result);
-      const { width, padding, colour, beside } = results;
+      const { width, padding, colour, beside, fade } = results;
       assert.equal(width.unmeasured.motionProperties, undefined, engine);
       assert.equal(width.measures.motionProperties, 1, engine);
       assert.match(detail(width, "motionProperties", "div#width"), /animated properties: .*\bwidth\b.*--t-x on div#width/, engine);
@@ -94,16 +111,29 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(beside.unmeasured.motionProperties, undefined, engine);
       assert.equal(beside.measures.motionProperties, 0, engine);
       assert.deepEqual(beside.customProperties.map(({ verdict, changed }) => ({ verdict, width: changed.includes("width"), outline: changed.some((property) => property.startsWith("outline")) })), [{ verdict: "allowed", width: false, outline: false }], engine);
+      // The colour it faded first stands when, once a class goes, the rest of the same animation drives nothing.
+      assert.equal(fade.unmeasured.motionProperties, undefined, engine);
+      assert.equal(fade.measures.motionProperties, 0, engine);
+      assert.deepEqual(fade.customProperties.map(({ properties, verdict }) => ({ properties, verdict })), [{ properties: ["--t-c"], verdict: "allowed" }], engine);
     });
   });
 
   test("leaves a custom property unmeasured, with why, when its effect cannot be followed, in Chromium and WebKit", async (t) => {
     await inEngines(t, async (page, log, engine) => {
-      const results = await attempts(page, ["idle", "gone", "crowd"]);
+      const results = await attempts(page, ["idle", "gone", "crowd", "pair", "overlap", "gap"]);
       for (const [id, result] of Object.entries(results)) log(id, result);
-      const { idle, gone, crowd } = results;
+      const { idle, gone, crowd, pair, overlap, gap } = results;
       assert.equal(idle.measures.motionProperties, undefined, engine);
-      assert.match(idle.unmeasured.motionProperties, /--t-c.*div#idle.*no property in it changed/, engine);
+      assert.match(idle.unmeasured.motionProperties, /--t-c.*div#idle.*no observed style change/, engine);
+      // The colour one custom property drives does not vouch for another beside it that drives nothing the probe can see.
+      assert.equal(pair.measures.motionProperties, undefined, engine);
+      assert.match(pair.unmeasured.motionProperties, /\(--t-z\) on div#pair: no observed style change/, engine);
+      assert.deepEqual(pair.customProperties.map(({ properties, verdict }) => ({ properties, verdict })), [{ properties: ["--t-c"], verdict: "allowed" }, { properties: ["--t-z"], verdict: "unmeasured" }], engine);
+      assert.equal(overlap.measures.motionProperties, undefined, engine);
+      assert.match(overlap.unmeasured.motionProperties, /div#overlap: backgroundImage on div#overlap follows --t-[cd] and --t-[cd] at once, so what each drives cannot be told apart/, engine);
+      // Colour seen before a long task does not stand for the frames the task hid.
+      assert.equal(gap.measures.motionProperties, undefined, engine);
+      assert.match(gap.unmeasured.motionProperties, /--t-c.*div#gap: \d+ ms passed between two of its samples/, engine);
       assert.equal(gone.measures.motionProperties, undefined, engine);
       assert.match(gone.unmeasured.motionProperties, /--t-c.*div#gone.*removed during the animation/, engine);
       assert.equal(crowd.measures.motionProperties, undefined, engine);
