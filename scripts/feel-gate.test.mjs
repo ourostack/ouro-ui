@@ -16,7 +16,7 @@ test("the Feel gate overlaps a long motion sweep after one build, keeps both rep
   writeFileSync(join(dir, "registry/ouro/components/ouro/button/button.stories.tsx"), "export const First = {};\nexport const Second = {};\n");
   writeFileSync(join(dir, "scripts/motion-actions.mjs"), `
     export const baselinePath = "feel/motion-actions.json", foldersOf = () => ({ button: "button" }), sources = () => ({});
-    export const guard = (_, reports) => ({ drops: process.env.FAIL === "guard" && reports[0]?.checked ? ["drop"] : [], stale: [] });
+    export const guard = (_, reports) => ({ drops: ["guard", "corrupt-stability"].includes(process.env.FAIL) && reports[0]?.checked ? ["drop"] : [], stale: [] });
     export const describeDrops = drops => drops;
   `);
   writeFileSync(join(dir, "feel/engines.mts"), `
@@ -35,26 +35,31 @@ test("the Feel gate overlaps a long motion sweep after one build, keeps both rep
     writeFileSync("${kind}.started", args[args.indexOf("--workers") + 1]);
     if (process.env.OVERLAP) {
       const peer = "${kind === "motion" ? "stability" : "motion"}.started";
-      await new Promise(resolve => {
+      const waitFor = ready => new Promise(resolve => {
         const events = watch(".", { signal: AbortSignal.timeout(5000) }, check);
-        function check() { if (existsSync(peer)) { events.close(); resolve(); } }
+        function check() { if (ready()) { events.close(); resolve(); } }
         check();
       });
+      await waitFor(() => existsSync(peer));
+      if (process.env.WAIT === "${kind}") {
+        await waitFor(() => existsSync("summary") && readFileSync("summary", "utf8").includes(peer.split(".")[0]));
+        if ("${kind}" === "motion" && !existsSync(".tmp/feel/gate/stability-report.json")) throw new Error("stability report still missing");
+      }
     } else if ("${kind}" === "motion" && !existsSync("stability.done")) throw new Error("expected serial sweeps");
     if ("${kind}" !== "motion" || process.env.FAIL !== "missing") {
-      writeFileSync(out + "/${kind}-report.json", JSON.stringify({ checked: true, completed: process.env.FAIL !== "incomplete", pass: true }));
+      writeFileSync(out + "/${kind}-report.json", process.env.FAIL === "corrupt-${kind}" ? "{" : JSON.stringify({ checked: true, completed: process.env.FAIL !== "incomplete", pass: true }));
       writeFileSync(out + "/${kind}-report.md", "${kind}\\n");
     }
     writeFileSync("${kind}.done", "");
     if (process.env.FAIL === "${kind}") process.exitCode = 1;
   `);
-  const cases = ["", "motion", "stability", "guard", "missing", "incomplete"].map((fail) => [fail, 100, "1/1"]);
-  for (const [fail, seconds, shard] of [...cases, ["", 1, "1/1"], ["stability", 1, "1/1"], ["", 100, "2/2"]]) {
+  const cases = ["", "motion", "stability", "guard", "missing", "incomplete", "corrupt-stability", "corrupt-motion"].map((fail) => [fail, 100, "1/1"]);
+  for (const [fail, seconds, shard, wait = ""] of [...cases, ["", 100, "1/1", "motion"], ["", 100, "1/1", "stability"], ["", 1, "1/1"], ["stability", 1, "1/1"], ["", 100, "2/2"]]) {
     for (const file of ["builds", "stability.started", "motion.started", "stability.done", "motion.done", "summary"]) rmSync(join(dir, file), { force: true });
     writeFileSync(join(dir, "feel/motion-actions.json"), JSON.stringify({ seconds: { button: seconds } }));
     const overlap = seconds === 100 && shard === "1/1";
     const run = spawnSync(process.execPath, ["scripts/feel-gate.mjs", "run", "--engine", "webkit", "--shard", shard, "--stories", "button"], {
-      cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, OVERLAP: overlap ? "1" : "", FAIL: fail, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+      cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, OVERLAP: overlap ? "1" : "", FAIL: fail, WAIT: wait, GITHUB_STEP_SUMMARY: join(dir, "summary") },
     });
     assert.equal(run.status, fail ? 1 : 0, `${fail || "clean"} ${seconds} ${shard}: ${run.error ?? run.stderr + run.stdout}`);
     assert.equal(readFileSync(join(dir, "builds"), "utf8"), "built\n");
@@ -63,7 +68,11 @@ test("the Feel gate overlaps a long motion sweep after one build, keeps both rep
     assert.equal(readFileSync(join(gate, "stability-report.md"), "utf8"), "stability\n");
     const motion = join(gate, "motion/motionSettleJumps+motionReduced/motion-report.md");
     assert.equal(existsSync(motion), shard === "1/1" && fail !== "missing");
-    assert.match(readFileSync(join(dir, "summary"), "utf8"), existsSync(motion) ? /^stability\nmotion\n/ : /^stability\n/);
+    const summary = readFileSync(join(dir, "summary"), "utf8");
+    assert.match(summary, /^stability$/m);
+    if (existsSync(motion)) assert.match(summary, /^motion$/m);
+    if (fail === "corrupt-stability") assert.match(summary, /^drop$/m);
+    if (fail.startsWith("corrupt-")) assert.match(run.stderr, /report\.json/);
     if (shard === "1/1") assert.equal(readFileSync(join(dir, "motion.started"), "utf8"), "2");
     else assert.equal(existsSync(join(dir, "motion.started")), false);
   }
