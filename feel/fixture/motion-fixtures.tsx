@@ -208,9 +208,10 @@ function MenuOpeners() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
-      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. After the
-          menu, which opens below its trigger and so never covers it, so its presses, which close the menu, come last. */}
-      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
+      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. Last in the
+          page, so its presses, which close the menu, come last, and drawn first, left of the trigger, where neither the menu
+          below the trigger nor its submenu to the right covers it. */}
+      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck" style={{ order: -1 }}>Stuck</button>
     </div>
   );
 }
