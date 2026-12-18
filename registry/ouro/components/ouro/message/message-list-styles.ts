@@ -1,6 +1,58 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, items, paceBand, pickDripCount, plainTextWithoutLayout, readTop, topItems, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
+
+/**
+ * The messages in the list: Ouro's `Message`s, and an app's own message components, each marked
+ * `data-ouro-message-list-item` on its root.
+ * @internal
+ * @claim "and an app's own message components" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
+ */
+const items = '[data-ouro="message"], [data-ouro-message-list-item]';
+
+/**
+ * What marks each child's slot, holding the child's key.
+ * @internal
+ * @claim "What marks each child's slot" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > puts each child in a slot that draws no box, keeping a continued message's spacing, in a list of any length)
+ */
+const SLOT = "data-ouro-message-list-slot";
+
+function topItemsByQuery(content: Element): HTMLElement[] {
+  const found = content.querySelectorAll<HTMLElement>(items);
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: 0 or 1 element cannot hold a nested message; returning directly spares allocating a Set on single-item slots.
+  if (found.length <= 1) return [...found];
+  const seen = new Set<Element>(found);
+  const out: HTMLElement[] = [];
+  outer: for (const item of found) {
+    for (let parent = item.parentElement!; parent !== content; parent = parent.parentElement!) {
+      if (seen.has(parent)) continue outer;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+const isItem = (element: Element): element is HTMLElement => element.matches(items);
+
+/**
+ * Read slots in order, stopping at the outer message so its replies and controls need no search.
+ * @internal
+ */
+function topItems(content: Element): HTMLElement[] {
+  if (content.childElementCount === 0) return [];
+  if (!content.hasAttribute("data-ouro-message-list-content") && !content.hasAttribute(SLOT)) return topItemsByQuery(content);
+  const found: HTMLElement[] = [];
+  const visit = (parent: Element) => {
+    for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
+      if (isItem(child)) found.push(child);
+      // Walk small wrappers such as a heading beside its message; let the browser search larger subtrees.
+      else if (child.hasAttribute(SLOT) || child.childElementCount <= 4) visit(child);
+      else found.push(...topItemsByQuery(child));
+    }
+  };
+  visit(content);
+  return found;
+}
 
 /**
  * Whether `next` only appended children at the end while keeping the same windowing mode and no pending reveal.

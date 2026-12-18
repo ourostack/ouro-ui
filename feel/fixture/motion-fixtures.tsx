@@ -178,6 +178,147 @@ function TypedElsewhere() {
   );
 }
 
+/**
+ * A story that renders with its menu open, as a "row menu" story does: the menu's layer covers the button beside it, and a
+ * person closes the menu with Escape to reach it.
+ */
+function OpenMenuCovers() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      {/* Before the trigger, so the sweep reaches it while the story's menu is still open, not after its own presses shut it. */}
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * Rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer, under a
+ * menu the story renders open, as a "row menu" story does: its backdrop covers the rows, and every fresh render opens it
+ * again. Row b's Dismiss takes row b away until a fresh render, so each key on it goes back through a fresh render and a
+ * hover of row b under the story's menu, which a person closes with Escape first.
+ */
+function SharedBarUnderMenu() {
+  const [active, setActive] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <div onPointerLeave={() => setActive(null)}>
+        {(dismissed ? ["a"] : ["a", "b"]).map((id) => (
+          <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+            <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }} onPointerOver={() => setActive(id)}>
+              <button type="button">Row {id}</button>
+              {active === id ? (
+                <span>
+                  <button type="button" data-ouro-control="fixture" data-ouro-part="dismiss" onClick={() => { if (id === "b") setDismissed(true); setActive(null); }}>Dismiss</button>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A plain layer over a button, while an unrelated menu stands open beside it without a backdrop: the layer is no popup's,
+ * so the sweep presses no Escape and says the button is covered.
+ */
+function UnrelatedPopupCover() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ position: "relative", width: 160, height: 60 }}>
+        <button type="button" style={{ width: 120, height: 40 }}>Covered</button>
+        <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />
+      </div>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * A dialog over the page, open as the story renders, that Toggle closes and opens again on the same node at once: once the
+ * sweep's press has reopened it, it is no longer the story's, and an Escape it then took would show "Wrong".
+ */
+function ReopenedPopup() {
+  const [open, setOpen] = useState(true);
+  const [wrong, setWrong] = useState(false);
+  const reopened = useRef(false);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (reopened.current) setWrong(true);
+      setOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, []);
+  const toggle = () => {
+    flushSync(() => setOpen(false));
+    flushSync(() => setOpen(true));
+    reopened.current = true;
+  };
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="toggle" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      {wrong ? <button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button> : null}
+      <div role="dialog" aria-label="Layer" data-open={open ? "" : undefined} style={{ position: "fixed", inset: 0, display: open ? "block" : "none" }} />
+    </div>
+  );
+}
+
+/** Layers over the whole page, each a dialog that Escape closes from the top, or, with `ignored`, one Escape never closes. */
+function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: boolean }) {
+  const [open, setOpen] = useState(layers);
+  useEffect(() => {
+    if (ignored) return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen((count) => Math.max(0, count - 1));
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [ignored]);
+  return (
+    <div>
+      <button type="button">Beside</button>
+      <button type="button">Below</button>
+      {Array.from({ length: open }, (_, index) => (
+        <div key={index} role="dialog" aria-label={`Layer ${index + 1}`} data-open="" style={{ position: "fixed", inset: 0, background: "transparent" }} />
+      ))}
+    </div>
+  );
+}
+
 // Per variant, and kept across fresh renders, as the page keeps them.
 const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
 /**
@@ -2368,6 +2509,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
+  "feel-reach-fixture/SharedBarUnderMenu": SharedBarUnderMenu,
+  "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
+  "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
+  "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,
+  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
   "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
   "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
   "feel-reach-fixture/RecycledRows": RecycledRows,
