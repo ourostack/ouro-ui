@@ -191,7 +191,7 @@ export function MessageActionBar({
   // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
   // Observing again after the buttons, the menu's trigger, the row or the stop change makes it report once, with no layout read in a render.
   const barRef = useRef<HTMLDivElement>(null);
-  const stopRef = useRef({ tabStop, row });
+  const stopRef = useRef<{ tabStop: string | undefined; row: Element | undefined }>(undefined);
   const observerRef = useRef<ResizeObserver | undefined>(undefined);
   useLayoutEffect(() => {
     stopRef.current = { tabStop, row };
@@ -200,7 +200,7 @@ export function MessageActionBar({
     const bar = barRef.current!;
     observerRef.current = new ResizeObserver(() => {
       const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
-      const { tabStop: stop, row: at } = stopRef.current;
+      const { tabStop: stop, row: at } = stopRef.current!;
       if (shown.length > 0 && (stop === undefined || !shown.includes(stop))) setCurrent({ row: at, key: shown[0]! });
     });
     return () => observerRef.current!.disconnect();
