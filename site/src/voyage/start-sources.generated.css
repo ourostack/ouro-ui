@@ -89,6 +89,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
 @source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax";
 @source not "../../../registry/ouro/census";
@@ -167,6 +168,7 @@
 @source not "../docs/call-demo.tsx";
 @source not "../docs/call-surface.tsx";
 @source not "../docs/chat-demo.tsx";
+@source not "../docs/claim-sources.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown-table.tsx";

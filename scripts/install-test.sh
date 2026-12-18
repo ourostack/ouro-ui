@@ -419,7 +419,12 @@ if [ "$variant" = current ]; then
   shadcn_add "${test_items[@]}"
   cmp package.json "$registry/package.before.json" || { echo "adding -tests items changed package.json"; diff "$registry/package.before.json" package.json || true; exit 1; }
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
-  npx playwright install ${CI:+--with-deps} chromium
+  # In Playwright's image (OURO_SYSTEM_PACKAGES=image) the browser system packages are already there, so never run apt.
+  current_deps=(${CI:+--with-deps})
+  if [ "${OURO_SYSTEM_PACKAGES:-}" = image ]; then
+    current_deps=()
+  fi
+  npx playwright install ${current_deps[@]+"${current_deps[@]}"} chromium
   npx vitest run --project ouro-chromium "${test_files[@]}"
   echo "::endgroup::"
   exit 0
