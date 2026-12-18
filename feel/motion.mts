@@ -587,8 +587,9 @@ for (const engine of engines) {
               const hoveredOn = hoverShownBy.get(target);
               if (hoveredOn !== undefined) (attempt.skipped ??= []).push(`DEBUG hoverback ${hoverNotShownAgain.has(target) ? "given-up" : "try"} shower=${hoveredOn.slice(-50)} for ${target.slice(-50)}`);
               if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
+                const rowSays = await call<unknown>(service, "rowPoint", target);
                 const way = await showerPoint(target);
-                (attempt.skipped ??= []).push(`DEBUG hoverback way ${way ? "found" : "none"}`);
+                (attempt.skipped ??= []).push(`DEBUG hoverback way ${way ? "found" : "none"} row=${JSON.stringify(rowSays)}`);
                 if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
@@ -610,6 +611,7 @@ for (const engine of engines) {
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
                 const way = fromAt?.reachable ? undefined : await showerPoint(step);
+                if (!fromAt?.reachable) (attempt.skipped ??= []).push(`DEBUG ancestorback way ${way ? "found" : "none"} row=${JSON.stringify(await call<unknown>(service, "rowPoint", step))} for ${step.slice(-60)}`);
                 if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
