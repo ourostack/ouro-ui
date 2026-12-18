@@ -2536,27 +2536,29 @@ describe("Resizable slide", () => {
         </Resizable>
       </div>
     );
+    let middle!: HTMLElement;
+    const running = () => middle.getAnimations().filter((a) => a.playState === "running").at(-1)!;
     const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
     await settle();
-    const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    middle = screen.panels[1]!;
     await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(260);
+    expect(running().effect!.getTiming().duration).toBe(260);
     // The others reflow once at the end, so the handle beside the panel is what slides with it.
     expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(260);
-    if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    if (/Chrome/.test(navigator.userAgent)) expect(running().effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(own(false, "0.3s", "ease"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await expect.poll(() => middle.getAnimations().filter((a) => a.playState === "running").map((a) => a.effect!.getTiming().duration)).toEqual([300]);
     await screen.rerender(own(true, "soon", "var(--missing)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: column() });
+    expect(running().effect!.getTiming()).toMatchObject({ duration: column() });
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
     await screen.rerender(own(false, " 0.3s ", "ease"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await expect.poll(() => middle.getAnimations().filter((a) => a.playState === "running").map((a) => a.effect!.getTiming().duration)).toEqual([300]);
     await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
     for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
       await screen.rerender(own(true, written, "ease"));
-      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(column());
+      expect(running().effect!.getTiming().duration).toBe(column());
       await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
       await screen.rerender(own(false, "0.3s", "ease"));
       await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
