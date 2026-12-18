@@ -24,6 +24,7 @@ function isTailAppend(last: ListView | null, next: ListView): boolean {
  * Whether only older messages arrived, with every prior key still in order at the end.
  *
  * @internal
+ * @claim "with every prior key still in order at the end" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::identifies older history only when the entire previous conversation is still the suffix)
  */
 function isPurePrepend(before: readonly string[], after: readonly string[]): boolean {
   const added = after.length - before.length;
@@ -194,9 +195,10 @@ function isSteadyBandHit(
 }
 
 /**
- * Draw arrivals nearest the reader first. Only a fully covered view can wait for new history inside it.
+ * Draw arrivals nearest the reader first. Only a fully covered view can defer new in-view rows on arrival.
  *
  * @internal
+ * @claim "Only a fully covered view" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::paceBand > keeps in-view arrivals synchronous when drawn rows have a gap or leave part of the viewport uncovered, and paces in-view non-scroll arrivals when contiguously covered)
  */
 function paceBand(
   inBand: string[],
