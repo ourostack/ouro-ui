@@ -77,12 +77,13 @@ const cover = (value: number, bright: number, dark: number) => Math.min(1, Math.
 /**
  * Where a block's top edge is down a column, in image rows: the first row past `from` that starts three rows darker than
  * `threshold` (so a one-pixel line, such as the frame's foot, is no block), with the rows on either side, against the block's
- * own darkest row, giving the fraction of a row. Null when there is none.
+ * own level, giving the fraction of a row. Null when there is none.
  */
 function blockTop(values: number[], from: number, bright: number, threshold: number): number | null {
   for (let i = Math.max(1, Math.ceil(from)); i < values.length - 2; i++) {
     if (values[i]! >= threshold || values[i + 1]! >= threshold || values[i + 2]! >= threshold) continue;
-    const dark = Math.min(...values.slice(i, i + 4));
+    // The block's own level, from the rows just inside it, so a dark pixel of the image's own noise sets no level.
+    const dark = [...values.slice(i + 1, i + 5)].sort((a, b) => a - b)[1]!;
     return i - cover(values[i - 1]!, bright, dark) + (1 - cover(values[i]!, bright, dark));
   }
   return null;

@@ -2379,7 +2379,7 @@ describe("Composer expanded motion", () => {
     ).filter((part) => part !== null);
     expect(parts.length).toBeGreaterThanOrEqual(4);
     for (const part of parts) {
-      part.style.transition = "background-color 4s linear";
+      part.style.transition = "background-color 60s linear";
       part.style.setProperty("--app-mark", "1");
       void getComputedStyle(part).backgroundColor;
       part.style.backgroundColor = "rgb(1, 2, 3)";

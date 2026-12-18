@@ -854,8 +854,8 @@ function textPlace(body: HTMLElement): TextPlace {
 /**
  * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: copies of its box at
  * the size it had and at the new one, in the body, which the move carries with it, hidden from assistive technology and the
- * pointer. The fade waits two frames, as the clip does. Returns what takes the copies away; they also go a frame after the
- * fade ends. Text whose lines are no wider than the narrower box keeps its lines, and gets no copies: it returns null.
+ * pointer. The fade waits as long as the clip does. Returns what takes the copies away; they also go a frame after the fade
+ * ends. Text whose lines fit the narrower box unbroken breaks alike in both, and is left as it is: it returns null.
  */
 function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): (() => void) | null {
   const box = body.firstElementChild as HTMLElement;
