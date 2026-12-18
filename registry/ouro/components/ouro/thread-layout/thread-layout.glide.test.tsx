@@ -8,6 +8,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
+let gaps: number[] = [];
 afterEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
   await act(async () => root?.unmount());
@@ -26,12 +27,16 @@ async function open(reduced: boolean, style: Record<string, string> = {}, hostWi
   await act(async () => draw(false));
   const width = () => host!.querySelector<HTMLElement>("[data-test-conversation]")!.parentElement!.parentElement!.getBoundingClientRect().width;
   const widths = [width()];
+  const times = [performance.now()];
   await act(async () => draw(true));
   widths.push(width());
+  times.push(performance.now());
   for (let frame = 0; frame < 30; frame++) {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     widths.push(width());
+    times.push(performance.now());
   }
+  gaps = times.slice(1).map((time, index) => time - times[index]!);
   return widths;
 }
 
@@ -40,11 +45,17 @@ const glide = () => threadBox().getAnimations().find((animation) => !(animation 
 
 const step = (widths: number[]) => Math.max(...widths.slice(1).map((width, index) => Math.abs(width - widths[index]!)));
 
+// A frame the browser delivered late skips part of the glide, so only the first sample, taken in the same task as the render, and samples a normal frame apart show whether the width stepped.
+const onTime = 40;
+const framedSteps = (widths: number[]) => widths.slice(1).map((width, index) => ({ step: Math.abs(width - widths[index]!), gap: gaps[index]! })).filter((sample, index) => index === 0 || sample.gap <= onTime);
+
 describe("ThreadLayout opening", () => {
   it("narrows the conversation over several frames", async () => {
     const widths = await open(false);
     expect(widths.at(-1)!).toBeLessThan(widths[0]! - 300);
-    expect(step(widths)).toBeLessThan(250);
+    const framed = framedSteps(widths);
+    expect(framed.filter((sample) => sample.step > 0).length).toBeGreaterThan(2);
+    expect(Math.max(...framed.map((sample) => sample.step))).toBeLessThan(250);
   });
 
   it("narrows the conversation at once under reduced motion", async () => {
