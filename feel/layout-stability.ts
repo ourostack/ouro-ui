@@ -1496,8 +1496,8 @@ function scrolled(before: Snapshot, after: Snapshot): boolean {
   return false;
 }
 
-function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot): number {
-  if (!before || !previous || previous.animated.size > 0 || sample.animated.size > 0) return 0;
+function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot, suppressing: (snapshot: Snapshot) => Set<Element> = (snapshot) => snapshot.animated): number {
+  if (!before || !previous || suppressing(previous).size > 0 || suppressing(sample).size > 0) return 0;
   return [...after.keys()].filter((element) => before.has(element)).length;
 }
 
@@ -2393,7 +2393,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
-    if (sample.animated.size > 0) suppressedFrames[phase] += 1;
+    if ((phase === "panel-toggle" ? sample.moving : sample.animated).size > 0) suppressedFrames[phase] += 1;
     if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {
       for (const [element, after] of sample.boxes) {
         const before = previous.boxes.get(element);
@@ -2468,7 +2468,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
-      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
+      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample, (snapshot) => snapshot.moving);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
