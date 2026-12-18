@@ -927,7 +927,4 @@
   [data-slot="button-label"] {
     text-box: trim-both cap alphabetic;
   }
-  input.ouro-input {
-    padding-block: var(--ouro-input-py, 0);
-  }
 }

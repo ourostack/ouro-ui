@@ -388,7 +388,7 @@ const searchClass =
  * @internal
  */
 const searchInputClass =
-  "ouro-input m-0 box-border h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground";
+  "m-0 box-border h-full min-w-0 flex-1 border-0 bg-transparent px-0 py-(--ouro-input-py,0) text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground";
 
 /**
  * The line shown when the search matches nothing.
