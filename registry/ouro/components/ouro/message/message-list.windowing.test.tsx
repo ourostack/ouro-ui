@@ -4757,8 +4757,9 @@ describe("MessageList windowing", () => {
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     await scrollTo(scroller, Math.max(0, scroller.scrollTop - 500));
     await settle(scroller);
-    const spy = vi.spyOn(content, "querySelectorAll");
-    const itemQueries = () => spy.mock.calls.filter(([selector]) => selector.includes('data-ouro="message"')).length;
+    // The mounted messages are read by walking the content's children from the first.
+    const spy = vi.spyOn(content, "firstElementChild", "get");
+    const itemQueries = () => spy.mock.calls.length;
     // First small scroll ensures scrollItems is populated; the next small scroll reuses it without querying DOM.
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));

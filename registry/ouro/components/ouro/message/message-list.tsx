@@ -6,7 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pastEnd, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, items, paceBand, pastEnd, plainTextWithoutLayout, readTop, topItems, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce as speak } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -385,13 +385,6 @@ export interface MessageListActions {
   stay(): void;
 }
 
-/**
- * The messages in the list: Ouro's `Message`s, and an app's own message components, each marked
- * `data-ouro-message-list-item` on its root.
- * @claim "and an app's own message components" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
- */
-const items = '[data-ouro="message"], [data-ouro-message-list-item]';
-
 /** What Tab stops on, before the checks for a negative `tabindex`, `disabled`, `inert` and visibility. */
 const tabbableSelector =
   'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable="false"])';
@@ -547,22 +540,6 @@ function dropCarried(content: HTMLElement): void {
 // React escapes "=" as "=0" and ":" as "=2" in Children.toArray keys.
 const RAW_KEY_ESCAPE: Record<string, string> = { "=0": "=", "=2": ":" };
 
-/** The messages in `content`, leaving out any message inside another one. */
-function topItems(content: Element): HTMLElement[] {
-  const found = content.querySelectorAll<HTMLElement>(items);
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: 0 or 1 element cannot hold a nested message; returning directly spares allocating a Set on single-item slots.
-  if (found.length <= 1) return [...found];
-  const seen = new Set<Element>(found);
-  const out: HTMLElement[] = [];
-  outer: for (const item of found) {
-    for (let parent = item.parentElement!; parent !== content; parent = parent.parentElement!) {
-      if (seen.has(parent)) continue outer;
-    }
-    out.push(item);
-  }
-  return out;
-}
-
 /** Space kept between a message brought into view by the keyboard and the list's edge, so its focus ring shows. */
 const EDGE = 8;
 /** How far an arrow key scrolls through a message taller than the list, in pixels. */
@@ -625,11 +602,6 @@ const ESTIMATE = 96;
  * @claim "How many messages that arrive at once" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > announces a new message once, and never a message drawn again as the reader scrolls)
  */
 const KEEP_ARRIVED = 20;
-/**
- * What marks each child's slot, holding the child's key.
- * @claim "What marks each child's slot" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > puts each child in a slot that draws no box, keeping a continued message's spacing, in a list of any length)
- */
-const SLOT = "data-ouro-message-list-slot";
 /**
  * Marks a slot whose previous slot holds a post, so the post in this slot draws its hairline by a rule with no sibling
  * combinator, which WebKit restyles slots for.
@@ -2414,7 +2386,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A scroll changes which anchors sit in view, not the order of the mounted messages. A hold can run in the
       // commit before the mutation observer, so only scroll events can reuse the previous query.
       // Stryker disable next-line AssignmentOperator: reusing cached scrollItems within an unchanged geometry epoch returns the identical elements to querying content again.
-      const messages = (scrollItems ??= [...content.querySelectorAll(items)]);
+      const messages = (scrollItems ??= topItems(content));
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
       // shows, as when it is revealed in a windowed list, with the messages around it not drawn yet.
@@ -4401,12 +4373,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
       });
       return list;
     };
+    const hideGuardsIn = (node: Element) => {
+      if (node.matches(guards)) mark(node, "tabindex", "-1");
+      if (node.childElementCount === 0) return;
+      for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
+    };
     // After React's commit, so it reads no layout unless the Tab stop went: reading where messages
     // are here would lay the page out before the browser does, at every new message.
     const sync = (changed: boolean) => {
-      // Out of the Tab order, for the list's Tab and the browser's alike (`guards`).
-      // Stryker disable next-line StringLiteral: an empty or any other negative tabindex takes a span out of the Tab order too.
-      for (const guard of content.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
       // A message removed with nothing in its place waited for the next messages, another conversation's: other messages
       // coming instead let it go, so they never take focus from wherever the reader went since.
       // Stryker disable next-line ArrayDeclaration: undefined and null are alike to every read of `focused`.
@@ -4636,6 +4610,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // O(1) tail-slot marking for unfocused pinned single tail-appends, deferring aria-setsize rewrites on earlier rows until Frame 2 or focus/keydown.
     // Stryker disable next-line BooleanLiteral: always set true right before layout commit and reset in the observer/microtask.
     let marksFromLayout = false;
+    hideGuardsIn(content);
     sync(true);
     keyboardMark.current = (tailItem) => {
       marksFromLayout = true;
@@ -4671,16 +4646,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     cancelPlace.current = () => cancelAnimationFrame(placing);
     syncSizeRef.current = flushSize;
     const observer = new MutationObserver((records) => {
-      // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
-      if (marksFromLayout && !waiting && !switched.current && !unplaced && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) {
-        /* istanbul ignore next @preserve -- newly appended slots are Elements without focus-guard spans; loop mirrors sync() */
-        // Stryker disable next-line all: resets flag and keeps any focus guards inside added nodes out of Tab order, matching sync().
-        for (const record of ((marksFromLayout = false), records)) for (const node of record.addedNodes) if (node instanceof Element) for (const guard of node.querySelectorAll(guards)) mark(guard, "tabindex", "-1");
-        return;
-      }
+      // The layout pass can mark appended rows, but a guard can be the added node itself.
+      for (const record of records) for (const node of record.addedNodes) if (node instanceof Element) hideGuardsIn(node);
+      const marked = marksFromLayout;
       // Stryker disable next-line BooleanLiteral: microtask also clears marksFromLayout after this commit.
       marksFromLayout = false;
+      // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
+      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
+      if (marked && !waiting && !switched.current && !unplaced && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) return;
       // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
       // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
       // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
