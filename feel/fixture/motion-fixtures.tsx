@@ -132,6 +132,8 @@ function HiddenUntilFocus() {
 function OpenMenuCovers() {
   return (
     <div style={{ display: "flex", gap: 8 }}>
+      {/* Before the trigger, so the sweep reaches it while the story's menu is still open, not after its own presses shut it. */}
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
       <BaseUiMenu.Root defaultOpen>
         <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
         <BaseUiMenu.Portal>
@@ -142,7 +144,6 @@ function OpenMenuCovers() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
-      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
     </div>
   );
 }
