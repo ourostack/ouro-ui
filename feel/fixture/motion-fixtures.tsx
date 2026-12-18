@@ -227,8 +227,8 @@ const recycledRows = { wrong: false };
  * Two rows of a windowed list in a scroller, each a MessageList slot that draws no box, sharing one action bar that follows
  * the pointer. Row b's Act scrolls the list away from row b, and from then on the next scroll recycles row b's node as row
  * c, as a windowed list reuses a row's node for another key: bringing row b back into view to show its bar again gives its
- * node to row c. Hovering row c puts a Wrong button on the page for good, so a sweep that hovered the node it found before
- * scrolling, now row c, would find it.
+ * node to row c. Moving the pointer onto row c puts a Wrong button on the page for good, so a sweep that hovered the node it
+ * found before scrolling, now row c, would find it.
  */
 function RecycledRows() {
   const [active, setActive] = useState<string | null>(null);
@@ -248,10 +248,9 @@ function RecycledRows() {
           {(recycled ? ["a", "c"] : ["a", "b"]).map((id, index) => (
             <div key={index} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
               <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
-                onPointerOver={() => {
-                  setActive(id);
-                  if (id === "c") { recycledRows.wrong = true; setWrong(true); }
-                }}>
+                onPointerOver={() => setActive(id)}
+                // A pointer moved onto row c, not one row c slid under as the list scrolled back.
+                onPointerMove={() => { if (id === "c") { recycledRows.wrong = true; setWrong(true); } }}>
                 {/* Row c holds no control and shows no bar, so only a hover meant for another row ever reaches it. */}
                 {id === "c" ? <span>Row c</span> : <button type="button">Row {id}</button>}
                 {active === id && id !== "c" ? (
