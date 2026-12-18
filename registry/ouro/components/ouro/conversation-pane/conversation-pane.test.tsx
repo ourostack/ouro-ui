@@ -339,7 +339,7 @@ describe("ConversationPane", () => {
       watched.push(target);
       return resizeObserve.call(this, target, options);
     });
-    const owners = new Map<MutationObserver, { target: Node; options?: MutationObserverInit }>();
+    const owners = new Map<MutationObserver, { target: Node; options: MutationObserverInit | undefined }>();
     const mutationObserve = MutationObserver.prototype.observe;
     vi.spyOn(MutationObserver.prototype, "observe").mockImplementation(function (this: MutationObserver, target, options) {
       owners.set(this, { target, options });
