@@ -137,7 +137,8 @@ function TypedReveal() {
         <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
         {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
       </div>
-      <div><button type="button" onClick={() => setText("")}>Reset</button></div>
+      {/* A paragraph, not a div like Clear's, so the sweep does not take Clear for one more of Reset's kind. */}
+      <p><button type="button" onClick={() => setText("")}>Reset</button></p>
     </div>
   );
 }
@@ -162,7 +163,7 @@ function TypedElsewhere() {
         <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
       </div>
       {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
-      <div><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></div>
+      <p><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></p>
     </div>
   );
 }
