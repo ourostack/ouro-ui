@@ -154,6 +154,35 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     assert.deepEqual(sameSpot.measures, {});
     assert.match(sameSpot.unmeasured.slidingIndicatorJumps, /below minimum/);
   });
+
+  const slideFrames = (xs, running) =>
+    xs.map((x, frame) => ({
+      frame,
+      atMs: frame * 16,
+      box: { x, y: 4, width: 60, height: 32 },
+      opacity: 1,
+      visible: true,
+      ...(running === undefined ? {} : { running: frame === xs.length - 1 ? running : true }),
+    }));
+  const slideObs = (xs, running) => ({
+    id: "pure",
+    fromItemBox: { x: 10, y: 4, width: 60, height: 32 },
+    toItemBox: { x: 110, y: 4, width: 60, height: 32 },
+    baselineIndicatorBox: { x: 10, y: 4, width: 60, height: 32 },
+    frames: slideFrames(xs, running),
+  });
+
+  test("a late frame that repeats the last box does not hide motion that is still running", () => {
+    const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], true)]);
+    assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+  });
+
+  test("a slide that finished short of the target is misaligned, whatever the last two frames are", () => {
+    for (const running of [false, undefined]) {
+      const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], running)]);
+      assert.equal(result.findings[0]?.kind, "misaligned", JSON.stringify(result));
+    }
+  });
 });
 
 for (const scale of SCALES) {
@@ -295,6 +324,18 @@ for (const scale of SCALES) {
         { clickDelayMs: 650 },
       );
       assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    });
+    test(`a slide that finished on target is not unsettled because a colour animation outlasts it at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "clean-colour-outlasts-slide",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out, background-color 4000ms linear;",
+          onClickJs: "place(tab, true); ind.style.backgroundColor = '#dbeafe';",
+        }),
+        { clickDelayMs: 100 },
+      );
+      assert.equal(result.findings.length, 0, JSON.stringify(result));
     });
     test(`layout movement before the click does not end the observation early at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
