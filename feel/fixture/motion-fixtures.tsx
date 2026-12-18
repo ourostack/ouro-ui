@@ -221,6 +221,47 @@ function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
   );
 }
 
+// Kept across fresh renders, as the page keeps it.
+const recycledRows = { wrong: false };
+/**
+ * Two rows of a windowed list in a scroller, each a MessageList slot that draws no box, sharing one action bar that follows
+ * the pointer. Once row b's Act has been pressed, the next scroll recycles row b's node as row c, as a windowed list reuses
+ * a row's node for another key. Hovering row c puts a Wrong button on the page for good, so a sweep that hovered the node
+ * it found before scrolling, now row c, would find it.
+ */
+function RecycledRows() {
+  const [active, setActive] = useState<string | null>(null);
+  const [recycled, setRecycled] = useState(false);
+  const [wrong, setWrong] = useState(recycledRows.wrong);
+  const armed = useRef(false);
+  return (
+    <div>
+      <div style={{ height: 120, overflowY: "auto" }} onScroll={() => { if (armed.current) setRecycled(true); }}>
+        <div onPointerLeave={() => setActive(null)}>
+          {(recycled ? ["a", "c"] : ["a", "b"]).map((id, index) => (
+            <div key={index} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+              <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+                onPointerOver={() => {
+                  setActive(id);
+                  if (id === "c") { recycledRows.wrong = true; setWrong(true); }
+                }}>
+                <button type="button">Row {id}</button>
+                {active === id ? (
+                  <span>
+                    <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") armed.current = true; setActive(null); }}>Act</button>
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 400 }} />
+      </div>
+      {wrong ? <p><button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button></p> : null}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2146,6 +2187,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
   "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
+  "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

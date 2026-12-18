@@ -163,6 +163,18 @@ test("the motion sweep shows a row's bar again by hovering that row, the one its
   assert.ok(ambiguous.incomplete.some((entry) => /@b>.*\[fixture:(act|pin)\]/.test(entry)), run.output);
 });
 
+test("the motion sweep looks for a row again after scrolling it into view, so a windowed list's recycled node never stands in for it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["RecycledRows"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("RecycledRows", "exercise", motion);
+    // Scrolling row b into view to show its bar again recycles its node as row c: the sweep finds no row b and hovers
+    // nothing, so it never hovers row c, which would have put Wrong on the page, and says what it missed.
+    const named = [...Object.keys(page.controls), ...page.incomplete, ...(page.skipped ?? [])];
+    assert.deepEqual(named.filter((entry) => entry.includes("[fixture:wrong]") || entry.includes("@c>")), [], run.output);
+    assert.ok(page.incomplete.some((entry) => /@b>.*\[fixture:act\]/.test(entry)), JSON.stringify(page.incomplete));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
