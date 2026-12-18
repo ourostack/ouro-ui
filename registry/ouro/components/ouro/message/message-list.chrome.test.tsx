@@ -219,6 +219,17 @@ describe("MessageList inline chrome", () => {
     expect(host.querySelector("[data-ouro-message-list-older]")).toBeNull();
   });
 
+  it("rules the reading viewport's top and bottom edges inline, and draws no rule when floating", async () => {
+    const { rerender } = await render(<Chat />);
+    const edges = () => {
+      const style = getComputedStyle(element("[data-ouro-message-list-scroller]"));
+      return [style.borderTopWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderRightWidth, style.borderTopStyle, style.borderBottomStyle];
+    };
+    expect(edges()).toEqual(["1px", "1px", "0px", "0px", "solid", "solid"]);
+    await rerender(<Chat chrome="floating" />);
+    expect(edges().slice(0, 4)).toEqual(["0px", "0px", "0px", "0px"]);
+  });
+
   it("works without a foot, including a short conversation and a later switch from floating chrome", async () => {
     const { scroller, rerender } = await render(<Chat chrome="floating" count={2} footHeight={80} />);
     await expect.poll(() => scroller.style.scrollPaddingBottom).toBe("80px");
