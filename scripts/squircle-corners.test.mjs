@@ -18,6 +18,19 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), var\(--sq-m\), 50%\)/);
   assert.match(out, /0\.55995 \* var\(--sq-r-tl\)/);
   for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
+  const sheet = postcss.parse(out);
+  for (const selector of [".edge", ".other"]) {
+    const rule = sheet.nodes.find((node) => node.selector === selector);
+    const clip = rule.nodes.find((node) => node.prop === "clip-path").value;
+    const edges = rule.nodes.filter((node) => node.value === "var(--ouro-sf, 100%)");
+    assert.equal(edges.length, 1, `${selector} defines the unsnapped fallback once`);
+    const contours = clip.split("move to");
+    assert.equal(contours.length, 2);
+    for (const contour of contours) {
+      assert.ok(contour.includes(`var(${edges[0].prop})`), "both contours use the snapped edge");
+      assert.ok(!contour.includes("100%"), "no coordinate repeats the unsnapped edge");
+    }
+  }
 });
 
 // Runs the dedupe plugin's generateBundle hook over one fake CSS asset, as Vite would call it.
