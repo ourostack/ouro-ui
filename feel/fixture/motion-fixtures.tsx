@@ -160,7 +160,8 @@ function KeyShownUnderMenu() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
-      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {/* Its press hides Jump, as a press on a row brings a list back to its end, so its own Space shows Jump afresh. */}
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onPointerDown={() => setShown(false)} onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
       <button type="button" data-ouro-control="keyshown" data-ouro-part="end" onClick={() => setShown(false)}>End</button>
       {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
     </div>
