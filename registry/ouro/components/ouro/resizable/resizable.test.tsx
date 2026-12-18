@@ -2475,12 +2475,12 @@ describe("Resizable slide", () => {
       let moved = 0;
       await act(async () => {
         handle.dispatchEvent(new PointerEvent("pointermove", {
-          bubbles: true, pointerId, clientX: downX + 10, clientY: y,
+          bubbles: true, pointerId, clientX: downX + (dir ? -10 : 10), clientY: y,
         }));
         moved = handle.getBoundingClientRect().left - rect.left;
       });
 
-      expect(moved).toBeCloseTo(10, 0);
+      expect(moved).toBeCloseTo(dir ? -10 : 10, 0);
     } finally {
       await commands.pointerPress({ action: "up" });
     }
