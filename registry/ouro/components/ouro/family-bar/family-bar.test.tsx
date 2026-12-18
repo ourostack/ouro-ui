@@ -165,6 +165,7 @@ describe("FamilyBar", () => {
     // Nothing is cut off until the row has been measured in the browser.
     expect(html).not.toContain("data-before");
     expect(html).not.toContain("data-more");
+    expect(html).not.toContain("data-ouro-measured");
     expect(html).toMatch(/aria-current="true"[^>]*>(?:<span[^>]*><\/span>)?Blog</);
     for (const site of sites) expect(html).toContain(`href="${site.href}"`);
     expect(html).toContain("<span>Lantern</span>");
@@ -195,6 +196,11 @@ describe("FamilyBar", () => {
     expect(getComputedStyle(row).scrollbarWidth).toBe("none");
     expect(row.offsetHeight - row.clientHeight).toBe(0);
     expect(getComputedStyle(row).scrollSnapType).toBe("none");
+  });
+
+  it("marks a row as measured once script runs, so the stylesheet's scroll-driven fade stands down", async () => {
+    const { row } = await render(<FamilyBar links={sites} />);
+    expect(row.getAttribute("data-ouro-measured")).toBe("");
   });
 
   it.each(["ltr", "rtl"] as const)("fades the start as well as the end when links are cut off in %s", async (dir) => {
@@ -240,14 +246,14 @@ describe("FamilyBar", () => {
     await page.viewport(1024, 768);
     const fits = await render(<FamilyBar links={sites} />);
     expect(fits.row.scrollWidth).toBeLessThanOrEqual(fits.row.clientWidth);
-    await expect.poll(() => getComputedStyle(fits.row).maskImage).toBe("none");
+    await expect.poll(() => getComputedStyle(fits.row).maskImage).not.toContain("48px");
     // It is measured again when the strip narrows, at the same height, and when the links change: two frames first, so
     // the first measure, which a ResizeObserver delivers, is behind us.
     for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
     (fits.host as HTMLElement).style.width = "320px";
     await expect.poll(() => getComputedStyle(fits.row).maskImage).not.toBe("none");
     await act(async () => fits.root.render(<FamilyBar links={sites.slice(0, 1)} />));
-    await expect.poll(() => getComputedStyle(fits.row).maskImage).toBe("none");
+    await expect.poll(() => getComputedStyle(fits.row).maskImage).not.toContain("48px");
     await act(async () => fits.root.render(<FamilyBar links={sites} />));
     await expect.poll(() => getComputedStyle(fits.row).maskImage).not.toBe("none");
   });
@@ -347,6 +353,25 @@ describe("FamilyBar", () => {
     host.innerHTML = renderToString(<FamilyBar links={sites} current="docs" />);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(host.querySelector<HTMLElement>("[data-ouro-family-row]")!.scrollLeft).toBe(0);
+  });
+
+  it.each(["ltr", "rtl"] as const)("fades the cut-off ends of a row that has no script, as it is scrolled (%s)", async (dir) => {
+    await page.viewport(320, 640);
+    const host = document.createElement("div");
+    host.dir = dir;
+    document.body.append(host);
+    mounted.push(host);
+    host.innerHTML = renderToString(<FamilyBar links={sites} />);
+    const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+    const max = row.scrollWidth - row.clientWidth;
+    expect(max).toBeGreaterThan(0);
+    const fades = () => getComputedStyle(row).maskImage.match(/48px/g)?.length ?? 0;
+    expect(row.hasAttribute("data-more")).toBe(false);
+    await expect.poll(fades).toBe(1);
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max / 2;
+    await expect.poll(fades).toBe(2);
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max;
+    await expect.poll(fades).toBe(1);
   });
 
   it("starts the row with the current site's link in view from the server HTML alone, where the browser supports scroll-initial-target", async () => {
