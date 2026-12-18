@@ -260,9 +260,12 @@ const forgetChanged = (records: MutationRecord[]) => {
 async function markStoryPopups(): Promise<void> {
   storyWatch?.disconnect();
   storyPopups.clear();
-  // A popup the story opens is marked once its opening has ended, not while it is still arriving: up to a second.
+  // A popup the story opens is marked once its opening has ended, not while it is still arriving: up to a second, and only
+  // while a popup is arriving, so a fresh render with none open, or with one already open, costs no wait.
+  const arriving = () => [...document.querySelectorAll("[data-starting-style]")].some((element) =>
+    element.matches(openPopup) || !!element.closest(openPopup) || !!element.querySelector(openPopup) || element.matches('[role="presentation"][data-base-ui-inert]'));
   const by = performance.now() + 1000;
-  while (document.querySelector("[data-starting-style]") && performance.now() < by) await frame();
+  while (arriving() && performance.now() < by) await frame();
   for (const popup of document.querySelectorAll(openPopup)) if (popup.getClientRects().length > 0) storyPopups.add(popup);
   storyWatch = new MutationObserver(forgetChanged);
   storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-open"] });
