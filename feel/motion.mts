@@ -826,6 +826,7 @@ for (const engine of engines) {
                 if (openers.length !== 1) throw new Error("The popup opener was not uniquely identifiable on reset.");
                 const fresh = (openers[0]!.moved ?? step.target) + target.slice(step.moved.length);
                 if (fresh !== target) {
+                  await call(service, "appears", fresh);
                   const shown = await look();
                   if (beforeLast.some((item) => item.target === fresh) || shown.some((item) => item.target === target) ||
                       shown.filter((item) => item.target === fresh && !item.undrawn).length !== 1) {

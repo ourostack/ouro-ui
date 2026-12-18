@@ -152,17 +152,19 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
 });
 
 test("the motion sweep follows a shifted popup opener but never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
-  const { attempt } = await sweep(["ShiftedOpener", "OtherOpener"]);
+  const { attempt } = await sweep(["ShiftedOpener", "LateOpener", "OtherOpener"]);
   for (const motion of ["normal", "reduced"]) {
-    const shifted = attempt("ShiftedOpener", "exercise", motion);
-    const wrong = attempt("OtherOpener", "exercise", motion);
     const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
-    assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
-    assert.deepEqual(shifted.incomplete, []);
-    assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
-    for (const [, counts] of choices(shifted)) {
-      assert.deepEqual([counts.hover, counts.click, counts.Tab, counts.ArrowDown, counts.Enter, counts.Space], [2, 1, 1, 1, 1, 1]);
+    for (const story of ["ShiftedOpener", "LateOpener"]) {
+      const shifted = attempt(story, "exercise", motion);
+      assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+      assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
+      assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
+      for (const [, counts] of choices(shifted)) {
+        assert.deepEqual([counts.hover, counts.click, counts.Tab, counts.ArrowDown, counts.Enter, counts.Space], [2, 1, 1, 1, 1, 1]);
+      }
     }
+    const wrong = attempt("OtherOpener", "exercise", motion);
     assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
     assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
   }
