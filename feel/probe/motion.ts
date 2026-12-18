@@ -763,7 +763,7 @@ export function createMotionProbe(options: MotionOptions) {
       // What an animated custom property drives is followed in the element and what it holds, and judged by the rules below.
       const custom = keys.filter((key) => key.startsWith("--") && changes(key));
       if (custom.length) watchCustom(animation, el, custom, transition);
-      const kept = (key: string) => keeps(el, key, effect.getComputedTiming().iterations);
+      const kept = (key: string) => keeps(el, key, effect.getComputedTiming().iterations ?? 1);
       const forbidden = keys.filter((key) => !key.startsWith("--") && !metadata.has(key) && key !== "visibility" && !allowed.has(key) && !(transition && color.test(key)) && changes(key) && !kept(key));
       if (forbidden.length) add("motionProperties", el, `animated properties: ${forbidden.join(", ")}`);
       const reducedForbidden = keys.filter((key) => REDUCED_FORBIDDEN.test(key) && changes(key));
