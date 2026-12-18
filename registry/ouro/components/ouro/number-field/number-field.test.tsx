@@ -6,6 +6,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { NumberField, type NumberFieldProps } from "@/registry/ouro/components/ouro/number-field/number-field";
 import { Form } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -461,16 +462,8 @@ describe("NumberField stepper press feedback", () => {
   });
 
   it("applies font-metric centering padding to its input", async () => {
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    const view = await render(
-      <div style={{ font: '400 14px "OuroNumberFieldCenterTest"' }}>
-        <NumberField label="Servings" defaultValue={2} />
-      </div>,
-    );
+    mockInputMetrics();
+    const view = await render(<NumberField label="Servings" defaultValue={2} />);
     expect(getComputedStyle(view.input).paddingBlockEnd).toBe("2px");
   });
 });
