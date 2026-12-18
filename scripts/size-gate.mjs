@@ -24,17 +24,18 @@
 // the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
 // predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
 // commit it merges into say its own raise instead. Only then does the base step read them with git, once for all the
-// checks, and write .tmp/size/own-raises.json.
+// checks, and write .tmp/size/own-raises.json. If the comparison fails, only the rows that need it fail exactness.
 //
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { badRaise } from "./ceiling-fold.mjs";
+import { writeAtomic } from "./write-atomic.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Where the size checks write their reports, and where CI puts the base's. */
@@ -120,7 +121,7 @@ export function gitOwnRaises(into, run = git) {
   return ownRaises(sumRaises(after), sumRaises(before));
 }
 
-/** The pull request's own raises the base step wrote, or null when it wrote none. */
+/** An empty object proves no raises; null means there is no completed comparison. */
 export function readOwnRaises(dir = reportDir) {
   const file = join(dir, "own-raises.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
@@ -198,7 +199,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
       const where = behind ? ` (measured at ${behind.commit.slice(0, 7)}, ${behind.behind} commit${behind.behind === 1 ? "" : "s"} before the commit this merges into; the growth includes theirs)` : "";
       const raised = raisedBy(name, size, was, behind, own);
       const growth = `${grew >= 0 ? `${grew} more` : `${-grew} less`} than its base's ${was.bytes}${where}`;
-      const needed = exactRaiseCap({ bytes: size.bytes, baseCeiling: size.ceiling - raised, grew, budget: size.budget, behind });
+      const needed = raised === null ? null : exactRaiseCap({ bytes: size.bytes, baseCeiling: size.ceiling - raised, grew, budget: size.budget, behind });
       if (grew > allowed) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
         lines.push(failures.at(-1));
@@ -208,6 +209,9 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
+      } else if (exact && raised === null) {
+        failures.push(`${name}: cannot verify this pull request's ceiling raise. The Git comparison is unavailable. See "No own raises read" in the base size step.`);
+        lines.push(failures.at(-1));
       } else if (exact && raised > 0 && raised > needed) {
         const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
@@ -238,7 +242,7 @@ function exactRaiseCap({ bytes, baseCeiling, grew, budget, behind }) {
 /** How much this pull request raised a size's ceiling: from its base's report when that says, else from its raise files. */
 function raisedBy(name, size, was, behind, own) {
   if (!behind && was.raise !== undefined) return size.ceiling - (was.ceiling + was.raise);
-  return own?.[name] ?? 0;
+  return own === null ? null : (own[name] ?? 0);
 }
 
 /**
@@ -342,20 +346,26 @@ export async function writeBaseReports(checks, github, { dir = reportDir, run = 
   // All checks share CI's two minutes. Leave 20 seconds for a late Git fallback and 10 for startup and exit.
   const deadline = now() + 110_000;
   const gh = { fetch: globalThis.fetch, ...github, signal: globalThis.AbortSignal.timeout(90_000) };
+  const ownPath = join(dir, "own-raises.json");
+  rmSync(ownPath, { force: true });
   const commits = new Map();
   const readCommit = (sha) => {
     if (!commits.has(sha)) commits.set(sha, commitOf(gh, sha));
     return commits.get(sha);
   };
   async function writeBase(check) {
+    const file = join(dir, `base-${check}.json`);
+    const origin = join(dir, `base-${check}.origin.json`);
     const found = await baseReport({ ...gh, check, readCommit });
     if (found.report) {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `base-${check}.json`), `${JSON.stringify(found.report, null, 2)}\n`);
-      writeFileSync(join(dir, `base-${check}.origin.json`), `${JSON.stringify({ commit: found.commit, behind: found.behind })}\n`);
+      writeFileSync(file, `${JSON.stringify(found.report, null, 2)}\n`);
+      writeFileSync(origin, `${JSON.stringify({ commit: found.commit, behind: found.behind })}\n`);
       const earlier = found.behind > 0 ? `, measured at ${found.commit}, ${found.behind} commit${found.behind === 1 ? "" : "s"} before the commit this merges into, which has no report yet: the growth includes the commits between` : "";
       log(`${check}: the base's sizes, from artifact ${found.from} (${found.artifact})${earlier}`);
     } else {
+      rmSync(file, { force: true });
+      rmSync(origin, { force: true });
       log(`::notice title=No base sizes for ${check}::${found.why}. Its sizes are judged by their ceilings.`);
     }
     return found;
@@ -373,10 +383,10 @@ export async function writeBaseReports(checks, github, { dir = reportDir, run = 
       return run(args, remaining);
     });
     phase = "writing own-raises.json";
-    writeFileSync(join(dir, "own-raises.json"), `${JSON.stringify(own, null, 2)}\n`);
+    writeAtomic(ownPath, `${JSON.stringify(own, null, 2)}\n`);
     log(`This pull request's own raises, from its raise files since ${into}: ${JSON.stringify(own)}`);
   } catch (error) {
-    log(`::notice title=No own raises read::${phase}: ${String(error.message ?? error).split("\n")[0]}. A raise is judged exact only where the base's report says the pull request's own raise.`);
+    log(`::warning title=No own raises read::${phase}: ${String(error.message ?? error).split("\n")[0]}. Exact ceiling checks that need this comparison will fail.`);
   }
 }
 

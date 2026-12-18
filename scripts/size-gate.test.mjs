@@ -486,6 +486,43 @@ test("a failed Git file read does not publish partial raises or discard a good b
   assert.match(lines.join("\n"), /No own raises read.*git show.*read timed out/);
 });
 
+test("a required Git timeout fails exact raises only for rows that need the diff", async () => {
+  const row = { bytes: 95, ceiling: 100, budget: 10 };
+  const reports = {
+    "size-stale-oldertree": { [named]: { ...row, raise: 0 } },
+    "size-legacy-intotree": { [named]: row },
+    "size-direct-intotree": { [named]: { ...row, raise: 10 } },
+  };
+  const { dir, write, run } = baseFixture(reports);
+  const checks = ["stale", "legacy", "direct", "missing"];
+  const judge = (check, exact = true, bytes = 101) =>
+    judgeWith({ [named]: { ...row, bytes } }, { mode: "pull", exact, raises: { [named]: 10 }, base: readBase(check, dir), own: sizeGate.readOwnRaises(dir) });
+  const timeout = (args) => {
+    if (args[0] === "fetch") throw Object.assign(new Error("git fetch timed out"), { code: "ETIMEDOUT" });
+    return run(args);
+  };
+  await write(checks, { run: (args) => (args[0] === "show" ? `ceiling-raise: ${named} +10 Card` : run(args)) });
+  assert.match(judge("stale").failures[0], /9 bytes of slack/);
+  assert.match(judge("legacy").failures[0], /4 bytes of slack/);
+  await write(checks, { run: timeout });
+  assert.equal(sizeGate.readOwnRaises(dir), null, "the prior comparison must not survive");
+  for (const check of ["stale", "legacy"]) {
+    assert.match(judge(check).failures[0], /cannot verify.*ceiling raise/);
+    assert.equal(judge(check, false).ok, true);
+  }
+  assert.equal(judge("direct").ok, true);
+  assert.equal(judge("missing").ok, true);
+  assert.match(judge("missing", true, 111).failures[0], /over its ceiling of 110/);
+  await write(checks, { run: (args) => (args[0] === "diff" ? "" : run(args)) });
+  assert.deepEqual(sizeGate.readOwnRaises(dir), {});
+  assert.equal(judge("stale").ok, true, "a completed empty comparison proves no raise");
+  delete reports["size-stale-oldertree"];
+  await write(checks, { run: timeout });
+  assert.equal(readBase("stale", dir), null, "a missing report must not reuse an earlier measurement");
+  assert.equal(judge("stale").ok, true);
+  assert.match(judge("legacy").failures[0], /cannot verify.*ceiling raise/);
+});
+
 test("exhausting the base deadline never starts an unlimited Git command", async () => {
   const { dir, calls, lines, write, run } = baseFixture({ "size-closure-oldertree": recorded(192_003, 0) });
   let elapsed = 0;
@@ -500,6 +537,8 @@ test("exhausting the base deadline never starts an unlimited Git command", async
   assert.equal(readBase("closure", dir).origin.behind, 1);
   assert.equal(sizeGate.readOwnRaises(dir), null);
   assert.match(lines.join("\n"), /No own raises read.*git merge-base.*deadline/);
+  const verdict = judgeWith(docs(192_101), { mode: "pull", base: readBase("closure", dir), own: sizeGate.readOwnRaises(dir), raises: { [named]: 100 }, exact: true });
+  assert.match(verdict.failures[0], /cannot verify.*ceiling raise/);
 });
 
 const docsDemoCss = "docs-demo CSS, gzip bytes";
