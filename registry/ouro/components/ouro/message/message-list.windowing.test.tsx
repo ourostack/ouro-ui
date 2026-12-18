@@ -192,8 +192,8 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
-      // A test that moves performance.now() far from the frame clock leaves every frame earlier than the list's wait, so the mark could not clear.
-      const skewed = Math.abs(performance.now() - Number(document.timeline.currentTime)) > 1000;
+      // A test that mocks performance.now() far ahead of the frame clock leaves every frame earlier than the list's wait, so the mark could not clear.
+      const skewed = vi.isMockFunction(performance.now) && performance.now() - Number(document.timeline.currentTime) > 1000;
       if (!skewed && scroller.hasAttribute("data-ouro-message-list-drawing")) {
         last = "";
         return false;
