@@ -29,6 +29,8 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
+/** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
+const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -877,7 +879,8 @@ for (const engine of engines) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
-                const match = added.filter((item) => (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
+                // Never one in another row of a long list: that row's control is another control, however alike.
+                const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
