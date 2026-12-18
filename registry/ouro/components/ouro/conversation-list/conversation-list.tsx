@@ -562,7 +562,7 @@ function reveal(controls: ReadonlyMap<string, HTMLElement>, key: string, block: 
 /** A chevron that points at the rows when the section is open, and along the header when it is closed. */
 function Chevron({ open }: { open: boolean }): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={cn("size-ouro-4 shrink-0", quiet, !open && "rtl:-scale-x-100")}>
+    <svg aria-hidden="true" data-slot="conversation-list-section-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={cn("size-ouro-4 shrink-0", quiet, !open && "rtl:-scale-x-100")}>
       <path d={open ? "M4 6l4 4 4-4" : "M6 4l4 4-4 4"} />
     </svg>
   );
@@ -685,6 +685,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   );
   const time = hasTime && (
     <span
+      data-slot="conversation-list-time"
       data-ouro-conversation-time=""
       className={cn(
         "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease]",
@@ -697,7 +698,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
     </span>
   );
   const status = shown(item.status) && (
-    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
+    <span data-slot="conversation-list-status" data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
       {item.status}
     </span>
   );
@@ -707,7 +708,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       {timeOnLastLine && time}
       {hasMark && (
         // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
-        <span data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", fade, quiet)}>
+        <span data-slot="conversation-list-mark" data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", fade, quiet)}>
           {item.mark}
         </span>
       )}
@@ -716,6 +717,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   );
   return (
     <li
+      data-slot="conversation-list-item"
       ref={leave}
       // Focus on the row or among its actions keeps the row the list's Tab stop, and keeps it drawn in a long list.
       onFocus={() => onActive(key)}
@@ -725,6 +727,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       <button
         ref={(node) => register(key, node)}
         type="button"
+        data-slot="conversation-list-row"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
         data-chat-id={item.id}
@@ -739,38 +742,38 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         aria-labelledby={avatarIsElement ? `${contentId} ${avatarId}` : undefined}
       >
         {item.avatar === false ? null : typeof item.avatar === "object" ? (
-          <span id={avatarId} data-ouro-conversation-avatar="" className="flex shrink-0">
+          <span id={avatarId} data-slot="conversation-list-avatar" data-ouro-conversation-avatar="" className="flex shrink-0">
             {item.avatar}
           </span>
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col" style={{ gap: "var(--conversation-list-line-gap)" }}>
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span data-ouro-conversation-title="" className={cn("min-w-0 truncate text-base pointer-fine:text-sm", item.unread ? "font-semibold" : "font-normal")}>
+        <span id={contentId} data-slot="conversation-list-content" className="flex min-w-0 flex-1 flex-col" style={{ gap: "var(--conversation-list-line-gap)" }}>
+          <span data-slot="conversation-list-top" className="flex min-w-0 items-center gap-2">
+            <span data-slot="conversation-list-heading" className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span data-slot="conversation-list-title" data-ouro-conversation-title="" className={cn("min-w-0 truncate text-base pointer-fine:text-sm", item.unread ? "font-semibold" : "font-normal")}>
                 {item.name === undefined ? (
                   item.title
                 ) : (
                   <>
                     <span aria-hidden="true">{item.title}</span>
-                    <span className="sr-only">{item.name}</span>
+                    <span data-slot="conversation-list-title-label" className="sr-only">{item.name}</span>
                   </>
                 )}
-                {membersText !== undefined && <span className="sr-only">, {membersText}</span>}
+                {membersText !== undefined && <span data-slot="conversation-list-members" className="sr-only">, {membersText}</span>}
               </span>
               {item.nameTag && (
-                <span data-ouro-conversation-name-tag="" className={cn("shrink-0 text-sm pointer-fine:text-xs", quiet)}>
-                  <span className="sr-only">, </span>
+                <span data-slot="conversation-list-name-tag" data-ouro-conversation-name-tag="" className={cn("shrink-0 text-sm pointer-fine:text-xs", quiet)}>
+                  <span data-slot="conversation-list-name-tag-separator" className="sr-only">, </span>
                   {item.nameTag}
                 </span>
               )}
               {shown(item.where) && (
                 // One line tall: the where wraps past the empty first item when it does not fit, and the wrapped line is clipped.
-                <span data-ouro-conversation-where="" className={cn("flex h-lh min-w-0 max-w-max flex-[1_1_0%] flex-wrap overflow-hidden text-sm pointer-fine:text-xs", quiet)}>
-                  <span className="h-lh w-0" />
+                <span data-slot="conversation-list-where" data-ouro-conversation-where="" className={cn("flex h-lh min-w-0 max-w-max flex-[1_1_0%] flex-wrap overflow-hidden text-sm pointer-fine:text-xs", quiet)}>
+                  <span data-slot="conversation-list-where-strut" className="h-lh w-0" />
                   {/* The dot is a drawn circle, not a glyph, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
-                  <span className="whitespace-nowrap">
+                  <span data-slot="conversation-list-where-text" className="whitespace-nowrap">
                     <span aria-hidden="true" data-slot="conversation-list-where-dot" className="me-1 inline-block h-ouro-0_5 w-ouro-0_5 rounded-full bg-current align-middle forced-colors:bg-[CanvasText]" />
                     <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
@@ -783,6 +786,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
               // The time and what ends the title fade as one under the more button, which takes their place on a fine pointer
               // and sits beside them on a coarse one. The slot is reserved either way, so the row never changes size.
               <span
+                data-slot="conversation-list-trailing"
                 className={cn(
                   "flex shrink-0 items-center gap-2",
                   hasMenu(item) && "pointer-fine:min-w-ouro-7 pointer-fine:justify-end pointer-coarse:me-ouro-9 [&>:not([data-ouro-conversation-time])]:order-first",
@@ -795,27 +799,27 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
             )}
           </span>
           {item.subtitle && (
-            <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-subtitle="" className={cn("min-w-0 flex-1 truncate text-xs", quiet)}>
+            <span data-slot="conversation-list-subtitle-line" className="flex min-w-0 items-center gap-2">
+              <span data-slot="conversation-list-subtitle" data-ouro-conversation-subtitle="" className={cn("min-w-0 flex-1 truncate text-xs", quiet)}>
                 {item.subtitle}
               </span>
               {endsSubtitle && end}
             </span>
           )}
           {withContext && (
-            <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-context="" className="min-w-0 flex-1 truncate text-sm text-foreground">
+            <span data-slot="conversation-list-context-line" className="flex min-w-0 items-center gap-2">
+              <span data-slot="conversation-list-context" data-ouro-conversation-context="" className="min-w-0 flex-1 truncate text-sm text-foreground">
                 {item.context}
               </span>
               {!withPreview && end}
             </span>
           )}
           {withPreview && (
-            <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-preview="" title={previewTitle} className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
+            <span data-slot="conversation-list-preview-line" className="flex min-w-0 items-center gap-2">
+              <span data-slot="conversation-list-preview" data-ouro-conversation-preview="" title={previewTitle} className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
                 {drafted ? (
                   <>
-                    <span data-ouro-conversation-draft="" className="font-medium text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
+                    <span data-slot="conversation-list-draft" data-ouro-conversation-draft="" className="font-medium text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
                       {draftLabel}
                     </span>{" "}
                     {item.draft}
@@ -848,6 +852,7 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className, inBar = false,
     <button
       type="button"
       tabIndex={-1}
+      data-slot="conversation-list-more"
       data-ouro-control="conversation-list"
       data-ouro-part="more"
       onClick={(event) => onMore(rowKey, event.currentTarget)}
@@ -884,7 +889,7 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className, inBar = false,
         <circle cx="8" cy="8" r="1.25" />
         <circle cx="13" cy="8" r="1.25" />
       </svg>
-      <span className="sr-only">
+      <span data-slot="conversation-list-more-label" className="sr-only">
         {moreLabel} {name}
       </span>
     </button>
@@ -1845,6 +1850,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const outer = loose.length + groupsShown.length;
   return (
     <div
+      data-slot="conversation-list"
       {...rest}
       data-ouro="conversation-list"
       data-density={density}
@@ -1854,7 +1860,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       className={cn("box-border min-w-0", className)}
     >
       {items.length === 0 ? (
-        <p ref={emptyRef} tabIndex={-1} className={cn("m-0 rounded-(--ouro-row-radius,var(--radius-ouro-md)) px-3 py-2 text-sm outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid", quiet)}>
+        <p ref={emptyRef} tabIndex={-1} data-slot="conversation-list-empty" className={cn("m-0 rounded-(--ouro-row-radius,var(--radius-ouro-md)) px-3 py-2 text-sm outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid", quiet)}>
           {empty}
         </p>
       ) : (
@@ -1862,6 +1868,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         // The window losing focus blurs the row too, but focus stays on it, and so do the stop and the row.
         <ul
           ref={listRef}
+          data-slot="conversation-list-items"
           aria-label={label}
           onBlur={() => {
             // Stryker disable next-line StringLiteral: no control's key is this string, which is all "nothing has focus" needs.
@@ -1890,6 +1897,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
               const headerButton = (
                 <button
                   key={0}
+                  data-slot="conversation-list-section-toggle"
                   ref={controlRef(key)}
                   type="button"
                   data-ouro-control="conversation-list"
@@ -1910,16 +1918,16 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                   className={cn(controlClass, hoverEdge, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
                 >
                   <Chevron open={open} />
-                  <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+                  <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
                     {section.title}
                   </span>
                   {shown(section.note) && (
-                    <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+                    <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
                       {section.note}
                     </span>
                   )}
                   {!open && rows.some((item) => item.unread) && (
-                    <span className="ms-auto flex shrink-0 items-center">
+                    <span data-slot="conversation-list-section-unread" className="ms-auto flex shrink-0 items-center">
                       <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
                     </span>
                   )}
@@ -1940,11 +1948,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                   {headerButton}
                   {reorderable && (
                     <button
+                      data-slot="conversation-list-section-handle"
                       {...headerDrag}
                       ref={gripRef}
                       type="button"
                       tabIndex={-1}
-                      data-slot="conversation-list-section-handle"
                       data-ouro-control="conversation-list"
                       data-ouro-part="section-handle"
                       data-ouro-reorder={section.id}
@@ -1984,6 +1992,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
             return (
               <li
                 key={key}
+                data-slot="conversation-list-section"
                 data-ouro-conversation-section={section.id}
                 aria-posinset={windowed ? loose.length + index + 1 : undefined}
                 aria-setsize={windowed ? outer : undefined}
@@ -1994,7 +2003,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                   open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className="m-0 list-none p-0">
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className="m-0 list-none p-0">
                       {shownRows}
                     </ul>
                   ) : (
