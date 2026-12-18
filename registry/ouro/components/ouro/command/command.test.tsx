@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { Profiler, useState, type ReactElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -10,6 +10,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
 import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
@@ -596,6 +597,27 @@ describe("Command width", () => {
   });
 });
 
+describe("Command option tokens", () => {
+  it("paints the highlighted command from --ouro-option-highlighted-bg and -outline, and keeps the accent fill with no outline without them", async () => {
+    await openPalette();
+    await expect.poll(() => document.querySelector("[data-ouro-command-value][data-highlighted]")).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>("[data-ouro-command-value][data-highlighted]")!;
+    const fill = getComputedStyle(highlighted).backgroundColor;
+    expect(getComputedStyle(highlighted).outlineStyle).toBe("none");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-bg", "rgb(1, 2, 3)");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-outline", "3px dashed rgb(4, 5, 6)");
+    try {
+      const style = getComputedStyle(highlighted);
+      expect(style.backgroundColor).toBe("rgb(1, 2, 3)");
+      expect([style.outlineWidth, style.outlineStyle, style.outlineColor]).toEqual(["3px", "dashed", "rgb(4, 5, 6)"]);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-bg");
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-outline");
+    }
+    expect(getComputedStyle(highlighted).backgroundColor).toBe(fill);
+  });
+});
+
 describe("Command search focus", () => {
   it("draws the search row's line in the ring colour while the search input has keyboard focus", async () => {
     const element = await openPalette();
@@ -611,6 +633,20 @@ describe("Command search focus", () => {
     expect(line()).not.toBe(getComputedStyle(ring).borderTopColor);
     await act(async () => input().element().focus());
     expect(line()).toBe(getComputedStyle(ring).borderTopColor);
+  });
+
+  it("tints the magnifier and the caret the primary colour while the search input has keyboard focus", async () => {
+    const element = await openPalette();
+    const primary = document.createElement("i");
+    primary.className = "text-primary";
+    document.body.append(primary);
+    mounted.push(primary);
+    const icon = () => getComputedStyle(element.querySelector("[data-ouro-command-search] > svg")!).color;
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(icon()).toBe(getComputedStyle(primary).color);
+    expect(getComputedStyle(input().element()).caretColor).toBe(getComputedStyle(primary).color);
+    (input().element() as HTMLElement).blur();
+    await expect.poll(icon).not.toBe(getComputedStyle(primary).color);
   });
 });
 
@@ -918,6 +954,140 @@ describe("Command results that stream in", () => {
     } finally {
       said.stop();
     }
+  });
+
+  it("arms one timer for the count however fast the results change, and still says the last count after the last change", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const real = window.setTimeout;
+    let armed = 0;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (delay === 400) armed++;
+      return real(handler, delay, ...rest);
+    }) as typeof window.setTimeout);
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    expect(armed).toBe(1);
+    await expect.poll(() => region().textContent).toBe("1 result");
+  });
+
+  it("still says the count when the clock reads the same time throughout, as a page whose clock is fixed does", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const frozen = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(frozen);
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    await arrive(palette(["Launch planning"], { loading: false }));
+    await expect.poll(() => region().textContent).toBe("1 result");
+  });
+
+  /** Holds the count's timers so a test fires each at a clock it sets, with the delay each was armed for. */
+  const holdTimers = () => {
+    const held: { handler: () => void; delay: number }[] = [];
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number) => {
+      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) held.push({ handler: handler as () => void, delay });
+      return held.length;
+    }) as typeof window.setTimeout);
+    return held;
+  };
+
+  it("arms the timer again for what is left when it wakes before the last change was due, then says the count", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    expect(held.map((timer) => timer.delay)).toEqual([400]);
+    now += 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    now += 300;
+    await act(async () => held[0]!.handler());
+    expect(held.map((timer) => timer.delay)).toEqual([400, 100]);
+    expect(region().textContent).toBe("");
+    now += 50;
+    await act(async () => held[1]!.handler());
+    expect(held).toHaveLength(2);
+    expect(region().textContent).toBe("2 results");
+  });
+
+  it.each([
+    ["exactly when the last change was due", 500],
+    ["after the last change was due", 700],
+  ])("says the count at once, without arming again, when the timer wakes %s", async (_name, wake) => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const start = 1_000_000;
+    let now = start;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    now = start + 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    now = start + wake;
+    await act(async () => held[0]!.handler());
+    expect(held).toHaveLength(1);
+    expect(region().textContent).toBe("2 results");
+  });
+
+  it("cancels the count's pending timer when the search is cleared, so nothing is said for it", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_655;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 400 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await userEvent.clear(input());
+    expect(cleared).toHaveBeenCalledWith(id);
+  });
+
+  it("cancels the count's pending timer when the palette unmounts, so nothing is said after it", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_654;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 400 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cleared).toHaveBeenCalledWith(id);
+  });
+
+  it("reads what is left from the performance clock when the date clock has not moved since the timer was armed", async () => {
+    const region = () => document.querySelector("[data-ouro-command-results]")!;
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    let tick = 5_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => tick);
+    const held = holdTimers();
+    await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
+    tick += 100;
+    await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
+    tick += 50;
+    await act(async () => held[0]!.handler());
+    expect(held.map((timer) => timer.delay)).toEqual([400, 350]);
+    await act(async () => held[1]!.handler());
+    expect(held).toHaveLength(2);
+    expect(region().textContent).toBe("2 results");
+    clock.mockRestore();
   });
 
   it("says nothing of an empty search's results, which are the palette's own list", async () => {
@@ -1779,6 +1949,84 @@ describe("Command opened by a key", () => {
   });
 });
 
+describe("Command opened as it mounts", () => {
+  const mount = (open: boolean, recents?: CommandProps["recents"]) => (
+    <Command title="Command palette" items={entries()} open={open} onOpenChange={() => {}} keepMounted {...(recents ? { recents } : {})} />
+  );
+
+  it("keeps a palette that mounted open mounted as it closes in the same task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(mount(true)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+  });
+
+  it("keeps a palette that mounted closed and opened before its transition committed mounted as it closes in the same task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBe(0);
+    flushSync(() => root.render(mount(true)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+    flushSync(() => root.render(mount(false)));
+    expect(document.querySelectorAll("[data-ouro-command-value]").length).toBeGreaterThan(0);
+  });
+
+  it("opens with recents while its first transition is pending, without rendering again and again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const recents = [{ label: "Pie", onSelect: () => {} }];
+    let renders = 0;
+    const counted = (open: boolean) => (
+      <Profiler id="command" onRender={() => void renders++}>
+        {mount(open, recents)}
+      </Profiler>
+    );
+    root.render(counted(false));
+    flushSync(() => root.render(counted(true)));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelectorAll('[data-ouro-part="recent"]').length).toBe(1);
+    // Each ref that detached and attached again each render drew the palette a further time.
+    expect(renders).toBeLessThan(8);
+  });
+
+  it.each(["dialog", "sheet"])("does not throw if the %s palette unmounts before Base UI's focus microtask runs", async (presentation) => {
+    await loadSheet();
+    await page.viewport(presentation === "sheet" ? 390 : 1280, 800);
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const failures: unknown[] = [];
+    const catcher = (event: PromiseRejectionEvent | ErrorEvent) => void failures.push(event);
+    window.addEventListener("error", catcher);
+    window.addEventListener("unhandledrejection", catcher);
+    try {
+      flushSync(() => root.render(mount(false)));
+      flushSync(() => root.render(mount(true)));
+      flushSync(() => root.unmount());
+      roots.pop();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      window.removeEventListener("error", catcher);
+      window.removeEventListener("unhandledrejection", catcher);
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
 describe("Command kept mounted", () => {
   it("keeps its rows mounted and hidden while closed, with no dialog role, and opens them at once", async () => {
     const seen = { focus: null as Element | null };
@@ -2440,5 +2688,12 @@ describe("Command kept mounted and closed (#4696)", () => {
     flushSync(() => root.render(<Command title="Command palette" items={entries()} open={false} onOpenChange={() => {}} keepMounted />));
     flushSync(() => root.render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} keepMounted />));
     expect(palette()).not.toBeNull();
+  });
+
+  it("applies font-metric centering padding to the command search input", async () => {
+    mockInputMetrics();
+    await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

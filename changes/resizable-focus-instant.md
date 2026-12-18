@@ -1,0 +1,1 @@
+- Resizable: a handle with keyboard focus takes the ring's colour at once, instead of fading to it over `--ouro-duration-fast`; a hover still eases.

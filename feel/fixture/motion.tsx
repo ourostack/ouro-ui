@@ -184,8 +184,21 @@ function ownerOf(node: Element): Element | undefined {
 }
 
 /**
- * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings; from
- * the nearest panel a control owns, the owner's place instead of the panel's (`<owner>⇢panel>…`).
+ * Which row of a long list an element is, where the list says so: a MessageList's slot (its child's key) or a windowed
+ * ConversationList's row (its conversation's id). Such a list draws only the rows near its view, so a row sits among
+ * different siblings each time it scrolls, and a fresh render draws its rows a frame at a time.
+ */
+function rowIdentity(node: Element): string | undefined {
+  const slot = node.getAttribute("data-ouro-message-list-slot");
+  if (slot !== null) return slot;
+  if (node.tagName === "LI" && node.hasAttribute("aria-posinset")) return node.querySelector(":scope > [data-chat-id]")?.getAttribute("data-chat-id") ?? undefined;
+  return undefined;
+}
+
+/**
+ * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings, or a
+ * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's place instead of the
+ * panel's (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
@@ -212,6 +225,12 @@ function place(element: Element): string {
     }
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
+    const row = rowIdentity(node);
+    if (row !== undefined) {
+      // What would end the segment or the name (`>`, `⇢`, a `~2`) is written escaped.
+      parts.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}@${row.replace(/[%>~⇢\s]/gu, (mark) => encodeURIComponent(mark))}`);
+      continue;
+    }
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
     // toast that comes and goes does not rename a menu beside it.
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
@@ -235,6 +254,40 @@ function present(element: Element): boolean {
   const style = getComputedStyle(element);
   return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" &&
     !element.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") && !element.closest("[inert], [aria-hidden=true]");
+}
+
+/** An open popup: a menu, a listbox, a dialog or a positioned popup. */
+const openPopup = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
+
+/**
+ * The popups the story itself opened: those open when a fresh render was drawn, until the first change to their `data-open`
+ * or their place in the page. A popup closed and opened again, even on the same node and before any observer ran, was
+ * opened by whatever did it, not by the story.
+ */
+const storyPopups = new Set<Element>();
+let storyWatch: MutationObserver | undefined;
+const forgetChanged = (records: MutationRecord[]) => {
+  for (const record of records) {
+    // An added `data-open` (it was absent: the popup closed and opened again) or a removed one ends the story's opening;
+    // the same value set again does not.
+    if (record.type === "attributes" && (record.oldValue === null || !(record.target as Element).hasAttribute("data-open"))) storyPopups.delete(record.target as Element);
+    for (const node of record.removedNodes) {
+      for (const popup of [...storyPopups]) if (node === popup || node.contains(popup)) storyPopups.delete(popup);
+    }
+  }
+};
+async function markStoryPopups(): Promise<void> {
+  storyWatch?.disconnect();
+  storyPopups.clear();
+  // A popup the story opens is marked once its opening has ended, not while it is still arriving: up to a second, and only
+  // while a popup is arriving, so a fresh render with none open, or with one already open, costs no wait.
+  const arriving = () => [...document.querySelectorAll("[data-starting-style]")].some((element) =>
+    element.matches(openPopup) || !!element.closest(openPopup) || !!element.querySelector(openPopup) || element.matches('[role="presentation"][data-base-ui-inert]'));
+  const by = performance.now() + 1000;
+  while (arriving() && performance.now() < by) await frame();
+  for (const popup of document.querySelectorAll(openPopup)) if (popup.getClientRects().length > 0) storyPopups.add(popup);
+  storyWatch = new MutationObserver(forgetChanged);
+  storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-open"] });
 }
 
 /** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
@@ -324,6 +377,14 @@ function whereWent(first: Element | undefined): string {
 function label(element: Element): string {
   const part = element.getAttribute("data-ouro-part") ?? element.getAttribute("data-slot");
   return `${element.tagName.toLowerCase()}${part ? `[${part}]` : ""}`;
+}
+
+/** Whether a control's middle is out of view: outside the window, or clipped by a box around it. */
+function outOfView(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || clippedBy(element, x, y) !== undefined;
 }
 
 /** The first box around `control` whose overflow clips the point (x, y), or undefined when none does. */
@@ -650,6 +711,33 @@ async function settleRunning(): Promise<boolean> {
 
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
+
+/**
+ * Waits, up to `REST_MS`, for focus to stay where it is for 3 frames. A popup places its own focus a frame or two after it
+ * opens (a filterable menu's search, Base UI's initial focus), so a control in it is focused only once the popup has. A
+ * popup playing its exit gives focus back as the exit ends (a lightbox to its thumbnail, whatever has focus by then), so
+ * the wait starts once no popup is leaving, or nothing has moved for 2 frames, up to `REST_MS` as well.
+ */
+async function focusRests(): Promise<void> {
+  const leaving = performance.now();
+  for (let idle = 0; idle < 2 && document.querySelector("[data-ending-style]") && performance.now() - leaving < REST_MS;) {
+    if (await settleRunning()) idle = 0;
+    else {
+      await frame();
+      idle++;
+    }
+  }
+  const start = performance.now();
+  let at = document.activeElement;
+  for (let still = 0; still < 3 && performance.now() - start < REST_MS;) {
+    await frame();
+    if (document.activeElement === at) still++;
+    else {
+      at = document.activeElement;
+      still = 0;
+    }
+  }
+}
 const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
@@ -819,9 +907,20 @@ function targetInfo(element: Control) {
     element instanceof HTMLSelectElement || ["range", "number", "radio"].includes(input);
   // A separator that takes focus is a splitter or a resize edge a pointer can drag (WAI-ARIA's window splitter).
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
-  const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
+  // What opens a menu, by positive evidence: it says so (`aria-haspopup` "menu" or "true"), or it is a menu's own trigger,
+  // bar trigger or submenu trigger. A menu's items, checkbox and radio items, and close and back controls act or leave
+  // instead. A navigation menu's link opens nothing; it keeps the repeated presses it always had, as the one exception.
+  const ouroControl = element.getAttribute("data-ouro-control") ?? "";
+  const ouroPart = element.getAttribute("data-ouro-part") ?? "";
+  const menu = ["menu", "true"].includes(element.getAttribute("aria-haspopup") ?? "") ||
+    (/menu/.test(ouroControl) && ["trigger", "bar-trigger", "submenu-trigger"].includes(ouroPart)) ||
+    (ouroControl === "navigation-menu" && ouroPart === "link");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
   const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
+  // Ouro's tooltip content wrapper, by its own markup: Base UI makes it focusable only to manage focus, and it has no
+  // semantics of its own, so a pointer reaches it but no key does (its trigger's keys open it). One marked as a control of
+  // its own (an Ouro control, a drag handle, a tooltip's trigger) keeps its keys.
+  const tooltipContent = element.matches('div[data-ouro="tooltip"][data-slot="tooltip-content"][tabindex="-1"]:not([role], [aria-haspopup], [contenteditable], [data-ouro-control], [data-feel-drag], [data-base-ui-tooltip-trigger])');
   // A popup in the body that holds no control of an Ouro component (a tooltip), whatever its name.
   let top: Element | null = element;
   while (top && top.parentElement !== document.body) top = top.parentElement;
@@ -831,7 +930,37 @@ function targetInfo(element: Control) {
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
   const alike = catalogue(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+}
+
+declare global {
+  interface Window {
+    /** The layout animations each component keeps, from scripts/layout-animation-allowed.json (feel/layout-allowed.mts). */
+    ouroFeelLayoutAllowed?: Record<string, string[]>;
+  }
+}
+
+/**
+ * The story's own open popup (a menu, a listbox, a dialog or a positioned popup) that covers an element's middle and does
+ * not hold it, so a person would close it, with Escape, to reach the element; null when none does. The popup covers it
+ * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+ * layer is no popup's, whatever else is open.
+ */
+function storyPopupOver(element: Element): Element | null {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  if (!hit || element.contains(hit)) return null;
+  const backdropOf = (backdrop: Element) => {
+    for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
+      const popup = next.matches(openPopup) ? next : next.querySelector(openPopup);
+      if (popup) return popup;
+    }
+    return null;
+  };
+  const layer = hit.closest(openPopup) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
+  // Changes not yet delivered to the observer count too: a close and reopen a moment ago already made it not the story's.
+  if (storyWatch) forgetChanged(storyWatch.takeRecords());
+  return layer && !layer.contains(element) && storyPopups.has(layer) ? layer : null;
 }
 
 const calls = {
@@ -840,7 +969,7 @@ const calls = {
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name });
+    feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
     return { playError, drew };
   },
@@ -878,7 +1007,7 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     holding = false;
-    feel.watchMotion({ case: name, frequent: true });
+    feel.watchMotion({ case: name, frequent: true, allowed: window.ouroFeelLayoutAllowed });
   },
   /**
    * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
@@ -984,6 +1113,72 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Marks the popups open now, right after a fresh render, as the story's own. */
+  markStoryPopups: () => markStoryPopups(),
+  /**
+   * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
+   * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it
+   * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+   * layer is no popup's, whatever else is open.
+   */
+  coveredByPopup: (target: string): string | null => {
+    const element = find(target) ?? holdersOf.get(target)?.deref();
+    const layer = element?.isConnected ? storyPopupOver(element) : null;
+    return layer ? describe(layer) : null;
+  },
+  /**
+   * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
+   * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
+   * hover can stand in for it. Null when the name names no row. A row that draws no box of its own (a MessageList slot, which
+   * is `display: contents`) is hovered on what it draws. A row the story's own popup covers names it (`covered`), so the
+   * sweep can close it first.
+   */
+  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string; covered?: string } | null> {
+    const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
+    if (segment === undefined) return null;
+    const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
+    const keyed = () => [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
+    const drawnBy = (row: Element) => (getComputedStyle(row).display === "contents" ? [...row.children] : [row])
+      .filter((box): box is HTMLElement | SVGElement => box instanceof HTMLElement || box instanceof SVGElement);
+    const unique = (rows: Element[]) => rows.length === 1 ? undefined : { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
+    const before = keyed();
+    const none = unique(before);
+    if (none) return none;
+    const first = drawnBy(before[0]!);
+    if (first.length === 0) return { missing: `row ${key} draws nothing` };
+    bringIntoView(first[0]!);
+    // A windowed list can give the row's node to another key, or draw a second row with this key, as it scrolls, and redraws
+    // a task or more after the scroll: the row is looked for again once the rows with this key and the first one's box have
+    // held for two frames, up to ten.
+    const state = () => {
+      const rows = keyed();
+      const box = rows.length === 1 ? drawnBy(rows[0]!)[0]?.getBoundingClientRect() : undefined;
+      return { rows, at: box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}x${Math.round(box.height)}` : "" };
+    };
+    let last = state();
+    let held = 0;
+    for (let frames = 0; held < 2 && frames < 10; frames++) {
+      await frame();
+      const now = state();
+      held = now.at === last.at && now.rows.length === last.rows.length && now.rows.every((row, index) => row === last.rows[index]) ? held + 1 : 0;
+      last = now;
+    }
+    // A row still moving after ten frames is no place to hover: nothing is.
+    if (held < 2) return { missing: `row ${key} was still moving` };
+    const after = keyed();
+    const gone = unique(after);
+    if (gone) return gone;
+    const row = after[0]!;
+    const boxes = drawnBy(row);
+    for (const box of boxes) {
+      const point = reachablePoint(box);
+      // A point on what holds the row (a list's padding beside it) is not the row.
+      const hit = point && document.elementFromPoint(point.x, point.y);
+      if (point && hit && row.contains(hit)) return point;
+    }
+    const cover = boxes[0] && storyPopupOver(boxes[0]);
+    return cover ? { missing: `row ${key} is under ${describe(cover)}`, covered: describe(cover) } : { missing: `row ${key} is not reachable by pointer` };
+  },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
     const start = performance.now();
@@ -1085,7 +1280,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus) {
+  async locate(target: string, focus: boolean, rest = !focus, opened = false) {
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1093,6 +1288,14 @@ const calls = {
     if (!element) {
       await frame();
       await settleRunning();
+      element = find(target);
+    }
+    // A control the sweep's press just opened the way to is focused once the popup it opened has placed its own focus, as a
+    // person's key finds it: a filterable menu's list, focused before its search takes focus, keeps it, but hands focus
+    // back to the search once it has, so no key reaches the list (#6616). One focused while a popup is still playing its
+    // exit is focused once that popup has given focus back, which would take it from the control (#6642).
+    if (element && focus && (opened || document.querySelector("[data-ending-style]"))) {
+      await focusRests();
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
@@ -1129,6 +1332,15 @@ const calls = {
         while (!rest && element.closest("[data-starting-style]") && performance.now() - start < REST_MS) await frame();
         moving = !(await rests(element));
         point = moving ? undefined : reachablePoint(element);
+        // One that what holds it carried out of view while it came to rest (a row whose list took back the scroll that
+        // showed it, as a MessageList holds its reader's place) is brought into view again, as a person scrolls back to
+        // it, and judged once it rests there.
+        for (let again = 0; !moving && !point && outOfView(element) && again < 2; again++) {
+          bringIntoView(element);
+          await frame();
+          moving = !(await rests(element));
+          point = moving ? undefined : reachablePoint(element);
+        }
       }
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
@@ -1161,7 +1373,7 @@ const calls = {
     element.setAttribute("data-feel-motion-target", "");
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element) });
+    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element), allowed: window.ouroFeelLayoutAllowed });
     return true;
   },
   async finish(): Promise<RunResult & { stillMoving: string[] }> {

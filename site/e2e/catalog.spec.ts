@@ -476,9 +476,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     const island = new Set([
       ...(name === "nautilus"
         ? islandFiles(manifest).filter((file) => !expected.includes(file))
-        : kind === "docs"
-          ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
-          : []),
+        : name === "home"
+          ? [...lazyFiles(manifest, "src/voyage/stage/stage.tsx", expected), ...lazyFiles(manifest, "../registry/ouro/components/ouro/message/message-parts.tsx", expected)]
+          : kind === "docs"
+            ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
+            : []),
       // The header's panels load once the page is idle (header.tsx), so a first open draws them whole: no part of the ceiling.
       ...lazyFiles(manifest, "src/voyage/nav-panels.tsx", expected),
       ...lazyFiles(manifest, "src/voyage/docs-panel.tsx", expected),

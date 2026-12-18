@@ -4,14 +4,14 @@ import { AxHero } from "../ax/hero";
 import { Popups, PopupsProvider } from "../components/popups";
 import { HydrateInTurn } from "../hydrate";
 import { APPLE_PATHS, href, normalizePath, PART_PATHS, PLATFORM_PATHS, type PlatformPath } from "../paths";
-import { ActionsIsland, AdoptionIsland, AndroidAxIsland, AndroidHomeIsland, AndroidHxIsland, AndroidStartIsland, AppleAxIsland, AppleFeelIsland, AppleHomeIsland, AppleHxIsland, AppleReinsIsland, AppleStartIsland, AxExhibitIsland, AxIsland, ChapterOneIsland, ChapterThreeIsland, ChapterTwoIsland, ComposedUiIsland, CurrentIsland, HackamoreIsland, HomeReferenceIsland, HxIsland, ProofIsland, RepaintIsland, StoryIsland, WindowsAxIsland, WindowsHomeIsland, WindowsHxIsland, WindowsStartIsland, XrayIsland } from "../voyage/chapters/island";
+import { ActionsIsland, AdoptionIsland, AndroidAxIsland, AndroidHomeIsland, AndroidHxIsland, AndroidStartIsland, AppleAxIsland, AppleFeelIsland, AppleHomeIsland, AppleHxIsland, AppleReinsIsland, AppleStartIsland, AxExhibitIsland, AxIsland, ChapterOneIsland, ChapterThreeIsland, ChapterTwoIsland, ComposedUiIsland, CurrentIsland, HackamoreIsland, HomeReferenceIsland, HxIsland, ProofIsland, RepaintIsland, StageIsland, StoryIsland, WindowsAxIsland, WindowsHomeIsland, WindowsHxIsland, WindowsStartIsland, XrayIsland } from "../voyage/chapters/island";
 import { useEggs } from "../voyage/eggs/listen";
 import { VoyageHeader } from "../voyage/header";
 import { TwoShips } from "../voyage/home";
 import { VoyageHero } from "../voyage/hero";
 import { VoyageFooter } from "../voyage/layout";
 import { StoryOpening } from "../voyage/nautilus";
-import { openXray, setXray, useSpotlight, useXray, useXrayFromAddress } from "../voyage/xray-store";
+import { setXray, useSpotlight, useXray, useXrayFromAddress } from "../voyage/xray-store";
 import "../themes/presets.generated.css";
 import "../themes/by-preset.css";
 
@@ -201,9 +201,11 @@ export default function VoyagePage({ path }: { path: string }): JSX.Element {
             </main>
           ) : (
             <main id="main">
-              <VoyageHero onXray={openXray} />
+              <VoyageHero stage={<StageIsland />} />
               <StoryIsland />
-              <TwoShips />
+              <HydrateInTurn name="ships">
+                <TwoShips />
+              </HydrateInTurn>
               <RepaintIsland />
               <HomeReferenceIsland />
               <Popups />
