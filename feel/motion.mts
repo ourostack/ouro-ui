@@ -13,6 +13,7 @@ import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
+import { layoutAllowances } from "./layout-allowed.mts";
 import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
@@ -26,8 +27,8 @@ type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
 type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
-/** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
-const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
+/** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
+const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -244,8 +245,13 @@ function report() {
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
     `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
-    "", "| Measure | Observed | Unmeasured | Findings |", "| --- | ---: | ---: | ---: |",
-    ...gate.filter((m) => !unknown.includes(m)).map((m) => `| ${m} | ${totals[m as Measure].observed} | ${totals[m as Measure].unmeasured} | ${totals[m as Measure].findings} |`), "",
+    // Attempts that saw the measure, could not see it, or are not judged by it (motionReduced with motion on), its findings,
+    // and the stories that left any part of it unproven (an incomplete or unsettled attempt), each counted apart.
+    "", "| Measure | Observed | Unmeasured | Not applicable | Findings | Stories not proven |", "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ...gate.filter((m) => !unknown.includes(m)).map((m) => {
+      const total = totals[m as Measure];
+      return `| ${m} | ${total.observed} | ${total.unmeasured} | ${total.notApplicable} | ${total.findings} | ${unmeasuredStories[m as Measure]} |`;
+    }), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
@@ -382,6 +388,7 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
+        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), "..")));
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");

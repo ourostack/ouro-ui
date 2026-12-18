@@ -7,12 +7,25 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 jobs:
   baselines:
     # Pinned: the baselines are only valid for the image that rendered them. Keep this
     # and the `visual` job in ci.yml on the same image.
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+      # Without the runner's DejaVu fonts, system-ui falls back to WenQuanYi (#5299).
+      volumes:
+        - /usr/share/fonts/truetype/dejavu:/usr/share/fonts/truetype/dejavu:ro
     steps:
+      - run: test "$(fc-match -f '%{family}' system-ui)" = "DejaVu Sans"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -20,11 +33,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ""
       - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
       # Write fresh references, then compare against them in a second run, so a baseline
       # that does not reproduce on the same machine fails here instead of in CI.
       - run: pnpm test:visual --update
