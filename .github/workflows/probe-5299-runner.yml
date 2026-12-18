@@ -1,0 +1,58 @@
+name: Compare workflow assertions on the scripts runner
+on:
+  push:
+    branches: [probe/5299-runner-5cb78dc2]
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: base
+            ref: 1d1464f7ba7884a807f0f25bc1c0abb3d849fe1c
+          - name: candidate
+            ref: dc47e23f1ab5483efd7ed7634bfef047d213c81d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - id: setup
+        run: |
+          git log -1 --format='%H %T' > environment.log
+          jq --version >> environment.log
+          echo "OURO_SYSTEM_PACKAGES=${OURO_SYSTEM_PACKAGES-unset}" >> environment.log
+          bash scripts/fetch-newest-release.sh >> environment.log 2>&1
+      - id: native
+        run: node scripts/run-script-tests.mjs --test-reporter=spec scripts/workflows.test.mjs > checks.log 2>&1
+      - id: control
+        if: always() && steps.setup.outcome == 'success'
+        run: |
+          rc=0
+          OURO_SYSTEM_PACKAGES=image node scripts/run-script-tests.mjs --test-reporter=spec --test-name-pattern='^install-test.sh splits and narrows' scripts/workflows.test.mjs > control.log 2>&1 || rc=$?
+          test "$rc" = 1
+          grep -q 'polled 500 times' control.log
+      - if: always()
+        run: |
+          echo "${{ matrix.name }}: native ${{ steps.native.outcome }}; reproduced image-only failure ${{ steps.control.outcome }}" > verdict.log
+          cat environment.log >> verdict.log
+          tail -9 checks.log >> verdict.log
+          cat verdict.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scripts-${{ matrix.name }}
+          path: "*.log"
+          retention-days: 1
