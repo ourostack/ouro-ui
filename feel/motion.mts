@@ -1281,6 +1281,7 @@ for (const engine of engines) {
             await visit(first, []);
             for (let index = 0; index < keyedLater.length; index++) {
               const { item, steps } = keyedLater[index]!;
+              (attempt.skipped ??= []).push(`DEBUG later ${item.target.slice(-30)} via ${JSON.stringify(steps).slice(-160)} seen=${seen.has(item.target)} queued=${queued.has(item.target)}`);
               if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
