@@ -19,6 +19,7 @@ export {
   commandRecentsClass,
   fairShare,
   guardInputScrollMetrics,
+  editsOnlyText,
   guardUnscrolledListMetrics,
   matchesQuery,
   oneEditApart,
@@ -373,6 +374,11 @@ function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: 
 /** Keeps a keystroke that is not the End key from making the search input measure its overflow, a read that forces layout. */
 function guardInputScrollMetrics(input: HTMLElement, suppress: { readonly current: boolean }): () => void {
   return guardMetricPair(input, "scrollWidth", "clientWidth", () => suppress.current);
+}
+
+/** Whether a keydown only edits the search text: a letter, Backspace or Delete, not part of a chord or an input method's composition. */
+function editsOnlyText(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }): boolean {
+  return !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete");
 }
 
 /** Keeps typing from making an unscrolled results list measure whether it scrolls, a read that forces layout. */
