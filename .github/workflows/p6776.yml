@@ -1,0 +1,42 @@
+# Probe only, never merged: runs the shared-bar reach test on the probe branches and ends green, with its verdict in the summary.
+name: Probe p6776
+on:
+  push:
+    branches: [probe/6776-merged2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Recycle reach test
+        continue-on-error: true
+        run: |
+          set +e
+          node --test --test-name-pattern="only what opens a menu|tooltip content wrapper|still moving when it would show|recycled node never stands in|shows a row's bar again" scripts/feel-motion-reach-lists.test.mjs > out.txt 2>&1
+          echo "== test exit $?"
+          grep -E "reach-lists.test.mjs:[0-9]+|^ℹ (tests|pass|fail|skipped)|^✔|^✖" out.txt | head -20
+          grep -A4 "AssertionError" out.txt | cut -c1-500 | head -12
+          node feel/motion.mts --engine chromium --fixtures --workers 1 --story feel-reach-fixture/ShiftingRow --out out-c > sweep.txt 2>&1
+          node -e 'const r=require("./out-c/motion-report.json");for(const a of r.attempts)console.log(JSON.stringify({i:a.interaction,m:a.motion,controls:a.controls,incomplete:a.incomplete,skipped:a.skipped,actions:a.actions}))'
+          exit 0
