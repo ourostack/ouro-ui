@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../ouro-fixtures";
 import { openStory } from "../ouro/story";
@@ -9,10 +10,10 @@ import { openStory } from "../ouro/story";
 type Frame = { wheel: number; scrollTop: number; maxTop: number; moved: number | null; t: number };
 // What a run keeps of each dead frame, so a failing sample can be diagnosed: the frames around it with their intervals
 // and whether the anchor row was there (moved is null when it was not, which the count reads as not moving).
-type Dead = { run: number; arm: string; at: number; frames: (Frame & { dt: number })[] };
+type Dead = { run: number; arm: string; order: string; at: number; frames: (Frame & { dt: number })[] };
 const evidence: Dead[] = [];
 
-async function deadFrames(page: Page, still: boolean, run: number): Promise<number> {
+async function deadFrames(page: Page, still: boolean, run: number, order: string): Promise<number> {
   await page.setViewportSize({ width: 1280, height: 860 });
   // The control is the default story with its animation stripped; the candidate is the same story breathing.
   await openStory(page, "feedback-skeleton--long-scroller");
@@ -81,7 +82,7 @@ async function deadFrames(page: Page, still: boolean, run: number): Promise<numb
   const dead = frames.flatMap((f, i) => (i > 0 && f.wheel !== 0 && !atEnd(f) && stays(i) && stays(i + 1) ? [i] : []));
   for (const i of dead) {
     const around = frames.slice(Math.max(0, i - 2), i + 3).map((f, k, all) => ({ ...f, dt: k ? Math.round(f.t - all[k - 1]!.t) : 0 }));
-    evidence.push({ run, arm: still ? "control" : "breathing", at: i, frames: around });
+    evidence.push({ run, arm: still ? "control" : "breathing", order, at: i, frames: around });
   }
   return dead.length;
 }
@@ -121,9 +122,15 @@ test("wheel scrolling a long scroller of loading skeletons breathing drops no mo
   for (let run = 0; run < runs; run++) {
     // Alternate which arm goes first, so a failing sample's order is on record and no arm always runs on a warmer page.
     const order = run % 2 ? (["breathing", "control"] as const) : (["control", "breathing"] as const);
-    for (const arm of order) (arm === "control" ? control : breathing).push(await deadFrames(page, arm === "control", run));
+    const label = order.join("-then-");
+    for (const arm of order) (arm === "control" ? control : breathing).push(await deadFrames(page, arm === "control", run, label));
   }
-  if (evidence.length) await testInfo.attach("skeleton-dead-frames.json", { body: JSON.stringify(evidence, null, 1), contentType: "application/json" });
+  if (evidence.length) {
+    // A file in the test's output folder, written before the assertions, so the workflow's artifact holds it.
+    const path = testInfo.outputPath("skeleton-dead-frames.json");
+    await writeFile(path, JSON.stringify(evidence, null, 1));
+    await testInfo.attach("skeleton-dead-frames.json", { path, contentType: "application/json" });
+  }
   const report = `breathing ${JSON.stringify(breathing)}, control ${JSON.stringify(control)}, dead frames ${JSON.stringify(evidence)}`;
   expect(Math.max(...breathing), report).toBe(0);
   expect(chanceOfMore(breathing, control), report).toBeGreaterThanOrEqual(0.001);
