@@ -1,4 +1,4 @@
-/* global document, ouroFeel, performance, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, performance, requestAnimationFrame */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
@@ -21,9 +21,11 @@ const fixture = `<style>
 #colour, #beside, #gone, #crowd { width: 40px; border: 1px solid color-mix(in srgb, currentColor var(--t-c), transparent); background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
 #colour.on, #beside.on, #gone.on, #crowd.on, #idle.on { --t-c: 14%; }
 #beside.wide { width: 80px; outline: 2px solid; }
+#steady { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
+#steady.on { --t-c: 14%; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -106,6 +108,54 @@ describe("Feel motion's custom-property attribution", () => {
       assert.match(gone.unmeasured.motionProperties, /--t-c.*div#gone.*removed during the animation/, engine);
       assert.equal(crowd.measures.motionProperties, undefined, engine);
       assert.match(crowd.unmeasured.motionProperties, /--t-c.*div#crowd.*101 elements, over the sampling budget/, engine);
+    });
+  });
+
+  test("leaves the transition it watches running as the page started it, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      // The same transition, run unwatched and then watched: the probe's own setting of the custom property must not cancel,
+      // restart or slow it.
+      const runs = await page.evaluate(async () => {
+        const el = document.getElementById("steady");
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const run = async (watched) => {
+          const events = [];
+          const types = ["transitionrun", "transitionstart", "transitioncancel", "transitionend"];
+          const listen = (event) => events.push(event.type);
+          for (const type of types) el.addEventListener(type, listen);
+          if (watched) ouroFeel.watchMotion({ case: "steady" });
+          el.classList.toggle("on");
+          const animations = new Set();
+          let frames = 0;
+          let back = 0;
+          let last = -1;
+          while (frames < 60) {
+            await frame();
+            frames++;
+            for (const animation of el.getAnimations()) animations.add(animation);
+            const value = Number.parseFloat(getComputedStyle(el).getPropertyValue("--t-c"));
+            if (value < last - 1e-6) back++;
+            last = value;
+            if (events.includes("transitionend") && !el.getAnimations().length) break;
+          }
+          const result = watched ? ouroFeel.stopMotion(true) : undefined;
+          for (const type of types) el.removeEventListener(type, listen);
+          el.classList.toggle("on");
+          await frame();
+          await frame();
+          el.getAnimations().forEach((animation) => animation.finish());
+          return { events, animations: animations.size, frames, back, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
+        };
+        return { unwatched: await run(false), watched: await run(true) };
+      });
+      t.diagnostic(`${engine}: ${JSON.stringify(runs)}`);
+      for (const [label, run] of Object.entries(runs)) {
+        assert.deepEqual(run.events, ["transitionrun", "transitionstart", "transitionend"], `${engine} ${label}`);
+        assert.equal(run.animations, 1, `${engine} ${label}`);
+        assert.equal(run.back, 0, `${engine} ${label}`);
+      }
+      assert.ok(Math.abs(runs.watched.frames - runs.unwatched.frames) <= 2, `${engine}: ${JSON.stringify(runs)}`);
+      assert.deepEqual(runs.watched.verdicts, ["allowed"], engine);
     });
   });
 
