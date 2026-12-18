@@ -499,18 +499,8 @@ const frameClass =
   "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  // The content follows the clip as the move sets it (--ouro-composer-follow and --ouro-composer-offset), so it starts where it
-  // was drawn and ends where it rests: a translate, which lays nothing out, on each child. The buttons, which a collapse puts
-  // beside the text and an expand under it, do the same inside the text's row (--ouro-composer-actions-follow and -offset).
-  // The frame's inset as it animates reaches them as an ordinary inherited value (--ouro-composer-at): WebKit does not
-  // update a child that takes the animated inset by `inherit`. What does not move drops it, so each frame restyles only
-  // what moves. What the content carries past the foot is cut there.
-  "motion-safe:data-[ouro-moving]:overflow-clip " +
-  "motion-safe:data-[ouro-moving]:[--ouro-composer-at:calc(var(--ouro-composer-inset))] " +
-  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_calc(var(--ouro-composer-at)*var(--ouro-composer-follow,0)_+_var(--ouro-composer-offset,0px))] " +
-  "motion-safe:data-[ouro-moving]:[&_[data-ouro-composer-actions]]:[translate:0_calc(var(--ouro-composer-at)*var(--ouro-composer-actions-follow,0)_+_var(--ouro-composer-actions-offset,0px))] " +
-  "motion-safe:data-[ouro-moving]:[&>*>*:not([data-ouro-composer-actions])]:[--ouro-composer-at:initial] " +
-  "motion-safe:data-[ouro-moving]:[&_[data-ouro-composer-actions]>*]:[--ouro-composer-at:initial]";
+  // The content eases with the clip on a translate of its own (contentShifts), which what it carries past the foot is cut at.
+  "motion-safe:data-[ouro-moving]:overflow-clip";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
@@ -816,6 +806,32 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 // The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px. ouro-base
 // registers the inset as a <length> starting at 0, so it always reads as one.
 const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset"));
+
+// How far an element's translate moves it down now, in px: 0 with none.
+const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "") || 0;
+
+/**
+ * Starts the content's own easing for a move, held at its start like the clip's: each child of the frame (the resize edge
+ * aside) from `body[0]` to `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the
+ * move's duration and curve, so they keep in step with the clip's edge. A translate lays nothing out, and as a transition
+ * it runs where the browser composites, restyling nothing as it goes. Returns what it moves, and the easings, paused.
+ */
+function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly [number, number], inside: readonly [number, number]): { moved: HTMLElement[]; easings: Animation[] } {
+  const shifts = new Map<HTMLElement, readonly [number, number]>();
+  for (const child of frame.children) if (child.getAttribute("data-ouro-part") !== "resize-edge") shifts.set(child as HTMLElement, body);
+  shifts.set(buttons, inside);
+  for (const [element, [from]] of shifts) element.style.translate = `0 ${from}px`;
+  // Each starts from where it is drawn: its style takes the first place before the transition goes in.
+  for (const element of shifts.keys()) void getComputedStyle(element).translate;
+  for (const [element, [, to]] of shifts) {
+    element.style.transition = "translate var(--ouro-duration-slow) var(--ouro-ease-drawer)";
+    element.style.translate = `0 ${to}px`;
+  }
+  const moved = [...shifts.keys()];
+  const easings = moved.flatMap((element) => element.getAnimations()).filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "translate");
+  for (const animation of easings) animation.pause();
+  return { moved, easings };
+}
 
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
@@ -1417,9 +1433,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   const ringRef = useRef<HTMLSpanElement | null>(null);
   // With the height, the top of the text's row (the body) in the frame and of the buttons in that row, which a move keeps where they were drawn.
   const height = useRef<{ expanded: boolean; px: number; top: number; actions: number } | null>(null);
-  // A running move: the body's top in the layout it holds, how far its content is moved for the clip's inset (`follow` times
-  // it, plus `offset`), and the same for the buttons inside the body.
-  const move = useRef<{ end: (duringEffect?: boolean) => void; full: number; top: number; follow: number; offset: number; actions: number; actionsFollow: number; actionsOffset: number } | null>(null);
+  // A running move: the body's top and the buttons' top in it, in the layout the move holds.
+  const move = useRef<{ end: (duringEffect?: boolean) => void; full: number; top: number; actions: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
   const [wasExpanded, setWasExpanded] = useState(expanded);
   const [leaving, setLeaving] = useState(false);
@@ -1744,6 +1759,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     growthRef.current!.stop();
     const inset = running ? clipTop(frame) : 0;
     const shown = running ? running.full - inset : frame.offsetHeight;
+    // Where a move this one turns round has drawn the body and its buttons: their layout, moved by their translates now.
+    const drawn = running ? [running.top - inset + shiftOf(body), running.actions + shiftOf(actions)] : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
@@ -1768,11 +1785,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     const full = expanded ? px : Math.max(from, px);
     const gap = Math.abs(px - from);
     let top = rest;
-    let follow = 0;
-    let offset = 0;
     let placed = restActions;
-    let actionsFollow = 0;
-    let actionsOffset = 0;
+    let shifted: { moved: HTMLElement[]; easings: Animation[] } = { moved: [], easings: [] };
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
     frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
@@ -1785,23 +1799,14 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
       // The content keeps its place on screen: the body starts where it was drawn and ends where it rests, both measured from
-      // the clip's top edge, and between them follows that edge's inset in step. Read in the one layout the ring's foot reads below.
+      // the clip's top edge, and so do the buttons inside it, which a collapse puts beside the text and an expand under it.
+      // Read in the one layout the ring's foot reads below.
       top = body.offsetTop;
-      const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
-      const was = running ? running.top - inset + running.follow * inset + running.offset : before.top;
-      const [startShift, endShift] = [was - top + startInset, rest - top + endInset];
-      follow = gap > 0 ? (startShift - endShift) / (startInset - endInset) : 0;
-      offset = endShift - follow * endInset;
-      // The buttons, inside the body: from where they were drawn in it to where they sit in it, in the same step.
       placed = actions.offsetTop;
-      const had = running ? running.actions + running.actionsFollow * inset + running.actionsOffset : before.actions;
-      actionsFollow = gap > 0 ? (had - placed) / (startInset - endInset) : 0;
-      actionsOffset = -actionsFollow * endInset;
+      const [was, had] = drawn ?? [before.top, before.actions];
+      const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
       ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
-      frame.style.setProperty("--ouro-composer-follow", `${follow}`);
-      frame.style.setProperty("--ouro-composer-offset", `${offset}px`);
-      frame.style.setProperty("--ouro-composer-actions-follow", `${actionsFollow}`);
-      frame.style.setProperty("--ouro-composer-actions-offset", `${actionsOffset}px`);
+      shifted = contentShifts(frame, actions, [was - top + startInset, rest - top + endInset], [had - placed, 0]);
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
       ring.style.borderRadius = style.borderRadius;
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
@@ -1848,21 +1853,22 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
       frame.style.removeProperty("--ouro-composer-margin");
-      frame.style.removeProperty("--ouro-composer-follow");
-      frame.style.removeProperty("--ouro-composer-offset");
-      frame.style.removeProperty("--ouro-composer-actions-follow");
-      frame.style.removeProperty("--ouro-composer-actions-offset");
+      for (const element of shifted.moved) {
+        element.style.translate = "";
+        element.style.transition = "";
+      }
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
       move.current = null;
       finish();
     };
-    move.current = { end, full, top, follow, offset, actions: placed, actionsFollow, actionsOffset };
+    move.current = { end, full, top, actions: placed };
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
         for (const element of elements) element.style.animationPlayState = "";
+        for (const animation of shifted.easings) animation.play();
         void Promise.allSettled(frame.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => {
           // One more frame, so the browser reports the animations' ends before they are removed.
           frames = requestAnimationFrame(() => end());
@@ -2103,7 +2109,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
           {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
-          <div ref={actionsRef} data-ouro-composer-actions="" className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
+          <div ref={actionsRef} className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
