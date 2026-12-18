@@ -1401,7 +1401,7 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
             assert.equal(typeof t.sibling, "boolean", name);
             assert.ok(t.sampledFinish || t.event || t.motion, `${name} ${JSON.stringify(t)}`);
             assert.ok(t.baselineFrame >= 1 && t.baselineFrame <= d.frame && t.rebases >= 0, `${name} ${JSON.stringify(t)}`);
-            assert.equal(t.stalled, t.stalled ? t.dtMs >= 100 || t.prevDtMs >= 100 : t.dtMs <= 100 && t.prevDtMs <= 100, `${name} ${JSON.stringify(t)}`);
+            assert.equal(t.stalled ? t.dtMs >= 100 || t.prevDtMs >= 100 : t.dtMs <= 100 && t.prevDtMs <= 100, true, `${name} ${JSON.stringify(t)}`);
             assert.ok(Array.isArray(t.baseline.opener) && Array.isArray(t.found.member), name);
             assert.equal("animations" in t, false, name);
             assert.doesNotMatch(JSON.stringify(t), /#box|#sib|Sibling/, name);
