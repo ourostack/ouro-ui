@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, webkit]
-        order: ["reduced", "normal,reduced", "reduced,normal"]
+        order: ["normal,reduced"]
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:

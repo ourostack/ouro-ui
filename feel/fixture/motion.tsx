@@ -36,7 +36,18 @@ let lastAction = "";
 for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, (event) => {
   const target = event.target instanceof Element ? event.target : null;
   lastAction = `${type}${event instanceof KeyboardEvent ? ` ${event.key}` : ""} on ${target?.outerHTML.replace(/\s+/g, " ").slice(0, 200) ?? ""} gen ${renderGen} at ${Math.round(performance.now())}`;
+  if (event instanceof KeyboardEvent && event.key === "Tab") {
+    const from = target?.getAttribute("aria-label") ?? target?.getAttribute("data-slot") ?? target?.tagName;
+    const gen = renderGen;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const to = document.activeElement;
+      if (!to?.hasAttribute("data-base-ui-tooltip-trigger") && !document.querySelector('[data-ouro="tooltip-portal"]')) return;
+      residueNames.push({ tab: true, gen, from, to: to?.getAttribute("aria-label") ?? to?.getAttribute("data-slot") ?? to?.tagName, trigger: to?.hasAttribute("data-base-ui-tooltip-trigger"), focusVisible: to?.matches(":focus-visible"), tooltip: [...document.querySelectorAll('[data-ouro="tooltip"]')].map((tip) => tip.textContent?.slice(0, 40)), pointerBefore: lastPointer, ms: Math.round(performance.now()) });
+    }));
+  }
 }, true);
+let lastPointer = "";
+document.addEventListener("pointerdown", (event) => { lastPointer = `${event.pointerType} gen ${renderGen} at ${Math.round(performance.now())}`; }, true);
 const bornAt = new WeakMap<Element, { gen: number; ms: number }>();
 new MutationObserver((records) => {
   for (const record of records) for (const node of record.addedNodes) if (node instanceof Element && !bornAt.has(node)) bornAt.set(node, { gen: renderGen, ms: Math.round(performance.now()) });
