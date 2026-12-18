@@ -1618,6 +1618,31 @@ describe("MessageList windowing", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("does not start another frame when scrollend reaches a wheel that already rested at the top", async () => {
+    const { scroller, content, clock } = await wheelToTheTop();
+    await frame();
+    const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    expect(content.offsetTop).toBeGreaterThan(1);
+    expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("held");
+    clock.now += 10_000;
+    await expect.poll(() => content.offsetTop).toBe(0);
+    await expect.poll(() => floor.getAttribute("data-ouro-message-list-floor")).toBe("");
+
+    // The wheel timer got there first. Run the later scrollend timer without giving it another wheel turn.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const asked = vi.spyOn(window, "requestAnimationFrame");
+      scroller.dispatchEvent(new Event("scrollend"));
+      vi.advanceTimersByTime(400);
+      expect(asked).not.toHaveBeenCalled();
+      expect(scroller.scrollTop).toBe(0);
+      expect(content.offsetTop).toBe(0);
+      expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   /**
    * A header over twelve messages, each drawn in a box of its own while it is the first, as an app that draws the conversation's
    * first message with what goes above it: one no longer first is drawn anew, bare. `older` messages go in before the first.
