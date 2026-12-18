@@ -47,6 +47,12 @@ function matchInView(host: HTMLElement): boolean {
   return match.top >= view.top - 1 && match.bottom <= view.bottom + 1;
 }
 
+// Waits on animation frames only: expect.poll waits on setTimeout, which these tests hold.
+async function settledAtMatch(host: HTMLElement) {
+  for (let frame = 0; frame < 120 && !matchInView(host); frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(matchInView(host)).toBe(true);
+}
+
 // Samples every frame; a frame that shows the messages with the match out of view is the wrong row showing before the jump.
 function watchFrames(host: HTMLElement) {
   const wrong: string[] = [];
@@ -107,7 +113,7 @@ describe("MessageList find, at the list's opening", () => {
       const frames = watchFrames(host);
       await act(async () => vi.advanceTimersByTime(300));
       frames.sample();
-      await expect.poll(() => matchInView(host)).toBe(true);
+      await settledAtMatch(host);
       frames.stop();
       expect(frames.wrong).toEqual([]);
     } finally {
@@ -131,7 +137,7 @@ describe("MessageList find, at the list's opening", () => {
       const frames = watchFrames(host);
       await act(async () => vi.advanceTimersByTime(300));
       frames.sample();
-      await expect.poll(() => matchInView(host)).toBe(true);
+      await settledAtMatch(host);
       frames.stop();
       expect(frames.wrong).toEqual([]);
     } finally {
@@ -194,7 +200,7 @@ describe("MessageList find, at the list's opening", () => {
       expect(getComputedStyle(content).visibility).toBe("visible");
       // It opened at the match's message, so the cap's end shows that message, not the newest.
       frames.sample();
-      await expect.poll(() => matchInView(host)).toBe(true);
+      await settledAtMatch(host);
       frames.stop();
       expect(frames.wrong).toEqual([]);
       // The code is still held: the find has drawn no match, and its scroll is still owed.
