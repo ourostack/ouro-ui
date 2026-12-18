@@ -541,6 +541,8 @@ describe("MessageList carry and reach", () => {
     springFrames.step(16);
     expect(messages(springyList.scroller).some((m) => m.style.transform !== "")).toBe(true);
     springFrames.release();
+    // A rest timer armed under the fake clock would never fire once real timers return, and the list would take it for pending.
+    while (vi.getTimerCount() > 0) vi.runOnlyPendingTimers();
     vi.useRealTimers();
     vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     // Verify wheelTop subtraction skips drain when browser already scrolled more than delta (left >= 0),
@@ -604,6 +606,9 @@ describe("MessageList carry and reach", () => {
     scroller.dispatchEvent(new Event("scroll"));
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
     await frame();
+    // If the prior scroll's scrollend fired before a wheel turn at scrollTop 0 (which produces no new scrollend),
+    // cancelling the pending scrollend grace timer also clears wheelScrolling so rest still pays the remainder.
+    scroller.dispatchEvent(new Event("scrollend"));
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
     await frame();
     const anchor = firstVisible(scroller);

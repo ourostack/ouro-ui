@@ -749,7 +749,6 @@
   @media (prefers-reduced-motion: reduce) {
     .ouro-arrive {
       animation-duration: var(--ouro-duration-fast);
-      animation-timing-function: ease;
     }
     .ouro-arrive-rise {
       animation-name: ouro-composer-fade-in;
@@ -869,15 +868,12 @@
   descent-override: 14.75%;
 }
 
-/* A button's label is trimmed to its cap height, so the text sits at the middle of the button in every engine, whether or not the face took effect. A field's text is not trimmed — trimming an input's editor clips the descenders of g, j, p, q and y at the baseline — so single-line inputs read --ouro-input-pt and --ouro-input-pb set from their computed font metrics instead. */
+/* Trimming an input's editor clips descenders. Centre its text with the block padding measured by centerInput instead. */
 @layer base {
   [data-slot="button-label"] {
     text-box: trim-both cap alphabetic;
   }
-  input[data-ouro-part="input"],
-  input[data-ouro-part="control"],
-  input[data-ouro-part="slot"],
-  input[data-ouro-part="search"] {
-    padding-block: var(--ouro-input-pt, 0px) var(--ouro-input-pb, 0px);
+  input.ouro-input {
+    padding-block: var(--ouro-input-py, 0);
   }
 }

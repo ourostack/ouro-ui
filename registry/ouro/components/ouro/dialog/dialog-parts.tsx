@@ -5,6 +5,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { createContext, useCallback, useContext, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -255,11 +256,13 @@ export function DialogPopupUnchecked({
   ...props
 }: Omit<DialogPopupProps, "size"> & { size: DialogSize }): JSX.Element {
   useDialogPart("DialogPopup", "…");
-  const holdRef = useMergedRef(ref, useHeldTop());
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
+  const holdRef = useMergedRef(useMergedRef(ref, useHeldTop()), handoff.ref);
   return (
     <BaseDialog.Popup
       data-slot="dialog-content"
       {...props}
+      finalFocus={handoff.finalFocus as DialogPopupProps["finalFocus"]}
       ref={holdRef}
       className={cn(popupClass, popupSizes[size], className)}
       aria-modal="true"

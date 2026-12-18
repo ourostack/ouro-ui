@@ -1,10 +1,11 @@
 import { commonTokens, declareClassPlugin, declareValuePlugin, PluginKind } from "@stryker-mutator/api/plugin";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative as pathRelative, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { createVitest } from "vitest/node";
 import { fileURLToPath } from "node:url";
+import { writeAtomic } from "../write-atomic.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -114,7 +115,7 @@ export function storedDryRun(key = process.env["OURO_MUTATION_DRYRUN_KEY"], file
 export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"], file = process.env["OURO_MUTATION_DRYRUN_FILE"]) {
   if (!key || !file) return;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ key, tests }));
+  writeAtomic(file, JSON.stringify({ key, tests }));
 }
 
 export class VitestBrowserRunner {
@@ -122,6 +123,7 @@ export class VitestBrowserRunner {
 
   constructor(logger) {
     this.logger = logger;
+    this.changedTests = new Set(JSON.parse(process.env["OURO_MUTATION_CHANGED_TESTS"] ?? "[]").map((path) => join(root, path)));
   }
 
   capabilities() {
@@ -146,14 +148,18 @@ export class VitestBrowserRunner {
     return testPhases(this.byFile, relative(file, this.vitest.config.root));
   }
 
-  async run(timeout, specifications, workers) {
+  async run(timeout, specifications, { workers, changedTests } = {}) {
     let timer;
     const timedOut = new Promise((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeout);
     });
     try {
-      const projects = new Map();
+      // Vitest sorts each batch longest first. Give the regression tests their own batch so
+      // they can kill a mutant before the slow files start, under the same phase deadline.
+      const edited = new Map();
+      const remaining = new Map();
       for (const specification of specifications) {
+        const projects = changedTests?.has(specification.moduleId) ? edited : remaining;
         const name = specification.project.name;
         if (!projects.has(name)) projects.set(name, []);
         projects.get(name).push(specification);
@@ -161,7 +167,7 @@ export class VitestBrowserRunner {
       const tests = [];
       const errors = [];
       // Separate browser pools share the runner; keep their frames from competing (#3914).
-      for (const [name, batch] of projects) {
+      for (const [name, batch] of [...edited, ...remaining]) {
         // The project reads its width when the run starts: a run narrowed to `workers` pages gives each frame a whole core.
         const config = batch[0].project.config;
         const wide = config?.maxWorkers;
@@ -191,7 +197,7 @@ export class VitestBrowserRunner {
     const stored = storedDryRun();
     if (stored) return { status: DryRunStatus.Complete, tests: stored };
     // One page at a time: the dry run's budget (dryRunMinutes) already counts the files in series, and a wedged renderer fails it whole (#3914).
-    const run = await this.run(timeout, unique(this.phases("").flat()), 1);
+    const run = await this.run(timeout, unique(this.phases("").flat()), { workers: 1 });
     if (run.timeout) return { status: DryRunStatus.Timeout };
     const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
     if (failed.length > 0 || run.errors.length > 0) {
@@ -207,7 +213,7 @@ export class VitestBrowserRunner {
       let ran = 0;
       for (const specifications of this.phases(activeMutant.fileName)) {
         if (specifications.length === 0) continue;
-        const run = await this.run(timeout, specifications);
+        const run = await this.run(timeout, specifications, { changedTests: this.changedTests });
         if (run.timeout) return { status: MutantRunStatus.Timeout };
         ran += run.tests.length;
         const failed = run.tests.filter((test) => test.status === TestStatus.Failed);

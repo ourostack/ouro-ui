@@ -420,7 +420,7 @@ describe("OtpField server rendering", () => {
       </div>,
     );
     for (const slot of view.slots) {
-      expect(slot.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+      expect(getComputedStyle(slot).paddingBlockEnd).toBe("2px");
     }
   });
 });

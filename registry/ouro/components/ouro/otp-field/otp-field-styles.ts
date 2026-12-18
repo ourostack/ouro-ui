@@ -40,7 +40,7 @@ const slotsClass = "m-0 box-border flex max-w-full items-center gap-2";
  * @claim "too many slots for the column narrow" registry/ouro/components/ouro/otp-field/otp-field.test.tsx verify:testExists(registry/ouro/components/ouro/otp-field/otp-field.test.tsx::OtpField looks > narrows its slots to fit a column too narrow for them, rather than spilling out of it)
  */
 const slotClass =
-  "m-0 box-border block h-(--ouro-otp-slot) w-[min(var(--ouro-otp-slot),100%)] min-w-0 shrink px-0 text-center tabular-nums " +
+  "ouro-input m-0 box-border block h-(--ouro-otp-slot) w-[min(var(--ouro-otp-slot),100%)] min-w-0 shrink px-0 text-center tabular-nums " +
   "[--ouro-otp-slot:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-otp-slot:calc(var(--spacing)*9)] " +
   "rounded-ouro-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm font-[inherit] caret-transparent " +
   "ouro-field-cue outline-ring outline-offset-2 focus:outline-2 focus:outline-solid " +

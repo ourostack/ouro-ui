@@ -471,6 +471,6 @@ describe("NumberField stepper press feedback", () => {
         <NumberField label="Servings" defaultValue={2} />
       </div>,
     );
-    expect(view.input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(getComputedStyle(view.input).paddingBlockEnd).toBe("2px");
   });
 });

@@ -23,8 +23,7 @@ describe("centerInput", () => {
     const input = makeInput('400 14px "OuroCenterNoCanvas"');
     centerInput(input);
     await tick();
-    expect(input.style.getPropertyValue("--ouro-input-pt")).toBe("");
-    expect(input.style.getPropertyValue("--ouro-input-pb")).toBe("");
+    expect(input.style.getPropertyValue("--ouro-input-py")).toBe("");
   });
 
   it("ignores null, non-input, and disconnected elements, and batches reads into one microtask", async () => {
@@ -54,10 +53,10 @@ describe("centerInput", () => {
     expect(queued).toHaveBeenCalledTimes(1);
 
     await tick();
-    expect(div.style.getPropertyValue("--ouro-input-pb")).toBe("");
-    expect(detached.style.getPropertyValue("--ouro-input-pb")).toBe("");
-    expect(first.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
-    expect(second.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(div.style.getPropertyValue("--ouro-input-py")).toBe("");
+    expect(detached.style.getPropertyValue("--ouro-input-py")).toBe("");
+    expect(first.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
+    expect(second.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
     expect(computed).toHaveBeenCalledTimes(2);
 
     // A later batch does not re-read inputs already flushed.
@@ -65,11 +64,11 @@ describe("centerInput", () => {
     const third = makeInput('400 14px "OuroCenterBatchC"');
     centerInput(third);
     await tick();
-    expect(third.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(third.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
     expect(computed).toHaveBeenCalledTimes(1);
   });
 
-  it("sets --ouro-input-pb for low-sitting metrics, --ouro-input-pt for high-sitting metrics, leaves centred fonts alone, and caches per font", async () => {
+  it("pads the bottom for low text and the top for high text, leaves centred fonts alone, and caches per font", async () => {
     const dpr = window.devicePixelRatio || 1;
     const seenFonts: string[] = [];
     const fake = (ascent: number, descent: number, cap: number) =>
@@ -90,12 +89,11 @@ describe("centerInput", () => {
       return queue.shift()!;
     });
 
-    // Low-sitting font (e.g. macOS Chromium SF Pro / Windows Segoe UI): bias = +1px -> --ouro-input-pb: 2px.
+    // A 1px shift takes 2px of padding.
     const low = makeInput('400 14px "OuroCenterLow"');
     centerInput(low);
     await tick();
-    expect(low.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
-    expect(low.style.getPropertyValue("--ouro-input-pt")).toBe("");
+    expect(low.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
     expect(seenFonts[0]).toContain("14px");
     expect(seenFonts[0]).toContain("OuroCenterLow");
 
@@ -104,27 +102,24 @@ describe("centerInput", () => {
     centerInput(lowAgain);
     await tick();
     expect(measure).toHaveBeenCalledTimes(1);
-    expect(lowAgain.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(lowAgain.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
 
-    // High-sitting font: bias = -1px -> --ouro-input-pt: 2px, clearing any earlier --ouro-input-pb.
+    // Changing the font must clear the previous correction on the other side.
     low.style.font = '400 14px "OuroCenterHigh"';
     centerInput(low);
     await tick();
-    expect(low.style.getPropertyValue("--ouro-input-pt")).toBe("2px");
-    expect(low.style.getPropertyValue("--ouro-input-pb")).toBe("");
+    expect(low.style.getPropertyValue("--ouro-input-py")).toBe("2px 0");
 
     // Boundary within <= 0.5 device px (e.g. Linux CI -0.50px at 1x, macOS WebKit "Ouro Text" +0.07px at 2x): untouched.
     low.style.font = '400 14px "OuroCenterEdgePos"';
     centerInput(low);
     await tick();
-    expect(low.style.getPropertyValue("--ouro-input-pt")).toBe("");
-    expect(low.style.getPropertyValue("--ouro-input-pb")).toBe("");
+    expect(low.style.getPropertyValue("--ouro-input-py")).toBe("");
 
     low.style.font = '400 14px "OuroCenterEdgeNeg"';
     centerInput(low);
     await tick();
-    expect(low.style.getPropertyValue("--ouro-input-pt")).toBe("");
-    expect(low.style.getPropertyValue("--ouro-input-pb")).toBe("");
+    expect(low.style.getPropertyValue("--ouro-input-py")).toBe("");
 
     // Style, weight and size each key the cache independently.
     centerInput(makeInput('italic 400 14px "OuroCenterLow"'));
@@ -136,7 +131,7 @@ describe("centerInput", () => {
     tabular.style.fontVariantNumeric = "tabular-nums";
     centerInput(tabular);
     await tick();
-    expect(tabular.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(tabular.style.getPropertyValue("--ouro-input-py")).toBe("0 2px");
     expect(seenFonts.at(-1)).toContain("OuroCenterTabular");
     expect(measure).toHaveBeenCalledTimes(8);
   });
@@ -150,28 +145,27 @@ describe("centerInput", () => {
         fontBoundingBoxDescent: 3,
         actualBoundingBoxAscent: 10,
       } as TextMetrics);
-      // bias = (13.75 - 3 - 10) / 2 = +0.375px: at 2x DPR, 0.375 * 2 = 0.75 > 0.5 -> --ouro-input-pb: 0.75px.
+      // A 0.375px shift crosses the threshold at 2x but not at 1x.
       const retina = makeInput('400 14px "OuroCenterRetina"');
       centerInput(retina);
       await tick();
-      expect(retina.style.getPropertyValue("--ouro-input-pb")).toBe("0.75px");
+      expect(retina.style.getPropertyValue("--ouro-input-py")).toBe("0 0.75px");
 
       vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValueOnce({
         fontBoundingBoxAscent: 12.25,
         fontBoundingBoxDescent: 3,
         actualBoundingBoxAscent: 10,
       } as TextMetrics);
-      // bias = -0.375px: at 2x DPR, -0.375 * 2 = -0.75 < -0.5 -> --ouro-input-pt: 0.75px.
       const retinaNeg = makeInput('400 14px "OuroCenterRetinaNeg"');
       centerInput(retinaNeg);
       await tick();
-      expect(retinaNeg.style.getPropertyValue("--ouro-input-pt")).toBe("0.75px");
+      expect(retinaNeg.style.getPropertyValue("--ouro-input-py")).toBe("0.75px 0");
 
       Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 });
       // Same cached +0.375px bias with fallback dpr 1: 0.375 <= 0.5 -> cleared.
       centerInput(retina);
       await tick();
-      expect(retina.style.getPropertyValue("--ouro-input-pb")).toBe("");
+      expect(retina.style.getPropertyValue("--ouro-input-py")).toBe("");
 
       vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValueOnce({
         fontBoundingBoxAscent: 14.5,
@@ -181,7 +175,7 @@ describe("centerInput", () => {
       const zeroDpr = makeInput('400 14px "OuroCenterZeroDpr"');
       centerInput(zeroDpr);
       await tick();
-      expect(zeroDpr.style.getPropertyValue("--ouro-input-pb")).toBe("1.5px");
+      expect(zeroDpr.style.getPropertyValue("--ouro-input-py")).toBe("0 1.5px");
     } finally {
       if (desc) Object.defineProperty(window, "devicePixelRatio", desc);
     }

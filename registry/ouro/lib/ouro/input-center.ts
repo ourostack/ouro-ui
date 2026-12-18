@@ -18,26 +18,26 @@ function flush(): void {
     if (!el.isConnected) continue;
     const s = getComputedStyle(el);
     const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    let bias = cache.get(font);
-    if (bias === undefined) {
+    let padding = cache.get(font);
+    if (padding === undefined) {
       const ctx = (canvas ??= document.createElement("canvas")).getContext("2d");
       if (!ctx) return;
       ctx.font = font;
       const m = ctx.measureText("H");
-      bias = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
-      cache.set(font, bias);
+      // Padding moves the centre by half its size, so the signed padding is twice the bias.
+      padding = m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - m.actualBoundingBoxAscent;
+      cache.set(font, padding);
     }
-    entries.push([el, bias]);
+    entries.push([el, padding]);
   }
-  for (const [el, bias] of entries) {
-    const scaled = bias * dpr;
-    el.style.setProperty("--ouro-input-pt", scaled < -0.5 ? `${-bias * 2}px` : "");
-    el.style.setProperty("--ouro-input-pb", scaled > 0.5 ? `${bias * 2}px` : "");
+  for (const [el, padding] of entries) {
+    const scaled = padding * dpr;
+    el.style.setProperty("--ouro-input-py", scaled < -1 ? `${-padding}px 0` : scaled > 1 ? `0 ${padding}px` : "");
   }
 }
 
 /**
- * Shifts a single-line `<input>`'s vertical padding via `--ouro-input-pt` or `--ouro-input-pb`
+ * Shifts a single-line `<input>`'s vertical padding via `--ouro-input-py`
  * when its font sits more than half a device pixel off centre (macOS Chromium SF Pro, Windows
  * Segoe UI), leaving already-centred engines (macOS WebKit "Ouro Text", Linux CI) untouched and
  * descenders whole.

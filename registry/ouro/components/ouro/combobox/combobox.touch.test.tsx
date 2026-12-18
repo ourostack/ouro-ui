@@ -1490,7 +1490,7 @@ describe("Combobox pressed on a phone", () => {
       await commands.tap(OPEN);
       await opened();
       const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
-      expect(input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
     } finally {
       document.body.style.fontFamily = prev;
     }

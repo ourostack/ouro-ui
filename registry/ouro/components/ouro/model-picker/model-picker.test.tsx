@@ -1137,7 +1137,7 @@ describe("ModelPicker dev messages", () => {
       await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
       await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
       const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
-      expect(input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
     } finally {
       document.body.style.fontFamily = prev;
     }

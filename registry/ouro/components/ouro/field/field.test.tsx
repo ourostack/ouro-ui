@@ -1023,10 +1023,16 @@ describe("Field under a press", () => {
           <FieldLabel>Email</FieldLabel>
           <FieldControl />
         </FieldRoot>
+        <Field label="Search">
+          <FieldControl className="py-0" />
+        </Field>
       </div>,
     );
-    const [plain, part] = [...host.querySelectorAll("input")];
-    expect(plain!.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
-    expect(part!.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    const [plain, part, custom] = [...host.querySelectorAll("input")];
+    for (const input of [plain!, part!]) {
+      expect(getComputedStyle(input).paddingBlockStart).toBe("0px");
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
+    }
+    expect(getComputedStyle(custom!).paddingBlockEnd).toBe("0px");
   });
 });

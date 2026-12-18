@@ -2648,12 +2648,12 @@ describe("Combobox first frame", () => {
         <Combobox label="Herb" items={herbs} />
       </div>,
     );
-    expect(picker.input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(getComputedStyle(picker.input).paddingBlockEnd).toBe("2px");
     const custom = await render(
       <div style={{ font: '400 14px "OuroComboboxCustomValueCenterTest"' }}>
         <Combobox label="Tag" items={herbs} allowCustomValue />
       </div>,
     );
-    expect(custom.input.style.getPropertyValue("--ouro-input-pb")).toBe("2px");
+    expect(getComputedStyle(custom.input).paddingBlockEnd).toBe("2px");
   });
 });

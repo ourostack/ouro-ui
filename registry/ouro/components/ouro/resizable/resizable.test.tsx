@@ -620,6 +620,16 @@ describe("Resizable handle (window splitter)", () => {
     expect(screen.panels[0]!.id).not.toBe("");
   });
 
+  it.each(["horizontal", "vertical"] as const)("draws the %s handle's keyboard focus at once, with no fade of its colour", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    await userEvent.keyboard("{ArrowDown}");
+    handle.focus({ focusVisible: true } as FocusOptions);
+    expect(handle.matches(":focus-visible")).toBe(true);
+    expect(handle.getAnimations()).toEqual([]);
+    expect(getComputedStyle(handle).backgroundColor).toBe(getComputedStyle(handle).outlineColor);
+  });
+
   it.each(["horizontal", "vertical"] as const)("keeps the grip clear of the focused %s handle's ring", async (orientation) => {
     const screen = await render(<Editor orientation={orientation} />);
     const handle = screen.handles[0]!;
@@ -2393,8 +2403,21 @@ describe("Resizable slide", () => {
     expect(back[0]!.playState).toBe("idle");
     const root = getComputedStyle(document.documentElement);
     expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+    const fast = root.getPropertyValue("--ouro-duration-fast").trim();
+    expect(back[0]!.effect!.getTiming().duration).toBe(fast.endsWith("ms") ? parseFloat(fast) : parseFloat(fast) * 1000);
+    expect(back[0]!.effect!.getTiming().duration).not.toBe(240);
     await screen.unmount();
     expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("reads the panel's style once for the whole fade, not once for each of its tokens", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const screen = await render(tree(false));
+    await settle();
+    const target = screen.panels[1]!;
+    const read = vi.spyOn(window, "getComputedStyle");
+    await screen.rerender(tree(true));
+    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(1);
   });
 
   it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
