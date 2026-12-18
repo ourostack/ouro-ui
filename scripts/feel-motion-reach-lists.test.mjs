@@ -202,6 +202,15 @@ test("the motion sweep's first look waits for a list that holds its rows hidden,
   }
 });
 
+for (const name of ["HeldListHiddenOnly", "HeldListOwedOnly"]) {
+  test(`the first look waits for ${name}'s one wait alone`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([name]);
+    const held = attempt(name, "exercise", "normal");
+    const rows = Object.entries(held.controls).filter(([key]) => key.includes("held-row") || /button:\d$/.test(key));
+    assert.equal(rows.length, 6, JSON.stringify(held.controls) + run.output);
+  });
+}
+
 test("a list that never finishes booting is reported as incomplete, not certified as a first look", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["HeldListNeverBoots"]);
   const held = attempt("HeldListNeverBoots", "exercise", "normal");
