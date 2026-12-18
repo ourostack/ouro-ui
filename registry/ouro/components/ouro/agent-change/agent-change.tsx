@@ -332,7 +332,8 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   const element = useRef<HTMLDivElement>(null);
   const changed = key !== null && (names === undefined ? !isEqual(before, after) : names.includes(name));
   const [shown, setShown] = useState<string | null>(null);
-  if (key === null && shown !== null) setShown(null);
+  // Once reduced motion has shown the result, restoring motion must not replay the same receipt.
+  if (shown !== key && (key === null || (changed && reduced))) setShown(key);
   const replayed = !changed || reduced || shown === key;
   const highlighted = changed && replayed;
 
@@ -371,7 +372,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   }, [changed, key, reduced]);
 
   useEffect(() => {
-    if (!changed || reduced) return;
+    if (replayed) return;
     const row = element.current!;
     let frame: number | undefined;
     let hold: ReturnType<typeof setTimeout> | undefined;
@@ -399,7 +400,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       if (frame !== undefined) cancelAnimationFrame(frame);
       clearTimeout(hold);
     };
-  }, [changed, key, reduced]);
+  }, [key, replayed]);
 
   // The setting changing again after the receipt began makes the receipt stale.
   // Stryker disable next-line ObjectLiteral: overwritten in the mount effect before any later render reads previous.changed.

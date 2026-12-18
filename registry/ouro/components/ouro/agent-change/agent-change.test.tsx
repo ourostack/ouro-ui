@@ -160,6 +160,44 @@ describe("AgentChange", () => {
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
   });
 
+  it.each(["initially", "during the hold"])("keeps the rendered setting after reducing motion %s and returning to normal", async (when) => {
+    const committed: string[] = [];
+    const pane = (id: string) => (
+      <AgentChange change={{ ...textSize, id }} onDismiss={() => {}}>
+        <AgentChangeTarget name="Text size" before="medium" after="large">
+          {(value) => <input aria-label="Text size" readOnly value={value} ref={(input) => { if (input) committed.push(input.value); }} />}
+        </AgentChangeTarget>
+      </AgentChange>
+    );
+    await commands.emulateMedia({ reducedMotion: when === "initially" ? "reduce" : "no-preference" });
+    try {
+      const view = await render(pane("first"));
+      const target = row("Text size");
+      if (when === "during the hold") {
+        expect(field("Text size").value).toBe("medium");
+        await commands.emulateMedia({ reducedMotion: "reduce" });
+      }
+      await expect.poll(() => field("Text size").value).toBe("large");
+      await expect.poll(() => target.hasAttribute("data-faded") && target.getAnimations().length === 0).toBe(true);
+      const observe = vi.spyOn(IntersectionObserver.prototype, "observe");
+      committed.length = 0;
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+      await expect.poll(() => committed.length).toBeGreaterThan(0);
+      expect(committed).not.toContain("medium");
+      expect(field("Text size").value).toBe("large");
+      expect(row("Text size")).toBe(target);
+      expect(target.hasAttribute("data-faded")).toBe(true);
+      expect(target.getAnimations()).toHaveLength(0);
+      expect(observe).not.toHaveBeenCalledWith(target);
+
+      await view.rerender(pane("second"));
+      expect(field("Text size").value).toBe("medium");
+      await expect.poll(() => field("Text size").value).toBe("large");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("names the setting and who in the line, and keeps the line the same throughout the replay", async () => {
     await render(<Pane initial={{ ...textSize, reason: "so the page is easier to read" }} />);
     const line = receipt()!.querySelector('[data-slot="agent-change-text"]')!;
