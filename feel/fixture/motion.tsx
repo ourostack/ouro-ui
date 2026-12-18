@@ -601,7 +601,8 @@ const STILL_MS = 1000;
  * Waits, up to `limit` ms, until the controls a person could operate have been the same elements for 3 frames and `quiet`
  * ms: what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
  * its first paint) is in the sweep's first look, not drawn later outside any step's look. Whether the controls changed
- * while it waited, so the page drew some of its own accord.
+ * while it waited, or a list held its rows back (hidden or owing its opening scroll) while it waited, so the page drew some
+ * of its own accord whether or not a frame of it fell inside the wait.
  */
 let bootOpen = false;
 
@@ -614,17 +615,19 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   let since = start;
   let still = 0;
   let drew = false;
+  let held = false;
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
     // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
     // are not yet the first look's, whatever the controls it shows so far.
     if (booting()) {
+      held = true;
       last = now;
       since = performance.now();
       still = 0;
     } else if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
       still += 1;
-      if (still >= 3 && performance.now() - since >= quiet) return drew;
+      if (still >= 3 && performance.now() - since >= quiet) return drew || held;
     } else {
       if (last) drew = true;
       last = now;
@@ -635,7 +638,7 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   }
   // Out of time with a list still holding or owing its opening scroll: the look is not the list's, and is said so.
   bootOpen = booting();
-  return drew;
+  return drew || held;
 }
 
 /**
