@@ -32,7 +32,7 @@ The test suites and lanes beyond a component's own tests: the conformance matrix
 
 ## Screenshot baselines
 
-- Screenshot baselines (`test/__screenshots__/**/*-linux.png`, light, dark and reduced motion at 390px and 1280px) come from Linux CI only.[^a-visual] To refresh them, run the `visual-baselines.yml` workflow on your branch, download its `visual-baselines` artifact into `test/__screenshots__`, review and commit. CI compares with `pnpm test:visual` in its `visual` job. Both workflows pin `ubuntu-24.04`, the image that rendered the baselines; moving to a new image means regenerating them. Local runs on macOS write `*-darwin.png` files, which git ignores.
+- Screenshot baselines (`test/__screenshots__/**/*-linux.png`, light, dark and reduced motion at 390px and 1280px) come from Linux CI only.[^a-visual] To refresh them, run the `visual-baselines.yml` workflow on your branch, download its `visual-baselines` artifact into `test/__screenshots__`, review and commit. CI compares with `pnpm test:visual` in its `visual` job. Both workflows use the same pinned Playwright image and mount the `ubuntu-24.04` runner's DejaVu fonts read-only.[^a-renderer] Check the renderer and fonts before replacing references after an image change. Local runs on macOS write `*-darwin.png` files, which git ignores.
 
 ## Vitest projects
 
@@ -63,6 +63,7 @@ The test suites and lanes beyond a component's own tests: the conformance matrix
 [^a-stories]: test/stories.test.tsx verify:fileLine(test/stories.test.tsx, /width: 390, height: 844/) verify:fileLine(test/stories.test.tsx, /width: 1280, height: 800/) verify:fileLine(test/stories.test.tsx, /passes axe with zero violations/) verify:fileLine(registry/ouro/lib/ouro/testing/vitest.ts, /browsers = \["chromium", "webkit"\]/)
 [^a-stories-glob]: test/stories.tsx verify:fileLine(test/stories.tsx, /are both \$\{key\} stories: rename one file/) verify:fileLine(test/stories.tsx, /import\.meta\.glob/)
 [^a-visual]: test/screenshots.visual.test.tsx; .github/workflows/visual-baselines.yml verify:fileLine(test/screenshots.visual.test.tsx, /light, dark and reduced motion, at 390px and/) verify:fileLine(.github/workflows/visual-baselines.yml, /on Linux/)
+[^a-renderer]: .github/workflows/ci.yml; .github/workflows/visual-baselines.yml verify:testExists(scripts/workflows.test.mjs::visual baselines are recorded and checked in the same pinned Linux renderer as CI)
 [^a-projects]: registry/ouro/lib/ouro/testing/vitest.ts; vitest.config.ts verify:fileLine(registry/ouro/lib/ouro/testing/vitest.ts, /390x844/) verify:fileLine(vitest.config.ts, /OURO_THEMES/) verify:fileLine(vitest.config.ts, /CI_VISUAL/)
 [^a-nova-check]: test/themes/nova-check.test.tsx; scripts/shard.mjs verify:fileLine(test/themes/nova-check.test.tsx, /\[2560, 1440\]/) verify:fileLine(test/themes/nova-check.test.tsx, /sweepStoryCheck/) verify:fileLine(scripts/shard.mjs, /test\/themes\/nova-check\.test\.tsx/) verify:fileLine(registry/ouro/theme/ouro-base.css, /2400px/)
 [^a-sr-harness]: test:scripts/sr-classify.test.mjs::a command line Playwright refused is harness, not an accessibility finding (#1848) verify:testExists(scripts/sr-classify.test.mjs::a command line Playwright refused is harness, not an accessibility finding (#1848))
