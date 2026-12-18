@@ -240,6 +240,29 @@ function present(element: Element): boolean {
 /** An open popup: a menu, a listbox, a dialog or a positioned popup. */
 const openPopup = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
 
+/**
+ * The popups the story itself opened: those open when a fresh render was drawn, until the first change to their `data-open`
+ * or their place in the page. A popup closed and opened again, even on the same node and before any observer ran, was
+ * opened by whatever did it, not by the story.
+ */
+const storyPopups = new Set<Element>();
+let storyWatch: MutationObserver | undefined;
+const forgetChanged = (records: MutationRecord[]) => {
+  for (const record of records) {
+    if (record.type === "attributes") storyPopups.delete(record.target as Element);
+    for (const node of record.removedNodes) {
+      for (const popup of [...storyPopups]) if (node === popup || node.contains(popup)) storyPopups.delete(popup);
+    }
+  }
+};
+function markStoryPopups(): void {
+  storyWatch?.disconnect();
+  storyPopups.clear();
+  for (const popup of document.querySelectorAll(openPopup)) if (popup.getClientRects().length > 0) storyPopups.add(popup);
+  storyWatch = new MutationObserver(forgetChanged);
+  storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-open"] });
+}
+
 /** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
 function hiddenByModal(target: string): Element | undefined {
   const element = holdersOf.get(target)?.deref();
@@ -1014,8 +1037,8 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
-  /** The open popups now, named: read after a fresh render, they are the ones the story itself opened. */
-  openPopups: () => [...document.querySelectorAll(openPopup)].filter((popup) => popup.getClientRects().length > 0).map(describe),
+  /** Marks the popups open now, right after a fresh render, as the story's own. */
+  markStoryPopups: () => { markStoryPopups(); },
   /**
    * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
    * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it
@@ -1037,7 +1060,9 @@ const calls = {
       return null;
     };
     const layer = hit.closest(open) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
-    return layer && !layer.contains(element) ? describe(layer) : null;
+    // Changes not yet delivered to the observer count too: a close and reopen a moment ago already made it not the story's.
+    if (storyWatch) forgetChanged(storyWatch.takeRecords());
+    return layer && !layer.contains(element) && storyPopups.has(layer) ? describe(layer) : null;
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {

@@ -507,8 +507,8 @@ for (const engine of engines) {
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
             // The popups the story itself opened, as each fresh render leaves them: the only ones Escape may close for the
-            // sweep, never one its own presses opened.
-            let openAtRender = new Set(await call<string[]>(service, "openPopups"));
+            // sweep, never one its own presses opened (the fixture forgets a popup once anything closes or moves it).
+            await call(service, "markStoryPopups");
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
@@ -780,7 +780,7 @@ for (const engine of engines) {
               let reached = rested;
               let layer = reached?.reachable ? null : await call<string | null>(service, "coveredByPopup", target);
               const tried = new Set<string>();
-              while (layer && openAtRender.has(layer) && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3) {
+              while (layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3) {
                 tried.add(layer);
                 await page.keyboard.press("Escape");
                 count("Escape");
@@ -803,7 +803,7 @@ for (const engine of engines) {
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
-              openAtRender = new Set(await call<string[]>(service, "openPopups"));
+              await call(service, "markStoryPopups");
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before

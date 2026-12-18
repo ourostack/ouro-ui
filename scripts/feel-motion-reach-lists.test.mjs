@@ -153,6 +153,23 @@ test("the motion sweep presses no Escape for a plain layer, closes stacked popup
   }
 });
 
+test("the motion sweep presses no Escape on a story's popup its own press closed and opened again on the same node", { timeout: 300_000 }, async () => {
+  const { run, report } = await sweep(["ReopenedPopup"]);
+  const attempts = report.attempts.filter((a) => a.story === "feel-reach-fixture/ReopenedPopup");
+  assert.ok(attempts.length > 0 && attempts.every((a) => !a.error), run.output);
+  // An Escape the reopened popup took would show Wrong: no attempt may name it anywhere.
+  for (const a of attempts) {
+    const named = [...Object.keys(a.controls ?? {}), ...a.incomplete, ...(a.skipped ?? [])].filter((entry) => entry.includes("[fixture:wrong]"));
+    assert.deepEqual(named, [], JSON.stringify(a));
+  }
+  // The story's own popup, as a fresh render draws it, still gives way to Escape so Beside is reached.
+  for (const motion of ["normal", "reduced"]) {
+    const exercise = attempts.find((a) => a.interaction === "exercise" && a.motion === motion);
+    assert.ok(exercise.actions.Escape >= 1, JSON.stringify(exercise.actions));
+    assert.ok(!exercise.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

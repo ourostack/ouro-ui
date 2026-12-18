@@ -172,6 +172,38 @@ function UnrelatedPopupCover() {
   );
 }
 
+/**
+ * A dialog over the page, open as the story renders, that Toggle closes and opens again on the same node at once: once the
+ * sweep's press has reopened it, it is no longer the story's, and an Escape it then took would show "Wrong".
+ */
+function ReopenedPopup() {
+  const [open, setOpen] = useState(true);
+  const [wrong, setWrong] = useState(false);
+  const reopened = useRef(false);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (reopened.current) setWrong(true);
+      setOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, []);
+  const toggle = () => {
+    flushSync(() => setOpen(false));
+    flushSync(() => setOpen(true));
+    reopened.current = true;
+  };
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <button type="button" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
+      <button type="button">Beside</button>
+      {wrong ? <button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button> : null}
+      <div role="dialog" aria-label="Layer" data-open={open ? "" : undefined} style={{ position: "fixed", inset: 0, display: open ? "block" : "none" }} />
+    </div>
+  );
+}
+
 /** Layers over the whole page, each a dialog that Escape closes from the top, or, with `ignored`, one Escape never closes. */
 function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: boolean }) {
   const [open, setOpen] = useState(layers);
@@ -2040,6 +2072,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
   "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
   "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,
+  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
