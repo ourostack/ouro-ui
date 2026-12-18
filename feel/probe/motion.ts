@@ -86,6 +86,31 @@ interface Frame { edges: number[]; across: number; down: number; ms: number; wai
 const navigationKeys = new Set(["Tab", "Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 /** Watches browser animations and, when requested, a drag target. */
+// Where the pointer last was, kept across watches: a pointer that came to rest before a watch began still hovers what is under
+// it, such as a select's trigger once the popup over it closes.
+let pointer: { x: number; y: number } | undefined;
+if (typeof document !== "undefined") {
+  for (const type of ["pointermove", "pointerover", "pointerdown"]) {
+    document.addEventListener(type, (event) => {
+      pointer = { x: (event as PointerEvent).clientX, y: (event as PointerEvent).clientY };
+    }, { capture: true, passive: true });
+  }
+  // A pointer that leaves the page, or a finger or pen that lifts, hovers nothing.
+  document.addEventListener("pointerout", (event) => {
+    if (!event.relatedTarget) pointer = undefined;
+  }, { capture: true, passive: true });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, (event) => {
+      if ((event as PointerEvent).pointerType !== "mouse") pointer = undefined;
+    }, { capture: true, passive: true });
+  }
+}
+/** Whether the pointer is over the element now, read where it last was. */
+const underPointer = (element: Element): boolean => {
+  const at = pointer && document.elementFromPoint(pointer.x, pointer.y);
+  return !!at && element.contains(at);
+};
+
 export function createMotionProbe(options: MotionOptions) {
   const details: MotionDetail[] = [];
   const seen = new WeakSet<Animation>();
@@ -525,6 +550,9 @@ export function createMotionProbe(options: MotionOptions) {
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
         const typedIn = pressedKey?.closest(textEntry);
         const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
+        // A colour the pointer's hover changes as focus arrives (a popup closed from over the trigger) is the hover's; a focus
+        // ring's colour is never left out.
+        const hoverColour = moving.every((key) => color.test(key) && key !== "outlineColor") && underPointer(el);
         // A chart's marker that grows where it is, from a size already seen, as the arrows reach it: its place and its
         // tooltip are there at once. A point that grows from nothing, or a selection outside a chart, is drawn late.
         const scales = keyframes.map((keyframe) => {
@@ -538,7 +566,7 @@ export function createMotionProbe(options: MotionOptions) {
         // The entrance of an overlay this key opened (it fades, slides or scales in) is the overlay's motion; anything else on
         // it, such as an outline as focus reaches it, and any motion of one already open, is focus drawn late.
         const entrance = el.matches(overlay) && !openBeforeKey.has(el) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
-        const delays = focusedByKey.has(el) && !entrance && !dims ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
+        const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
         if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of ${keyName}`);
