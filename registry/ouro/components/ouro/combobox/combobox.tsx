@@ -1440,7 +1440,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             data-ouro-combobox-trigger=""
             data-ouro-control="combobox"
             data-ouro-part="trigger"
-            className={multiple ? sheetChipsTriggerClass : triggerClass}
+            className={multiple ? sheetChipsTriggerClass : sheetClear && selected != null ? `${triggerClass} [&>span]:me-10` : triggerClass}
             // With an inline list there is no Base UI popup for the trigger to open: it opens the sheet.
             onClick={() => setOpen(true)}
             // A button that opens the sheet's dialog. Base UI, finding no input outside a popup, makes it a combobox that
