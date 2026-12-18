@@ -194,6 +194,9 @@ function MenuOpeners() {
               <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
               <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
               <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, and before the submenu, whose trigger's presses close the menu. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
               <BaseUiMenu.SubmenuRoot>
                 <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
                 <BaseUiMenu.Portal>
@@ -204,9 +207,6 @@ function MenuOpeners() {
                   </BaseUiMenu.Positioner>
                 </BaseUiMenu.Portal>
               </BaseUiMenu.SubmenuRoot>
-              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
-                  menu, whose own presses leave it open, so its presses never close the menu before its items are reached. */}
-              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
             </BaseUiMenu.Popup>
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
