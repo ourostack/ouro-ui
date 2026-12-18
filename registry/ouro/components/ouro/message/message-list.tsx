@@ -4096,7 +4096,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const now = messages();
       // Only slot changes can reuse text: edits inside a row still need to refresh its cached announcement.
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral,MethodExpression,BlockStatement: fast path skips redundant scans on pure windowing slot redraws or pure prepends when nothing is busy or waiting; falling through produces the same state and speech.
-      if (directSlots && viewRef.current.windowed && waiting.size === 0 && (currentKeys === lastKeys || (known.length > 0 && now.at(-1) === known.at(-1) && isPurePrepend(lastKeys, currentKeys))) && !now.some(busy)) {
+      if (directSlots && viewRef.current.windowed && waiting.size === 0 && (currentKeys === lastKeys || isPurePrepend(lastKeys, currentKeys, known, now)) && !now.some(busy)) {
         known = now;
         // Stryker disable next-line ConditionalExpression,ArrowFunction,ArrayDeclaration,MethodExpression: reusing cached textOf for already-seen elements only skips reading textContent again.
         texts = new Map(now.map((message) => [message, texts.has(message) ? texts.get(message) : textOf(message)]));

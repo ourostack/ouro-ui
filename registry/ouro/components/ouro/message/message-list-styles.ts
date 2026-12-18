@@ -26,9 +26,9 @@ function isTailAppend(last: ListView | null, next: ListView): boolean {
  * @internal
  * @claim "with every prior key still in order at the end" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::identifies older history only when the entire previous conversation is still the suffix)
  */
-function isPurePrepend(before: readonly string[], after: readonly string[]): boolean {
+function isPurePrepend(before: readonly string[], after: readonly string[], known: readonly Element[], now: readonly Element[]): boolean {
   const added = after.length - before.length;
-  return added > 0 && before.length > 0 && before.every((key, i) => after[added + i] === key);
+  return added > 0 && before.length > 0 && known.length > 0 && now.at(-1) === known.at(-1) && before.every((key, i) => after[added + i] === key);
 }
 
 /**
@@ -219,39 +219,33 @@ function paceBand(
   viewTop: number,
   viewBottom: number,
 ): readonly [inBand: string[], later: string[], transitionBand: boolean, shouldDrip: boolean] {
-  let firstVisibleDrawn = -1;
+  type Row = [key: string, index: number, distance: number];
+  const above: Row[] = [];
+  const below: Row[] = [];
+  const outside: Row[] = [];
+  let sawDrawn = false;
   let covered = viewTop;
   let coversTop = false;
   for (let at = 0; at < inBand.length; at++) {
+    const key = inBand[at]!;
     const idx = from + at;
-    if (!drawn.has(inBand[at]!)) continue;
     const start = starts[idx]!;
     const end = start + extents[idx]!;
-    if (end <= viewTop || start >= viewBottom) continue;
-    if (firstVisibleDrawn < 0) firstVisibleDrawn = idx;
-    if (start <= viewTop) coversTop = true;
-    if (start <= covered + 1 && end > covered) covered = end;
+    if (drawn.has(key)) {
+      if (end <= viewTop || start >= viewBottom) continue;
+      sawDrawn = true;
+      if (start <= viewTop) coversTop = true;
+      if (start <= covered + 1) covered = Math.max(covered, end);
+    } else if (arriving.has(key)) {
+      const off = Math.max(viewTop - end, start - viewBottom);
+      if (off > -1) outside.push([key, idx, off]);
+      else if (!exposed.has(key)) (sawDrawn ? below : above).push([key, idx, off]);
+    }
   }
   const deferInView = coversTop && covered >= viewBottom && !pinned && !hasReach && !byCode;
-  const waiting: (readonly [key: string, idx: number, off: number, out: boolean])[] = [];
-  for (let at = 0; at < inBand.length; at++) {
-    const key = inBand[at]!;
-    if (!arriving.has(key) || drawn.has(key)) continue;
-    const idx = from + at;
-    const off = Math.max(viewTop - starts[idx]! - extents[idx]!, starts[idx]! - viewBottom);
-    const out = off > -1;
-    const fromScroll = exposed.has(key);
-    const wait = (everOut.has(key) && !fromScroll) || out || (deferInView && !fromScroll);
-    if (wait) waiting.push([key, idx, off, out]);
-  }
-  waiting.sort((a, b) => {
-    if (a[3] !== b[3]) return Number(a[3]) - Number(b[3]);
-    if (a[3]) return a[2] - b[2];
-    const aAfter = firstVisibleDrawn >= 0 && a[1] > firstVisibleDrawn;
-    const bAfter = firstVisibleDrawn >= 0 && b[1] > firstVisibleDrawn;
-    if (aAfter !== bAfter) return Number(bAfter) - Number(aAfter);
-    return aAfter ? a[1] - b[1] : b[1] - a[1];
-  });
+  // Work outwards from the first visible drawn row, then take offscreen rows in distance order.
+  const visible = below.concat(above.reverse());
+  const waiting = (deferInView ? visible : visible.filter(([key]) => everOut.has(key))).concat(outside.sort((a, b) => a[2] - b[2]));
   const olderPage = waiting.length > 0 && !exposed.has(waiting[0]![0]);
   const maxPx = olderPage ? Math.min(clientHeight, 160) : widenSlice ? Math.min(clientHeight, 320) : clientHeight;
   const maxRows = olderPage ? 2 : budget;

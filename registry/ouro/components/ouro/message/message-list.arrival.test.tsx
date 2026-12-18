@@ -2004,9 +2004,9 @@ describe("MessageList arrival", () => {
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    let count = 24;
+    const actions = createRef<MessageListActions>();
     const view = (n: number) => (
-      <MessageList label="Floor clear" springy={false} style={{ height: 300, width: 360 }}>
+      <MessageList label="Floor clear" actionsRef={actions} springy={false} style={{ height: 300, width: 360 }}>
         {Array.from({ length: n }, (_, i) => (
           <Message key={`fc-${i}`} id={`fc-${i}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
             {`Floor ${i}`}
@@ -2014,7 +2014,7 @@ describe("MessageList arrival", () => {
         ))}
       </MessageList>
     );
-    await act(async () => root.render(view(count)));
+    await act(async () => root.render(view(24)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     const floorMark = host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
     await settle(scroller);
@@ -2036,29 +2036,17 @@ describe("MessageList arrival", () => {
       await frames(1);
       reads.mockClear();
       writes.mockClear();
-      count++;
-      flushSync(() => root.render(view(count)));
+      flushSync(() => root.render(view(25)));
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
       expect(reads).toHaveBeenCalled();
       expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
 
-      // A resize between commits must also clear the floor without waiting for another render.
+      // An explicit hold between commits has no following window sync to finish the write.
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
       time += 600;
       await frames(1);
-      const row = host.querySelector<HTMLElement>("#fc-2")!;
-      const resized = new Promise<void>((resolve) => {
-        const probe = new ResizeObserver((entries) => {
-          if (entries.some((entry) => entry.contentRect.height >= 110)) {
-            probe.disconnect();
-            resolve();
-          }
-        });
-        probe.observe(row);
-      });
-      row.style.height = "120px";
-      await resized;
+      actions.current!.holdPlace();
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
     } finally {
       vi.useRealTimers();

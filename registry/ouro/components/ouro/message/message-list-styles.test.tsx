@@ -200,12 +200,17 @@ describe("isSteadyBandHit", () => {
 
 it("identifies older history only when the entire previous conversation is still the suffix", () => {
   const before = ["a", "b", "c"];
-  expect(isPurePrepend(before, ["x", "y", ...before])).toBe(true);
-  expect(isPurePrepend([], before)).toBe(false);
-  expect(isPurePrepend(before, [...before])).toBe(false);
-  expect(isPurePrepend(before, ["b", "c"])).toBe(false);
-  expect(isPurePrepend(before, ["x", "a", "edited", "c"])).toBe(false);
-  expect(isPurePrepend(before, ["x", ...before, "new"])).toBe(false);
+  const after = ["x", "y", ...before];
+  const known = before.map(() => document.createElement("article"));
+  const now = [document.createElement("article"), ...known];
+  expect(isPurePrepend(before, after, known, now)).toBe(true);
+  expect(isPurePrepend(before, after, [], [])).toBe(false);
+  expect(isPurePrepend(before, after, known, [...known.slice(0, 2), document.createElement("article")])).toBe(false);
+  expect(isPurePrepend([], before, known, now)).toBe(false);
+  expect(isPurePrepend(before, [...before], known, now)).toBe(false);
+  expect(isPurePrepend(before, ["b", "c"], known, now)).toBe(false);
+  expect(isPurePrepend(before, ["x", "a", "edited", "c"], known, now)).toBe(false);
+  expect(isPurePrepend(before, ["x", ...before, "new"], known, now)).toBe(false);
 });
 
 describe("paceBand", () => {
@@ -271,7 +276,7 @@ describe("paceBand", () => {
     expect(res.later).toEqual(["k8", "k2", "k9", "k1", "k0"]);
     expect(res.inBand).toEqual(["k3", "k4", "k5", "k6", "k7", "k10", "k11"]);
 
-    // With 80px rows, 160px cap fits exactly 2 rows (maxRows=2), leaving 4 deferred.
+    // With short rows the row count, not the pixel budget, limits the slice.
     const shortExtents = Array.from({ length: 12 }, () => 80);
     const shortStarts = Array.from({ length: 12 }, (_, i) => i * 80);
     const twoRows = pace({
@@ -282,6 +287,7 @@ describe("paceBand", () => {
     });
     expect(twoRows.shouldDrip).toBe(true);
     expect(twoRows.later).toHaveLength(4);
+    expect(pace({ starts: starts.map((start) => start / 2), extents: extents.map(() => 50), viewTop: 200, viewBottom: 400 }).later).toHaveLength(4);
 
     // farJump disables transitionBand while keeping shouldDrip true.
     expect(pace({ budget: 0, farJump: true }).transitionBand).toBe(false);
@@ -314,8 +320,7 @@ describe("paceBand", () => {
     twoPxStarts[5] = 502;
     expect(pace({ budget: 0, starts: twoPxStarts }).transitionBand).toBe(false);
 
-    // When contiguously covered, in-view non-exposed arriving rows (e.g. overlapping synthetic boxes) sort before out-of-view rows,
-    // with rows after firstVisibleDrawn ordered ascending before rows before it ordered descending (including firstVisibleDrawn === 0).
+    // Overlapping arrivals below the first drawn row come first, then those above it, then offscreen rows.
     const overlapStarts = [0, 100, 450, 460, 400, 500, 600, 700, 520, 540, 900, 1000];
     const overlap = pace({
       starts: overlapStarts,
@@ -325,8 +330,7 @@ describe("paceBand", () => {
     });
     expect(overlap.transitionBand).toBe(true);
     expect(overlap.later).toEqual(["k8", "k9", "k3", "k2", "k10", "k0"]);
-    // An arriving in-view row sitting between firstVisibleDrawn (k4) and later drawn rows (k6, k7) sorts after firstVisibleDrawn (not before k7),
-    // and non-zero `from` offsets indexes accurately while exact viewport-edge drawn rows (k3 ending at viewTop, k8 starting at viewBottom) are skipped.
+    // Rows inside a tall drawn row come before those above it, even in a band that starts partway through the list.
     const midStarts = [0, 100, 200, 300, 400, 450, 600, 700, 800, 900, 1000, 1100];
     const midExtents = [100, 100, 100, 100, 200, 100, 250, 50, 100, 100, 100, 100];
     const mid = pace({
@@ -340,13 +344,18 @@ describe("paceBand", () => {
     });
     expect(mid.transitionBand).toBe(true);
     expect(mid.later).toEqual(["k5", "k2"]);
+    expect(pace({ starts: midStarts, extents: midExtents, drawn: new Set(["k4", "k6", "k7"]), arriving: new Set(["k0", "k5", "k8"]), budget: 0 }).later).toEqual(["k5", "k8", "k0"]);
     // Drawn row ending at viewTop (k3) or starting at viewBottom (k8) does not count as covering the viewport; top starting at viewTop + 1 (401) leaves top uncovered.
     expect(pace({ drawn: new Set(["k3", "k5", "k6", "k7"]), arriving: new Set(["k4"]), budget: 0 }).transitionBand).toBe(false);
     expect(pace({ drawn: new Set(["k4", "k5", "k6", "k8"]), arriving: new Set(["k7"]), budget: 0 }).transitionBand).toBe(false);
     const topOffByOne = [...starts];
     topOffByOne[4] = 401;
-    expect(pace({ starts: topOffByOne, budget: 0 }).transitionBand).toBe(false);
-    // When no drawn row is visible (firstVisibleDrawn < 0), two everOut in-view rows sort descending by index.
+    const withNeighbors = new Set(["k3", ...base.drawn, "k8"]);
+    expect(pace({ drawn: withNeighbors, starts: topOffByOne, budget: 0 }).transitionBand).toBe(false);
+    const bottomOffByOne = [...extents];
+    bottomOffByOne[7] = 99;
+    expect(pace({ drawn: withNeighbors, extents: bottomOffByOne, budget: 0 }).transitionBand).toBe(false);
+    // Without a visible drawn row, previously deferred rows come in from the bottom.
     const noDrawn = pace({
       drawn: new Set(),
       arriving: new Set(["k4", "k5"]),
