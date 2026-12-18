@@ -5,12 +5,47 @@ import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
 import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
+
+test("only a synchronized install-command pin and its exact test qualify for the short mutation pass", () => {
+  const change = (path, text) => ({ path, before: text, after: text.replaceAll("v1.2.3", "v1.2.4") });
+  const command = "npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.2.3";
+  const pkg = change("package.json", JSON.stringify({ description: "Install #v1.2.3", ouro: { latestRelease: "v1.2.3" } }));
+  const source = change("registry/ouro/lib/ouro/dev.ts", `devWarn(\n  "${command}",\n);`);
+  const testFile = change("registry/ouro/lib/ouro/dev.test.ts", `const message = "Fix: ${command}.";`);
+  const pin = [pkg, source, testFile];
+  assert.equal(pinMutationLine([...pin, change("README.md", "Install #v1.2.3")]), 2);
+  assert.equal(pinMutationLine([pkg, source]), undefined);
+  assert.equal(pinMutationLine([source, testFile]), undefined);
+  assert.equal(pinMutationLine([...pin, change("app.ts", "#v1.2.3")]), undefined);
+  assert.equal(pinMutationLine([{ ...pkg, after: pkg.after.replace("Install", "Something else") }, source, testFile]), undefined);
+  assert.equal(pinMutationLine([{ ...pkg, after: pkg.after.replace("#v1.2.4", "#v1.2.3") }, source, testFile]), undefined);
+  assert.equal(pinMutationLine([pkg, source, { ...testFile, after: testFile.before }]), undefined);
+  assert.equal(pinMutationLine([pkg, { ...source, after: `${source.after}\ncheckTheme();` }, testFile]), undefined);
+  assert.equal(pinMutationLine([pkg, change(source.path, `devWarn("${command}", other);`), testFile]), undefined);
+});
+
+test("a pin needs its single string mutant killed by a passing baseline test, not missing or partial evidence", () => {
+  const fileName = "registry/ouro/lib/ouro/dev.ts";
+  const baseline = [{ id: "command", status: TestStatus.Success, fileName: "registry/ouro/lib/ouro/dev.test.ts" }];
+  const killed = { fileName, status: "Killed", mutatorName: "StringLiteral", location: { start: { line: 7 }, end: { line: 7 } }, killedBy: ["command"], testsCompleted: 1 };
+  assert.equal(pinKill([killed], baseline, 7), true);
+  for (const status of ["Survived", "NoCoverage", "Ignored", "RuntimeError", "Timeout"]) {
+    assert.equal(pinKill([{ ...killed, status }], baseline, 7), false);
+  }
+  for (const results of [[], [killed, killed], [{ ...killed, killedBy: [] }], [{ ...killed, testsCompleted: 0 }], [{ ...killed, fileName: "wrong.ts" }]]) {
+    assert.equal(pinKill(results, baseline, 7), false);
+  }
+  assert.equal(pinKill([killed], baseline, 8), false);
+  for (const tests of [null, [], [{ ...baseline[0], status: TestStatus.Failed }], [{ ...baseline[0], status: TestStatus.Skipped }]]) {
+    assert.equal(pinKill([killed], tests, 7), false);
+  }
+});
 
 test("runtimeSource takes component and lib code, and leaves tests, stories, types and the test kit", () => {
   for (const path of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/dialog/dialog-styles.ts", "registry/ouro/lib/ouro/cn.ts"]) assert.ok(runtimeSource(path), path);
