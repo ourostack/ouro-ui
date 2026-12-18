@@ -33,6 +33,7 @@ import {
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -55,6 +56,8 @@ import {
   matchesQuery,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type TextRange,
 } from "@/registry/ouro/components/ouro/command/command-styles";
 
@@ -1338,13 +1341,69 @@ function KeepHighlight({
 function ResultCount({ query, loading, label }: { query: string; loading: boolean; label: (count: number) => string }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   // Rows shown whatever the search is are no results of it.
-  const count = filtered.reduce((sum, group) => sum + group.items.filter((item) => item.alwaysShown !== true).length, 0);
+  let count = 0;
+  for (let i = 0; i < filtered.length; i++) {
+    const items = filtered[i]!.items;
+    for (let j = 0; j < items.length; j++) if (items[j]!.alwaysShown !== true) count++;
+  }
   const [said, setSaid] = useState("");
+  // Stryker disable next-line ObjectLiteral: the layout effect below replaces this before any timer reads it.
+  const latest = useRef({ count, label });
+  useLayoutEffect(() => {
+    latest.current = { count, label };
+  });
+  // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
+  // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
+  // Stryker disable next-line ObjectLiteral: the search starts empty, so the effect's first run resets `timer` to null before anything reads it.
+  const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
+    timer: null,
+    dueAt: 0,
+    armedAt: 0,
+    // Stryker disable next-line BooleanLiteral: the effect sets `bumped` before it arms the timer, so this starting value is never read.
+    bumped: false,
+    bumpedPerf: 0,
+  });
   useEffect(() => {
-    if (loading || query === "") return undefined;
-    const timer = setTimeout(() => setSaid(count > 0 ? label(count) : ""), 400);
-    return () => clearTimeout(timer);
+    const state = debounce.current;
+    if (loading || query === "") {
+      // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      return;
+    }
+    state.dueAt = Date.now() + 400;
+    state.bumped = true;
+    state.bumpedPerf = performance.now();
+    if (state.timer !== null) return;
+    const arm = (delay: number) => {
+      state.armedAt = Date.now();
+      state.timer = setTimeout(fire, delay);
+    };
+    const fire = () => {
+      if (state.bumped) {
+        const now = Date.now();
+        const left = now > state.armedAt ? state.dueAt - now : Math.max(0, 400 - (performance.now() - state.bumpedPerf));
+        if (left > 0) {
+          state.bumped = false;
+          arm(left);
+          return;
+        }
+      }
+      state.timer = null;
+      // Stryker disable next-line BooleanLiteral: the next change sets `bumped` before it arms the timer, so what is left here is never read.
+      state.bumped = false;
+      const { count: latestCount, label: latestLabel } = latest.current;
+      setSaid(latestCount > 0 ? latestLabel(latestCount) : "");
+    };
+    arm(400);
   }, [loading, query, count, label]);
+  useEffect(() => () => {
+    // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+    if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
+    debounce.current.timer = null;
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
+  []);
   return (
     <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
       {said}
@@ -1372,8 +1431,17 @@ function SearchingLabel({ label }: { label: string }): JSX.Element | null {
  * @claim "The empty state among rows" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command rows shown whatever the search > shows a row marked alwaysShown whatever the search, after the matches, and the empty state above it, said politely once, when only such rows match)
  */
 function NoMatchNote({ query, children }: { query: string; children: ReactNode }): JSX.Element {
-  const rows = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
-  const only = query !== "" && rows.length > 0 && rows.every((item) => item.alwaysShown === true);
+  const groups = Autocomplete.useFilteredItems() as readonly Group[];
+  let any = false;
+  let others = false;
+  for (let i = 0; i < groups.length && !others; i++) {
+    const items = groups[i]!.items;
+    for (let j = 0; j < items.length && !others; j++) {
+      any = true;
+      others = items[j]!.alwaysShown !== true;
+    }
+  }
+  const only = query !== "" && any && !others;
   return (
     // Shown (zero height while empty) rather than display: none, so the region is in the accessibility tree before its note comes.
     <div data-ouro-command-no-match="" role="status" aria-live="polite" aria-atomic="true">
@@ -1398,6 +1466,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
+  const selfCut = useRef<SelfCutState | null>(null);
   // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
   useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
@@ -1410,9 +1479,18 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
       if (!snap || !node) return;
       const box = node.parentElement!;
-      const fit = () => {
+      const fit = (entries?: readonly ResizeObserverEntry[]) => {
+        const boxEntry = entries?.find((entry) => entry.target === box);
+        const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
+        const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
+        // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
+        if (shouldSkipSelfCutFit(boxEntry !== undefined, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+          selfCut.current = null;
+          return;
+        }
+        selfCut.current = null;
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (node.hidden || box.clientHeight === 0) {
+        if (node.hidden || (boxContentH ?? box.clientHeight) === 0) {
           settled.current = 0;
           return;
         }
@@ -1427,9 +1505,25 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
         const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
+        const boxClientH = boxContentH === undefined ? box.clientHeight : boxContentH + padding;
+        let room = (Number.isFinite(max) ? Math.max(boxClientH, tallest) : boxClientH) - padding;
+        let hasSibling = false;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
+        for (const other of box.children) {
+          if (other === node) continue;
+          room -= (other as HTMLElement).offsetHeight;
+          if (other.childNodes.length > 0) hasSibling = true;
+        }
+        const resolvedBoxWidth = boxWidth ?? box.clientWidth;
+        // A list that fits whole with room to spare needs no cut, and reading its height would lay the page out again.
+        if (!node.style.maxHeight) {
+          const nodeStyle = getComputedStyle(node);
+          const nodeMax = nodeStyle.maxHeight.endsWith("px") ? parseFloat(nodeStyle.maxHeight) : Infinity;
+          if (canSkipOverflowFit(boxContentH, "", room, nodeMax, hasSibling)) {
+            settled.current = Math.round(boxContentH!);
+            return;
+          }
+        }
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;
@@ -1456,29 +1550,33 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         const cut = cutPx > 0 ? `${cutPx}px` : "";
         const prevCut = node.style.maxHeight;
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
-        if (prevCut !== cut) node.style.maxHeight = cut;
+        if (prevCut !== cut) {
+          node.style.maxHeight = cut;
+          selfCut.current = { cut, winH: innerHeight, boxWidth: resolvedBoxWidth };
+        }
         // Avoid forcing a synchronous read-after-write layout after changing maxHeight: compute settled height from pre-write geometry.
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
       // A window resize is fitted once the page has laid out, in a one-shot observer on the box, rather than inside the listener where the reads lay the page out early. The watch observer's own delivery in that frame fits already, so it cancels the one-shot.
       let afterLayout: ResizeObserver | undefined;
-      const watch = new ResizeObserver(() => {
+      const watch = new ResizeObserver((entries) => {
         afterLayout?.disconnect();
         afterLayout = undefined;
-        fit();
+        fit(entries);
       });
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
       const onResize = () => {
+        selfCut.current = null;
         if (typeof ResizeObserver === "undefined") return fit();
         if (afterLayout) return;
-        const once: ResizeObserver = new ResizeObserver(() => {
+        const once: ResizeObserver = new ResizeObserver((entries) => {
           // Stryker disable next-line CallExpression: the box's next resize also reaches the watch observer, whose fit is the same one, so an observer left connected repeats it without a visible change.
           once.disconnect();
           afterLayout = undefined;
-          fit();
+          fit(entries);
         });
         afterLayout = once;
         once.observe(box);
@@ -1525,6 +1623,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
     const last = fitted.current;
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
+    selfCut.current = null;
     const node = list.current!;
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: an empty list with no cut to clear has nothing to fit, so watching it anyway changes no layout.
     if (empty && !node.style.maxHeight) return;

@@ -2553,6 +2553,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       belowAtScroll = farthest() - readTop(scroller);
       // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
+      if (!viewRef.current.windowed) syncJump();
     };
     followEnd();
     open(true);
@@ -2598,6 +2599,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The scroll a wheel started goes on until the browser says it ended (`scrollend`): WebKit animates a wheel's scroll after
     // its last event, over frames a loaded machine draws slowly, and a scroll position written meanwhile stops it.
     let wheelScrolling = false;
+    // Pending grace timer after `scrollend` (see `endSoon`); cleared when a new wheel turn starts so a prior scroll's end never cuts it short.
+    let ended = 0;
     // When the list last scrolled: a scroll that goes on sends one each frame, so none for WHEEL_GAP means it has ended, scrollend or not.
     let scrollAt = 0;
     // Whether the wheel turned since the last scroll that was not the list's own: the turn's scroll, which may not have begun yet.
@@ -2803,6 +2806,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
+      // A new wheel turn supersedes any prior scroll's pending scrollend grace timer and scroll state; a scroll that follows sets wheelScrolling again via wheelStarts, while a wheel turn at an edge with no scroll never leaves wheelScrolling stuck true.
+      clearTimeout(ended);
+      ended = 0;
+      wheelScrolling = false;
       heading = Math.sign(event.deltaY) || heading;
       const top = readTop(scroller);
       const now = performance.now();
@@ -3129,7 +3136,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // A loaded machine sends `scrollend` between the parts of one long wheel scroll: the wheel stops counting as turning only
     // once no scroll has followed for the rest, so the carry is not paid into a scroll that goes on.
-    let ended = 0;
     const endSoon = () => {
       clearTimeout(ended);
       ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump(), turning() ? rest() : pay()), WHEEL_REST);
