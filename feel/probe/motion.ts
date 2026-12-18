@@ -623,6 +623,9 @@ export function createMotionProbe(options: MotionOptions) {
     for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
     actionId++;
     pointerClick = true;
+    // A press ends a key's two frames early: on a page slow to draw, what moves after the press is the press's, not the key's.
+    keyboard = false;
+    keyGeneration++;
     const el = target();
     if (!el || !(event.target instanceof Node) || !el.contains(event.target)) return;
     const before = position(el);
