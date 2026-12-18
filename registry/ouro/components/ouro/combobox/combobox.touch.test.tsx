@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { pressTint } from "@/registry/ouro/lib/ouro/testing/press";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
@@ -1478,21 +1479,11 @@ describe("Combobox pressed on a phone", () => {
   });
 
   it("applies font-metric centering padding to the phone sheet search input", async () => {
-    const prev = document.body.style.fontFamily;
-    document.body.style.fontFamily = '"OuroComboboxSheetCenterTest"';
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    try {
-      await render(<Combobox label="Herb" items={herbs} />);
-      await commands.tap(OPEN);
-      await opened();
-      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
-      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
-    } finally {
-      document.body.style.fontFamily = prev;
-    }
+    mockInputMetrics();
+    await render(<Combobox label="Herb" items={herbs} />);
+    await commands.tap(OPEN);
+    await opened();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });
