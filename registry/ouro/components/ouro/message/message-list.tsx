@@ -1279,6 +1279,7 @@ const JumpToLatest = memo(function JumpToLatest({
   return (
     <div
       data-ouro-message-list-jump-rail=""
+      data-slot="message-list-jump-rail"
       className={inline ? "pointer-events-none flex shrink-0 justify-center px-3 py-2" : "pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"}
       // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
       style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
