@@ -986,14 +986,17 @@ describe("Command results that stream in", () => {
     await expect.poll(() => region().textContent).toBe("1 result");
   });
 
-  /** Holds the count's timers so a test fires each at a clock it sets, with the delay each was armed for. */
+  /** Holds the timers so a test fires each at a clock it sets: the count's, and apart from them the list's busy release (300ms). */
   const holdTimers = () => {
     const held: { handler: () => void; delay: number }[] = [];
+    const release: { handler: () => void; delay: number }[] = [];
     vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number) => {
-      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) held.push({ handler: handler as () => void, delay });
-      return held.length;
+      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) {
+        (delay === 300 ? release : held).push({ handler: handler as () => void, delay });
+      }
+      return held.length + release.length;
     }) as typeof window.setTimeout);
-    return held;
+    return Object.assign(held, { release });
   };
 
   it("arms the timer again for what is left when it wakes before the last change was due, then says the count", async () => {
@@ -1006,6 +1009,12 @@ describe("Command results that stream in", () => {
     const held = holdTimers();
     await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
     expect(held.map((timer) => timer.delay)).toEqual([400]);
+    expect(held.release.map((timer) => timer.delay)).toEqual([300]);
+    const list = document.querySelector("[data-ouro-command-list]")!;
+    expect(list.getAttribute("aria-busy")).toBe("true");
+    await act(async () => held.release[0]!.handler());
+    expect(list.hasAttribute("aria-busy")).toBe(false);
+    expect(region().textContent).toBe("");
     now += 100;
     await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
     now += 300;
@@ -1037,6 +1046,21 @@ describe("Command results that stream in", () => {
     await act(async () => held[0]!.handler());
     expect(held).toHaveLength(1);
     expect(region().textContent).toBe("2 results");
+  });
+
+  it("cancels the list's busy release timer when the palette unmounts, apart from the count's timer", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_653;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 300 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cleared).toHaveBeenCalledWith(id);
   });
 
   it("cancels the count's pending timer when the search is cleared, so nothing is said for it", async () => {
