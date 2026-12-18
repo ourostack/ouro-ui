@@ -1852,6 +1852,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     } else {
       const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (findOpening.current?.index ?? -1);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
+      ((globalThis as any).__dbg ??= []).push(`first a=${anchorIdx} r=${range} fv=${firstView} fo=${findOpening.current?.index}`);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
     // What just arrived after the newest heard, so it is heard, and what still streams, so its end is.
@@ -2538,6 +2539,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       for (const node of content.querySelectorAll<HTMLElement>(items)) seenMessages.add(node);
       seenKeys = new Set(viewRef.current.keys);
       const target = anchored();
+      ((globalThis as any).__dbg ??= []).push(`open t=${target?.id} af=${anchorFor.current} ko=${findKeyOnly.current} st=${scroller.scrollTop}`);
       findOpening.current = undefined;
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.

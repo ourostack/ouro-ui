@@ -44,6 +44,7 @@ function snap(host: HTMLElement) {
 
 describe("PROBE", () => {
   it.each([[undefined],["m12"]])("probe preloaded %s", async (anchor) => {
+    (globalThis as any).__dbg = [];
     const first = mount();
     await act(async () => first.root.render(chat(30)));
     await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
@@ -55,6 +56,6 @@ describe("PROBE", () => {
       const tick = () => { out.push(snap(host)); if (out.length >= 8) resolve(); else requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
-    throw new Error("PROBE " + String(anchor) + " " + out.join(" | "));
+    throw new Error("PROBE " + String(anchor) + " " + out.join(" | ") + " DBG " + JSON.stringify((globalThis as any).__dbg));
   });
 });
