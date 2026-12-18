@@ -946,6 +946,9 @@ for (const engine of engines) {
               if (found?.absent && focus && opened) {
                 await call(service, "appears", target);
                 found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                const lastStep = ancestors.at(-1);
+                const near = (await look()).map((item) => item.target).filter((name) => lastStep && name.startsWith(lastStep.target)).map((name) => name.slice(-45));
+                (attempt.skipped ??= []).push(`DEBUG way ${found?.absent ? "FAILED" : "ok"} ${target.slice(-50)} last=${lastStep ? JSON.stringify({ ...lastStep, target: lastStep.target.slice(-40) }) : "-"} expanded=${lastStep ? await call<string | null>(service, "expanded", lastStep.target) : "-"} shut=${shut ?? "-"} under=${JSON.stringify(near.slice(0, 6))}`);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
