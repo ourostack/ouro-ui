@@ -62,8 +62,7 @@ it("loads no popup for a tooltip with no content, and keeps the trigger as conte
   expect(document.querySelector('[data-ouro="button"]')).toBe(button);
   expect(document.activeElement).toBe(button);
 
-  await act(async () => button.blur());
-  await act(async () => button.focus());
+  await userEvent.hover(button);
   await expect.poll(() => chunk.loads).toBe(1);
   expect(document.activeElement).toBe(button);
 
