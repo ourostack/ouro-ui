@@ -147,6 +147,61 @@ test("the motion sweep does not credit a field's typing with what its replay typ
   }
 });
 
+test("the motion sweep closes an open popup that covers a control with Escape, as a person does, and reaches the control", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["OpenMenuCovers"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("OpenMenuCovers", "exercise", motion);
+    assert.ok(!page.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    assert.ok(page.actions.Escape >= 1, JSON.stringify(page.actions));
+    const beside = Object.entries(page.controls).filter(([name]) => /\[fixture:beside\]/.test(name));
+    assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(page.controls));
+    // The repeated hovers too: their fresh render opens the story's menu again, and it gives way to Escape there as well.
+    const frequent = attempt("OpenMenuCovers", "frequent", motion);
+    assert.ok(!frequent.incomplete.some((entry) => /\[fixture:beside\]: not reachable for repeated hover/.test(entry)), JSON.stringify(frequent.incomplete));
+    assert.ok(frequent.actions.Escape >= 1, JSON.stringify(frequent.actions));
+    const hovered = Object.entries(frequent.controls ?? {}).filter(([name]) => /\[fixture:beside\]/.test(name));
+    assert.ok(hovered.length === 1 && hovered[0][1].hover >= 1, JSON.stringify(frequent.controls));
+  }
+});
+
+test("the motion sweep presses no Escape for a plain layer, closes stacked popups one by one, and tries a popup that ignores Escape once", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["UnrelatedPopupCover", "StackedPopups", "IgnoredPopup"]);
+  for (const motion of ["normal", "reduced"]) {
+    // A plain layer covers the button while an unrelated menu stands open: no Escape, and the button stays covered.
+    const unrelated = attempt("UnrelatedPopupCover", "exercise", motion);
+    assert.equal(unrelated.actions.Escape, undefined, JSON.stringify(unrelated.actions));
+    assert.ok(unrelated.incomplete.some((entry) => /not reachable by pointer: .*its middle hits div/.test(entry)), run.output);
+    // Two popups, one over the other: closing the top one uncovers the next, which is closed in its own right.
+    const stacked = attempt("StackedPopups", "exercise", motion);
+    assert.ok(!stacked.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    assert.ok(stacked.actions.Escape >= 2, JSON.stringify(stacked.actions));
+    assert.equal(Object.keys(stacked.controls).filter((name) => /button/.test(name)).length, 2, JSON.stringify(stacked.controls));
+    // A popup that ignores Escape is tried once in the exercise, however many controls it covers or fresh renders bring it back.
+    const ignored = attempt("IgnoredPopup", "exercise", motion);
+    assert.equal(ignored.actions.Escape, 1, JSON.stringify(ignored.actions));
+    assert.ok(ignored.incomplete.filter((entry) => /not reachable by pointer/.test(entry)).length >= 2, run.output);
+  }
+});
+
+test("the motion sweep presses no Escape on a story's popup its own press closed and opened again on the same node", { timeout: 300_000 }, async () => {
+  const { run, report } = await sweep(["ReopenedPopup"]);
+  const attempts = report.attempts.filter((a) => a.story === "feel-reach-fixture/ReopenedPopup");
+  assert.ok(attempts.length > 0 && attempts.every((a) => !a.error), run.output);
+  // An Escape the reopened popup took would show Wrong: no attempt may name it anywhere.
+  for (const a of attempts) {
+    const named = [...Object.keys(a.controls ?? {}), ...a.incomplete, ...(a.skipped ?? [])].filter((entry) => entry.includes("[fixture:wrong]"));
+    assert.deepEqual(named, [], JSON.stringify(a));
+  }
+  // The story's own popup, as a fresh render draws it, still gives way to Escape so Beside is reached.
+  for (const motion of ["normal", "reduced"]) {
+    const exercise = attempts.find((a) => a.interaction === "exercise" && a.motion === motion);
+    assert.ok(exercise.actions.Escape >= 1, JSON.stringify(exercise));
+    assert.ok(!exercise.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    const beside = Object.entries(exercise.controls).filter(([name]) => /\[fixture:beside\]/.test(name));
+    assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(exercise));
+  }
+});
+
 test("the motion sweep opens and closes again only what opens a menu, and only hovers again a menu's items, which act and close it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["MenuOpeners"]);
   for (const motion of ["normal", "reduced"]) {
@@ -237,6 +292,18 @@ test("the motion sweep points at and presses Ouro's tooltip content wrapper but 
       const [counts] = entries.filter(([name]) => name.includes(`[fixture:${part}]`)).map(([, value]) => value);
       assert.ok(counts?.Tab >= 1 && counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(page.controls));
     }
+  }
+});
+
+test("the motion sweep closes the story's own menu that covers a row with Escape before it hovers that row to show its bar again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SharedBarUnderMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    // Each key on row b's Dismiss comes after a fresh render, which opens the story's menu over the rows again: the sweep
+    // closes it, as a person would, and hovers row b, so Dismiss is reached by Enter and Space rather than lost under it.
+    const page = attempt("SharedBarUnderMenu", "exercise", motion);
+    const [dismiss] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:dismiss]")).map(([, counts]) => counts);
+    assert.ok(dismiss?.Enter >= 1 && dismiss?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => /@b>.*\[fixture:dismiss\].*(Enter|Space)$/.test(entry)), run.output);
   }
 });
 
