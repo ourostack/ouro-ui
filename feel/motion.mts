@@ -615,7 +615,8 @@ for (const engine of engines) {
                   : `its trigger ${focused.trigger} no longer shows it`;
                 const note = `${target}: ${why}`;
                 if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
-                return { ...(await call<Located>(service, "locate", target, focus, rest)), absent: why };
+                // Nothing a press or a hover could act on: another trigger's tooltip may show in its place.
+                return { target, absent: why } as Located;
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
