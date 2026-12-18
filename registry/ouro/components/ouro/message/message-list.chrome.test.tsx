@@ -230,6 +230,23 @@ describe("MessageList inline chrome", () => {
     expect(edges().slice(0, 4)).toEqual(["0px", "0px", "0px", "0px"]);
   });
 
+  it("sets no inline scroll-padding when floating with no foot, so the app's own rule applies, and sets 4px inline and the foot's height otherwise", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = "[data-ouro-message-list-scroller] { scroll-padding-bottom: 33px; }";
+    document.head.append(sheet);
+    try {
+      const { scroller, rerender } = await render(<Chat chrome="floating" count={2} footHeight={0} />);
+      expect(scroller.style.scrollPaddingBottom).toBe("");
+      expect(getComputedStyle(scroller).scrollPaddingBottom).toBe("33px");
+      await rerender(<Chat chrome="floating" count={2} footHeight={80} />);
+      await expect.poll(() => scroller.style.scrollPaddingBottom).toBe("80px");
+      await rerender(<Chat count={2} footHeight={0} />);
+      expect(scroller.style.scrollPaddingBottom).toBe("4px");
+    } finally {
+      sheet.remove();
+    }
+  });
+
   it("works without a foot, including a short conversation and a later switch from floating chrome", async () => {
     const { scroller, rerender } = await render(<Chat chrome="floating" count={2} footHeight={80} />);
     await expect.poll(() => scroller.style.scrollPaddingBottom).toBe("80px");

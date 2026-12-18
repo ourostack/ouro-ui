@@ -4797,7 +4797,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
           )}
           style={{
             touchAction: "pan-y pinch-zoom",
-            // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
             ...(overlayFootHeight > 0 || inline ? { scrollPaddingBottom: Math.max(overlayFootHeight, inline ? 4 : 0) } : null),
           }}
         >
