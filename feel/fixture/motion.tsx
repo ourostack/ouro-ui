@@ -40,6 +40,14 @@ for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, (
   if (event instanceof KeyboardEvent && event.key === "Tab") {
     const from = target?.getAttribute("aria-label") ?? target?.getAttribute("data-slot") ?? target?.tagName;
     const gen = renderGen;
+    const send = document.querySelector('[data-ouro-part="send"]');
+    const focusins: string[] = [];
+    const onIn = (focus: FocusEvent) => { const el = focus.target as Element; focusins.push(`${el.getAttribute?.("aria-label") ?? el.getAttribute?.("data-slot") ?? el.tagName}${el.matches?.(":focus-visible") ? "+fv" : ""}@${Math.round(performance.now())}`); };
+    document.addEventListener("focusin", onIn, true);
+    setTimeout(() => {
+      document.removeEventListener("focusin", onIn, true);
+      residueNames.push({ tabTrace: true, gen, from, at: Math.round(performance.now()), defaultPrevented: event.defaultPrevented, focusins, sendAtKey: send ? { disabled: (send as HTMLButtonElement).disabled, ariaDisabled: send.getAttribute("aria-disabled"), tabIndex: (send as HTMLElement).tabIndex, label: send.getAttribute("aria-label"), armed: send.hasAttribute("data-base-ui-tooltip-trigger") } : null, active: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.getAttribute("data-slot") });
+    }, 300);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const to = document.activeElement;
       residueNames.push({ tab: true, gen, from, to: to?.getAttribute("aria-label") ?? to?.getAttribute("data-slot") ?? to?.tagName, trigger: to?.hasAttribute("data-base-ui-tooltip-trigger"), focusVisible: to?.matches(":focus-visible"), tooltip: [...document.querySelectorAll('[data-ouro="tooltip"]')].map((tip) => tip.textContent?.slice(0, 40)), pointerBefore: lastPointer, lastInput: probeLastInput(), ms: Math.round(performance.now()) });
