@@ -30,6 +30,13 @@ const host = document.getElementById("root")!;
 let root: Root | undefined;
 // Probe only: which render created each body-level node, and when.
 let renderGen = 0;
+const residueSeen = new WeakSet<Element>();
+const residueNames: unknown[] = [];
+let lastAction = "";
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  lastAction = `${type}${event instanceof KeyboardEvent ? ` ${event.key}` : ""} on ${target?.outerHTML.replace(/\s+/g, " ").slice(0, 200) ?? ""} gen ${renderGen} at ${Math.round(performance.now())}`;
+}, true);
 const bornAt = new WeakMap<Element, { gen: number; ms: number }>();
 new MutationObserver((records) => {
   for (const record of records) for (const node of record.addedNodes) if (node instanceof Element && !bornAt.has(node)) bornAt.set(node, { gen: renderGen, ms: Math.round(performance.now()) });
@@ -122,6 +129,12 @@ function describe(element: Element): string {
     const holder = holdersOf.get(name)?.deref();
     if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
+  }
+  if (name.startsWith("div{}") && !residueSeen.has(element)) {
+    residueSeen.add(element);
+    let top: Element = element;
+    while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
+    residueNames.push({ name, gen: renderGen, ms: Math.round(performance.now()), element: element.outerHTML.replace(/\s+/g, " ").slice(0, 600), top: bodyInfo(top), last: lastAction });
   }
   named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
   holdersOf.set(name, new WeakRef(element));
@@ -973,6 +986,7 @@ function storyPopupOver(element: Element): Element | null {
 
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
+  residueNames: () => residueNames.splice(0),
   residue: () => ({ gen: renderGen, ms: Math.round(performance.now()), body: [...document.body.children].filter((node) => node !== host && node.tagName !== "SCRIPT").map(bodyInfo) }),
   who: (target: string) => {
     const element = find(target);
