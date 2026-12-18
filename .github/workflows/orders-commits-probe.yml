@@ -2,7 +2,7 @@ name: Orders commits probe
 # Probe (ourostack/ouro-ui#1735): counts store writes on the Orders menu open path through a patched chunk. Instrumented evidence, never gate timing.
 on:
   push:
-    branches: [probe/orders-commits-1735]
+    branches: [probe/orders-commits-2-1735]
 permissions:
   contents: read
   packages: read
