@@ -2229,6 +2229,33 @@ function OwnedPanels() {
   );
 }
 
+/** Probe only: the popup holds its own state, so reopening it shows Plain under Extra's name until Restore is pressed again. */
+function InPlacePopup({ close }: { close: () => void }) {
+  const [extras, setExtras] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-sibling", "data-ouro-part": name });
+  return (
+    <div id="sibling-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8, background: "var(--popover)", border: "1px solid var(--border)" }}>
+      <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((v) => !v)}>Extras</button>
+      <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+      {extras && (restored
+        ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={close}>Extra</button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((v) => !v)}>Plain</button>)}
+    </div>
+  );
+}
+
+function InPlace() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" data-ouro-control="fixture-sibling" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="sibling-popup" style={{ height: 40 }} onClick={() => setOpen((v) => !v)}>Options</button>
+      {open && createPortal(<InPlacePopup close={() => setOpen(false)} />, document.body)}
+    </div>
+  );
+}
+
 /**
  * A popup whose last control, Extra, closes it and takes its trigger away, so the sweep reaches Extra again only by rendering
  * afresh and opening the way to it again, which ends with a press on another of the popup's controls (#6815).
@@ -2660,6 +2687,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SiblingCloses": () => <SiblingPress mode="closes" />,
   "feel-reach-fixture/SiblingRestores": () => <SiblingPress mode="restores" />,
   "feel-reach-fixture/SiblingReveals": () => <SiblingPress mode="reveals" />,
+  "feel-reach-fixture/InPlace": InPlace,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");

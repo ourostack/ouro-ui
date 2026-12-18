@@ -2,7 +2,7 @@
 name: Probe sibling press
 on:
   push:
-    branches: [probe/sib-green, probe/sib-head, probe/sib-main]
+    branches: [probe/sib-green, probe/sib-head, probe/sib-main, probe/sib-inplace]
 permissions:
   contents: read
   packages: read
@@ -33,7 +33,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          FEEL_VERBOSE=1 node feel/motion.mts --engine chromium --fixtures --workers 3 --story feel-reach-fixture/SiblingCloses --story feel-reach-fixture/SiblingRestores --story feel-reach-fixture/SiblingReveals --out out > sweep.txt 2>&1
+          FEEL_VERBOSE=1 node feel/motion.mts --engine chromium --fixtures --workers 3 --story feel-reach-fixture/InPlace --out out > sweep.txt 2>&1
           echo "== sweep exit $?"
           node -e 'const r=require("./out/motion-report.json"); for (const a of r.attempts) { if (a.interaction!=="exercise") continue; console.log("##", a.story, a.motion, JSON.stringify({actions:a.actions, incomplete:a.incomplete, skipped:a.skipped, measures:a.result&&a.result.measures, details:a.result&&a.result.motionDetails, error:a.error})); for (const [n,c] of Object.entries(a.controls)) console.log("   ", n, JSON.stringify(c)); }'
           grep -iE "sibling|reset|locate" sweep.txt | cut -c1-300 | head -60
