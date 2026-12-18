@@ -566,13 +566,16 @@ for (const engine of engines) {
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
               const hoveredOn = hoverShownBy.get(target);
+              if (hoveredOn !== undefined) (attempt.skipped ??= []).push(`DEBUG hoverback ${hoverNotShownAgain.has(target) ? "given-up" : "try"} shower=${hoveredOn.slice(-50)} for ${target.slice(-50)}`);
               if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
                 const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
+                (attempt.skipped ??= []).push(`DEBUG hoverback way reachable=${!!way?.reachable} absent=${way?.absent ?? "-"} blocked=${way?.blocked ?? "-"}`);
                 if (way?.reachable) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  (attempt.skipped ??= []).push(`DEBUG hoverback after hover reached=${reached(found)} absent=${found?.absent ?? "-"} blocked=${found?.blocked ?? "-"}`);
                   if (reached(found)) return found;
                   hoverNotShownAgain.add(target);
                 }
