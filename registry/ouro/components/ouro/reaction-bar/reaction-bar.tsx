@@ -389,7 +389,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
   const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
   useLayoutEffect(() => {
     const own = bar.current;
-    if (!own || true) return;
+    if (!own) return;
     const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
     // The first draw reads no layout: the boxes are read after paint, and a change before then takes its place at once.
     if (!drawn.current) {
@@ -419,7 +419,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     }
     for (const { item, old } of staying) {
       const frames = moveFrames(old.left - item.offsetLeft, old.top - item.offsetTop);
-      if (frames) run(item, frames);
+      if (frames && false) run(item, frames);
     }
   });
 }
