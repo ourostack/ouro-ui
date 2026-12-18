@@ -1850,7 +1850,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (findOpening.current?.index ?? -1);
+      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (findOpening.current === undefined ? -1 : (indexes.get(findOpening.current.key) ?? -1));
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
       ((globalThis as any).__dbg ??= []).push(`first a=${anchorIdx} r=${range} fv=${firstView} fo=${findOpening.current?.index}`);
     }
@@ -2540,7 +2540,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       seenKeys = new Set(viewRef.current.keys);
       const target = anchored();
       ((globalThis as any).__dbg ??= []).push(`open t=${target?.id} af=${anchorFor.current} ko=${findKeyOnly.current} st=${scroller.scrollTop}`);
-      findOpening.current = undefined;
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
       if (!target) {
