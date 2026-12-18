@@ -36,7 +36,7 @@ async function render(node: ReactNode) {
       return host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     },
     get live() {
-      return host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      return document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     },
   };
 }
@@ -439,6 +439,8 @@ describe("MessageList", () => {
     const items = history(6);
     const { live, rerender } = await render(<Chat items={items} />);
     expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(live.parentElement).toBe(document.body);
+    expect(document.querySelector('[data-ouro="message-list"]')!.querySelectorAll("[aria-live]")).toHaveLength(0);
     expect(live.textContent).toBe("");
     const { spoken, stop } = recordAnnouncements(live);
 
@@ -558,7 +560,7 @@ describe("MessageList", () => {
     const spoken: string[] = [];
     // Watch the live region from its creation, so a message announced on mount would be seen.
     const observer = new MutationObserver(() => {
-      const live = host.querySelector("[data-ouro-message-list-live]");
+      const live = document.querySelector("[data-ouro-message-list-live]");
       if (live?.textContent) spoken.push(live.textContent);
     });
     observer.observe(host, { childList: true, subtree: true, characterData: true });
@@ -2135,12 +2137,12 @@ describe("MessageList", () => {
     const before = tops();
     const height = scroller.scrollHeight;
     await rerender(<Chat items={items} loadingOlder />);
-    const status = page.getByText("Loading older messages");
+    const status = page.elementLocator(scroller.closest<HTMLElement>('[data-ouro="message-list"]')!).getByText("Loading older messages");
     await expect.element(status).toBeVisible();
-    // Screen readers hear it once, politely, as it shows.
-    expect(status.element().closest('[aria-live="polite"]')).not.toBeNull();
-    // An app's own status stays the page's only one.
-    expect(document.querySelectorAll('[role="status"]')).toHaveLength(0);
+    // Screen readers hear it once, politely, through the page's shared announcer, not a live region in the list.
+    await expect.poll(() => document.querySelector("[data-ouro-announcer]")?.textContent).toBe("Loading older messages");
+    expect(status.element().closest("[aria-live]")).toBeNull();
+    expect(document.querySelectorAll('[role="status"]:not([data-ouro-announcer])')).toHaveLength(0);
     // Over the list, not in it: no message moved, and the list grew by nothing.
     expect(tops()).toEqual(before);
     expect(scroller.scrollHeight).toBe(height);

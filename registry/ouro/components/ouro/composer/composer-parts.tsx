@@ -166,6 +166,18 @@ function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: 
   $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
   $restoreMarkMemory(node ?? $getRoot());
+  $keepLiteralBackslashes(node ?? $getRoot(), markdown);
+}
+
+// Markdown reads `\\` as one backslash, but a draft with no mark in it is plain text whose backslashes are its own, so each line goes back in as it was written.
+function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
+  const lines = markdown.split("\n");
+  if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
+  const blocks = root.getChildren();
+  // With new lines kept, Lexical's import makes each line a block of its own and gives it a text node, an empty line an empty one. Only a list item that takes the next line in, or a code fence, spans lines, and neither is a paragraph, so the check below turns that draft away.
+  const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
+  if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
+  leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
@@ -634,21 +646,36 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
   else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
 }
 
-function toggleLinkOfSelection(): RangeSelection | null {
+// ⌘K: with the caret or selection in a link, gives back that link's words and address for the editor to edit in its own
+// popover; makes a selected web address a link to itself, and otherwise gives back the selection, for the popover to ask
+// for the address (with just the caret, the typed address becomes the new link's own text).
+interface LinkAsk {
+  selection: RangeSelection;
+  address: string;
+  label: string;
+  existing: boolean;
+}
+function $linkOfSelection(selection: RangeSelection): LinkNode | null {
+  for (const node of [selection.anchor.getNode(), selection.focus.getNode(), ...selection.getNodes()]) {
+    const link = $isLinkNode(node) ? node : node.getParent();
+    if ($isLinkNode(link)) return link;
+  }
+  return null;
+}
+function toggleLinkOfSelection(): LinkAsk | null {
   const selection = $getSelection();
   // Stryker disable next-line ConditionalExpression: this only runs from the editor's own ⌘K handler, inside an update
   // while the editor still has focus, so $getSelection() is always this RangeSelection; the guard only narrows its type.
   /* istanbul ignore if @preserve -- only the editor's own ⌘K handler calls this, with its RangeSelection in place; the guard only narrows the type */
   if (!$isRangeSelection(selection)) return null;
-  if (selection.getNodes().some((node) => $isLinkNode(node) || $isLinkNode(node.getParent()))) {
-    $toggleLink(null);
-    return null;
-  }
+  const link = $linkOfSelection(selection);
+  if (link) return { selection: selection.clone(), label: link.getTextContent(), address: link.getURL(), existing: true };
+  const label = selection.getTextContent();
   // Stryker disable next-line ConditionalExpression: a collapsed selection's getTextContent() is "", so removing this
   // branch still falls through to the !href return two lines down and clones the same selection either way.
-  if (selection.isCollapsed()) return selection.clone();
-  const href = safeHref(selection.getTextContent());
-  if (!href) return selection.clone();
+  if (selection.isCollapsed()) return { selection: selection.clone(), label, address: "", existing: false };
+  const href = safeHref(label);
+  if (!href) return { selection: selection.clone(), label, address: "", existing: false };
   $toggleLink(href);
   return null;
 }
@@ -676,6 +703,12 @@ function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boole
 }
 const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
 const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
+
+// A line whose backslashes are the person's own words: each run of them stands before an `_`, with no mark that one could open and no `_` that could pair, so the engine keeps it as typed and sends it as typed, and neither import nor export may take a backslash off it or put one on. A backslash before anything else (`\-`, `\\ `) stays Markdown's escape.
+function literalBackslashLine(line: string): boolean {
+  if (!line.includes("\\") || /\\(?![\\_])|[*~`\uE000]/.test(line) || PLAIN_BLOCK_LINE.test(line)) return false;
+  return !/(?<![\\\w])_|(?<!\\)_(?!\w)/.test(line);
+}
 
 /**
  * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
@@ -741,7 +774,7 @@ function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
       for (const node of block.getChildren()) {
         if (!$isTextNode(node) || node.getFormat() !== 0) return null;
         const text = node.getTextContent();
-        if (PLAIN_MARKDOWN_UNSAFE.test(text)) return null;
+        if (PLAIN_MARKDOWN_UNSAFE.test(text) && !literalBackslashLine(text)) return null;
         line += text;
       }
       line = line.replaceAll("\u200b", "");
@@ -849,8 +882,9 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+const $plainValue = () => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n"));
 function readPlainValue(editor: LexicalEditor): string {
-  return editor.read(() => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n")));
+  return editor.read($plainValue);
 }
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
@@ -1011,7 +1045,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (track.moved) marksChange.current?.(track.ranges);
   }, [track]);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<{ selection: RangeSelection; address: string } | null>(null);
+  const [linking, setLinking] = useState<(LinkAsk & { original: string }) | null>(null);
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
   if (linkConversation !== conversation) {
@@ -1021,15 +1055,38 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   const linkHref = linking ? safeHref(linking.address) : undefined;
   // Back to the words with the caret where it was, the link added or not. With no words to wrap (the caret alone asked),
   // the typed address becomes the new link's own text instead.
-  const endLinking = (href: string | undefined) => {
-    const selection = linking!.selection;
+  // Cancelling (no address, not unlinking) leaves an existing link as it was.
+  const endLinking = (href: string | undefined, label?: string, unlink = false) => {
+    const { selection } = linking!;
+    const editing = linking!.existing && (!!href || unlink);
     const collapsed = selection.isCollapsed();
     setLinking(null);
     editorRef.current!.update(() => {
       // Stryker disable next-line CallExpression: a test's popover never moves the real document selection away from the editor, so skipping the restore reads the same selection either way; a person who tabbed to the popover's own field would lose their place without it.
       $setSelection(selection.clone());
+      if (editing) {
+        const link = $linkOfSelection(selection);
+        // Stryker disable next-line ConditionalExpression: a selection whose nodes are still there still sits in the link the popover opened in (a value swapped in meanwhile builds new nodes, and reading the old ones throws first); the guard only narrows the type.
+        /* istanbul ignore if @preserve -- the link the popover opened in is still under its selection; the guard only narrows the type */
+        if (!link) return;
+        if (!href) return void $toggleLink(null);
+        link.setURL(href);
+        // New words take the first word's formatting.
+        if (label && label !== link.getTextContent()) {
+          const [first, ...rest] = link.getAllTextNodes();
+          first!.setTextContent(label);
+          rest.forEach((node) => node.remove());
+        }
+        return;
+      }
       if (!href) return;
       if (!collapsed) {
+        if (label && label !== selection.getTextContent()) {
+          const link = $createLinkNode(href);
+          link.append($createTextNode(label));
+          $getSelection()!.insertNodes([link]);
+          return;
+        }
         $toggleLink(href);
         return;
       }
@@ -1039,7 +1096,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       /* istanbul ignore if @preserve -- current is the RangeSelection $setSelection just set; the guard only narrows the type */
       if (!$isRangeSelection(current)) return;
       const link = $createLinkNode(href);
-      link.append($createTextNode(href));
+      link.append($createTextNode(label || href));
       current.insertNodes([link]);
     },
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only forces this update's DOM reconciliation to flush before the function returns; a test that reads the result afterwards, as every one here does, cannot tell a flushed render from a microtask-later one apart.
@@ -1529,6 +1586,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (value !== held.current) {
       held.current = value;
       const focused = document.activeElement === editor.getRootElement();
+      // Where the person's caret or selection is, in the box's own words, to keep if the value reads back as the same words.
+      const kept = focused && !switched ? readControl(editor) : null;
       editor.update(
         () => {
           // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
@@ -1545,7 +1604,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
               return;
             }
             root.clear().append($createParagraphNode());
-          } else $fromMarkdown(value, readingRef.current, undefined, true);
+          } else {
+            $fromMarkdown(value, readingRef.current, undefined, true);
+            // The same words in other Markdown (a saved draft's escapes) leave the caret or selection where the person had it.
+            if (kept?.value === $plainValue()) {
+              $selectText(kept.start, kept.end);
+              return;
+            }
+          }
           // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
           if (focused) $getRoot().selectEnd();
         },
@@ -1574,10 +1640,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     root.focus({ preventScroll: true });
   };
   const openLink = () => {
-    let ask: RangeSelection | null = null;
+    let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-    if (ask) setLinking({ selection: ask, address: "" });
+    if (ask) setLinking({ ...(ask as LinkAsk), original: (ask as LinkAsk).label });
   };
   const pasteHtml = (html: string, text: string) => {
     editorRef.current!.update(
@@ -1680,20 +1746,28 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         </span>
       )}
       {linking && (
-        <Popover title="Add a link" open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
+        <Popover title={linking.existing ? "Edit link" : "Add a link"} open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
-            className="flex items-end gap-2"
+            className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (linkHref) endLinking(linkHref);
+              if (linkHref) endLinking(linkHref, linking.label !== linking.original ? linking.label.trim() || undefined : undefined);
             }}
           >
-            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0 flex-1" />
-            <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
-              Add link
-            </Button>
+            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
+            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0" />
+            <div data-slot="composer-link-actions" className="flex items-center justify-end gap-2">
+              {linking.existing && (
+                <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
+                  Unlink
+                </Button>
+              )}
+              <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
+                {linking.existing ? "Save" : "Add link"}
+              </Button>
+            </div>
           </form>
         </Popover>
       )}
