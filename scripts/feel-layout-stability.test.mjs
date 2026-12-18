@@ -324,7 +324,8 @@ test("pending animations: a box that jumps on a frame whose animations are still
           await frames(3);`,
         );
         const name = `${engine.name()} ${label}`;
-        assert.equal(result.unmeasured?.panelToggleGeometryJumps, undefined, name);
+        const excused = state.currentTime > 0;
+        assert.equal(result.unmeasured?.panelToggleGeometryJumps !== undefined, excused, `${name} ${JSON.stringify(result.unmeasured)}`);
         const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
         assert.equal(found.length > 0, expected, `${name} ${JSON.stringify(found)}`);
         if (expected) assert.ok(found.some((d) => d.element.includes("#jumper") && d.valuePx >= 29), name);
