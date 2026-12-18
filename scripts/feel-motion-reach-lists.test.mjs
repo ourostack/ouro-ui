@@ -167,7 +167,7 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
       const items = named(part);
       assert.ok(items.length >= 1 && items.every(([, counts]) => counts.hover === 2 && !counts.menu), JSON.stringify(frequent.controls));
     }
-    assert.ok(!frequent.incomplete.some((entry) => entry.includes("menu trigger not reachable")), JSON.stringify(frequent.incomplete));
+    assert.ok(!frequent.incomplete.some((entry) => entry.includes("menu trigger not reachable")), run.output);
     assert.equal(frequent.actions.reset, undefined, JSON.stringify(frequent.actions));
     // The submenu trigger, which says it opens a menu, keeps its repeated presses.
     const [[, submenu]] = named("submenu-trigger");
