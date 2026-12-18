@@ -304,13 +304,9 @@ const probe = internal || (values["reuse-build"] && existsSync(built) && existsS
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
-  // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
-  // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
-  // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
-  const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
-  async function isolated(engine: string, story?: string, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
+  async function isolated(engine: string, story?: string): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", only ?? modes.join(",")];
+      story === undefined ? "--internal-discover" : "--internal-story", "--modes", modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
     if (story !== undefined) args.push("--story", story);
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
@@ -333,7 +329,7 @@ if (!internal) {
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
         finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
-      }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
+      }, storyTimeout);
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
     });
@@ -356,34 +352,18 @@ if (!internal) {
     selected.push(...names.map((story) => ({ engine, story })));
     report();
     let next = 0, completed = 0;
-    const done = () => {
-      completed++;
-      if (completed % 25 === 0) report();
-      if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
-    };
-    if (splitModes) {
-      for (const story of names) {
-        const deadline = Date.now() + storyTimeout;
-        const results = await Promise.all(modes.map((mode) => isolated(engine, story, mode, deadline)));
-        for (const [index, result] of results.entries()) {
-          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
-          else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
-            error: `${result.error ?? "worker returned no attempts"}; all its ${modes[index]} motion measures are unmeasured` });
-        }
-        done();
+    await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
+      while (next < names.length) {
+        const story = names[next++]!;
+        const result = await isolated(engine, story);
+        if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+        else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
+          error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
+        completed++;
+        if (completed % 25 === 0) report();
+        if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
       }
-    } else {
-      await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
-        while (next < names.length) {
-          const story = names[next++]!;
-          const result = await isolated(engine, story);
-          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
-          else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
-            error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
-          done();
-        }
-      }));
-    }
+    }));
   }
   const { pass, md } = report();
   console.log(md);
