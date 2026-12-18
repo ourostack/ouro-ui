@@ -175,6 +175,49 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
   }
 });
 
+test("the motion sweep shows a row's bar again by hovering that row, the one its name says, and never earns it through another row", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SharedBarRows", "SharedBarAmbiguous"]);
+  const inRow = (exercise, row, part) => Object.entries(exercise.controls).filter(([name]) => name.includes(`@${row}>`) && name.includes(`[fixture:${part}]`)).map(([, counts]) => counts);
+  for (const motion of ["normal", "reduced"]) {
+    // Row a's hover first showed row b's bar; each key on its Pin item goes back through row b, hovered by its own name.
+    const rows = attempt("SharedBarRows", "exercise", motion);
+    assert.ok(!rows.incomplete.some((entry) => /@b>/.test(entry)), run.output);
+    const [pin] = inRow(rows, "b", "pin");
+    assert.ok(pin?.Tab >= 1 && pin?.Enter >= 1 && pin?.Space >= 1, JSON.stringify(rows.controls));
+  }
+  // Once Act is first pressed, a row c also says it is row b: neither stands in for the row b the bar was found in, and the
+  // sweep says what it missed.
+  const ambiguous = attempt("SharedBarAmbiguous", "exercise", "normal");
+  assert.ok(ambiguous.incomplete.some((entry) => /@b>.*\[fixture:(act|pin)\]/.test(entry)), run.output);
+});
+
+test("the motion sweep looks for a row again after scrolling it into view, so a windowed list's recycled node never stands in for it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["RecycledRows"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("RecycledRows", "exercise", motion);
+    // Scrolling row b into view to show its bar again recycles its node as row c once the list redraws: the sweep looks for
+    // row b again, finds none and hovers nothing, so it never moves onto row c, which would have put Wrong on the page.
+    const named = [...Object.keys(page.controls), ...page.incomplete, ...(page.skipped ?? [])];
+    assert.deepEqual(named.filter((entry) => entry.includes("[fixture:wrong]") || entry.includes("@c>")), [], run.output);
+    // A fresh render brings row b back, where its own hover shows its Act again for every key.
+    const [act] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:act]")).map(([, counts]) => counts);
+    assert.ok(act?.Tab >= 1 && act?.Enter >= 1 && act?.Space >= 1, JSON.stringify(page.controls));
+  }
+});
+
+test("the motion sweep hovers no row that is still moving when it would show that row's bar again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ShiftingRow"]);
+  // The page's first exercise finds row b's Act shown by row a; the page keeps that Act was pressed, so later exercises
+  // never find row b's Act at all.
+  const page = attempt("ShiftingRow", "exercise", "normal");
+  // Once pressed, only a hover of row b shows its Act again, and row b never stops changing size, so the sweep hovers
+  // nothing there and gives its name to no other row's Act: it takes no key, and the sweep says what it missed.
+  const [act] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:act]")).map(([, counts]) => counts);
+  assert.ok(act?.click >= 1, JSON.stringify(page.controls));
+  assert.deepEqual(["Tab", "Enter", "Space"].filter((key) => act[key]), [], JSON.stringify(page.controls));
+  assert.ok(page.incomplete.some((entry) => /@b>.*\[fixture:act\].*gone before Tab$/.test(entry)), run.output);
+});
+
 test("the motion sweep points at and presses Ouro's tooltip content wrapper but sends it no key, and still keys a control at tabindex -1", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TooltipContentKeys"]);
   for (const motion of ["normal", "reduced"]) {

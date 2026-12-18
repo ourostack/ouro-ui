@@ -459,4 +459,18 @@ describe("NumberField stepper press feedback", () => {
       await commands.pointerPress({ action: "up" });
     }
   });
+
+  it("applies font-metric centering padding to its input", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const view = await render(
+      <div style={{ font: '400 14px "OuroNumberFieldCenterTest"' }}>
+        <NumberField label="Servings" defaultValue={2} />
+      </div>,
+    );
+    expect(getComputedStyle(view.input).paddingBlockEnd).toBe("2px");
+  });
 });

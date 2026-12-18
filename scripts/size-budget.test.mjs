@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { inlineStyles, judgeBudget, linkedStyles, pages, readCeilings, readMargin } from "./size-budget.mjs";
+import { gzipSync } from "node:zlib";
+import { scratchDir } from "./scratch.mjs";
+import { inlineStyles, judgeBudget, linkedStyles, measure, pages, readCeilings, readMargin } from "./size-budget.mjs";
 
 test("the CSS ceilings are read in bytes for every kind of page, written in KiB or in bytes", () => {
   assert.deepEqual(readCeilings("const CSS_CEILINGS = { voyage: 47 * 1024, docs: 50 * 1024, docsShell: 26 * 1024, docsPage: 36 * 1024 } as const;"), {
@@ -28,8 +32,49 @@ test("each page is judged with the same size-gate.mjs check name catalog.spec.ts
   // badge included (it shares the shell test's "badge CSS, gzip bytes" key, not the closure test's).
   assert.deepEqual(
     pages.map(({ name, check }) => `${check}:${name}`),
-    ["page-css:home", "page-css:nautilus", "page-css:docs", "shell-css:badge", "shell-css:docs-shell"],
+    ["page-css:home", "page-css:nautilus", "page-css:docs", "shell-css:docs-demo", "shell-css:badge", "shell-css:message-list", "shell-css:composed-surface", "shell-css:accessibility-evidence", "shell-css:docs-shell"],
   );
+});
+
+test("fresh-main catches a demo-only CSS breach and counts each docs page's linked and inline CSS like the catalog", () => {
+  const dist = scratchDir("ouro-css-pages-");
+  const write = (file, text) => {
+    mkdirSync(dirname(join(dist, file)), { recursive: true });
+    writeFileSync(join(dist, file), text);
+  };
+  const bytes = (css) => gzipSync(css).byteLength;
+  const sheet = "body{color:green}";
+  const extra = "div{display:grid}";
+  write("docs-shell-1.css", sheet);
+  write("docs-demo-1.css", sheet);
+  write("extra.css", extra);
+  for (const file of ["index.html", "nautilus/index.html", "docs/index.html", "docs/badge/index.html"]) {
+    write(file, '<head><link rel="stylesheet" href="/docs-shell-1.css"></head>');
+  }
+  const paths = { "docs-demo": "demo", "message-list": "message-list", "composed-surface": "composed-surface", "accessibility-evidence": "accessibility-evidence" };
+  for (const path of Object.values(paths)) {
+    const first = path === "demo" ? "demo" : "shell";
+    write(`docs/${path}/index.html`, `<head><link rel="stylesheet" href="/docs-${first}-1.css"><link rel="stylesheet" href="/extra.css"><style>.${path}</style><style>{color:red}</style></head><body><link rel="stylesheet" href="/ignored.css"><style>ignored</style></body>`);
+  }
+  const demoBytes = bytes(sheet) + bytes(extra) + bytes(".demo{color:red}");
+  const sizes = measure(dist, { voyage: 1000, docs: demoBytes - 1, docsPage: 1000, docsShell: 1000 });
+  for (const [name, path] of Object.entries(paths)) {
+    assert.equal(sizes.find((row) => row.name === name)?.bytes, bytes(sheet) + bytes(extra) + bytes(`.${path}{color:red}`), name);
+  }
+  const judge = (raises) => judgeBudget(sizes, { mode: "pull", baseFor: () => null, raises, budget: 512 });
+  const over = judge({});
+  assert.equal(over.ok, false);
+  assert.deepEqual(over.lines.filter((line) => line.includes("over its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
+  assert.equal(judge({ "docs-demo CSS, gzip bytes": 1 }).ok, true);
+  const shell = '<link rel="stylesheet" href="/docs-shell-1.css">';
+  write("docs/badge/index.html", `<head>${shell}${shell}</head>`);
+  const duplicate = measure(dist, {});
+  assert.equal(duplicate.find((row) => row.name === "badge").bytes, 2 * bytes(sheet));
+  assert.equal(duplicate.find((row) => row.name === "docs-shell").bytes, bytes(sheet));
+  write("docs/badge/index.html", `<head><link rel="stylesheet" href="/extra.css">${shell}</head>`);
+  assert.throws(() => measure(dist, {}), /first stylesheet.*docs-shell/);
+  write("docs/demo/index.html", "<head></head>");
+  assert.throws(() => measure(dist, {}), /no stylesheet found for docs-demo/);
 });
 
 test("a page's inline CSS is the <style> in its head, not one in its body", () => {
@@ -47,7 +92,11 @@ test("judgeBudget ignores exact-raise slack from newer main commits while still 
     { name: "home", bytes: 62_423, ceiling: 61_588, ok: false },
     { name: "nautilus", bytes: 62_423, ceiling: 61_588, ok: false },
     { name: "docs", bytes: 63_944, ceiling: 64_662, ok: true },
+    { name: "docs-demo", bytes: 64_662, ceiling: 64_662, ok: true },
     { name: "badge", bytes: 38_872, ceiling: 44_054, ok: true },
+    { name: "message-list", bytes: 42_346, ceiling: 44_054, ok: true },
+    { name: "composed-surface", bytes: 44_054, ceiling: 44_054, ok: true },
+    { name: "accessibility-evidence", bytes: 38_536, ceiling: 44_054, ok: true },
     { name: "docs-shell", bytes: 33_117, ceiling: 32_891, ok: false },
   ];
   const basePageCss = {
