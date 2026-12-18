@@ -777,7 +777,15 @@ for (const engine of engines) {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
-              return await call<Located | undefined>(service, "locate", target, focus, rest);
+              const again = await call<Located | undefined>(service, "locate", target, focus, rest);
+              (attempt.skipped ??= []).push(`DEBUG uncover before ${Math.round(found.x)},${Math.round(found.y)} ${found.blocked} -> after ${again ? `${Math.round(again.x)},${Math.round(again.y)} reachable=${again.reachable} ${again.blocked ?? ""} ${again.absent ?? ""}` : "none"} for ${target.slice(-60)}`);
+              if (again && !again.reachable && !again.absent && again.blocked?.includes("its middle hits")) {
+                await page.mouse.move(again.x, again.y);
+                await paint(page);
+                const third = await call<Located | undefined>(service, "locate", target, focus, rest);
+                (attempt.skipped ??= []).push(`DEBUG uncover third ${third ? `${Math.round(third.x)},${Math.round(third.y)} reachable=${third.reachable} ${third.blocked ?? ""}` : "none"}`);
+              }
+              return again;
             }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
