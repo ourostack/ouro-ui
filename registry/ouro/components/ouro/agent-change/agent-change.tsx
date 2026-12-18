@@ -343,14 +343,9 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
     if (!highlighted) return;
     const row = element.current!;
     void getComputedStyle(row).backgroundColor;
-    const duration = reduced ? "var(--ouro-duration-fast)" : "var(--ouro-duration-reading)";
-    row.style.transition = `background-color ${duration} var(--ouro-ease-out)`;
     row.setAttribute("data-faded", "");
-    return () => {
-      row.removeAttribute("data-faded");
-      row.style.transition = "";
-    };
-  }, [highlighted, reduced]);
+    return () => row.removeAttribute("data-faded");
+  }, [highlighted]);
 
   useEffect(() => {
     if (changed && !replayed) {
