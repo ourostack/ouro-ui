@@ -129,9 +129,11 @@ test("the motion sweep visits a control only typing reveals, by typing on its fi
     const field = attempt("TypedReveal", "exercise", motion);
     assert.deepEqual(field.incomplete, [], run.output);
     const controls = Object.entries(field.controls);
-    assert.equal(controls.length, 2, JSON.stringify(field.controls));
+    // The field, Reset, and Clear, which Reset emptied away before the sweep reached it, so a fresh render and typing brought it back.
+    assert.equal(controls.length, 3, JSON.stringify(field.controls));
     assert.ok(controls.some(([, counts]) => counts.typing >= 1), JSON.stringify(field.controls));
-    assert.ok(controls.some(([, counts]) => counts.typing === undefined && counts.click >= 1), JSON.stringify(field.controls));
+    assert.equal(controls.filter(([name, counts]) => /button/.test(name) && counts.click >= 1).length, 2, JSON.stringify(field.controls));
+    assert.ok(field.actions.reset >= 1, JSON.stringify(field.actions));
   }
 });
 
@@ -140,7 +142,8 @@ test("the motion sweep does not credit a field's typing with what its replay typ
   for (const motion of ["normal", "reduced"]) {
     const fields = attempt("TypedElsewhere", "exercise", motion);
     assert.ok(fields.incomplete.some((entry) => / typing on the way reached .+, not .+ as when it revealed .*button/.test(entry)), run.output);
-    assert.ok(!Object.keys(fields.controls).some((name) => /button/.test(name)), JSON.stringify(fields.controls));
+    // Reset only: Clear, which Reset emptied away, comes back only by typing into the other field, which earns it nothing.
+    assert.equal(Object.keys(fields.controls).filter((name) => /button/.test(name)).length, 1, JSON.stringify(fields.controls));
   }
 });
 

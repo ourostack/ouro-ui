@@ -126,15 +126,18 @@ function HiddenUntilFocus() {
 }
 
 /**
- * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key, and the
- * sweep visits it by typing again.
+ * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key. Reset,
+ * pressed after the field, empties it, so the sweep reaches Clear only by rendering afresh and typing on the field again.
  */
 function TypedReveal() {
   const [text, setText] = useState("");
   return (
     <div>
-      <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
-      {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      <div>
+        <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
+        {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      </div>
+      <div><button type="button" onClick={() => setText("")}>Reset</button></div>
     </div>
   );
 }
@@ -143,6 +146,7 @@ function TypedReveal() {
  * Two fields and a Clear that shows once either holds more than spaces. The first hands focus to the second, which the sweep
  * never visits on its own, when it is focused without a pointer press since it mounted, as the sweep's replay focuses it:
  * typing there would reveal the same Clear from the wrong field, so the sweep must not credit the first field's typing with it.
+ * Reset, pressed after the fields, empties both, so Clear is reached only through that replay.
  */
 function TypedElsewhere() {
   const [first, setFirst] = useState("");
@@ -158,6 +162,7 @@ function TypedElsewhere() {
         <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
       </div>
       {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
+      <div><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></div>
     </div>
   );
 }
