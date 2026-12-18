@@ -604,7 +604,14 @@ export async function probeSlidingIndicatorOnPage(
                 })
               : false;
           frameSample.running = boxMotionRunning;
-          if (now - inputAt >= maxMs) pastLimit += 1;
+          // Motion still running at the limit is the verdict as it stands; only an arrival with no motion left to see is ambiguous.
+          if (now - inputAt >= maxMs) {
+            if (boxMotionRunning) {
+              finish();
+              return;
+            }
+            pastLimit += 1;
+          }
           // A frame that arrives only after the limit (a stalled thread) shows where the slide ended, not that it stopped: take a
           // few more frames, so the last two can tell the motion ending from the observation ending.
           if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || pastLimit > confirmingFrames) {

@@ -299,13 +299,14 @@ for (const scale of SCALES) {
       assert.deepEqual(result.findings, [], JSON.stringify(result));
     });
 
-    test(`a slide that crosses its target while the thread stalls past the limit still reads unsettled at ${scale}x`, async () => {
+    const crossingAfterStall = (name, missingEvidence) => async () => {
       const { result } = await runIndicatorFixture(
-        "bad-crossing-after-stall",
+        name,
         scale,
         tabsShell({
           transitionCss: "transition: none;",
           onClickJs: `
+            ${missingEvidence ? "Element.prototype.getAnimations = undefined;" : ""}
             requestAnimationFrame(() => {
               const end = performance.now() + 900;
               while (performance.now() < end);
@@ -321,7 +322,21 @@ for (const scale of SCALES) {
             });`,
         }),
       );
-      assert.equal(result.measures.slidingIndicatorJumps >= 1, true, JSON.stringify(result));
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+    };
+    test(`a slide that crosses its target while the thread stalls past the limit still reads unsettled at ${scale}x`, crossingAfterStall("bad-crossing-after-stall", false));
+    test(`a crossing slide with no animation evidence at all still reads unsettled at ${scale}x`, crossingAfterStall("bad-crossing-no-evidence", true));
+
+    test(`a slide still running at the limit reads unsettled, though it would end on target just after at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-ends-after-limit",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 1000ms linear, width 1000ms linear;",
+          onClickJs: "place(tab, true);",
+        }),
+      );
+      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
     });
 
     test(`a slow click does not use up the observation window: a clean slide still reads clean at ${scale}x`, async () => {
