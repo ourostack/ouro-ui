@@ -1913,6 +1913,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     let shifts!: [number, number];
     const ride = (name: string, [start, end]: readonly [number, number]) => {
       frame.style.setProperty(`--ouro-composer-${name}shift`, `${expanded ? end : start}px`);
+      // Stryker disable next-line ArithmeticOperator: an expand rests in the layout it holds, so its content ends where it is laid out (an end of 0), and its travel is its start either way.
       frame.style.setProperty(`--ouro-composer-${name}travel`, `${expanded ? start - end : end - start}px`);
     };
     if (!expanded) frame.style.minHeight = `${full}px`;
