@@ -1,0 +1,74 @@
+name: Verify visual parity on Linux
+on:
+  push:
+    branches: [probe/5299-verify-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+      volumes:
+        - /usr/share/fonts/truetype/dejavu:/usr/share/fonts/truetype/dejavu:ro
+    steps:
+      - id: font
+        run: |
+          fc-match system-ui
+          test "$(fc-match -f '%{family}' system-ui)" = "DejaVu Sans"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: deps
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' | tee revision.log
+          git diff --exit-code HEAD^2 HEAD -- scripts/install-test.sh test/__screenshots__
+          pnpm i --frozen-lockfile
+      - id: checks
+        run: |
+          pnpm claims:check > claims.log 2>&1
+          node --test --test-reporter=spec scripts/workflows.test.mjs > checks.log 2>&1
+      - id: compare
+        if: always() && steps.deps.outcome == 'success'
+        run: |
+          pnpm test:visual > compare.log 2>&1
+          git diff --exit-code HEAD -- test/__screenshots__
+          git ls-files 'test/__screenshots__/*/*-linux.png' | wc -l
+      - id: record
+        if: always() && steps.compare.outcome == 'success'
+        run: |
+          pnpm test:visual --update -t '(accordion|agent-presence-open|button-variants|theme-picker-inline|theme-picker-popover)$' > record.log 2>&1
+          git diff --stat HEAD -- test/__screenshots__ > files.log
+          git diff --exit-code HEAD -- test/__screenshots__ > /dev/null
+      - if: always()
+        run: |
+          echo "Font ${{ steps.font.outcome }}; setup ${{ steps.deps.outcome }}; checks ${{ steps.checks.outcome }}; compare ${{ steps.compare.outcome }}; record ${{ steps.record.outcome }}" > verdict.log
+          for f in revision.log claims.log checks.log compare.log record.log files.log; do
+            if test -f "$f"; then tail -10 "$f" | cut -c1-180 >> verdict.log; fi
+          done
+          cat verdict.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-parity
+          path: |
+            *.log
+            .vitest/attachments/
+          include-hidden-files: true
+          retention-days: 1
