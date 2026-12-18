@@ -1,6 +1,4 @@
 /** Bounding box in CSS pixels. */
-const LATE_FRAME_MS = 50;
-
 export interface Box {
   x: number;
   y: number;
@@ -365,11 +363,7 @@ export function judgeSlidingIndicator(
 
     // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
     const stillRunning = last.running === true;
-    // A frame that arrives long after the one before it, on the target with nothing animating, is the slide's arrival seen
-    // late, not motion that carries on: the observation ended before a second settled frame.
-    const arrivedLate =
-      !stillRunning && maxSettleErr <= options.maxSettleErrorPx && last.atMs - prev.atMs > LATE_FRAME_MS;
-    if ((tailMove > 0.5 && !arrivedLate) || stillRunning) {
+    if (tailMove > 0.5 || stillRunning) {
       findings.push({
         measure: "slidingIndicatorJumps",
         target: obs.id,
@@ -510,6 +504,9 @@ export async function probeSlidingIndicatorOnPage(
         let frame = 0;
         let movedOnce = false;
         let stillCount = 0;
+        let pastLimit = 0;
+        // Frames sampled after the limit, so the last two judge the tail.
+        const confirmingFrames = 3;
         let prevBox: Box | null = null;
         // The window is counted from the input, not from when recording began: a slow click must not eat it.
         let inputAt: number | null = null;
@@ -607,7 +604,10 @@ export async function probeSlidingIndicatorOnPage(
                 })
               : false;
           frameSample.running = boxMotionRunning;
-          if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || now - inputAt >= maxMs) {
+          if (now - inputAt >= maxMs) pastLimit += 1;
+          // A frame that arrives only after the limit (a stalled thread) shows where the slide ended, not that it stopped: take a
+          // few more frames, so the last two can tell the motion ending from the observation ending.
+          if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || pastLimit > confirmingFrames) {
             finish();
             return;
           }

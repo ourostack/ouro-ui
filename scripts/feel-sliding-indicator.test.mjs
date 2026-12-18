@@ -285,7 +285,7 @@ for (const scale of SCALES) {
       assert.equal(result.findings[0].phase, "settle");
       assert.equal(result.findings[0].kind, "misaligned");
     });
-    test(`a main thread stalled past the slide shows its arrival in one late frame, which still reads clean at ${scale}x`, async () => {
+    test(`a main thread stalled past the observation limit shows the arrival in a late frame, which still reads clean at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
         "good-late-arrival",
         scale,
@@ -293,10 +293,35 @@ for (const scale of SCALES) {
           transitionCss: "transition: transform 120ms ease-out, width 120ms ease-out;",
           onClickJs: `
             place(tab, true);
-            requestAnimationFrame(() => { const end = performance.now() + 400; while (performance.now() < end); });`,
+            requestAnimationFrame(() => { const end = performance.now() + 900; while (performance.now() < end); });`,
         }),
       );
       assert.deepEqual(result.findings, [], JSON.stringify(result));
+    });
+
+    test(`a slide that crosses its target while the thread stalls past the limit still reads unsettled at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-crossing-after-stall",
+        scale,
+        tabsShell({
+          transitionCss: "transition: none;",
+          onClickJs: `
+            requestAnimationFrame(() => {
+              const end = performance.now() + 900;
+              while (performance.now() < end);
+              const from = tab.offsetLeft - 120;
+              const startAt = performance.now();
+              const move = () => {
+                const t = (performance.now() - startAt) / 400;
+                ind.style.transform = "translateX(" + (from + 240 * Math.min(t, 2)) + "px)";
+                ind.style.width = tab.offsetWidth + "px";
+                if (t < 2) requestAnimationFrame(move);
+              };
+              move();
+            });`,
+        }),
+      );
+      assert.equal(result.measures.slidingIndicatorJumps >= 1, true, JSON.stringify(result));
     });
 
     test(`a slow click does not use up the observation window: a clean slide still reads clean at ${scale}x`, async () => {
