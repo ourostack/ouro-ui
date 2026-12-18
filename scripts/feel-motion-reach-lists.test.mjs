@@ -260,6 +260,20 @@ test("the motion sweep looks for a row again after scrolling it into view, so a 
   }
 });
 
+test("the motion sweep visits a control whose node a list gave another row's key as that row's own, while it is in the page", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["RekeyedRow"]);
+  // The page keeps that Act was pressed, so only its first exercise starts from row a.
+  const page = attempt("RekeyedRow", "exercise", "normal");
+  const act = (row) => Object.entries(page.controls).filter(([name]) => name.includes(`@${row}>`) && name.includes("[fixture:act]")).map(([, counts]) => counts);
+  assert.ok(act("a").length === 1 && act("a")[0].click >= 1, JSON.stringify(page.controls));
+  // Row a's Act, re-keyed as row b with no fresh render, is row b's Act: visited there by pointer and by every key, not
+  // passed over as the same control moved.
+  const [b] = act("b");
+  assert.ok(b?.click >= 1 && b?.Tab >= 1 && b?.Enter >= 1 && b?.Space >= 1, JSON.stringify(page.controls));
+  assert.ok(!(page.skipped ?? []).some((entry) => /\[fixture:act\].*: moved to .*, the same control/.test(entry)), JSON.stringify(page.skipped));
+  assert.ok(!page.incomplete.some((entry) => /@b>.*\[fixture:act\]/.test(entry)), run.output);
+});
+
 test("the motion sweep hovers no row that is still moving when it would show that row's bar again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["ShiftingRow"]);
   // The page's first exercise finds row b's Act shown by row a; the page keeps that Act was pressed, so later exercises

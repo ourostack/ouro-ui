@@ -515,6 +515,33 @@ function TooltipContentKeys() {
   );
 }
 
+// Kept across fresh renders, as the page keeps it.
+const rekeyedRow = { moved: false };
+/**
+ * One row of a long list (a MessageList slot, which draws no box of its own) whose Act re-keys the row's own node as row b,
+ * as a windowed list gives a node another key, with no fresh render: the same node is then row b's Act, which acts on row
+ * b and is a control of its own, though nothing about the node changed but its row.
+ */
+function RekeyedRow() {
+  const [moved, setMoved] = useState(rekeyedRow.moved);
+  return (
+    <div>
+      <div data-ouro-message-list-slot={moved ? "b" : "a"} style={{ display: "contents" }}>
+        <div style={{ display: "flex", gap: 8, padding: 8 }}>
+          <span>Row {moved ? "b" : "a"}</span>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="act"
+            onClick={() => {
+              rekeyedRow.moved = true;
+              setMoved(true);
+            }}>
+            Act
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -2477,6 +2504,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/RekeyedRow": RekeyedRow,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
