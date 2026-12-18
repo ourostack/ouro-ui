@@ -381,6 +381,10 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   const stories = baselineFrom([report([attempt("chromium", { bar: full }), attempt("chromium", { bar: full }, { motion: "reduced" })])], ["menu"]);
   const otherFull = attempt("chromium", { bar: full }, { motion: "reduced" });
   const dropped = (normalAttempt) => dropsAgainst(stories, report([normalAttempt, otherFull])).map(({ action, named }) => [action, !!named]);
+  // A Tab focus miss in one motion mode excuses Tab there, while Enter and Space, counted fully in the other mode, stay
+  // drops of their own: one mode's success never hides keys the other did not press.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ hover: 2, click: 3, reversal: 1 }) }, { incomplete: ["bar: takes focus but did not for Tab"] })).map(([action]) => action),
+    ["Enter", "Space"]);
   // "gone before Tab" excuses Tab (counted fully in reduced), but does NOT excuse a silent hover drop.
   assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1, Enter: 1, Space: 1 }) }, { incomplete: ["bar: gone before Tab"] })),
     [["hover", false]]);
@@ -397,6 +401,10 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   assert.deepEqual(dropped(attempt("chromium", { bar: counts({}) }, { incomplete: ["bar: unexpected failure"] })), []);
   // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
   assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
+  // A key the sweep could not focus the control for excuses that key alone, never the keys after it, which it still tries.
+  assert.deepEqual(actionsFor("takes focus but did not for Tab"), ["Tab"]);
+  assert.deepEqual(actionsFor("gone before Enter"), ["Enter"]);
+  assert.deepEqual(actionsFor("takes focus but did not for Tab, so no later key was pressed"), ["Tab"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("takes no key: a tooltip's content, which no key reaches"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);

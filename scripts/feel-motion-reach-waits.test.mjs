@@ -31,6 +31,18 @@ test("the motion sweep waits for a tooltip a press puts under the pointer, follo
   }
 });
 
+test("the motion sweep still presses the later keys of a control whose focus missed once for Tab", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FocusMissOnce"]);
+  const exercises = ["normal", "reduced"].map((motion) => attempt("FocusMissOnce", "exercise", motion));
+  // The miss is said for Tab, in the first exercise, and only for Tab.
+  assert.ok(exercises.some((exercise) => exercise.incomplete.some((entry) => /\[fixture:miss\](?::\d+)?: takes focus but did not for Tab$/.test(entry))), run.output);
+  for (const exercise of exercises) {
+    assert.ok(!exercise.incomplete.some((entry) => /did not for (Enter|Space)|no later key/.test(entry)), run.output);
+    const [counts] = Object.entries(exercise.controls).filter(([name]) => /\[fixture:miss\]/.test(name)).map(([, value]) => value);
+    assert.ok(counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(exercise.controls));
+  }
+});
+
 test("the motion sweep waits out a modal's slow close before pressing keys, and calls a control a modal never uncovers unjudged, never gone", { timeout: 300_000 }, async () => {
   const { run, attempt: findAttempt } = await sweep(["SlowModalEscape", "StuckModal"]);
   const attempt = (story) => findAttempt(story, "exercise", "normal");
