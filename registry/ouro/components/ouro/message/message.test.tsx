@@ -2944,6 +2944,7 @@ describe("Message actions", () => {
     style.textContent = '[data-ouro-message-action="like"] { display: none; }';
     document.head.append(style);
     let spy: { mockRestore: () => void } | undefined;
+    let stopSpy: { mockRestore: () => void } | undefined;
     try {
       const rows = [document.createElement("div"), document.createElement("div")];
       const bar = (row: Element) => (
@@ -2966,6 +2967,12 @@ describe("Message actions", () => {
         observed.set(this, (observed.get(this) ?? new Set()).add(target));
         return observe.call(this, target, options);
       });
+      const disconnected = new Set<ResizeObserver>();
+      const disconnect = ResizeObserver.prototype.disconnect;
+      stopSpy = vi.spyOn(ResizeObserver.prototype, "disconnect").mockImplementation(function (this: ResizeObserver) {
+        disconnected.add(this);
+        return disconnect.call(this);
+      });
       const { host, rerender } = await render(bar(rows[0]!));
       const shown = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-action]")].filter((button) => getComputedStyle(button).display !== "none");
       const stops = () => shown().filter((button) => button.tabIndex === 0).map((button) => button.getAttribute("data-ouro-message-action"));
@@ -2979,11 +2986,19 @@ describe("Message actions", () => {
       await expect.poll(stops).toEqual([" menu"]);
       await act(async () => plain.click());
       await expect.poll(() => trigger() !== plain).toBe(true);
-      const barObserver = [...observed].find(([, targets]) => targets.has(host.querySelector('[role="toolbar"]')!))![0];
-      await expect.poll(() => observed.get(barObserver)!.has(trigger())).toBe(true);
+      const toolbar = host.querySelector('[role="toolbar"]')!;
+      const live = () => [...observed].filter(([observer, targets]) => !disconnected.has(observer) && targets.has(toolbar));
+      await expect.poll(() => live().length).toBe(1);
+      await expect.poll(() => live()[0]![1].has(trigger())).toBe(true);
       style.textContent = '[data-ouro-message-action="like"], [data-ouro-message-action=" menu"] { display: none; }';
       await expect.poll(stops).toEqual(["reply"]);
+      // Each earlier observer was given up when its buttons changed, and the last one as the bar unmounts.
+      const last = live()[0]![0];
+      await act(async () => roots.pop()!.unmount());
+      expect(disconnected.has(last)).toBe(true);
+      expect([...observed.keys()].every((observer) => disconnected.has(observer))).toBe(true);
     } finally {
+      stopSpy?.mockRestore();
       spy?.mockRestore();
       style.remove();
     }

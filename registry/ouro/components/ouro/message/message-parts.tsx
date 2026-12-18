@@ -187,31 +187,25 @@ export function MessageActionBar({
     event.preventDefault();
     list[next]!.focus();
   };
-  // One observer for the bar's life, on the bar and each of its buttons: a button's size drops to nothing when an app
+  // One observer at a time, on the bar and each of its buttons: a button's size drops to nothing when an app
   // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
-  // Observing again after the buttons, the menu's trigger, the row or the stop change makes it report once, with no layout read in a render.
+  // A new observer after the buttons, the menu's trigger, the row or the stop change reports once, with no layout read in a render.
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef<{ tabStop: string | undefined; row: Element | undefined }>(undefined);
-  const observerRef = useRef<ResizeObserver | undefined>(undefined);
   useLayoutEffect(() => {
     stopRef.current = { tabStop, row };
   });
+  const watched = JSON.stringify(keys);
   useEffect(() => {
     const bar = barRef.current!;
-    observerRef.current = new ResizeObserver(() => {
+    const observer = new ResizeObserver(() => {
       const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
       const { tabStop: stop, row: at } = stopRef.current!;
       if (shown.length > 0 && !shown.some((key) => key === stop)) setCurrent({ row: at, key: shown[0]! });
     });
-    return () => observerRef.current!.disconnect();
-  }, []);
-  const watched = JSON.stringify(keys);
-  useEffect(() => {
-    const observer = observerRef.current!;
-    const bar = barRef.current!;
-    observer.disconnect();
     observer.observe(bar);
     for (const button of bar.querySelectorAll("[data-ouro-message-action]:not(:disabled)")) observer.observe(button);
+    return () => observer.disconnect();
   }, [watched, M, row, tabStop]);
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     const key = (event.target as HTMLElement).getAttribute("data-ouro-message-action");
