@@ -1,4 +1,5 @@
 import { createRef, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -300,5 +301,115 @@ describe("ConversationPane", () => {
   it("renders the pin closed on the server, so a pin that does not fit never flashes open", () => {
     const html = renderToString(<Chat />);
     expect(html).toMatch(/aria-expanded="false"/);
+  });
+
+  it("draws the chevron for the pin's state, up when open and down when closed", async () => {
+    const { host, rerender } = await render(<Chat />);
+    const chevron = () => host.querySelector('[data-slot="conversation-pane-pin-icon"] path')!.getAttribute("d");
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+    expect(chevron()).toBe("m4 10 4-4 4 4");
+    await rerender(<Chat height={400} />);
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("false");
+    expect(chevron()).toBe("m4 6 4 4 4-4");
+  });
+
+  it("opens a pin whose header is exactly at its 160px budget and compacts one pixel over", async () => {
+    const headerContent = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-slot="conversation-pane-header-content"]')!;
+    const first = await render(<Chat height={1000} pinHeight={40} />);
+    expect(pinToggle(first.host).getAttribute("aria-expanded")).toBe("true");
+    const natural = headerContent(first.host).scrollHeight;
+    const exact = 40 + (160 - natural);
+    await first.rerender(<Chat height={1000} pinHeight={exact} />);
+    expect(headerContent(first.host).scrollHeight).toBe(160);
+    expect(pinToggle(first.host).getAttribute("aria-expanded")).toBe("true");
+    await first.rerender(<Chat height={1000} pinHeight={exact + 1} />);
+    expect(pinToggle(first.host).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("measures a pin that arrives after the pane first rendered", async () => {
+    const { host, rerender } = await render(<Chat withPin={false} />);
+    await rerender(<Chat />);
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("watches the pane, header and card for size, and the header's content and attributes for changes, then lets go on unmount", async () => {
+    const watched: Element[] = [];
+    const resizeObserve = ResizeObserver.prototype.observe;
+    vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
+      watched.push(target);
+      return resizeObserve.call(this, target, options);
+    });
+    const owners = new Map<MutationObserver, { target: Node; options?: MutationObserverInit }>();
+    const mutationObserve = MutationObserver.prototype.observe;
+    vi.spyOn(MutationObserver.prototype, "observe").mockImplementation(function (this: MutationObserver, target, options) {
+      owners.set(this, { target, options });
+      return mutationObserve.call(this, target, options);
+    });
+    const disconnected = new Set<MutationObserver>();
+    const mutationDisconnect = MutationObserver.prototype.disconnect;
+    vi.spyOn(MutationObserver.prototype, "disconnect").mockImplementation(function (this: MutationObserver) {
+      disconnected.add(this);
+      return mutationDisconnect.call(this);
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Chat />));
+      await frame();
+      const content = host.querySelector('[data-slot="conversation-pane-header-content"]')!;
+      expect(watched).toContain(host.querySelector('[data-ouro="conversation-pane"]'));
+      expect(watched).toContain(content);
+      expect(watched).toContain(details(host));
+      const own = [...owners].find(([, value]) => value.target === content)!;
+      expect(own[1].options).toEqual({ childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
+      await act(async () => root.unmount());
+      expect(disconnected.has(own[0])).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it("starts no watching when it unmounts before its first frame", async () => {
+    const watched: Element[] = [];
+    const resizeObserve = ResizeObserver.prototype.observe;
+    vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
+      watched.push(target);
+      return resizeObserve.call(this, target, options);
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<Chat />));
+    const pane = host.querySelector('[data-ouro="conversation-pane"]')!;
+    flushSync(() => root.unmount());
+    await frame();
+    host.remove();
+    expect(watched).not.toContain(pane);
+  });
+
+  it("hands focus to the pin's button without scrolling when it closes around the focused card", async () => {
+    const pinned = { title: "Meeting in progress", children: <Button>Join meeting</Button> };
+    const { host } = await render(<Chat pinned={pinned} />);
+    const join = host.querySelector<HTMLButtonElement>('[data-slot="conversation-pane-pin-details"] button')!;
+    await act(async () => join.focus());
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await act(async () => pinToggle(host).click());
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(pinToggle(host));
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("leaves focus where it is when the pin changes with focus outside its card", async () => {
+    const { host } = await render(<Chat />);
+    const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => field.focus({ preventScroll: true }));
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+    await act(async () => pinToggle(host).click());
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(field);
+    await act(async () => pinToggle(host).click());
+    expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field);
   });
 });
