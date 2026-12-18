@@ -1,9 +1,9 @@
-import { useLayoutEffect, useState } from "react";
+import { createRef, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -41,6 +41,95 @@ const spyPlaceReads = () => {
   });
   return { placed, restore: () => spy.mockRestore() };
 };
+
+const openingList = (windowing: boolean, count = 40, actionsRef?: React.RefObject<MessageListActions | null>) => (
+  <MessageList label="Conversation" actionsRef={actionsRef} windowing={windowing} springy={false} style={{ height: 300, width: 360 }}>
+    {Array.from({ length: count }, (_, id) => (
+      <Message key={id} id={`m${id}`} role="assistant" name="Ana" style={{ height: 80 }}>
+        {`Message ${id}`}
+      </Message>
+    ))}
+  </MessageList>
+);
+
+it.each([false, true])("reuses the anchor boxes already read for the opening scroll, windowing %s", async (windowing) => {
+  const { root, host } = mountHost();
+  const reads = new Map<Event, string[]>();
+  const observe = (event: Event) => {
+    if (event.isTrusted && event.target instanceof Element && host.contains(event.target) && event.target.hasAttribute("data-ouro-message-list-scroller")) reads.set(event, []);
+  };
+  const read = Element.prototype.getBoundingClientRect;
+  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const active = window.event && reads.get(window.event);
+    if (active && host.contains(this)) {
+      const stack = new Error().stack ?? "";
+      const owner = stack.includes("keepAnchor") ? "anchor" : /(?:at place |\bplace@)/.test(stack) ? "place" : stack.includes("windowSync") ? "band" : "other";
+      active.push(`${owner}:${this.id || this.getAttribute("data-ouro-part") || this.tagName}`);
+    }
+    return read.call(this);
+  });
+  window.addEventListener("scroll", observe, true);
+  try {
+    flushSync(() => root.render(openingList(windowing)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await expect.poll(() => reads.size).toBeGreaterThan(0);
+    const opening = [...reads.values()][0]!;
+    const scrolled = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+    reads.clear();
+    scroller.scrollTop = 0;
+    await scrolled;
+    const reader = [...reads.values()][0]!;
+    const sample = JSON.stringify({ windowing, opening, reader });
+    expect(reader.length, sample).toBeGreaterThan(0);
+    expect(opening.filter((id) => id.startsWith("anchor:")), sample).toEqual([]);
+    expect(opening.length, sample).toBeLessThan(reader.length / 2);
+  } finally {
+    window.removeEventListener("scroll", observe, true);
+    spy.mockRestore();
+  }
+});
+
+it("handles a reader move coalesced with the opening scroll before the first frame", async () => {
+  const { root, host } = mountHost();
+  flushSync(() => root.render(openingList(false)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  expect(scroller.scrollTop).toBeGreaterThan(800);
+  const seen = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+  scroller.scrollTop = 800;
+  await seen;
+  await frame();
+  expect(scroller.scrollTop).toBe(800);
+  const stop = scroller.querySelector<HTMLElement>('article[tabindex="0"]')!;
+  const before = stop.getBoundingClientRect().top;
+  expect(before).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top);
+  expect(stop.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  flushSync(() => root.render(openingList(false, 41)));
+  await frame();
+  expect(scroller.scrollTop).toBe(800);
+  expect(stop.getBoundingClientRect().top).toBe(before);
+});
+
+it("takes fresh anchors after a jump to the newest message, even though the list wrote the scroll", async () => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(false, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const nextScroll = () => new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+  await frame();
+  await frame();
+  const up = nextScroll();
+  scroller.scrollTop = 400;
+  await up;
+  const back = nextScroll();
+  actions.current!.jumpToNewest();
+  await back;
+  actions.current!.stay();
+  const newest = host.querySelector<HTMLElement>("#m39")!;
+  const before = newest.getBoundingClientRect().top;
+  host.querySelector<HTMLElement>("#m32")!.style.height = "180px";
+  actions.current!.holdPlace();
+  expect(newest.getBoundingClientRect().top).toBe(before);
+});
 
 it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
   const { host, root } = mountHost();
