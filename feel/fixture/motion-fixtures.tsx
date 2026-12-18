@@ -136,7 +136,12 @@ function FocusMissOnce() {
   return (
     <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
       onPointerDown={() => { pressing.current = true; }}
-      onPointerUp={() => { pressing.current = false; }}
+      // A press leaves it unfocused (Chromium focuses a pressed button, WebKit does not), so the first key's focus is a
+      // focus of its own in both engines, the one it refuses.
+      onPointerUp={(event) => {
+        pressing.current = false;
+        event.currentTarget.blur();
+      }}
       onPointerCancel={() => { pressing.current = false; }}
       onFocus={(event) => {
         if (pressing.current || focusMisses >= 2) return;
