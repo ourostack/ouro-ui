@@ -203,7 +203,12 @@ describe("useFindHighlights", () => {
   it("reserves the jump pill's room for a match already in view with more conversation below it, and scrolls nothing", async () => {
     const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
     const reserveJumpRoom = vi.fn();
-    await mount({ query: "one", current: 0, tall: true, reserveJumpRoom });
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const { root } = await mount({ query: "zzz", current: 0, roomy: true, reserveJumpRoom });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => rect(100, 300));
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(() => rect(160, 200));
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
+    await act(async () => root.render(<Harness query="one" current={0} roomy reserveJumpRoom={reserveJumpRoom} />));
     expect(scrollTo).not.toHaveBeenCalled();
     expect(reserveJumpRoom).toHaveBeenCalledExactlyOnceWith(true);
   });

@@ -76,12 +76,12 @@ describe("MessageList find, when a reader gestures before the find layer arrives
       });
 
       const first = cases[0]!;
-      // Wait past the hold cap so the newest messages are showing while the find layer is still held.
+      // Wait past the hold cap so the match the list opened on is showing while the find layer is still held.
       await expect.poll(() => getComputedStyle(first.content()).visibility).toBe("visible");
 
       const before = cases.map((item) => {
         const scroller = item.scroller();
-        const row = item.host.querySelector<HTMLElement>("#m298")!;
+        const row = item.host.querySelector<HTMLElement>("#m12")!;
         expect(scroller.hasAttribute(scrollOwed)).toBe(true);
         expect(row).not.toBeNull();
         return { top: scroller.scrollTop, row };
@@ -104,14 +104,14 @@ describe("MessageList find, when a reader gestures before the find layer arrives
       expect(addedTake.map((entry) => entry.type).sort()).toEqual(["keydown", "pointerdown", "touchstart", "wheel"]);
       expect(addedTake.every((entry) => (entry.options as AddEventListenerOptions)?.passive === true)).toBe(true);
 
-      // Release the find layer now: it counts matches without unmounting m298 or yanking the viewport to m12.
+      // Release the find layer now: it counts matches without unmounting m12 or yanking the viewport away from it.
       chunk.release();
       for (const [index, item] of cases.entries()) {
         await expect.poll(() => item.reports.at(-1)).toEqual({ count: 2, current: 0, partial: false });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         expect(before[index]!.row.isConnected).toBe(true);
         expect(Math.abs(item.scroller().scrollTop - before[index]!.top)).toBeLessThan(100);
-        expect(item.host.querySelector("#m12")).toBeNull();
+        expect(item.host.querySelector("#m298")).toBeNull();
       }
 
       // Asking for another match index or another query afterwards scrolls there normally, including back to the first match.
