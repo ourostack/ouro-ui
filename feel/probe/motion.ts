@@ -331,15 +331,21 @@ export function createMotionProbe(options: MotionOptions) {
           break;
         }
       }
-      const longFrame = settle.steps.some((step, index) => index > 0 && step.wait > SETTLE_LONG_FRAME_MS);
+      const longIndex = settle.steps.findIndex((step, index) => index > 0 && step.wait > SETTLE_LONG_FRAME_MS);
+      const longFrame = longIndex >= 0;
+      // What a blind report keeps of the step: which one it was, how far it moved and how long its frame took.
+      const blind = (at: number) => {
+        const step = settle.steps[at]!;
+        return ` (${name(element)}, step ${at + 1} of ${settle.steps.length}${step.release ? ", onto the release" : ""}: ${step.px.toFixed(1)}px of ${path.toFixed(1)}px in a ${Math.round(step.wait)}ms frame, ${Math.round(step.ms)}ms since the step before, spanning ${step.span} frame${step.span === 1 ? "" : "s"})`;
+      };
       if (largest.px / span(largest) / path >= SETTLE_JUMP_SHARE) {
-        if (largest.wait > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.wait)}ms frame, which could hold most of a real spring`;
+        if (largest.wait > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.wait)}ms frame, which could hold most of a real spring${blind(settle.steps.indexOf(largest))}`;
         else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in ${largest.release ? "one step onto the release" : largest.span > 1 ? `two frames, ${Math.round(largest.ms)}ms` : `one ${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
       } else if (hurriedMs < SETTLE_HURRY_MS) {
-        if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time`;
+        if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time${blind(longIndex)}`;
         else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes (steps, as px/ms/px scrolled: ${settle.steps.map((step) => `${step.px.toFixed(1)}/${Math.round(step.ms)}/${step.scroll.toFixed(1)}`).join(", ")})`);
       }
-    } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= "a settle was still moving when the watch stopped";
+    } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= `a settle was still moving when the watch stopped (${name(element)}, ${path.toFixed(1)}px over ${settle.steps.length} step${settle.steps.length === 1 ? "" : "s"})`;
     if (notes.length) add("motionSettleJumps", element, notes.join("; "));
   };
   const sampleSettles = (now: number) => {

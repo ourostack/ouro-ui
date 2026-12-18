@@ -1270,6 +1270,7 @@ test("settle jumps: a settle a new press cuts short is not judged, and one still
       });
       assert.equal(stopped.measures.motionSettleJumps, undefined, engine.name());
       assert.match(stopped.unmeasured.motionSettleJumps, /still moving when the watch stopped/, engine.name());
+      assert.match(stopped.unmeasured.motionSettleJumps, /watch stopped \(\w+#item, \d+\.\d+px over \d+ steps?\)$/, `${engine.name()} keeps the stopped settle's element and distance`);
       await page.close();
     } finally {
       await browser.close();
@@ -1315,6 +1316,7 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
       assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /real spring \(\w+#item, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px in a \d+ms frame, \d+ms since the step before, spanning 1 frame\)$/, `${engine.name()} keeps the settling element, step, distance and frame time`);
       await page.close();
     } finally {
       await browser.close();
