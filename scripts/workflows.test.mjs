@@ -527,7 +527,7 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
   const tag = `v${devDependencies.playwright}-noble`;
   const jobs = ciJobs();
   const inImage = Object.entries(jobs).filter(([, job]) => /^ {4}container:/m.test(job)).map(([id]) => id);
-  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", "install-checks", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard"]);
+  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", "install-checks", "install-current", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard"]);
   for (const id of inImage) {
     // The browsers and their system packages are in the image: nothing is installed from Ubuntu's mirror.
     // Its digest's tag names the version package.json pins; the runner's zstd lets actions/cache there
@@ -2604,7 +2604,7 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(runStep(changed, { EVENT: "push" }).output.run, "false");
   assert.equal(runStep(changed, { EVENT: "merge_group" }).output.run, "false");
   const later = block.slice(block.indexOf("name: Is any runtime source changed?")).split(/\n {6}- /).slice(1);
-  for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
+  for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true' \}\}|if: \$\{\{ always\(\) && steps\.changed\.outputs\.run == 'true' && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '' \}\})$/m, step);
   assert.match(block, /^ {8}name: Mutation testing\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
   assert.match(block, /^ {4}needs: \[plan, mutation-plan\]$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.mutation-plan\.outputs\.shards\) \}\}$/m);
@@ -2618,6 +2618,24 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.match(block, /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
   assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
+});
+
+test("a cancelled mutation shard can save its finished dry run but never partial mutant results", () => {
+  const steps = ciJobs()["mutation-shard"].split(/\n {6}- /);
+  const condition = (path) => steps.find((step) => step.includes(`path: .tmp/stryker-${path}.json`) && !step.includes("cache/restore@")).match(/^if: (.+)$/m)[1];
+  const check = (path, { changed = "true", key = "k", file = "hash" } = {}) =>
+    evaluate(condition(path).replace("needs.mutation-plan", "needs.plan"), {
+      always: () => true,
+      cancelled: () => true,
+      steps: { changed: { outputs: { run: changed } } },
+      needs: { plan: { outputs: { key } } },
+      hashFiles: (name) => name === ".tmp/stryker-dry-run.json" ? file : "",
+    });
+  assert.equal(check("dry-run"), true);
+  assert.equal(check("dry-run", { file: "" }), false);
+  assert.equal(check("dry-run", { key: "" }), false);
+  assert.equal(check("dry-run", { changed: "false" }), false);
+  assert.equal(check("incremental"), false);
 });
 
 test("the mutation job merges the shards' results and keeps them under the plan's key on a pull request, and never fails for the cache", () => {
@@ -3013,6 +3031,12 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   assert.doesNotMatch(image.stdout, /--with-deps|install-deps|slept/);
   assert.match(ciJobs()["install-shard"], /^ {8}OURO_SYSTEM_PACKAGES: image$/m);
   assert.doesNotMatch(ciJobs()["install-shard"], /OURO_BROWSER_DEPS|browser-deps/);
+  // install-current also runs in Playwright's image and skips --with-deps there so Ubuntu mirror throttles cannot time it out.
+  assert.match(ciJobs()["install-current"], /^ {8}OURO_SYSTEM_PACKAGES: image$/m);
+  assert.match(
+    readFileSync(join(root, "scripts/install-test.sh"), "utf8"),
+    /current_deps=\(\$\{CI:\+--with-deps\}\)\n {2}if \[ "\$\{OURO_SYSTEM_PACKAGES:-\}" = image \]; then\n {4}current_deps=\(\)\n {2}fi\n {2}npx playwright install \$\{current_deps\[@\]\+"\$\{current_deps\[@\]\}"\} chromium/,
+  );
   // In CI a shard's run adds the stall reporter, so a hang in the installed app fails in minutes and names what hung (#671).
   const watched = run({ CI: "1", OURO_SYSTEM_PACKAGES: "image", OURO_SHARD: "2/2" }, [...shipped, ...specs]);
   assert.equal(watched.status, 0, watched.stderr);

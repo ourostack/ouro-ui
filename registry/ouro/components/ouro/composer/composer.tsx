@@ -704,9 +704,8 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
-function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
-  const text = frame?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  if (!text) return undefined;
+function textMetrics(frame: HTMLElement): { line: number; offset: number; now: number } {
+  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
   const style = getComputedStyle(text);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 1.5;
@@ -736,6 +735,22 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
       <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
     </div>
   );
+}
+
+/**
+ * Tracks whether a quote arrived with a mount or conversation switch (`key={conversation}`): those draw at once, while a
+ * quote added later within the same conversation fades in.
+ */
+function QuoteStrip({
+  quote,
+  children,
+}: {
+  quote: ComposerQuote | undefined;
+  children: (quote: ComposerQuote, initialQuote: ComposerQuote | undefined) => JSX.Element;
+}): JSX.Element | null {
+  const [initialQuote, setInitialQuote] = useState(quote);
+  if (initialQuote && quote === undefined) setInitialQuote(undefined);
+  return quote ? children(quote, initialQuote) : null;
 }
 
 /**
@@ -1364,8 +1379,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     resize: resizeHint,
     ...rest
   } = props;
-  const [initialQuote, setInitialQuote] = useState(quote);
-  if (initialQuote && quote === undefined) setInitialQuote(undefined);
   const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? false);
   const expandable = expandedProp !== undefined || defaultExpanded !== undefined || onExpandedChange !== undefined;
   // The person can expand and collapse it: the composer holds the state, or the app listens.
@@ -1514,16 +1527,16 @@ export function Composer(props: ComposerProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
-    const next = textMetrics(frameRef.current);
+    const next = textMetrics(frameRef.current!);
     // Stryker disable next-line ConditionalExpression: a changed offset alone is re-read by the next dependency change, and only a restyle between renders could tell.
-    if (next && (metrics?.line !== next.line || metrics.offset !== next.offset)) setMetrics(next);
+    if (metrics?.line !== next.line || metrics.offset !== next.offset) setMetrics(next);
   }, [resizable, metrics, baseRows, ownHeight, heldHeight]);
-  // Stryker disable next-line ObjectLiteral: the text is drawn whenever the edge is, so the fallback only keeps a read or press before the first paint from throwing.
-  const edgeMetrics = () => textMetrics(frameRef.current) ?? { line: 24, offset: 0, now: 0 };
+  // The edge reads only once the frame is drawn: its first read waits for the passive effects.
+  const edgeMetrics = () => textMetrics(frameRef.current!);
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const room = tallest && frameRef.current ? tallest(frameRef.current) : null;
+    const room = tallest ? tallest(frameRef.current!) : null;
     const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };
@@ -1922,7 +1935,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             {toolbar}
           </div>
         )}
-        {quote && (
+        <QuoteStrip key={conversation} quote={quote}>
+          {(quote, initialQuote) => (
           <div className="px-2 pt-2">
             <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
               {quote.onActivate ? (
@@ -1942,7 +1956,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             </div>
           </div>
-        )}
+          )}
+        </QuoteStrip>
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
           ref={bodyRef}

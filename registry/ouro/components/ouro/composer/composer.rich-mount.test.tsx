@@ -46,6 +46,41 @@ describe("Composer rich editor mount", () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
+  it("keeps the backslashes of a plain draft as written", async () => {
+    for (const draft of ["keeps \\_marker here", "keeps \\\\\\\\\\\\_marker here", "one\n\ntwo \\\\_x", "keeps \\_snake_case here"]) {
+      const editor = await render(<Composer label="Message" format="rich" defaultValue={draft} onSend={() => {}} />);
+      expect(editor.value).toBe(draft);
+      const markdown = await render(<Composer label="Message" format="rich" offsets="markdown" defaultValue={draft} onSend={() => {}} />);
+      expect(markdown.value).toBe(draft);
+    }
+  });
+
+  it.each([
+    ["an underscore that could close a mark", "keeps \\_a_ b", "keeps _a_ b"],
+    ["an underscore that could open a mark", "keeps \\_a _b", "keeps _a _b"],
+    ["a star mark", "keeps \\_x *y*", "keeps _x y"],
+    ["a strike", "keeps \\_x ~~y~~", "keeps _x y"],
+    ["a code span", "keeps \\_x `y`", "keeps _x y"],
+    ["the importer's own mark character", "keeps \\_x \uE000 y", "keeps _x \uE000 y"],
+    ["an escaped backslash before a space", "keeps \\_marker \\\\ here", "keeps _marker \\ here"],
+    ["a quote mark with no space", ">\\_x", ">_x"],
+    ["a link", "keeps \\_marker [here](https://example.com)", "keeps _marker here"],
+    ["a lone star on another line", "keeps \\_marker here\na * b", "keeps _marker here\na * b"],
+    ["a lone tilde on another line", "keeps \\_marker here\na ~ b", "keeps _marker here\na ~ b"],
+    ["a lone backtick on another line", "keeps \\_marker here\na ` b", "keeps _marker here\na ` b"],
+    ["the importer's own mark character on another line", "keeps \\_marker here\na \uE000 b", "keeps _marker here\na \uE000 b"],
+    ["an escaped backslash on another line", "keeps \\_marker here\na \\\\ b", "keeps _marker here\na \\ b"],
+    ["an underscore word on another line", "keeps \\_marker here\nsnake_case", "keeps _marker here\nsnake_case"],
+    ["a quote on another line", "keeps \\_marker here\n> quoted", "keeps _marker here\nquoted"],
+    ["a list on another line", "keeps \\_marker here\n- item", "keeps _marker here\nitem"],
+    ["a list item that takes the next line in", "keeps \\_marker here\n- item\n  more", "keeps _marker here\nitem\nmore"],
+    ["a link on another line", "keeps \\_marker here\n[a](https://example.com)", "keeps _marker here\na"],
+    ["an underline on another line", "keeps \\_marker here\n++under++", "keeps _marker here\nunder"],
+  ])("reads a draft with %s as Markdown, backslashes and all", async (_name, draft, shown) => {
+    const editor = await render(<Composer label="Message" format="rich" defaultValue={draft} onSend={() => {}} />);
+    expect(editor.value).toBe(shown);
+  });
+
   it("reads an unfocused box's text without asking the page for its selection", async () => {
     const editor = await render(<Composer label="Message" format="rich" defaultValue="first draft" onSend={() => {}} />);
     const getSelection = vi.spyOn(window, "getSelection");
