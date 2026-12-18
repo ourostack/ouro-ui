@@ -867,6 +867,12 @@ for (const engine of engines) {
               let beforeLast: Target[] = [];
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
+                // A control the way has already brought back is reached there: a later step on the way can take it away again
+                // (a choice that closes the menu it is in), as a person who sees it stops.
+                if (index > 0) {
+                  const already = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                  if (already && (focus ? already.focused : already.reachable)) return already;
+                }
                 if (last) beforeLast = await look();
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
