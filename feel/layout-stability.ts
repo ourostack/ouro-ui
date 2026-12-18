@@ -1309,7 +1309,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
       continue;
     }
     boxes.set(element, box);
-    if (element instanceof HTMLElement) layouts.set(element, `${element.offsetLeft},${element.offsetTop},${element.offsetWidth},${element.offsetHeight}`);
+    if (element instanceof HTMLElement) { let [left, top] = [0, 0]; for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) { left += node.offsetLeft; top += node.offsetTop; } layouts.set(element, `${left},${top},${element.offsetWidth},${element.offsetHeight}`); }
     if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     texts.set(element, element.textContent ?? "");
     const clips = clipsCached(element);
