@@ -96,6 +96,7 @@ interface Attempt {
   /** The same actions, by the control they were made on: the controls the attempt visited. */
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
+  trace?: string[];
   skipped?: string[];
   /** How long the attempt took, in milliseconds. */
   ms?: number;
@@ -622,6 +623,7 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
+              if (story.includes("LongConversationFind")) (attempt.trace ??= []).push(`reset for ${target}: found=${found ? JSON.stringify({ absent: found.absent, reachable: found.reachable, concealed: found.concealed, blocked: found.blocked }) : "none"} ancestors=${ancestors.length}`);
               return settled(await reset(target, ancestors, focus, rest));
             }
             /**
