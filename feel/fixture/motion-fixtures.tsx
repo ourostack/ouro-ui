@@ -515,6 +515,40 @@ function TooltipContentKeys() {
   );
 }
 
+// Kept across fresh renders, as the page keeps them.
+const lateRow = { moved: false, archive: false };
+/**
+ * One row of a long list (a MessageList slot, which draws no box of its own) whose Move re-keys the row's own node as row b,
+ * as a windowed list gives a node another key: Move is then the same control, moved, and not visited again. From the next
+ * fresh render the page draws row b anew, with a Move of its own that no step has visited, which only a look after the
+ * sweep's last step finds. Pressing row b's own Move draws an Archive in row b from the next fresh render on, which the
+ * sweep finds only after that visit and a fresh render, so it stays unvisited.
+ */
+function LateRow() {
+  const [moved, setMoved] = useState(lateRow.moved);
+  // Whether this render drew row b anew, rather than re-keying row a's node, and whether it draws Archive: both as at mount.
+  const [fresh] = useState(lateRow.moved);
+  const [archive] = useState(lateRow.archive);
+  return (
+    <div>
+      <div data-ouro-message-list-slot={moved ? "b" : "a"} style={{ display: "contents" }}>
+        <div style={{ display: "flex", gap: 8, padding: 8 }}>
+          <span>Row {moved ? "b" : "a"}</span>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="move"
+            onClick={() => {
+              if (fresh) lateRow.archive = true;
+              lateRow.moved = true;
+              setMoved(true);
+            }}>
+            Move
+          </button>
+          {archive ? <button type="button" data-ouro-control="fixture" data-ouro-part="archive">Archive</button> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -2477,6 +2511,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/RecycledRows": RecycledRows,
   "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/LateRow": LateRow,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,

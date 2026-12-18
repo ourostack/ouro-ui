@@ -260,6 +260,22 @@ test("the motion sweep looks for a row again after scrolling it into view, so a 
   }
 });
 
+test("the motion sweep visits once what first appears after its last step, a row drawn anew, and says what that visit leaves unvisited", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["LateRow"]);
+  // The page keeps that Move was pressed, so only its first exercise starts from row a.
+  const page = attempt("LateRow", "exercise", "normal");
+  const entries = Object.entries(page.controls);
+  // Row a's Move re-keyed its own node as row b: the same control, moved, and not visited again.
+  assert.ok((page.skipped ?? []).some((entry) => /@a>.*\[fixture:move\].*: moved to .*@b>.*\[fixture:move\].*, the same control, so not visited again$/.test(entry)), JSON.stringify(page.skipped));
+  // Row b drawn anew has a Move of its own, which only the look after the last step finds: visited by pointer and every key.
+  const fresh = entries.filter(([name]) => name.includes("@b>") && name.includes("[fixture:move]")).map(([, counts]) => counts);
+  assert.ok(fresh.length === 1 && fresh[0].click >= 1 && fresh[0].Tab >= 1 && fresh[0].Enter >= 1 && fresh[0].Space >= 1, JSON.stringify(page.controls));
+  assert.ok(!page.incomplete.some((entry) => /@b>.*\[fixture:move\]/.test(entry)), run.output);
+  // Archive, which that visit draws from the next fresh render on, is left unvisited and said to be.
+  assert.ok(!entries.some(([name]) => name.includes("[fixture:archive]")), JSON.stringify(page.controls));
+  assert.ok(page.incomplete.some((entry) => /\[fixture:archive\].*: appeared after the sweep's last step and was never visited$/.test(entry)), run.output);
+});
+
 test("the motion sweep hovers no row that is still moving when it would show that row's bar again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["ShiftingRow"]);
   // The page's first exercise finds row b's Act shown by row a; the page keeps that Act was pressed, so later exercises
