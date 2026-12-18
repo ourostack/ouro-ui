@@ -618,6 +618,7 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   let held = false;
   const scrolls = () => [...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((scroller) => scroller.scrollTop).join();
   let scrolled = scrolls();
+  let scrolling = false;
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
     // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
@@ -629,9 +630,12 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
       still = 0;
     } else if (last && now.length === last.length && now.every((element, index) => element === last![index]) && scrolls() === scrolled) {
       still += 1;
+      scrolling = false;
       if (still >= 3 && performance.now() - since >= quiet) return drew || held;
     } else {
-      scrolled = scrolls();
+      const moved = scrolls();
+      scrolling = moved !== scrolled;
+      scrolled = moved;
       if (last && now.length !== last.length || last?.some((element, index) => element !== now[index])) drew = true;
       last = now;
       since = performance.now();
@@ -639,8 +643,8 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
     }
     await frame();
   }
-  // Out of time with a list still holding or owing its opening scroll: the look is not the list's, and is said so.
-  bootOpen = booting();
+  // Out of time with a list still holding, owing or making its opening scroll: the look is not the list's, and is said so.
+  bootOpen = booting() || scrolling;
   return drew || held;
 }
 
