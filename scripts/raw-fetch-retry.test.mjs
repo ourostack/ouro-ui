@@ -281,6 +281,40 @@ test("Current shares the real Git reply only for shadcn's exact released tag loo
   assert.equal(readFileSync(env.CALLS, "utf8").split("\n").filter((call) => call === args.join(" ")).length, 5);
 });
 
+test("after a dropped source the next Current add resolves the release live again", () => {
+  const dir = scratchDir("current-add-");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const script = readFileSync(`${root}scripts/install-test.sh`, "utf8");
+  const retry = script.slice(script.indexOf("raw_fetch_dropped() {"), script.indexOf('\nif [ "$variant" = github ]; then'));
+  const add = script.slice(script.indexOf("  current_git="), script.indexOf("  # The install record a product keeps"));
+  const sha = "b".repeat(40);
+  writeFileSync(`${dir}/git`, `#!/bin/sh
+case "$1" in
+  -C) echo ${sha} ;;
+  ls-remote) echo lookup >> "$CALLS"; printf '${sha}\\trefs/tags/v1.2.3\\n' ;;
+  *) exit 97 ;;
+esac\n`, { mode: 0o755 });
+  writeFileSync(`${dir}/npx`, `#!/bin/bash
+set -eu
+for i in 1 2; do
+  git ls-remote --symref -- https://github.com/ourostack/ouro-ui.git refs/heads/v1.2.3 'refs/tags/v1.2.3^{}' refs/tags/v1.2.3 v1.2.3
+done
+if [ ! -f "$CALLS.once" ]; then
+  touch "$CALLS.once"
+  echo 'RegistrySourceFileError: could not fetch from raw.githubusercontent.com'
+  exit 1
+fi\n`, { mode: 0o755 });
+  const result = spawnSync("bash", ["-c", `set -euo pipefail
+sleep() { :; }
+variant=current; from=v1.2.3; tag_shadcn=shadcn@4.21.1; addresses=("ourostack/ouro-ui/ouro-base#$from")
+${retry}
+${add}
+test "$(command -v git)" = "$registry/git"`], { encoding: "utf8", env: sandboxEnv({ root, registry: dir, CALLS: `${dir}/calls` }, [dir]) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /retrying the same add/);
+  assert.equal(readFileSync(`${dir}/calls`, "utf8"), "lookup\nlookup\n");
+});
+
 test("every shadcn add from GitHub in the install test goes through add_retrying_raw_fetch", () => {
   const script = readFileSync(fileURLToPath(new URL("./install-test.sh", import.meta.url)), "utf8");
   const lines = script.split("\n").filter((line) => !/^\s*#/.test(line));

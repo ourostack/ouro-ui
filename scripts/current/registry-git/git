@@ -9,7 +9,8 @@ if [ "$#" -ne 8 ] || [ "$1" != ls-remote ] || [ "$2" != --symref ] || [ "$3" != 
   exec "$OURO_CURRENT_GIT" "$@"
 fi
 
-refs=$OURO_CURRENT_REFS
+# Each shadcn process starts cold, including a retry by either the add or npm cutoff wrapper.
+refs=$OURO_CURRENT_REFS.$PPID
 if [ -f "$refs" ]; then
   exec cat "$refs"
 fi
