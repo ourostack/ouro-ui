@@ -2099,6 +2099,8 @@ describe("MessageList windowing", () => {
         requestAnimationFrame(tick);
       },
     );
+    // Two frames can show the same rows while the last older-page slice still waits for its task.
+    await expect.poll(() => scroller.hasAttribute("data-ouro-message-list-drawing")).toBe(false);
     await settle(scroller);
     watching = false;
     watch();
