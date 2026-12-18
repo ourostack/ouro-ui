@@ -828,7 +828,7 @@ function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly 
     element.style.translate = `0 ${to}px`;
   }
   const moved = [...shifts.keys()];
-  // Stryker disable next-line ConditionalExpression: the toolbar's own animation, the one other animation here, is held by its paused play state for the same two frames.
+  // Stryker disable next-line ConditionalExpression,MethodExpression: the toolbar's own animation, the one other animation here, is held by its paused play state for the same two frames.
   const easings = moved.flatMap((element) => element.getAnimations().filter((animation) => animation instanceof CSSTransition));
   for (const animation of easings) animation.pause();
   return { moved, easings };
