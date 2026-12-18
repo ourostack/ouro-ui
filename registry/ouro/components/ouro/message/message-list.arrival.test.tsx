@@ -2092,7 +2092,7 @@ describe("MessageList arrival", () => {
         {Array.from({ length: to - from }, (_, i) => {
           const id = from + i;
           return (
-            <Message key={`pp-${id}`} id={`pp-${id}`} role="assistant" name="Ouro" style={{ height: 100, boxSizing: "border-box" }}>
+            <Message key={`pp-${id}`} id={`pp-${id}`} role={id === 60 ? "user" : "assistant"} name={id === 60 ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
               {`Prepend ${id}`}
             </Message>
           );
@@ -2124,8 +2124,18 @@ describe("MessageList arrival", () => {
       expect(tailReads).not.toHaveBeenCalled();
       expect(spoken).toHaveLength(0);
 
-      await act(async () => root.render(makeList(-20, 61)));
-      await expect.poll(() => spoken).toEqual([expect.stringContaining("Prepend 60")]);
+      // The history keys must already be known: sending at the end need not scan earlier replies for streaming.
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
+      const previous = vi.spyOn(host.querySelector<HTMLElement>("#pp-59")!, "getAttribute");
+      flushSync(() => root.render(makeList(-20, 61)));
+      await Promise.resolve();
+      expect(previous).not.toHaveBeenCalledWith("aria-busy");
+      await act(async () => root.render(makeList(-20, 62)));
+      await expect.poll(() => spoken).toEqual([expect.stringContaining("Prepend 61")]);
     } finally {
       obs.disconnect();
     }
