@@ -499,16 +499,14 @@ export function createMotionProbe(options: MotionOptions) {
 
   // An animated custom property draws nothing itself: what it drives shows in the computed styles of the element it animates
   // on and of the elements it holds (through var(), inheritance or a container style query), and nowhere else. So while one
-  // runs, the probe reads those styles each frame, every property of each. A property that changed is put down to the custom
-  // property only when setting the custom property alone to its animation's two ends changes it too, so a focus ring or a
-  // class that changed beside it is not; and what it drives is judged by the rules every other animation meets. Anything the
-  // probe cannot follow leaves the measures unmeasured, with why.
+  // runs, the probe reads those styles each frame, every property of each. A change is put down to the custom property only
+  // as far as setting the custom property alone back to its value a frame before undoes it, so a focus ring or a class that
+  // changed beside it is not; and what it drives is judged by the rules every other animation meets. Anything the probe
+  // cannot follow leaves the measures unmeasured, with why.
   interface CustomTarget { element: Element; pseudo: string | null; values: string[] }
   interface CustomWatch {
     source: Element;
     properties: string[];
-    /** Each custom property's first and last keyframe values: the two values the probe sets it to. */
-    ends: Map<string, [string, string]>;
     animations: Set<Animation>;
     /** Whether every animation of it is a CSS transition, which may fade a colour. */
     transition: boolean;
@@ -521,7 +519,8 @@ export function createMotionProbe(options: MotionOptions) {
     at: number;
     samples: number;
     moved: boolean;
-    changed: Map<CustomTarget, Map<string, string[]>>;
+    /** What the custom properties changed, per target and property: whether every change was one of colour only. */
+    changed: Map<CustomTarget, Map<string, boolean>>;
     problem?: string;
   }
   const customWatches = new Map<Element, CustomWatch>();
@@ -546,31 +545,24 @@ export function createMotionProbe(options: MotionOptions) {
   };
   const targetName = (target: CustomTarget) => `${name(target.element)}${target.pseudo ?? ""}`;
   /**
-   * Which of the properties that changed follow the custom properties, by their place in `checks`: each custom property is set
-   * alone to its two ends by an animation of the probe's own, which outranks the page's and is cancelled before the frame is
-   * drawn, and a property whose value differs between them follows it. A string says why a custom property could not be set.
+   * The values the changed properties would have, by their place in `checks`, had only the custom properties stayed where they
+   * were a frame before: the probe sets them back with an animation of its own, which outranks the page's and is cancelled
+   * before the frame is drawn. A string says why they could not be set.
    */
-  const testFollows = (watch: CustomWatch, checks: { target: CustomTarget; index: number }[]): Set<number> | string => {
-    const follows = new Set<number>();
-    const read = () => checks.map(({ target, index }) => getComputedStyle(target.element, target.pseudo).getPropertyValue(readable()[index]!));
-    for (const property of watch.properties) {
-      const [from, to] = watch.ends.get(property)!;
-      let test: Animation | undefined;
-      try {
-        test = watch.source.animate([{ [property]: from }, { [property]: from }], { duration: 1e9, fill: "both" });
-        const set = getComputedStyle(watch.source).getPropertyValue(property).trim();
-        const atFrom = read();
-        (test.effect as KeyframeEffect).setKeyframes([{ [property]: to }, { [property]: to }]);
-        if (getComputedStyle(watch.source).getPropertyValue(property).trim() === set) return `the probe could not set ${property} to test what it drives`;
-        const atTo = read();
-        atFrom.forEach((value, index) => { if (value !== atTo[index]) follows.add(index); });
-      } catch {
-        return `the probe could not set ${property} to test what it drives`;
-      } finally {
-        test?.cancel();
-      }
+  const counterfactual = (watch: CustomWatch, previous: string[], current: string[], checks: { target: CustomTarget; index: number }[]): string[] | string => {
+    let test: Animation | undefined;
+    const why = `the probe could not set ${watch.properties.join(", ")} to test what ${watch.properties.length > 1 ? "they drive" : "it drives"}`;
+    try {
+      const frame = Object.fromEntries(watch.properties.map((property, index) => [property, previous[index]!]));
+      test = watch.source.animate([frame, frame], { duration: 1e9, fill: "both" });
+      const set = customValues(watch);
+      if (set.every((value, index) => value === current[index])) return why;
+      return checks.map(({ target, index }) => getComputedStyle(target.element, target.pseudo).getPropertyValue(readable()[index]!));
+    } catch {
+      return why;
+    } finally {
+      test?.cancel();
     }
-    return follows;
   };
   const recordCustom = (effect: Omit<CustomPropertyEffect, "count">) => {
     const key = JSON.stringify(effect);
@@ -603,8 +595,8 @@ export function createMotionProbe(options: MotionOptions) {
     let finding = false;
     for (const [target, properties] of watch.changed) {
       const driven = `driven by ${watch.properties.join(", ")} on ${who.element}`;
-      const forbidden = [...properties].filter(([property, values]) => !ALLOWED_PROPERTIES.has(property) && property !== "visibility" &&
-        !(watch.transition && (INTERRUPTION_STILL.test(property) || colourOnly(values))) && !keeps(target.element, property, watch.iterations)).map(([property]) => property);
+      const forbidden = [...properties].filter(([property, colour]) => !ALLOWED_PROPERTIES.has(property) && property !== "visibility" &&
+        !(watch.transition && (INTERRUPTION_STILL.test(property) || colour)) && !keeps(target.element, property, watch.iterations)).map(([property]) => property);
       const where = target.pseudo ? ` on ${target.pseudo}` : "";
       if (forbidden.length) {
         finding = true;
@@ -640,22 +632,23 @@ export function createMotionProbe(options: MotionOptions) {
         }
       }
       if (!watch.problem) {
+        const previous = watch.custom;
         const values = customValues(watch);
-        if (values.some((value, index) => value !== watch.custom[index])) watch.moved = true;
+        const moving = values.some((value, index) => value !== previous[index]);
+        if (moving) watch.moved = true;
         watch.custom = values;
         const reads = watch.targets.map(readTarget);
-        const checks = watch.targets.flatMap((target, at) => reads[at]!.flatMap((value, index) => value !== target.values[index] ? [{ target, index }] : []));
-        // Tested afresh each frame: what follows it can change with the element's state, as a hover's wash leaves with the hover.
-        const follows = checks.length ? testFollows(watch, checks) : new Set<number>();
-        if (typeof follows === "string") watch.problem = follows;
+        // Only a frame in which the custom properties moved can hold their change; what changed in another is something else's.
+        const checks = moving ? watch.targets.flatMap((target, at) => reads[at]!.flatMap((value, index) => value !== target.values[index] ? [{ target, index, at }] : [])) : [];
+        const without = checks.length ? counterfactual(watch, previous, values, checks) : [];
+        if (typeof without === "string") watch.problem = without;
         else {
-          for (const [check, { target, index }] of checks.entries()) {
-            if (!follows.has(check)) continue;
-            const properties = watch.changed.get(target) ?? new Map<string, string[]>();
+          for (const [check, { target, index, at }] of checks.entries()) {
+            const now = reads[at]![index]!;
+            if (without[check] === now) continue;
+            const properties = watch.changed.get(target) ?? new Map<string, boolean>();
             const property = camel(readable()[index]!);
-            const series = properties.get(property) ?? [target.values[index]!];
-            if (series.length < 8) series.push(reads[watch.targets.indexOf(target)]![index]!);
-            properties.set(property, series);
+            properties.set(property, (properties.get(property) ?? true) && colourOnly([without[check]!, now]));
             watch.changed.set(target, properties);
           }
           watch.targets.forEach((target, at) => { target.values = reads[at]!; });
@@ -673,7 +666,7 @@ export function createMotionProbe(options: MotionOptions) {
     const watch = customWatches.get(source) ?? (() => {
       customSampling.watches++;
       const held = [source, ...source.querySelectorAll("*")];
-      const watch: CustomWatch = { source, properties: [], ends: new Map(), animations: new Set(), transition, iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started, samples: 0, moved: false, changed: new Map() };
+      const watch: CustomWatch = { source, properties: [], animations: new Set(), transition, iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started, samples: 0, moved: false, changed: new Map() };
       const hidden = held.find((element) => element.shadowRoot || /^(canvas|iframe|object|embed|video)$/.test(element.localName));
       const lag = Number(animation.currentTime ?? 0) - Number(animation.effect?.getTiming().delay ?? 0);
       if (customSampling.ms > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
@@ -698,12 +691,7 @@ export function createMotionProbe(options: MotionOptions) {
     watch.animations.add(animation);
     watch.transition &&= transition;
     watch.iterations = Math.max(watch.iterations, Number(animation.effect?.getComputedTiming().iterations ?? 1));
-    const keyframes = (animation.effect as KeyframeEffect).getKeyframes();
-    for (const property of properties) {
-      const values = keyframes.flatMap((keyframe) => property in keyframe ? [String(keyframe[property as keyof Keyframe])] : []);
-      if (!watch.ends.has(property) && values.length) watch.ends.set(property, [values[0]!, values[values.length - 1]!]);
-    }
-    const added = properties.filter((property) => !watch.properties.includes(property) && watch.ends.has(property));
+    const added = properties.filter((property) => !watch.properties.includes(property));
     if (added.length || !watch.custom.length) {
       watch.properties = [...watch.properties, ...added];
       watch.custom = customValues(watch);
