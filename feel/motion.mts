@@ -600,7 +600,7 @@ for (const engine of engines) {
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
                   if (reached(found)) return found;
                 }
               }
@@ -817,12 +817,13 @@ for (const engine of engines) {
                   if (after.expanded === "false" && await call<string | null>(service, "expanded", step.target) === "false") shut = step.target;
                 }
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              const opened = ancestors.length > 0;
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
-              if (found?.absent && focus && ancestors.length > 0) {
+              if (found?.absent && focus && opened) {
                 await call(service, "appears", target);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
@@ -834,7 +835,7 @@ for (const engine of engines) {
                 const match = added.filter((item) => (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
                 }
               }
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;

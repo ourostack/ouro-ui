@@ -1016,6 +1016,79 @@ function StealsFocus() {
   return <button type="button" onFocus={(event) => event.currentTarget.blur()}>Refuses focus</button>;
 }
 
+/**
+ * A trigger whose menu puts focus in its search two frames after it opens, unless focus is in the menu already, as a
+ * filterable Base UI menu does, and whose list hands focus back to the search when focus comes to it from there: once the
+ * menu has opened, no key reaches the list. A press on the list chooses, which closes the menu.
+ */
+function SearchFocusesLate() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        if (!menu.current?.contains(document.activeElement)) search.current?.focus();
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Model</button>
+      {open && (
+        <div ref={menu} style={{ width: 200 }}>
+          <input ref={search} aria-label="Search models" />
+          <div role="menu" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="list" style={{ padding: 8 }}
+            onClick={() => setOpen(false)}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget && event.relatedTarget === search.current) search.current?.focus();
+            }}>
+            <span>Sonnet</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A list that opens a viewer over the page when it is pressed, as a channel's photo opens a lightbox. The viewer hides the
+ * page from the rest while it is open; its Close plays a 250 ms exit over the list (`data-ending-style`) and then gives
+ * focus to the photo's thumbnail, whatever has focus by then, as a dialog with a return focus does. The list takes focus
+ * only by script, so a control focused during that exit loses focus to the thumbnail when it ends.
+ */
+function ViewerReturnsFocus() {
+  const [shown, setShown] = useState<"closed" | "open" | "leaving">("closed");
+  const viewer = useRef<HTMLDivElement>(null);
+  const thumbnail = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (shown !== "leaving") return;
+    const exit = viewer.current!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 });
+    exit.onfinish = () => {
+      flushSync(() => setShown("closed"));
+      thumbnail.current?.focus();
+    };
+    return () => exit.cancel();
+  }, [shown]);
+  return (
+    <div>
+      <div inert={shown === "open"}>
+        <div role="region" aria-label="Channel" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="list" style={{ width: 240, height: 120, padding: 40 }}
+          onClick={(event) => event.target === event.currentTarget && setShown("open")}>
+          <button ref={thumbnail} type="button" onClick={() => setShown("open")}>Photo</button>
+        </div>
+      </div>
+      {shown !== "closed" && (
+        <div ref={viewer} data-ending-style={shown === "leaving" ? "" : undefined} style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="close" onClick={() => setShown("leaving")}>Close</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // A live region the page makes once and keeps, as an announcer does; the sweep's fresh render takes it out of the body.
 let live: HTMLElement | undefined;
 
@@ -2024,6 +2097,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
+  "feel-reach-fixture/SearchFocusesLate": SearchFocusesLate,
+  "feel-reach-fixture/ViewerReturnsFocus": ViewerReturnsFocus,
   "feel-reach-fixture/SubmitStopped": SubmitStopped,
   "feel-reach-fixture/LeavesPage": LeavesPage,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
