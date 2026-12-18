@@ -1,0 +1,76 @@
+name: Compare early CSS checks with the catalog and a demo-only change
+on:
+  push:
+    branches: [probe/docs-size-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  equal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: deps
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' > revision.log
+          pnpm i --frozen-lockfile
+          pnpm claims:check > claims.log 2>&1
+          node --test --test-reporter=spec scripts/size-budget.test.mjs > tests.log 2>&1
+      - id: catalog
+        run: |
+          SIZE_GATE=pull pnpm exec playwright test site/e2e/catalog.spec.ts --project site-chromium -g "each docs page links its own stylesheet" --reporter=list > catalog.log 2>&1
+          SIZE_GATE=pull node scripts/size-budget.mjs site/dist > early.log
+          node --input-type=module > matched.log <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {measure,readCeilings} from './scripts/size-budget.mjs';
+          import {readRaises} from './scripts/size-gate.mjs';
+          const measured=measure('site/dist',readCeilings(readFileSync('site/e2e/catalog.spec.ts','utf8')));
+          const report=JSON.parse(readFileSync('.tmp/size/shell-css.json'));
+          for(const name of ['docs-demo','message-list','composed-surface','accessibility-evidence']){
+            const a=measured.find(row=>row.name===name),key=name+' CSS, gzip bytes',b=report[key];
+            assert.equal(a.bytes,b.bytes);assert.equal(a.ceiling,b.ceiling);assert.equal(readRaises()[key]??0,b.raise);
+            console.log(name,'catalog',b.bytes,'early',a.bytes,'effective limit',b.ceiling+b.raise);
+          }
+          const path='site/dist/docs/demo/index.html';
+          writeFileSync(path,readFileSync(path,'utf8').replace('</head>','<style>.demo-only-probe{width:123px;height:456px}</style></head>'));
+          NODE
+      - id: miss
+        run: |
+          git show HEAD^:scripts/size-budget.mjs > scripts/old-size-budget.mjs
+          SIZE_GATE=pull node scripts/old-size-budget.mjs site/dist > old.log
+          rc=0
+          SIZE_GATE=pull node scripts/size-budget.mjs site/dist > changed.log 2>&1 || rc=$?
+          test "$rc" = 1
+          test "$(grep -c '^css-size-gate .*over its ceiling' changed.log)" = 1
+          grep '^css-size-gate docs-demo CSS, gzip bytes: .*over its ceiling' changed.log
+      - if: always()
+        run: |
+          echo "Checks ${{ steps.deps.outcome }}; catalog ${{ steps.catalog.outcome }}; demo-only ${{ steps.miss.outcome }}" >> revision.log
+          cat revision.log matched.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: early-catalog
+          path: |
+            *.log
+            .tmp/size/shell-css.json
+          include-hidden-files: true
+          retention-days: 1
