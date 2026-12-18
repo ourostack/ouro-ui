@@ -72,6 +72,13 @@ describe("ToolCall", () => {
     expect(plain.part("row")!.tagName).toBe("DIV");
   });
 
+  it("cuts a name longer than the row short instead of overflowing it", async () => {
+    const view = await render(<ToolCall name={"A full result sentence in the name. ".repeat(12)} status="done" />);
+    const name = view.part("name")!;
+    expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
+    expect(view.call.scrollWidth).toBeLessThanOrEqual(view.call.clientWidth);
+  });
+
   it("shows output on a surface without a second border, keeping its edge in forced colours", async () => {
     const { call } = await render(
       <div className="dark" data-test-frame="" style={{ background: "var(--background)", border: "1px solid var(--border)", padding: 16 }}>

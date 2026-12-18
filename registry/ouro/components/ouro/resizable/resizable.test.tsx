@@ -7,6 +7,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Resizable, ResizableGroupFrame, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
 import { cachedSavedText, notifySavedText, sameContent, subscribeSavedText } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -93,6 +94,13 @@ describe("Resizable layout", () => {
     // 400px less the 1px handle, split 30/70.
     expect(widths(screen.panels)).toEqual([120, 279]);
     expect(heights(screen.panels)).toEqual([200, 200]);
+  });
+
+  it("makes each panel its own stacking context, so a z-indexed child stays under the handle", async () => {
+    const screen = await render(<Editor />);
+    const scrollers = screen.host.querySelectorAll<HTMLElement>('[data-ouro-part="panel"]');
+    expect(scrollers).toHaveLength(2);
+    for (const scroller of scrollers) expect(getComputedStyle(scroller).isolation).toBe("isolate");
   });
 
   it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
@@ -1989,8 +1997,11 @@ describe("ResizablePanel", () => {
 
 describe("Resizable slide", () => {
   const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  // WebKit reports a custom easing as the default one, so only the browser that keeps it is held to it.
-  const timing = { duration: 240, fill: "forwards", ...(/Chrome/.test(navigator.userAgent) ? { easing: "cubic-bezier(0.25, 0.1, 0.25, 1)" } : {}) };
+  // A pane sliding in from an edge runs on the column tokens. WebKit reports a custom easing as the default one, so only the
+  // browser that keeps it is held to it.
+  const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const column = () => parseDuration(token("--ouro-duration-column"));
+  const timing = () => ({ duration: column(), fill: "forwards", ...(/Chrome/.test(navigator.userAgent) ? { easing: token("--ouro-ease-column") } : {}) });
   // The group sits 37px in and 23px down in its host, so a box measured against the host would be off.
   const tree = (hidden: boolean) => (
     <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "23px 0 0 37px" }}>
@@ -2016,7 +2027,7 @@ describe("Resizable slide", () => {
 
   it("slides a panel on the duration and easing it names, a token or a time, and the others with it", async () => {
     const own = (hidden: boolean, duration: string, ease: string) => (
-      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "200ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
+      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "260ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
         <Resizable>
           <ResizablePanel label="Left" defaultSize={20}>
             Left
@@ -2032,15 +2043,15 @@ describe("Resizable slide", () => {
     await settle();
     const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
     await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(260);
     // The others reflow once at the end, so the handle beside the panel is what slides with it.
-    expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(260);
     if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(own(false, "0.3s", "ease"));
     expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
     await screen.rerender(own(true, "soon", "var(--missing)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: column() });
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
     await screen.rerender(own(false, " 0.3s ", "ease"));
@@ -2048,11 +2059,41 @@ describe("Resizable slide", () => {
     await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
     for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
       await screen.rerender(own(true, written, "ease"));
-      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(column());
       await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
       await screen.rerender(own(false, "0.3s", "ease"));
       await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
       middle.getAnimations().forEach((a) => a.cancel());
+    }
+  });
+
+  it("slides on the theme's column tokens unless the panel names its own, and on their values where the theme leaves them out", async () => {
+    const themed = (hidden: boolean, tokens: Record<string, string>) => (
+      <div style={{ width: "100%", height: "100%", ...tokens }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const chrome = /Chrome/.test(navigator.userAgent);
+    for (const [tokens, duration, easing] of [
+      [{ "--ouro-duration-column": "260ms", "--ouro-ease-column": "cubic-bezier(0.2, 0, 0, 1)" }, 260, "cubic-bezier(0.2, 0, 0, 1)"],
+      [{ "--ouro-duration-column": "initial", "--ouro-ease-column": "initial" }, 200, "cubic-bezier(0.25, 1, 0.5, 1)"],
+    ] as const) {
+      const screen = await render(themed(false, tokens));
+      await settle();
+      const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+      await screen.rerender(themed(true, tokens));
+      const slide = middle.getAnimations()[0]!.effect!.getTiming();
+      expect(slide.duration).toBe(duration);
+      if (chrome) expect(slide.easing).toBe(easing);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     }
   });
 
@@ -2078,7 +2119,7 @@ describe("Resizable slide", () => {
     expect(none).toBe("none");
     expect(away).toBeCloseTo(-(was.left - rowBox.left + was.width), 2);
     const animation = middle.getAnimations()[0]!;
-    expect(animation.effect!.getTiming()).toMatchObject(timing);
+    expect(animation.effect!.getTiming()).toMatchObject(timing());
     expect(keyframes(left)).toEqual([]);
     // The one after it is laid out at its final place already, and follows the panel from where it was.
     expect(keyframes(right)).not.toEqual([]);
@@ -2097,7 +2138,7 @@ describe("Resizable slide", () => {
     const [from, to] = slideOf(middle);
     expect(from).toBeCloseTo(-(was.left - rowBox.left + was.width), 2);
     expect(to).toBe("none");
-    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject(timing);
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject(timing());
     const [back, there] = slideOf(right);
     expect(Math.abs((back as number) - (hiddenRight - (rowBox.left + right.offsetLeft - row.offsetLeft)))).toBeLessThan(1);
     expect(there).toBe("none");
