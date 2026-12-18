@@ -24,6 +24,7 @@
 @source not "../../../registry/ouro/components/ouro/composed-surface";
 @source not "../../../registry/ouro/components/ouro/context-meter";
 @source not "../../../registry/ouro/components/ouro/conversation-find";
+@source not "../../../registry/ouro/components/ouro/conversation-pane";
 @source not "../../../registry/ouro/components/ouro/cover";
 @source not "../../../registry/ouro/components/ouro/description-list";
 @source not "../../../registry/ouro/components/ouro/dialog/confirm-dialog.tsx";
