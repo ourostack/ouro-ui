@@ -1065,9 +1065,21 @@ const calls = {
     const first = drawnBy(before[0]!);
     if (first.length === 0) return { missing: `row ${key} draws nothing` };
     bringIntoView(first[0]!);
-    await frame();
-    // A windowed list can give the row's node to another key, or draw a second row with this key, as it scrolls: the row is
-    // looked for again where the scroll left it.
+    // A windowed list can give the row's node to another key, or draw a second row with this key, as it scrolls, and redraws
+    // a task or more after the scroll: the row is looked for again once the rows with this key and the first one's box have
+    // held for two frames, up to ten.
+    const state = () => {
+      const rows = keyed();
+      const box = rows.length === 1 ? drawnBy(rows[0]!)[0]?.getBoundingClientRect() : undefined;
+      return { rows, at: box ? `${Math.round(box.x)},${Math.round(box.y)}` : "" };
+    };
+    let last = state();
+    for (let held = 0, frames = 0; held < 2 && frames < 10; frames++) {
+      await frame();
+      const now = state();
+      held = now.at === last.at && now.rows.length === last.rows.length && now.rows.every((row, index) => row === last.rows[index]) ? held + 1 : 0;
+      last = now;
+    }
     const after = keyed();
     const gone = unique(after);
     if (gone) return gone;
