@@ -2399,6 +2399,33 @@ describe("Resizable slide", () => {
     expect(screen.group.style.overflow).toBe("auto");
   });
 
+  it("cancels each animation of a slide ended by a key press once, when its effect goes too", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    expect(cancels.length).toBeGreaterThan(0);
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await screen.rerender(three(false));
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it("does not finish a later slide when an interrupted slide's animations settle", async () => {
     const four = (first: boolean, second: boolean) => (
       <Resizable>

@@ -120,7 +120,6 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   const cleared = { on: false };
   const end = () => {
-    // Stryker disable next-line BooleanLiteral,AssignmentOperator: the flag only spares a second cancel of animations that are already cancelled, which no browser test can tell from one.
     cleared.on = true;
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
     if (held) element.style.transform = element.style.opacity = "";
@@ -152,7 +151,6 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   });
   return () => {
     // A slide that already ended still has its finished animations to clear when its effect goes.
-    // Stryker disable next-line ConditionalExpression: ending a slide twice cancels animations that are already cancelled, which no browser test can tell from once.
     if (!live.on) return cleared.on ? undefined : end();
     leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
