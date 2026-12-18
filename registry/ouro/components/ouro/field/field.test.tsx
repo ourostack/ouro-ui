@@ -1009,7 +1009,16 @@ describe("Field under a press", () => {
   });
 
   it("sets font-metric centering padding on single-line inputs via FieldControl", async () => {
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+    // An app can set the font on inputs directly and already have measured it before this test.
+    await render(
+      <>
+        <style>{'input { font-family: "FieldAppUI", sans-serif; }'}</style>
+        <Field label="Previous">
+          <FieldControl />
+        </Field>
+      </>,
+    );
+    const measure = vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
       fontBoundingBoxAscent: 15,
       fontBoundingBoxDescent: 3,
       actualBoundingBoxAscent: 10,
@@ -1029,6 +1038,7 @@ describe("Field under a press", () => {
       </div>,
     );
     const [plain, part, custom] = [...host.querySelectorAll("input")];
+    expect(measure).toHaveBeenCalledWith("H");
     for (const input of [plain!, part!]) {
       expect(getComputedStyle(input).paddingBlockStart).toBe("0px");
       expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
