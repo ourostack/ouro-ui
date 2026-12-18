@@ -1157,15 +1157,27 @@ describe("MessageList arrival", () => {
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
     const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
+    // The reader's wheel, then the scroll it starts. The list takes a scroll for the reader's only within 150 ms of their input
+    // on the page's clock, which a loaded runner can pass between two statements (ourostack/ouro-ui#6740), and then commits
+    // the band as code's, synchronously. A reader's scroll follows the wheel at once, so the clock is held across both.
+    const readerScroll = (deltaY: number, to: (top: number) => number) => {
+      const at = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(at);
+      try {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true }));
+        flushSync(() => {
+          scroller.scrollTop = to(scroller.scrollTop);
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    };
 
     // At the bottom edge (drawnTo === lastIndex, 150px < 200px safePx below view), a -150px reader scroll past the
     // 60px hysteresis + 66px row height still transitions via lastIndex === keys.length - 1.
     const bottomKeys = slotKeys();
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -150, bubbles: true }));
-    flushSync(() => {
-      scroller.scrollTop -= 150;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
+    readerScroll(-150, (top) => top - 150);
     expect(slotKeys()).toEqual(bottomKeys);
     await expect.poll(slotKeys).not.toEqual(bottomKeys);
 
@@ -1178,11 +1190,7 @@ describe("MessageList arrival", () => {
     const beforeKeys = slotKeys();
 
     // Reader wheel scroll with >= 200px mounted buffer transitions setBand asynchronously (not committed synchronously inside flushSync).
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -240, bubbles: true }));
-    flushSync(() => {
-      scroller.scrollTop = 2760;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
+    readerScroll(-240, () => 2760);
     expect(slotKeys()).toEqual(beforeKeys);
     await expect.poll(slotKeys).not.toEqual(beforeKeys);
 
