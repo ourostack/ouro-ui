@@ -124,23 +124,36 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
 });
 
 test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
-  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop"];
+  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipTwo", "FocusTipChanged"];
   const { run, attempt } = await sweep(stories);
-  const tips = (row) => Object.entries(row.controls).filter(([name]) => name.startsWith("div{}"));
+  // A tooltip is named for its trigger (`<trigger>⇢div…`), held off with a reason as each trigger here is.
+  const tips = (row) => Object.entries(row.controls).filter(([name]) => /⇢div(>div:0)+$/.test(name));
   for (const motion of ["normal", "reduced"]) {
-    for (const story of stories) assert.deepEqual(attempt(story, "exercise", motion).incomplete, [], `${story} ${motion}: ${run.output}`);
+    const row = (story) => attempt(story, "exercise", motion);
+    for (const story of stories.filter((name) => name !== "FocusTipChanged")) assert.deepEqual(row(story).incomplete, [], `${story} ${motion}: ${run.output}`);
     // The tooltip shows six frames after focus lands, and once Send's popup code has loaded: each is visited, and takes no key.
     for (const story of ["FocusTipLate", "FocusTipDisabled"]) {
-      const shown = tips(attempt(story, "exercise", motion));
-      assert.equal(shown.length, 1, `${story} ${motion}: ${JSON.stringify(attempt(story, "exercise", motion).controls)}`);
+      const shown = tips(row(story));
+      assert.equal(shown.length, 1, `${story} ${motion}: ${JSON.stringify(row(story).controls)}`);
       assert.ok(shown[0][1].hover >= 1 && shown[0][1].click >= 1 && !shown[0][1].Tab, `${story} ${motion}: ${JSON.stringify(shown)}`);
     }
+    // Two held-off triggers whose tooltips take the same spot in turn: each tooltip is its own trigger's, and both are visited.
+    const two = tips(row("FocusTipTwo"));
+    assert.equal(two.length, 2, `${motion}: ${JSON.stringify(row("FocusTipTwo").controls)}`);
+    assert.notEqual(two[0][0].split("⇢")[0], two[1][0].split("⇢")[0], JSON.stringify(two));
+    assert.ok(two.every(([, counts]) => counts.hover >= 1 && counts.click >= 1), JSON.stringify(two));
     // An open menu keeps its trigger's tooltip shut, and a trigger that hands focus on has none: nothing is waited for.
     for (const story of ["FocusTipSuppressed", "FocusTipHop"]) {
-      const row = attempt(story, "exercise", motion);
-      assert.ok(!(row.skipped ?? []).some((entry) => entry.includes("its tooltip did not show")), `${story} ${motion}: ${JSON.stringify(row.skipped)}`);
+      assert.deepEqual(tips(row(story)), [], `${story} ${motion}: ${JSON.stringify(row(story).controls)}`);
+      assert.ok(!(row(story).skipped ?? []).some((entry) => entry.includes("took keyboard focus")), `${story} ${motion}: ${JSON.stringify(row(story).skipped)}`);
     }
-    assert.deepEqual(tips(attempt("FocusTipHop", "exercise", motion)), [], JSON.stringify(attempt("FocusTipHop", "exercise", motion).controls));
+    // Focus that leaves as the tooltip arrives leaves no tooltip to visit, and says so.
+    assert.deepEqual(tips(row("FocusTipLeaves")), [], JSON.stringify(row("FocusTipLeaves").controls));
+    assert.ok((row("FocusTipLeaves").skipped ?? []).some((entry) => entry.endsWith("and focus left it before its tooltip settled")), JSON.stringify(row("FocusTipLeaves").skipped));
+    // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
+    const changed = row("FocusTipChanged");
+    assert.ok(changed.incomplete.some((entry) => entry.endsWith("says something else now")), `${motion}: ${JSON.stringify(changed.incomplete)}`);
+    assert.ok(tips(changed).every(([, counts]) => !counts.hover && !counts.click), JSON.stringify(changed.controls));
   }
 });
 

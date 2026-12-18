@@ -2233,26 +2233,28 @@ function OwnedPanels() {
  * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
- * to the next button.
+ * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows.
  */
-function LateTip({ label, menu = false, hop = false }: { label: string; menu?: boolean; hop?: boolean }) {
+function LateTip({ label, menu = false, hop = false, leave = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean }) {
   const [shown, setShown] = useState(false);
   const frames = useRef(0);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         aria-disabled="true"
         data-base-ui-tooltip-trigger=""
         {...(shown ? { "data-popup-open": "" } : {})}
         {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": true } : {})}
         onFocus={(event) => {
-          const trigger = event.currentTarget;
-          if (hop) (trigger.nextElementSibling as HTMLElement | null)?.focus();
-          if (!trigger.matches(":focus-visible") || menu) return;
+          const element = event.currentTarget;
+          if (hop) (element.nextElementSibling as HTMLElement | null)?.focus();
+          if (!element.matches(":focus-visible") || menu) return;
           let left = 6;
           const step = () => {
-            if (document.activeElement !== trigger) return;
+            if (document.activeElement !== element) return;
             if (--left > 0) frames.current = requestAnimationFrame(step);
             else setShown(true);
           };
@@ -2265,15 +2267,46 @@ function LateTip({ label, menu = false, hop = false }: { label: string; menu?: b
       >
         {label}
       </button>
-      {hop && <button type="button">Landing</button>}
+      {(hop || leave) && <button type="button">Landing</button>}
       {menu && <div role="menu"><button type="button" role="menuitem">Item</button></div>}
       {shown && createPortal(
-        <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ position: "fixed", left: 48, top: 160, padding: 8, background: "var(--popover)" }}>
-          {`${label} tip`}
+        <div style={{ position: "fixed", left: 48, top: 160 }}>
+          <div
+            data-ouro="tooltip"
+            data-slot="tooltip-content"
+            tabIndex={-1}
+            style={{ padding: 8, background: "var(--popover)" }}
+            ref={(tip) => {
+              if (!tip || !leave) return;
+              tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+              requestAnimationFrame(() => requestAnimationFrame(() => (trigger.current?.nextElementSibling as HTMLElement | null)?.focus()));
+            }}
+          >
+            {`${label} tip`}
+          </div>
         </div>,
         document.body,
       )}
     </>
+  );
+}
+
+// How many times FocusTipChanged has mounted, so each fresh render's trigger says something else.
+let changedMounts = 0;
+/**
+ * A held-off trigger after First that says something else on each fresh render, and a button First's Enter puts between
+ * them, so the Tab that showed its tooltip lands elsewhere on the page as it stands: its tooltip is reached again only on a
+ * fresh render, where the trigger is another, and the exercise says so rather than visiting that one in its place.
+ */
+function FocusTipChanged() {
+  const [mount] = useState(() => ++changedMounts);
+  const [between, setBetween] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button" onKeyDown={(event) => event.key === "Enter" && setBetween(true)}>First</button>
+      {between && <button type="button">Between</button>}
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true" aria-label={`Send, take ${mount}`}>Send</button></Tooltip>
+    </div>
   );
 }
 
@@ -2633,6 +2666,15 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusTipDisabled": () => <FocusTip><Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip></FocusTip>,
   "feel-reach-fixture/FocusTipSuppressed": () => <FocusTip><LateTip label="More" menu /></FocusTip>,
   "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
+  "feel-reach-fixture/FocusTipLeaves": () => <FocusTip><LateTip label="Leaves" leave /></FocusTip>,
+  "feel-reach-fixture/FocusTipTwo": () => (
+    <FocusTip>
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
+      <button type="button">Second</button>
+      <Tooltip content="Nothing to attach yet"><button type="button" aria-disabled="true">Attach</button></Tooltip>
+    </FocusTip>
+  ),
+  "feel-reach-fixture/FocusTipChanged": FocusTipChanged,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

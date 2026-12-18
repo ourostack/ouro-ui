@@ -584,6 +584,39 @@ for (const engine of engines) {
              */
             async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
+              // A tooltip keyboard focus showed on a held-off trigger is its trigger's: it is taken as it shows only while that
+              // trigger, the same one, holds keyboard focus and shows it, and is shown again by the Tab that gave that trigger
+              // focus, on the page as it stands or else on a fresh render with the way opened again. Otherwise the exercise is
+              // incomplete, saying why, and no other tooltip in its place answers for it.
+              const focused = focusShownBy.get(target);
+              if (focused !== undefined) {
+                type Tip = { trigger: string; look: string; tip?: string; why?: string } | undefined;
+                if (await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
+                const tab = async (from: Located | undefined): Promise<Tip> => {
+                  if (!from?.focused) return undefined;
+                  await page.keyboard.press("Tab");
+                  await paint(page);
+                  return await call<Tip>(service, "focusTip");
+                };
+                const same = (tip: Tip) => tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target;
+                let from = await locate(focused.from, focused.way, true);
+                let tip = await tab(from);
+                if (!same(tip)) {
+                  from = await reset(focused.from, focused.way, true, false);
+                  tip = await tab(from);
+                }
+                if (same(tip) && await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
+                const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
+                  : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
+                  : tip.trigger !== focused.trigger ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
+                  : tip.look !== focused.look ? `its trigger ${focused.trigger} says something else now`
+                  : tip.why !== undefined ? `its trigger ${focused.trigger} took keyboard focus, and ${tip.why}`
+                  : tip.tip !== target ? `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`
+                  : `its trigger ${focused.trigger} no longer shows it`;
+                const note = `${target}: ${why}`;
+                if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
+                return { ...(await call<Located>(service, "locate", target, focus, rest)), absent: why };
+              }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
@@ -605,36 +638,6 @@ for (const engine of engines) {
               const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
-              // A tooltip keyboard focus showed is shown again the same way: a Tab on the control that gave its trigger focus, as
-              // a person's lands there, and only while that Tab lands on the same trigger and shows that trigger's tooltip.
-              const focused = focusShownBy.get(target);
-              if (focused !== undefined) {
-                type Tip = { trigger: string; look: string; tip?: string } | undefined;
-                const tab = async (from: Located | undefined): Promise<Tip> => {
-                  if (!from?.focused) return undefined;
-                  await page.keyboard.press("Tab");
-                  await paint(page);
-                  return await call<Tip>(service, "focusTip");
-                };
-                const same = (tip: Tip) => tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target;
-                // On the page as it stands first; on a fresh render, opened the way the control was, when what the sweep did
-                // since has changed what that Tab finds (a field's own typing turned Send on).
-                let from = await locate(focused.from, focused.way, true);
-                let tip = await tab(from);
-                if (!same(tip)) {
-                  from = await reset(focused.from, focused.way, true, false);
-                  tip = await tab(from);
-                }
-                if (same(tip)) return await call<Located | undefined>(service, "locate", target, focus, rest);
-                const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
-                  : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
-                  : tip.trigger !== focused.trigger || tip.look !== focused.look ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
-                  : tip.tip === undefined ? `its trigger ${focused.trigger} took keyboard focus, and its tooltip did not show within 1.5 s`
-                  : `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`;
-                const note = `${target}: ${why}`;
-                if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
-                return settled(found);
-              }
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
               const trigger = restedOn.get(target);
@@ -1270,10 +1273,10 @@ for (const engine of engines) {
                     // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
                     // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
                     // stays there, and is the trigger's, not this key's.
-                    const tip = key === "Tab" ? await call<{ trigger: string; look: string; tip?: string } | undefined>(service, "focusTip") : undefined;
+                    const tip = key === "Tab" ? await call<{ trigger: string; look: string; tip?: string; why?: string } | undefined>(service, "focusTip") : undefined;
                     if (tip?.tip !== undefined && !focusShownBy.has(tip.tip) && !seen.has(tip.tip) && !queued.has(tip.tip)) focusShownBy.set(tip.tip, { trigger: tip.trigger, look: tip.look, from: target.target, way: ancestors });
-                    else if (tip && tip.tip === undefined) {
-                      const note = `${tip.trigger}: took keyboard focus, and its tooltip did not show within 1.5 s`;
+                    else if (tip?.why !== undefined) {
+                      const note = `${tip.trigger}: took keyboard focus from a Tab on ${target.target}, and ${tip.why}`;
                       if (!(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
                     }
                     for (const item of await look()) {
