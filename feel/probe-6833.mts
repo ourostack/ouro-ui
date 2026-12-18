@@ -78,7 +78,7 @@ function recorder(): void {
         panelHidden: panel?.hidden ?? null,
         animations: document.getAnimations().map((animation) => ({
           target: animation.effect instanceof KeyframeEffect && animation.effect.target ? name(animation.effect.target) : null,
-          kind: (animation as CSSAnimation | CSSTransition).animationName ?? (animation as CSSTransition).transitionProperty ?? animation.constructor.name,
+          kind: (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty ?? animation.constructor.name,
           state: animation.playState,
           currentTime: animation.currentTime === null ? null : Number(animation.currentTime),
           pending: animation.pending,
