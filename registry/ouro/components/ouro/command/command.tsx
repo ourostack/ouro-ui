@@ -4,6 +4,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { cloneElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { floatingHint } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
@@ -686,6 +687,7 @@ export function Command(props: CommandProps): JSX.Element {
   const setSearchInputRef = useCallback(
     (el: HTMLInputElement | null) => {
       searchInputRef.current = el;
+      centerInput(el);
       return guardInputScrollMetrics(el!, suppressInputMetrics);
     },
     // Stryker disable next-line ArrayDeclaration: the callback reads only refs and module functions, so re-creating it each render binds the same way.

@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -18,6 +18,17 @@ function isTailAppend(last: ListView | null, next: ListView): boolean {
     next.keys.length > last.keys.length &&
     last.keys.every((key, i) => next.keys[i] === key)
   );
+}
+
+/**
+ * Whether only older messages arrived, with every prior key still in order at the end.
+ *
+ * @internal
+ * @claim "with every prior key still in order at the end" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::identifies older history only when the entire previous conversation is still the suffix)
+ */
+function isPurePrepend(before: readonly string[], after: readonly string[], known: readonly Element[], now: readonly Element[]): boolean {
+  const added = after.length - before.length;
+  return added > 0 && before.length > 0 && known.length > 0 && now.at(-1) === known.at(-1) && before.every((key, i) => after[added + i] === key);
 }
 
 /**
@@ -181,4 +192,67 @@ function isSteadyBandHit(
     (drawnFrom === 0 || (starts[drawnFrom]! <= viewTop - margin && starts[drawnFrom]! + extents[drawnFrom]! > viewTop - keep)) &&
     (drawnTo === lastIndex || (starts[drawnTo]! + extents[drawnTo]! >= viewBottom + margin && starts[drawnTo]! < viewBottom + keep))
   );
+}
+
+/**
+ * Draw arrivals nearest the reader first. Only a fully covered view can defer new in-view rows on arrival.
+ *
+ * @internal
+ * @claim "Only a fully covered view" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::paceBand > keeps in-view arrivals synchronous when drawn rows have a gap or leave part of the viewport uncovered, and paces in-view non-scroll arrivals when contiguously covered)
+ */
+function paceBand(
+  inBand: string[],
+  from: number,
+  drawn: ReadonlySet<string | null>,
+  arriving: ReadonlySet<string>,
+  exposed: ReadonlySet<string>,
+  everOut: ReadonlySet<string>,
+  farJump: boolean,
+  byCode: boolean,
+  pinned: boolean,
+  reach: { key: string } | null,
+  budget: number,
+  widenSlice: boolean,
+  clientHeight: number,
+  starts: readonly number[],
+  extents: readonly number[],
+  viewTop: number,
+  viewBottom: number,
+): readonly [inBand: string[], later: string[], transitionBand: boolean, shouldDrip: boolean] {
+  type Row = [key: string, index: number, distance: number];
+  const above: Row[] = [];
+  const below: Row[] = [];
+  const outside: Row[] = [];
+  let sawDrawn = false;
+  let covered = viewTop;
+  let coversTop = false;
+  for (const [at, key] of inBand.entries()) {
+    const idx = from + at;
+    const start = starts[idx]!;
+    const end = start + extents[idx]!;
+    if (drawn.has(key)) {
+      if (end <= viewTop || start >= viewBottom) continue;
+      sawDrawn = true;
+      if (start <= viewTop) coversTop = true;
+      if (start <= covered + 1) covered = Math.max(covered, end);
+    } else if (arriving.has(key)) {
+      const off = Math.max(viewTop - end, start - viewBottom);
+      if (off > -1) outside.push([key, idx, off]);
+      else if (!exposed.has(key)) (sawDrawn ? below : above).push([key, idx, off]);
+    }
+  }
+  const deferInView = coversTop && covered >= viewBottom && !pinned && reach === null && !byCode;
+  // Work outwards from the first visible drawn row, then take offscreen rows in distance order.
+  const visible = below.concat(above.reverse());
+  const waiting = (deferInView ? visible : visible.filter(([key]) => everOut.has(key))).concat(outside.sort((a, b) => a[2] - b[2]));
+  const olderPage = waiting.length > 0 && !exposed.has(waiting[0]![0]);
+  const maxPx = olderPage ? Math.min(clientHeight, 160) : widenSlice ? Math.min(clientHeight, 320) : clientHeight;
+  const maxRows = olderPage ? 2 : budget;
+  const spent = pickDripCount(waiting, budget, maxPx, maxRows, (item) => extents[item[1]]!);
+  const later = waiting.slice(spent).map((item) => item[0]);
+  if (later.length > 0 && later.length < inBand.length) {
+    const deferred = new Set(later);
+    return [inBand.filter((key) => !deferred.has(key)), later, deferInView && !farJump && budget === 0, true];
+  }
+  return [inBand, later, false, false];
 }

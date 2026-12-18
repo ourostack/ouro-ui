@@ -29,6 +29,8 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
+/** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
+const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -535,6 +537,20 @@ for (const engine of engines) {
               if (prepared.drew) await call(service, "still");
             };
             /**
+             * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
+             * long list's row, since one bar that follows the pointer is that row's only while that row is hovered; what
+             * showed it otherwise. A named row that is gone, or that two rows claim, shows nothing, so no other row's
+             * hover earns the control.
+             */
+            async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
+              const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              if (row) return "missing" in row ? undefined : row;
+              const shower = hoverShownBy.get(name);
+              if (shower === undefined) return undefined;
+              const way = await call<Located | undefined>(service, "locate", shower, false, false);
+              return way?.reachable ? { x: way.x, y: way.y } : undefined;
+            }
+            /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
              */
@@ -573,11 +589,11 @@ for (const engine of engines) {
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
-              const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
-                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
-                if (way?.reachable) {
-                  await page.mouse.move(0, 0);
+              if (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
+                // Away first: leaving can redraw the list (the bar going), so where to come back is read after it.
+                await page.mouse.move(0, 0);
+                const way = await showerPoint(target);
+                if (way) {
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
@@ -595,9 +611,9 @@ for (const engine of engines) {
                 const shower = hoverShownBy.get(step);
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
-                const way = fromAt?.reachable ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
-                if (way?.reachable) {
-                  await page.mouse.move(0, 0);
+                if (!fromAt?.reachable) await page.mouse.move(0, 0);
+                const way = fromAt?.reachable ? undefined : await showerPoint(step);
+                if (way) {
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
                   const shownBy = performance.now() + 1500;
@@ -890,7 +906,8 @@ for (const engine of engines) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
-                const match = added.filter((item) => (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
+                // Never one in another row of a long list: that row's control is another control, however alike.
+                const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
@@ -1331,12 +1348,17 @@ for (const engine of engines) {
                       frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
+                    const shut = await call<string | null>(service, "expanded", target.target);
                     await call(service, "arm", target.target, i === 0);
                     await page.mouse.click(trigger.x, trigger.y);
                     await paint(page);
                     const got = await call<Landing>(service, "received");
                     if (got.landed) tally("menu", target.target);
                     else (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} went to ${got.wentTo}, not to it, so it is not counted`);
+                    // A press that landed on what says whether its menu is open, and left that as it was, opened or closed
+                    // nothing: said, so a count of presses is not read as a count of menus opened and closed.
+                    const now = got.landed && shut !== null ? await call<string | null>(service, "expanded", target.target) : null;
+                    if (now !== null && now === shut) (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} left it ${now === "true" ? "open" : "shut"}, so it opened or closed nothing`);
                   }
                 }
               }

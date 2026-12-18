@@ -178,6 +178,180 @@ function TypedElsewhere() {
   );
 }
 
+// Per variant, and kept across fresh renders, as the page keeps them.
+const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
+/**
+ * Rows of a long list (each a MessageList slot by its key, which draws no box of its own) sharing one action bar that follows the pointer, as a message
+ * list's does. Until the bar's Act is first pressed on the page, hovering row a shows the bar in row b, so the sweep finds row
+ * b's bar shown by row a; from then on a hover shows it in the hovered row, in fresh renders too. The bar's Pin item closes
+ * its menu and hides the bar, so each key on Pin goes back through a hover of row b. With `ambiguous`, Act's first press also
+ * draws a row c that says it is row b, on every render after it.
+ */
+function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
+  const page = sharedBar[ambiguous ? "ambiguous" : "plain"];
+  const [acted, setActed] = useState(page.acted);
+  const [active, setActive] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const rows = ambiguous && acted ? [["a", "a"], ["b", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
+  return (
+    <div onPointerLeave={() => { setActive(null); setMenu(false); }}>
+      {rows.map(([id, slot]) => (
+        <div key={id} data-ouro-message-list-slot={slot} style={{ display: "contents" }}>
+          <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => {
+              const shown = !acted && id === "a" ? "b" : id!;
+              if (shown !== active) setMenu(false);
+              setActive(shown);
+            }}>
+            <button type="button">Row {id}</button>
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { page.acted = true; setActed(true); setMenu((open) => !open); }}>Act</button>
+                {menu ? (
+                  <div role="menu" data-open="">
+                    <button type="button" role="menuitem" data-ouro-control="fixture" data-ouro-part="pin" onClick={() => { setMenu(false); setActive(null); }}>Pin</button>
+                  </div>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Kept across fresh renders, as the page keeps it.
+const recycledRows = { wrong: false };
+/**
+ * Two rows of a windowed list in a scroller, each a MessageList slot that draws no box, sharing one action bar that follows
+ * the pointer. Row b's Act scrolls the list away from row b, and from then on the next scroll recycles row b's node as row
+ * c, as a windowed list reuses a row's node for another key: bringing row b back into view to show its bar again gives its
+ * node to row c. Moving the pointer onto row c puts a Wrong button on the page for good, so a sweep that hovered the node it
+ * found before scrolling, now row c, would find it.
+ */
+function RecycledRows() {
+  const [active, setActive] = useState<string | null>(null);
+  const [recycled, setRecycled] = useState(false);
+  const [wrong, setWrong] = useState(recycledRows.wrong);
+  const armed = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const away = () => {
+    scroller.current!.scrollTop = 300;
+    // Armed once the scroll away has been delivered, so only a later scroll recycles the node.
+    requestAnimationFrame(() => requestAnimationFrame(() => { armed.current = true; }));
+  };
+  return (
+    <div>
+      <div ref={scroller} style={{ height: 120, overflowY: "auto" }} onScroll={() => { if (armed.current) setRecycled(true); }}>
+        <div onPointerLeave={() => setActive(null)}>
+          {(recycled ? ["a", "c"] : ["a", "b"]).map((id, index) => (
+            <div key={index} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+              <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+                onPointerOver={() => setActive(id)}
+                // A pointer moved onto row c, not one row c slid under as the list scrolled back.
+                onPointerMove={() => { if (id === "c") { recycledRows.wrong = true; setWrong(true); } }}>
+                {/* Row c holds no control and shows no bar, so only a hover meant for another row ever reaches it. */}
+                {id === "c" ? <span>Row c</span> : <button type="button">Row {id}</button>}
+                {active === id && id !== "c" ? (
+                  <span>
+                    <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") away(); setActive(null); }}>Act</button>
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 400 }} />
+      </div>
+      {wrong ? <p><button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button></p> : null}
+    </div>
+  );
+}
+
+// Kept across fresh renders, as the page keeps it.
+const shiftingRow = { acted: false };
+/**
+ * Two rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer.
+ * Until the bar's Act is first pressed, row a's hover shows row b's bar, so the sweep finds row b's Act shown by row a; row
+ * b holds no control. Act's press hides the bar, and from then on row b changes its size every frame, on every render, so
+ * it never holds still: the bar shows in row b only on a hover of row b, which a sweep must not make on a row still moving.
+ */
+function ShiftingRow() {
+  const [acted, setActed] = useState(shiftingRow.acted);
+  const [active, setActive] = useState<string | null>(null);
+  // After Act's press the bar stays away until the pointer has left the list, so a row moving under a resting pointer
+  // never shows it again: only a hover from outside does.
+  const [away, setAway] = useState(false);
+  const moving = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!acted) return;
+    let id = 0;
+    let wide = false;
+    const step = () => {
+      wide = !wide;
+      if (moving.current) moving.current.style.paddingBlock = wide ? "12px" : "8px";
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [acted]);
+  return (
+    <div onPointerLeave={() => { setActive(null); setAway(false); }}>
+      {["a", "b"].map((id) => (
+        <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+          <div ref={id === "b" ? moving : undefined} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => { if (!away) setActive(!acted && id === "a" ? "b" : id); }}>
+            {id === "a" ? <button type="button">Row a</button> : <span>Row b</span>}
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { shiftingRow.acted = true; setActed(true); setActive(null); setAway(true); }}>Act</button>
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
+ * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
+ * hovered again, never pressed as if they opened one. In it, a button that says it opens a menu and never does.
+ */
+function MenuOpeners() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
+              <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, and before the submenu, whose trigger's presses close the menu. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
+              <BaseUiMenu.SubmenuRoot>
+                <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
+                <BaseUiMenu.Portal>
+                  <BaseUiMenu.Positioner side="right" sideOffset={4}>
+                    <BaseUiMenu.Popup className="feel-menu-popup">
+                      <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Inbox</BaseUiMenu.Item>
+                    </BaseUiMenu.Popup>
+                  </BaseUiMenu.Positioner>
+                </BaseUiMenu.Portal>
+              </BaseUiMenu.SubmenuRoot>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
 /**
  * Ouro's tooltip content wrapper beside two controls that also sit at `tabindex="-1"`: the wrapper, which Base UI makes
  * focusable only to manage focus and which has no semantics of its own, is pointed at and pressed but takes no keys; the
@@ -2194,7 +2368,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
+  "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
+  "feel-reach-fixture/RecycledRows": RecycledRows,
+  "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
