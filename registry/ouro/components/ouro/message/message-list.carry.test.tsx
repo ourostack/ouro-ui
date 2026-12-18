@@ -141,6 +141,7 @@ describe("MessageList carry and reach", () => {
     await rerender(chat());
     const held = content.style.translate;
     expect(held).not.toBe("");
+    const margin = content.style.marginBlockStart;
     const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
     let lands = 0.5;
     Object.defineProperty(scroller, "scrollTop", {
@@ -158,6 +159,7 @@ describe("MessageList carry and reach", () => {
     const carriedPx = (value: string) => -Number(/(-?[\d.]+)px$/.exec(value)![1]);
     const landed = scroller.scrollTop;
     expect(landed).toBeGreaterThan(0);
+    expect(content.style.marginBlockStart).toBe(margin);
     expect(carriedPx(content.style.translate)).toBeCloseTo(Math.round(carriedPx(held)) - landed, 3);
     // What goes in above meanwhile is still held, so the reader's place stays: the part landed moved the anchors with it.
     const kept = carriedPx(content.style.translate);
@@ -1247,6 +1249,22 @@ describe("MessageList paying at the top", () => {
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaX: 20 }));
     await rerender(resizeFirst(100));
     expect(scroller.scrollTop).toBe(50);
+  });
+
+  it("keeps the translate when a row meets the edge exactly and the wheel points away", async () => {
+    const { scroller, rerender } = await render(resizeFirst(200));
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await scrollTo(scroller, 100);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1_000_000);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20 }));
+    await rerender(resizeFirst(100));
+    expect(content.style.translate).not.toBe("");
+    clock.mockReturnValue(1_010_000);
+    await expect.poll(() => content.style.translate).toBe("");
+    await scrollTo(scroller, content.offsetTop + content.offsetHeight - scroller.clientHeight);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await rerender(resizeFirst(200));
+    expect(content.style.translate).not.toBe("");
   });
 
   it("takes rows that came in above out of the space kept above the first message before it scrolls, so older pages do not pile it up", async () => {
