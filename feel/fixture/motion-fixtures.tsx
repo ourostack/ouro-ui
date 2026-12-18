@@ -140,8 +140,9 @@ function KeyShownPart() {
 
 /**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
- * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The sweep closes no popup
- * its own presses opened, so it reaches Jump through Scroll's key.
+ * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
+ * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
+ * own presses opened, so it reaches Jump through Scroll's key.
  */
 function KeyShownUnderMenu() {
   const [shown, setShown] = useState(false);
@@ -152,14 +153,15 @@ function KeyShownUnderMenu() {
         <BaseUiMenu.Portal>
           <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
             <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
-              <BaseUiMenu.Item>Rename</BaseUiMenu.Item>
-              <BaseUiMenu.Item>Archive</BaseUiMenu.Item>
-              <BaseUiMenu.Item>Delete</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Archive</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Delete</BaseUiMenu.Item>
             </BaseUiMenu.Popup>
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
       <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="end" onClick={() => setShown(false)}>End</button>
       {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
     </div>
   );
