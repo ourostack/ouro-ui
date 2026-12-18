@@ -1868,11 +1868,16 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Only an expand or collapse gets here, which measures the box at its natural height, so a line's easing still running stops first.
     growthRef.current!.stop();
     const inset = running ? clipTop(frame) : 0;
-    const shown = running ? running.full - inset : frame.offsetHeight;
-    // Where a move this one turns round has drawn the body and its buttons: their layout, moved by their translates now.
-    const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(content), running.actions + shiftOf(actions)] : null;
+    // Where a move this one turns round has drawn the body and its buttons, and how tall it shows the box: their layout, moved by their translates now.
+    const drawn = running ? { top: running.top - inset + shiftOf(content), actions: running.actions + shiftOf(actions), shown: running.full - inset } : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
+    // What the frame holds, as tall as it is drawn in the layout the move holds: a part that comes or goes mid-way changes it.
+    const holding = () => content.getBoundingClientRect().height + (frame.querySelector("[data-ouro-composer-context]")?.getBoundingClientRect().height ?? 0);
+    // Everything the move reads of the layout it holds, before it writes a style: each write after a read would have the
+    // browser restyle the box again. A collapse reads where things rest in a layout of its own, below.
+    let { top, actions: placed } = places(frame, content, body, actions);
+    let held = holding();
     // Out of the flow, not hidden, so the toolbar's own transitions run on.
     const toolbarPosition = toolbarElement?.style.position;
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the toolbar out of the flow only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
@@ -1895,7 +1900,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral,EqualityOperator,ArithmeticOperator: only spares the copy crossfadeText makes to find that no line needs a crossfade; empty text, or a box that keeps its width, breaks its lines alike at both sizes, which that copy finds too.
     if (text !== "" && Math.abs(before.text!.width - restText.width) >= 0.5) fadeRef.current = crossfadeText(frame, body, before.text!, restText);
     if (reduced && !expanded) return;
-    const from = running ? shown : before.px;
+    const from = drawn ? drawn.shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     const ring = ringRef.current!;
@@ -1903,11 +1908,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     const elements = [frame, ring];
     let full = expanded ? px : Math.max(from, px);
     let gap = Math.abs(px - from);
-    let top = rest;
-    let placed = restActions;
-    // What the frame holds, as tall as it is drawn in the layout the move holds: a part that comes or goes mid-way changes it.
-    const holding = () => content.getBoundingClientRect().height + (frame.querySelector("[data-ouro-composer-context]")?.getBoundingClientRect().height ?? 0);
-    let held = 0;
     // Where the content starts and ends, below the frame's top; each part's length runs from its travel to 0 as the box
     // expands, and from 0 to it as it collapses, so its translate (its shift plus that length) goes from one to the other.
     let shifts!: [number, number];
@@ -1916,37 +1916,45 @@ export function Composer(props: ComposerProps): JSX.Element {
       // Stryker disable next-line ArithmeticOperator: an expand rests in the layout it holds, so its content ends where it is laid out (an end of 0), and its travel is its start either way.
       frame.style.setProperty(`--ouro-composer-${name}travel`, `${expanded ? start - end : end - start}px`);
     };
+    // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's theme
+    // gives them), read with the frame's clip before the writes below.
+    const style = getComputedStyle(frame);
+    const margin = style.marginBlockStart;
+    const edge = reduced ? null : {
+      border: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
+      borderRadius: style.borderRadius,
+      shape: style.getPropertyValue("corner-shape"),
+      outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+      outlineOffset: style.outlineOffset,
+      clip: moveClip(frame),
+    };
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
-    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
-    if (!reduced) {
+    frame.style.setProperty("--ouro-composer-margin", margin);
+    if (edge) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
-      // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
-      // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
-      const style = getComputedStyle(frame);
-      frame.style.clipPath = moveClip(frame);
+      frame.style.clipPath = edge.clip;
       frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
       // The content keeps its place on screen: the body starts where it was drawn and ends where it rests, both measured from
       // the clip's top edge, and so do the buttons inside it, which a collapse puts beside the text and an expand under it.
-      // Read in the one layout the ring's foot reads below.
-      ({ top, actions: placed } = places(frame, content, body, actions));
-      const [was, had] = drawn ?? [before.top, before.actions];
+      const [was, had] = drawn ? [drawn.top, drawn.actions] : [before.top, before.actions];
       const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
-      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
       shifts = [was - top + startInset, rest - top + endInset];
       ride("", shifts);
       ride("actions-", [had - placed, 0]);
-      held = holding();
-      ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
-      ring.style.borderRadius = style.borderRadius;
-      ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
-      ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
-      ring.style.outlineOffset = style.outlineOffset;
+      ring.style.border = edge.border;
+      ring.style.borderRadius = edge.borderRadius;
+      ring.style.setProperty("corner-shape", edge.shape);
+      ring.style.outline = edge.outline;
+      ring.style.outlineOffset = edge.outlineOffset;
       // Only the ring draws the edge while the move runs. The frame's own border and focus ring would paint under it where
       // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
       frame.style.borderColor = "transparent";
       frame.style.outlineColor = "transparent";
+      // The ring keeps its foot where the frame's foot is, whatever the page around does with the move: the one read after
+      // the writes, so the browser restyles the box once.
+      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";

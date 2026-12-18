@@ -401,4 +401,47 @@ describe("Composer's expand and collapse, in painted frames", () => {
     }
     expect({ cut, jumps }).toEqual({ cut: [], jumps: [] });
   }
+  // As a move ends, the content's box, cut by the clip's top edge, becomes its own box a pixel lower, under the frame's top border,
+  // and the ring that drew that border hands it back to the frame: the rows along the top edge paint the same.
+  it.each(twoDirections)("paints the rows along the box's top edge the same in the frame its move ends as in the frame before, as it %s", async (direction, startExpanded) => {
+    const view = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={"One\nTwo\nThree"} onSend={() => {}} />, 640);
+    // The corner block that makes a frame to paint goes to the page's corner, away from the rows read.
+    Object.assign((view.host.firstElementChild as HTMLElement).style, { top: "0px", left: "0px" });
+    const ring = view.host.querySelector<HTMLElement>("[data-ouro-composer-ring]")!;
+    const own = () => [...view.frame().getAnimations({ subtree: true }), ...ring.getAnimations()].filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith("ouro-composer-"));
+    let held = 0;
+    let painted: PaintedFrames;
+    await commands.paintedStart();
+    try {
+      await view.paint();
+      await expand();
+      await expect.poll(() => own().length > 0 && own().every((animation) => animation.startTime !== null)).toBe(true);
+      // Every part of the move held where it ends, as its last frame draws it, then the move let end.
+      for (const animation of own()) {
+        animation.pause();
+        animation.currentTime = animation.effect!.getComputedTiming().endTime as number;
+      }
+      await view.paint();
+      await view.paint();
+      held = await commands.paintedCount();
+      for (const animation of own()) animation.finish();
+      await view.moves[0]!.playing;
+      await frames(2);
+      await view.paint();
+      await view.paint();
+    } finally {
+      // The two rows above the top edge, the edge and the two rows under it, between the rounded corners.
+      const box = view.frame().getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(view.frame()).borderTopLeftRadius);
+      painted = await commands.paintedStop({ columns: [], region: { x: box.left + radius + 2, y: box.top - 2, width: box.width - 2 * radius - 4, height: 5 }, keep: `end-${direction}` });
+    }
+    const pixels = (index: number) => Uint8Array.from(atob(painted.frames[index]!.region!.data), (char) => char.charCodeAt(0));
+    const last = pixels(held - 1);
+    const rest = pixels(painted.frames.length - 1);
+    // The edge itself is in the rows read: dark in both frames.
+    expect(Math.min(...last)).toBeLessThan(64);
+    // JPEG's own noise, where a block also holds a pixel that changed outside the rows, is a level or two.
+    const most = last.reduce((worst, value, index) => Math.max(worst, Math.abs(value - rest[index]!)), 0);
+    expect(most).toBeLessThanOrEqual(2);
+  });
 });
