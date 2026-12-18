@@ -1299,12 +1299,17 @@ for (const engine of engines) {
                       frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
+                    const shut = await call<string | null>(service, "expanded", target.target);
                     await call(service, "arm", target.target, i === 0);
                     await page.mouse.click(trigger.x, trigger.y);
                     await paint(page);
                     const got = await call<Landing>(service, "received");
                     if (got.landed) tally("menu", target.target);
                     else (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} went to ${got.wentTo}, not to it, so it is not counted`);
+                    // A press that landed on what says whether its menu is open, and left that as it was, opened or closed
+                    // nothing: said, so a count of presses is not read as a count of menus opened and closed.
+                    const now = got.landed && shut !== null ? await call<string | null>(service, "expanded", target.target) : null;
+                    if (now !== null && now === shut) (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} left it ${now === "true" ? "open" : "shut"}, so it opened or closed nothing`);
                   }
                 }
               }
