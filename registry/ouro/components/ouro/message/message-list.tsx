@@ -1309,7 +1309,9 @@ const JumpToLatest = memo(function JumpToLatest({
 const JumpRoom = memo(function JumpRoom({
   roomRef,
   control,
+  inline,
 }: {
+  inline: boolean;
   roomRef: Ref<HTMLDivElement | null>;
   control: Ref<readonly [(next: boolean) => void, (next: boolean) => void]>;
 }) {
@@ -1321,7 +1323,7 @@ const JumpRoom = memo(function JumpRoom({
     // Stryker disable next-line ArrayDeclaration: the handle only wraps stable React state setters, so reinstalling it on each render gives the same behaviour.
     [],
   );
-  if (!show || !reserved) return null;
+  if (inline || !show || !reserved) return null;
   return <div ref={roomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />;
 });
 
@@ -4842,7 +4844,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             {!inline && room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
-            {!inline && <JumpRoom key={stateTrack.switches} roomRef={jumpRoomRef} control={jumpRoomControl} />}
+            <JumpRoom key={stateTrack.switches} roomRef={jumpRoomRef} control={jumpRoomControl} inline={inline} />
           </div>
           <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
