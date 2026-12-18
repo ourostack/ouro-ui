@@ -139,24 +139,28 @@ function KeyShownPart() {
 }
 
 /**
- * Jump, as in `KeyShownPart`, shown by two keys: first Space on Menu, which also opens Menu's popup over Jump (as a message's
- * menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. A press of Menu opens its popup too;
- * the sweep closes no popup its own presses opened, so it reaches Jump through Scroll's key.
+ * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
+ * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The sweep closes no popup
+ * its own presses opened, so it reaches Jump through Scroll's key.
  */
 function KeyShownUnderMenu() {
   const [shown, setShown] = useState(false);
-  const [open, setOpen] = useState(false);
   return (
-    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 72 }}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} data-ouro-control="keyshown" data-ouro-part="trigger"
-        onKeyDown={(event) => { if (event.key === " ") { setShown(true); setOpen(true); } }}
-        // Only a pointer toggles the popup, so a key's click leaves the popup its keydown opened.
-        onPointerDown={() => setOpen((was) => !was)}>
-        Menu
-      </button>
+    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 96 }}>
+      <BaseUiMenu.Root modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="keyshown" data-ouro-part="trigger" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+              <BaseUiMenu.Item>Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item>Archive</BaseUiMenu.Item>
+              <BaseUiMenu.Item>Delete</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
       <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
       {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
-      {open ? <div role="menu" data-open="" style={{ position: "absolute", left: 0, top: 32, width: 220, height: 48, background: "var(--background)", border: "1px solid var(--border)" }}>Menu</div> : null}
     </div>
   );
 }
