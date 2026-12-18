@@ -4,7 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import { test } from "node:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { badRaise, fold } from "./ceiling-fold.mjs";
+import { badRaise, fold, readMeasured } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
 import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes as judgeWith, mainBreaches as breachesWith, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
@@ -317,7 +317,7 @@ test("when the base report cannot say, the raise files the pull request adds nam
   }
   const own = sizeGate.ownRaises({ [named]: 150 }, { [named]: 50 });
   assert.deepEqual(own, { [named]: 100 }, "the raise its base already carried is not its own");
-  assert.equal(judgeSizes(docs(192_152), { mode: "pull", base: docs(192_052), raises: { [named]: 150 }, own, exact: true }).ok, false, "own raise 100, measured 99");
+  assert.equal(judgeSizes(docs(192_152), { mode: "pull", base: docs(192_053), raises: { [named]: 150 }, own, exact: true }).ok, false, "own raise 100, measured 99");
 });
 
 test("when the base report cannot say, a raise the pull request's raise files make exact passes", () => {
@@ -363,4 +363,127 @@ test("a report records each size's raises beside its ceiling, so the next pull r
   assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 48);
   writeReport("closure", docs(192_051), dir, {});
   assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 0);
+});
+
+const docsDemoCss = "docs-demo CSS, gzip bytes";
+const cssSize = (bytes, ceiling = 66_368, raise) => ({ [docsDemoCss]: { bytes, ceiling, budget: 512, ...(raise === undefined ? {} : { raise }) } });
+
+test("concurrent raising pull requests on a base with unused headroom may raise by their exact growth so they stack cleanly", () => {
+  // #6554 (+185) and #6254 (+25) on main at 572a5e5 (66,361 measured against 66,368 ceiling, 7 B of headroom):
+  // forcing each to subtract the same 7 B (+178 and +18) leaves the stacked group 6 B over its ceiling.
+  const base = cssSize(66_361, 66_368, 0);
+  assert.equal(judgeSizes(cssSize(66_546), { mode: "pull", base, raises: { [docsDemoCss]: 185 }, exact: true }).ok, true, "PR A exact growth +185 passes");
+  assert.equal(judgeSizes(cssSize(66_546), { mode: "pull", base, raises: { [docsDemoCss]: 178 }, exact: true }).ok, true, "PR A minimum +178 still passes");
+  assert.deepEqual(
+    judgeSizes(cssSize(66_546), { mode: "pull", base, raises: { [docsDemoCss]: 186 }, exact: true }).failures,
+    [`${docsDemoCss}: 66546 bytes, under the ceiling of 66554 this pull request raised by 186: 1 bytes of slack. Set the raise to +185, the exact figure this run measured`],
+  );
+  assert.equal(judgeSizes(cssSize(66_386), { mode: "pull", base, raises: { [docsDemoCss]: 25 }, exact: true }).ok, true, "PR B exact growth +25 passes");
+  assert.equal(judgeSizes(cssSize(66_386), { mode: "pull", base, raises: { [docsDemoCss]: 18 }, exact: true }).ok, true, "PR B minimum +18 still passes");
+  assert.deepEqual(
+    judgeSizes(cssSize(66_386), { mode: "pull", base, raises: { [docsDemoCss]: 26 }, exact: true }).failures,
+    [`${docsDemoCss}: 66386 bytes, under the ceiling of 66394 this pull request raised by 26: 1 bytes of slack. Set the raise to +25, the exact figure this run measured`],
+  );
+  // Stacked merge group (66,361 + 209 = 66,570): growth raises (+185 + +25 = +210) pass and keep main green;
+  // headroom-subtracted raises (+178 + +18 = +196) fail both merge_group and main.
+  assert.equal(judgeSizes(cssSize(66_570), { mode: "pull", base, raises: { [docsDemoCss]: 210 }, exact: false }).ok, true);
+  assert.deepEqual(mainBreaches(cssSize(66_570), { [docsDemoCss]: 210 }), []);
+  assert.equal(judgeSizes(cssSize(66_570), { mode: "pull", base, raises: { [docsDemoCss]: 196 }, exact: false }).ok, false);
+  assert.equal(mainBreaches(cssSize(66_570), { [docsDemoCss]: 196 }).length, 1);
+});
+
+test("exact-raise still rejects unneeded raises, stale-base growth, and slack above a base already over ceiling", () => {
+  // Still under base ceiling and within budget: Drop the raise even though grew > 0.
+  const base = cssSize(66_361, 66_368, 0);
+  assert.deepEqual(
+    judgeSizes(cssSize(66_365), { mode: "pull", base, raises: { [docsDemoCss]: 4 }, exact: true }).failures,
+    [`${docsDemoCss}: 66365 bytes, under the ceiling of 66372 this pull request raised by 4: 4 bytes of slack. Drop the raise: this run measured it under the ceiling without one`],
+  );
+  // Stale base (behind > 0): grew includes intermediate commits, so cap stays at bytes - baseCeiling (+18, not +36).
+  const stale = cssSize(66_350, 66_368, 0);
+  Object.defineProperty(stale, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
+  assert.equal(judgeSizes(cssSize(66_386), { mode: "pull", base: stale, raises: { [docsDemoCss]: 18 }, own: { [docsDemoCss]: 18 }, exact: true }).ok, true);
+  assert.deepEqual(
+    judgeSizes(cssSize(66_386), { mode: "pull", base: stale, raises: { [docsDemoCss]: 25 }, own: { [docsDemoCss]: 25 }, exact: true }).failures,
+    [`${docsDemoCss}: 66386 bytes, under the ceiling of 66393 this pull request raised by 25: 7 bytes of slack. Set the raise to +18, the exact figure this run measured`],
+  );
+  // Base already over ceiling: cap is bytes - baseCeiling (+32 > grew +20), and +33 is slack.
+  const overBase = cssSize(66_380, 66_368, 0);
+  assert.equal(judgeSizes(cssSize(66_400), { mode: "pull", base: overBase, raises: { [docsDemoCss]: 32 }, exact: true }).ok, true);
+  assert.deepEqual(
+    judgeSizes(cssSize(66_400), { mode: "pull", base: overBase, raises: { [docsDemoCss]: 33 }, exact: true }).failures,
+    [`${docsDemoCss}: 66400 bytes, under the ceiling of 66401 this pull request raised by 33: 1 bytes of slack. Set the raise to +32, the exact figure this run measured`],
+  );
+});
+
+test("fold applies shared ceiling keys once and tightens to measured bytes across shrink-then-grow cycles", () => {
+  const root = scratchDir("ceiling-fold-tighten");
+  mkdirSync(join(root, "site/e2e"), { recursive: true });
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, "ceiling-raises"));
+  const catalogPath = join(root, "site/e2e/catalog.spec.ts");
+  const patternsPath = join(root, "scripts/pattern-size.mjs");
+  const dir = join(root, "ceiling-raises");
+
+  // Shared keys (home + nautilus -> CSS_CEILINGS.voyage) fold with max, never doubled.
+  writeFileSync(catalogPath, "const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66368, docsPage: 44054, docsShell: 32891 } as const;\n");
+  writeFileSync(patternsPath, 'export const CEILINGS = {\n  "dashboard-page": { js: 87_617, css: 11_127 + 256 },\n  "settings-page": { js: 106_479, css: 14_586 + 256 },\n};\n');
+  writeFileSync(join(dir, "a.md"), "ceiling-raise: home CSS, gzip bytes +62 Shared rule\nceiling-raise: nautilus CSS, gzip bytes +62 Shared rule\n");
+  fold(readRaises(dir), root, dir);
+  assert.match(readFileSync(catalogPath, "utf8"), /voyage: 61588 \+ 62,/);
+  assert.deepEqual(readdirSync(dir), []);
+
+  // Shrink-then-grow cycle: after a 500 B shrink (66,368 -> 65,868) and two stacked raising PRs (+520 and +510,
+  // measuring 66,898), tightening folds raises and reclaims all 500 B of preserved headroom (67,398 -> 66,898).
+  writeFileSync(catalogPath, "const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66368, docsPage: 44054, docsShell: 32891 } as const;\n");
+  writeFileSync(join(dir, "pr-a.md"), "ceiling-raise: docs-demo CSS, gzip bytes +520 Feature A\n");
+  writeFileSync(join(dir, "pr-b.md"), "ceiling-raise: docs-demo CSS, gzip bytes +510 Feature B\nceiling-raise: home initial JavaScript, gzip bytes +200 Feature B\n");
+  const reportsDir = scratchDir("ceiling-fold-reports");
+  writeReport("closure", {
+    "home initial JavaScript, gzip bytes": { bytes: 298_360, ceiling: 298_172, budget: 512 },
+    "nautilus initial JavaScript, gzip bytes": { bytes: 298_300, ceiling: 298_172, budget: 512 },
+    "docs initial JavaScript, gzip bytes": { bytes: 204_000, ceiling: 204_530, budget: 512 },
+  }, reportsDir, {});
+  writeReport("page-css", {
+    "home CSS, gzip bytes": { bytes: 61_650, ceiling: 61_588, budget: 512 },
+    "nautilus CSS, gzip bytes": { bytes: 61_650, ceiling: 61_588, budget: 512 },
+    "docs CSS, gzip bytes": { bytes: 56_000, ceiling: 66_368, budget: 512 },
+    "docs-demo CSS, gzip bytes": { bytes: 66_898, ceiling: 66_368, budget: 512 },
+  }, reportsDir, {});
+  writeReport("shell-css", {
+    // Missing accessibility-evidence on purpose: shared docsPage must NOT tighten when a sibling is unmeasured.
+    "badge CSS, gzip bytes": { bytes: 43_000, ceiling: 44_054, budget: 512 },
+    "message-list CSS, gzip bytes": { bytes: 43_000, ceiling: 44_054, budget: 512 },
+    "composed-surface CSS, gzip bytes": { bytes: 43_500, ceiling: 44_054, budget: 512 },
+    "docs-shell CSS, gzip bytes": { bytes: 32_500, ceiling: 32_891, budget: 512 },
+  }, reportsDir, {});
+  writeFileSync(join(reportsDir, "base-page-css.json"), JSON.stringify({ "docs-demo CSS, gzip bytes": { bytes: 1 } }));
+  writeFileSync(join(reportsDir, "own-raises.json"), JSON.stringify({ "docs-demo CSS, gzip bytes": 1 }));
+  const measured = readMeasured(reportsDir);
+  assert.equal(measured["docs-demo CSS, gzip bytes"], 66_898, "readMeasured reads check reports and ignores base/own files");
+
+  fold(readRaises(dir), root, dir, { measured });
+  const after = readFileSync(catalogPath, "utf8");
+  assert.equal(
+    after,
+    // voyage JS folded +200 then tightened to maxMeasured - MARGIN (298,360 - 512 = 297,848); docs JS tightened on pure shrink;
+    // voyage CSS measured over ceiling (61,650 > 61,588) never silently raised; docs CSS tightened to 66,898 (reclaiming 500 B);
+    // docsPage untightened (missing sibling); docsShell tightened to 32,500 on pure shrink.
+    "const MEASURED = { voyage: 297848, docs: 204000 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66898, docsPage: 44054, docsShell: 32500 } as const;\n",
+  );
+  assert.deepEqual(readdirSync(dir), []);
+
+  // Without raises, MEASURED.voyage keeps its MARGIN when measured equals it and reclaims shrinks below it.
+  writeFileSync(catalogPath, "const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66898, docsPage: 44054, docsShell: 32500 } as const;\n");
+  fold({}, root, dir, { measured: { "home initial JavaScript, gzip bytes": 297_660, "nautilus initial JavaScript, gzip bytes": 297_600 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /voyage: 297_660,/);
+  fold({}, root, dir, { measured: { "home initial JavaScript, gzip bytes": 295_000, "nautilus initial JavaScript, gzip bytes": 294_900 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /voyage: 295000,/);
+
+  // Precedence: `*` binds tighter than `+` (`100 + 2 * 1024 === 2148`, not `102 * 1024`).
+  writeFileSync(catalogPath, "const MEASURED = { voyage: 295000, docs: 100 + 2 * 1024 } as const;\nconst CSS_CEILINGS = { voyage: 61588, docs: 66898, docsPage: 44054, docsShell: 32500 } as const;\n");
+  fold({}, root, dir, { measured: { "docs initial JavaScript, gzip bytes": 2148 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /docs: 100 \+ 2 \* 1024/, "exact match keeps expression untouched");
+  fold({}, root, dir, { measured: { "docs initial JavaScript, gzip bytes": 2100 } });
+  assert.match(readFileSync(catalogPath, "utf8"), /docs: 2100/, "smaller measurement tightens expression");
 });

@@ -627,6 +627,16 @@ describe("Resizable handle (window splitter)", () => {
     expect(screen.panels[0]!.id).not.toBe("");
   });
 
+  it.each(["horizontal", "vertical"] as const)("draws the %s handle's keyboard focus at once, with no fade of its colour", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    await userEvent.keyboard("{ArrowDown}");
+    handle.focus({ focusVisible: true } as FocusOptions);
+    expect(handle.matches(":focus-visible")).toBe(true);
+    expect(handle.getAnimations()).toEqual([]);
+    expect(getComputedStyle(handle).backgroundColor).toBe(getComputedStyle(handle).outlineColor);
+  });
+
   it.each(["horizontal", "vertical"] as const)("keeps the grip clear of the focused %s handle's ring", async (orientation) => {
     const screen = await render(<Editor orientation={orientation} />);
     const handle = screen.handles[0]!;
