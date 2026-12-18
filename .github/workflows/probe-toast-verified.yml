@@ -1,0 +1,97 @@
+name: Check cold Toaster handover and initial entry sizes
+on:
+  push:
+    branches: [probe/toast-verified-5cb78dc2, probe/toast-final-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+  issues: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        mode: [installed, source, parent, candidate, mutation]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -eo pipefail
+          if test '${{ matrix.mode }}' = parent; then git switch --detach HEAD~2; else git switch --detach HEAD^; fi
+          mkdir -p reports
+          git log -1 --format='%H %T %P' > reports/revision.log
+          pnpm i --frozen-lockfile > reports/install.log 2>&1
+      - id: verify
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -eo pipefail
+          dest="$PWD/reports"
+          case "$MODE" in
+            installed)
+              OURO_PREPARE_ONLY=1 scripts/install-test.sh shadcn "$RUNNER_TEMP/clean" > reports/fixture.log 2>&1
+              cd "$RUNNER_TEMP/clean"
+              node_modules/.bin/vitest run --project ouro-webkit --project ouro-chromium src/components/ouro/toast/toaster.{cold,modal,reach}.test.tsx --reporter=verbose > "$dest/browser.log" 2>&1
+              ;;
+            source)
+              pnpm exec vitest run --project ouro-chromium --project ouro-webkit --project ouro-touch registry/ouro/components/ouro/toast/ --reporter=verbose > reports/browser.log 2>&1
+              ;;
+            parent|candidate)
+              node --input-type=module > reports/patterns.log <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {measureAll,patternSizes} from './scripts/pattern-size.mjs';
+          import {scratchDir} from './scripts/scratch.mjs';
+          import {readRaises} from './scripts/size-gate.mjs';
+          const raises=readRaises();
+          for (const [name,s] of Object.entries(patternSizes(await measureAll({registry:JSON.parse(readFileSync('registry.json')),work:scratchDir('ouro-toast-budget-')})))) console.log(name,s.bytes,s.ceiling+(raises[name]??0));
+          NODE
+              SIZE_GATE=pull pnpm exec playwright test site/e2e/catalog.spec.ts --project site-chromium -g "each page loads only its own JavaScript closure" --reporter=list > reports/closure.log 2>&1
+              SIZE_GATE=pull node scripts/size-budget.mjs site/dist > reports/styles.log 2>&1
+              ;;
+          esac
+      - id: checks
+        if: always() && steps.setup.outcome == 'success' && matrix.mode == 'source'
+        run: |
+          pnpm claims:check > reports/claims.log 2>&1
+          pnpm exec eslint $(git diff --name-only HEAD^ HEAD -- '*.ts' '*.tsx') > reports/lint.log 2>&1
+          pnpm registry --check > reports/registry.log 2>&1
+          pnpm run docs --check > reports/docs.log 2>&1
+          pnpm typecheck > reports/types.log 2>&1
+      - id: mutation
+        if: matrix.mode == 'mutation'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm mutation HEAD^1 > reports/mutation.log 2>&1
+      - if: always()
+        run: |
+          echo "Setup ${{ steps.setup.outcome }}; ${{ matrix.mode }} ${{ steps.verify.outcome }}; checks ${{ steps.checks.outcome }}; mutation ${{ steps.mutation.outcome }}" >> reports/revision.log
+          cat reports/revision.log >> "$GITHUB_STEP_SUMMARY"
+          if test -f reports/closure.log; then grep 'script-size ' reports/closure.log >> "$GITHUB_STEP_SUMMARY" || tail -12 reports/closure.log >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toast-${{ matrix.mode }}
+          path: reports/
+          retention-days: 2
