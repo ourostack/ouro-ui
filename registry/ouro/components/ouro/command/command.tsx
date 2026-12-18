@@ -861,7 +861,6 @@ export function Command(props: CommandProps): JSX.Element {
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
   const listNodeRef = useRef<HTMLDivElement | null>(null);
-  const listScrolled = useRef(false);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -970,13 +969,9 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
-        // A new search starts at the top. The scroll event is deferred, so a scroll in the same turn as this key has not set the flag:
-        // the offset is read as well, one property on a list that has just been laid out.
+        // A new search starts at the top. The offset is read here, not tracked from scroll events, which arrive a frame late.
         const scroller = listNodeRef.current;
-        if (scroller && (listScrolled.current || scroller.scrollTop > 0)) {
-          scroller.scrollTop = 0;
-          listScrolled.current = false;
-        }
+        if (scroller && scroller.scrollTop > 0) scroller.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;
@@ -1102,7 +1097,6 @@ export function Command(props: CommandProps): JSX.Element {
             snap={!inSheet}
             holding={listBusy}
             listNodeRef={listNodeRef}
-            scrolledRef={listScrolled}
             suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
@@ -1501,7 +1495,6 @@ function CommandList({
   holding,
   snap,
   listNodeRef,
-  scrolledRef,
   suppressMetricsRef,
 }: {
   children: (group: Group, index: number, offset: number) => ReactNode;
@@ -1509,7 +1502,6 @@ function CommandList({
   holding: boolean;
   snap: boolean;
   listNodeRef: { current: HTMLDivElement | null };
-  scrolledRef: { current: boolean };
   suppressMetricsRef: { readonly current: boolean };
 }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
@@ -1520,19 +1512,14 @@ function CommandList({
   const selfCut = useRef<SelfCutState | null>(null);
   useLayoutEffect(() => {
     const node = list.current!;
-    listNodeRef.current = node;
-    const onScroll = () => {
-      scrolledRef.current = node.scrollTop > 0;
-    };
-    node.addEventListener("scroll", onScroll, { passive: true });
+    // The list scrolls itself in the dialog; in the phone sheet the sheet's body scrolls it.
+    listNodeRef.current = node.closest<HTMLElement>("[data-ouro-sheet-content]") ?? node;
     const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
     return () => {
-      node.removeEventListener("scroll", onScroll);
       stopMetrics();
       listNodeRef.current = null;
-      scrolledRef.current = false;
     };
-  }, [listNodeRef, scrolledRef, suppressMetricsRef]);
+  }, [listNodeRef, suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height

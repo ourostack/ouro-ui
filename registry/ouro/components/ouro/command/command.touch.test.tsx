@@ -105,6 +105,21 @@ describe("Command on a phone", () => {
     expect(getComputedStyle(listbox).overflowY).toBe("visible");
     expect(getComputedStyle(listbox).paddingTop).toBe("0px");
   });
+  it("takes the sheet's scrolled body back to the top at once when the search changes", async () => {
+    const element = await openFromTap();
+    const content = element.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    await act(async () => {
+      content.scrollTop = 600;
+    });
+    expect(content.scrollTop).toBeGreaterThan(0);
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input(), "Recipe 1");
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(content.scrollTop).toBe(0);
+    expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(10);
+  });
 });
 
 describe("Command pressed and closing on a phone", () => {
