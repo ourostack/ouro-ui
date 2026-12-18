@@ -442,7 +442,7 @@ export function testImpact(changedFiles, root = repoRoot) {
       reasons.push(`${libRuntimeChanged.join(", ")}: a shared helper reaching ${allSelectedFolders.size} of ${folders.size} component folders, so everything runs`);
       return { full: true, reasons, components: all, rendered: all };
     }
-    const coveredLib = new Set(libFilesLoadedBy(withImports([...allSelectedFolders], root), root));
+    const coveredLib = new Set(libFilesLoadedBy(withImports([...allSelectedFolders], root), root, [...allSelectedFolders]));
     const unmeasured = libRuntimeChanged.find(
       (file) => [".test.ts", ".test.tsx"].some((suffix) => existsSync(join(root, file.replace(/\.tsx?$/, suffix)))) && !coveredLib.has(file),
     );
@@ -543,11 +543,14 @@ function runtimeImports(path, root) {
 }
 
 /**
- * The lib/ files (the test kit aside) that any file in `folders` (code, tests or stories) loads at
- * run time, directly or through another lib/ file, as repository paths.
+ * The lib/ files (the test kit aside) that `folders` load at run time, directly or through another
+ * lib/ file, as repository paths: runtime code and unit tests of every folder in `folders`, plus
+ * stories only of `selectedFolders` (OURO_STORIES renders only those folders' stories, so a
+ * dependency folder's stories never execute in the reduced run).
  */
-function libFilesLoadedBy(folders, root) {
+function libFilesLoadedBy(folders, root, selectedFolders = folders) {
   const lib = join(root, libDir);
+  const storyFoldersSet = new Set(selectedFolders);
   const asLibFile = (target) => {
     if (!target.startsWith(lib) || target.startsWith(join(lib, "testing"))) return null;
     return [".ts", ".tsx"].map((extension) => `${target}${extension}`).find((file) => existsSync(file)) ?? null;
@@ -563,29 +566,95 @@ function libFilesLoadedBy(folders, root) {
   };
   for (const folder of folders) {
     const base = join(root, componentsDir, folder);
-    for (const file of treeFiles(base)) if (/\.(ts|tsx|mts)$/.test(file)) visit(runtimeImports(join(base, file), root));
+    for (const file of treeFiles(base)) {
+      if (!/\.(ts|tsx|mts)$/.test(file) || typeTest.test(file)) continue;
+      if (file.endsWith(".stories.tsx") && !storyFoldersSet.has(folder)) continue;
+      visit(runtimeImports(join(base, file), root));
+    }
   }
   while (queue.length > 0) visit(runtimeImports(queue.shift(), root));
   return [...found].map((file) => relative(root, file).split(sep).join("/")).sort();
+}
+
+/** For each runtime lib/ouro/ file, the component folders whose own runtime code imports it. */
+function runtimeOwnersByLib(root) {
+  const owners = new Map();
+  for (const folder of readFolders(root).keys()) {
+    const base = join(root, componentsDir, folder);
+    for (const file of treeFiles(base)) {
+      if (!/\.(ts|tsx|mts)$/.test(file) || devFile.test(file)) continue;
+      for (const target of runtimeImports(join(base, file), root)) {
+        const imported = resolveLibFile(root, target);
+        if (!imported) continue;
+        if (!owners.has(imported)) owners.set(imported, new Set());
+        owners.get(imported).add(folder);
+      }
+    }
+  }
+  return owners;
 }
 
 /**
  * The reduced Vitest run's arguments: every project, so each still writes its motion partition;
  * the tests of the selected folders, of every folder their tests, stories or docs demos import
  * and of every folder the code of any of those imports, directly or through another; the own
- * tests of the lib/ files all those folders load; the shared suites in test/ (which
- * render only the selected folders' stories and the reference stories, given OURO_STORIES) and
- * the site's tests. Coverage is measured over those folders and lib/ files at the repository's
- * thresholds: a changed test may have been the only one to reach a branch in what it or its
- * component imports, so that code is measured too. When a line there is reached only by an unselected
- * component's tests, the full suite decides (decideReducedRun). The rest of lib/ is left out, as
- * nothing the change touches loads it: measuring all of it would send every reduced run to the
- * full suite (lib/ouro/toast.ts, for one, is reached only by the toast component's tests).
+ * tests of the lib/ files all those folders load (and, for a lib/ file without its own test that
+ * only a story or test loaded, the component folders whose runtime code owns it); the shared
+ * suites in test/ (which render only the selected folders' stories and the reference stories,
+ * given OURO_STORIES) and the site's tests. Coverage is measured over those folders and lib/ files
+ * at the repository's thresholds: a changed test may have been the only one to reach a branch in
+ * what it or its component imports, so that code is measured too. When a line there is reached
+ * only by an unselected component's tests, the full suite decides (decideReducedRun). The rest of
+ * lib/ is left out, as nothing the change touches loads it: measuring all of it would send every
+ * reduced run to the full suite (lib/ouro/toast.ts, for one, is reached only by the toast
+ * component's tests).
  */
 export function vitestArgs(components, root = repoRoot) {
-  const folders = withImports(foldersFor(components, root), root);
-  const libFiles = libFilesLoadedBy(folders, root);
-  const libTests = libFiles.filter((file) => /\.tsx?$/.test(file) && [".test.ts", ".test.tsx"].some((suffix) => existsSync(join(root, file.replace(/\.tsx?$/, suffix)))));
+  const selected = foldersFor(components, root);
+  let folders = withImports(selected, root);
+  let libFiles;
+  let libTests;
+  let ownersByLib;
+  for (;;) {
+    libFiles = libFilesLoadedBy(folders, root, selected);
+    libTests = libFiles.filter((file) => /\.tsx?$/.test(file) && [".test.ts", ".test.tsx"].some((suffix) => existsSync(join(root, file.replace(/\.tsx?$/, suffix)))));
+    const coveredByLibTest = new Set(libTests);
+    for (const file of libTests) {
+      const queue = [join(root, file)];
+      const seen = new Set(queue);
+      for (const suffix of [".test.ts", ".test.tsx"]) {
+        const testPath = join(root, file.replace(/\.tsx?$/, suffix));
+        if (existsSync(testPath)) {
+          queue.push(testPath);
+          seen.add(testPath);
+        }
+      }
+      while (queue.length > 0) {
+        for (const target of runtimeImports(queue.shift(), root)) {
+          const imported = resolveLibFile(root, target);
+          if (!imported) continue;
+          coveredByLibTest.add(imported);
+          const abs = join(root, imported);
+          if (!seen.has(abs)) {
+            seen.add(abs);
+            queue.push(abs);
+          }
+        }
+      }
+    }
+    const folderSet = new Set(folders);
+    const unowned = libFiles.filter((file) => !coveredByLibTest.has(file));
+    if (unowned.length === 0) break;
+    ownersByLib ??= runtimeOwnersByLib(root);
+    const extra = [];
+    for (const file of unowned) {
+      const owners = ownersByLib.get(file);
+      if (!owners || owners.size === 0 || [...owners].some((owner) => folderSet.has(owner))) continue;
+      extra.push(...owners);
+    }
+    if (extra.length === 0) break;
+    folders = [...new Set([...folders, ...withImports(extra, root)])].sort();
+  }
   const measured = folders.length > 0;
   return [
     ...projects.map((project) => `--project=${project}`),

@@ -266,10 +266,17 @@ test("a docs demo selects its component; the site's stylesheet, which the text-s
   const toggle = testImpact([`${components}/checkbox/checkbox.tsx`], dir);
   assert.ok(toggle.components.includes("toggle"), toggle.components.join());
   assert.ok(toggle.reasons.includes("toggle: its tests, stories or docs demo import checkbox"), toggle.reasons.join("\n"));
-  // Every demo in this repository is named after a component, so none forces a full run.
+  // Every demo in this repository is named after a component, so none forces a full run. Passing all
+  // demos together builds the import graph once and still sets full = true if any single demo is unmapped.
+  assert.equal(testImpact(["site/src/docs/demos/checklist.demo.tsx", "site/src/docs/demos/nobody.demo.tsx"], dir).full, true);
   const demos = treeFiles(join(root, "site/src/docs/demos")).filter((file) => file.endsWith(".demo.tsx"));
   assert.ok(demos.length > 0);
-  for (const demo of demos) assert.equal(testImpact([`site/src/docs/demos/${demo}`]).full, false, demo);
+  const allDemos = testImpact(demos.map((file) => `site/src/docs/demos/${file}`));
+  assert.equal(allDemos.full, false, allDemos.reasons.filter((reason) => reason.includes("everything runs")).join("\n"));
+  for (const file of demos) {
+    const stem = file.replace(/\.demo\.tsx$/, "").replace(/^.*\//, "");
+    assert.ok(allDemos.reasons.includes(`site/src/docs/demos/${file}: ${stem}'s docs demo`), file);
+  }
 });
 
 test("the reference stories (stories/), which no folder owns, are scanned on every reduced run", () => {
@@ -516,5 +523,64 @@ test("in this repository, narrow lib/ouro/ helpers like row-hover.ts scope tight
     "registry/ouro/lib/ouro/touch-target.tsx",
   ]) {
     assert.equal(testImpact([universal]).full, true, universal);
+  }
+});
+
+test("reduced Vitest coverage skips unselected dependency stories' lib/ imports and pulls in the runtime owner when a running story or test loads an unowned lib/ file", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  // toast/ owns lib/ouro/toast.ts at runtime (no co-located toast.test.ts).
+  write(`${components}/toast/component.json`, JSON.stringify({ order: 8, components: ["toast"] }));
+  write(`${components}/toast/toaster.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const Toaster = () => toast;\n');
+  // radio is pulled into field's run via field.test.tsx (dependency folder, NOT selected).
+  // radio's story and type test import toast.ts, neither of which runs when only field is selected.
+  write(`${components}/radio/radio.stories.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const S = () => toast;\n');
+  write(`${components}/radio/radio.test-d.ts`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const T = toast;\n');
+  // slider's own test imports toast.ts directly (runs whenever slider is selected).
+  write(`${components}/slider/slider.test.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const U = toast;\n');
+  // Unrelated folder owning tones.ts at runtime must NOT be pulled in when cn.test.ts already covers tones.ts.
+  write(`${components}/badge/component.json`, JSON.stringify({ order: 9, components: ["badge"] }));
+  write(`${components}/badge/badge.tsx`, 'import { tone } from "@/registry/ouro/lib/ouro/tones";\nexport const Badge = () => tone;\n');
+
+  // 1. Selecting field pulls radio as a dependency folder, NOT radio.stories.tsx, so toast.ts is not measured.
+  const fieldArgs = vitestArgs(["field"], dir);
+  assert.ok(fieldArgs.includes(`${components}/radio/`), fieldArgs.join(" "));
+  assert.ok(!fieldArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), fieldArgs.join(" "));
+  assert.ok(!fieldArgs.includes(`${components}/toast/`), fieldArgs.join(" "));
+
+  // 2. Selecting radio runs radio.stories.tsx, which loads toast.ts, so toast/ (runtime owner) is included to cover it.
+  const radioArgs = vitestArgs(["radio"], dir);
+  assert.ok(radioArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), radioArgs.join(" "));
+  assert.ok(radioArgs.includes(`${components}/toast/`), radioArgs.join(" "));
+  assert.ok(radioArgs.includes(`--coverage.include=${components}/toast/**`), radioArgs.join(" "));
+  assert.equal(storyFolders(["radio"], dir), "radio");
+
+  // 3. Selecting slider runs slider.test.tsx, which loads toast.ts, so toast/ is included too.
+  const sliderArgs = vitestArgs(["slider"], dir);
+  assert.ok(sliderArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), sliderArgs.join(" "));
+  assert.ok(sliderArgs.includes(`${components}/toast/`), sliderArgs.join(" "));
+
+  // 4. Selecting checkbox runs cn.test.ts (which covers tones.ts), so badge/ is NOT pulled in.
+  const checkboxArgs = vitestArgs(["checkbox"], dir);
+  assert.ok(checkboxArgs.includes("--coverage.include=registry/ouro/lib/ouro/tones.ts"), checkboxArgs.join(" "));
+  assert.ok(!checkboxArgs.includes(`${components}/badge/`), checkboxArgs.join(" "));
+});
+
+test("in this repository, markdown, message and scroll-area omit toast.ts from reduced coverage while swipe-actions and update-surface pull in toast/", () => {
+  for (const stems of [
+    ["attachment", "markdown", "message", "message-list", "message-list-row", "thread-summary"],
+    ["scroll-area"],
+  ]) {
+    const args = vitestArgs(stems);
+    assert.ok(!args.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), `${stems.join(",")}: unexpected toast.ts`);
+    assert.ok(!args.includes(`${components}/toast/`), `${stems.join(",")}: unexpected toast/`);
+  }
+  for (const stem of ["swipe-actions", "update-surface"]) {
+    const args = vitestArgs([stem]);
+    assert.ok(args.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), `${stem}: missing toast.ts`);
+    assert.ok(args.includes(`${components}/toast/`), `${stem}: missing toast/`);
   }
 });

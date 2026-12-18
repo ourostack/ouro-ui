@@ -143,7 +143,6 @@ describe("ScrollArea", () => {
         {wide}
       </ScrollArea>,
     );
-    expect(getComputedStyle(viewport).maskImage).toBe("none");
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const ring = area.querySelector<HTMLElement>("[data-scroll-focus-ring]")!;
     expect(getComputedStyle(ring).outlineStyle).toBe("none");
@@ -332,6 +331,95 @@ describe("ScrollArea", () => {
     await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("1000px");
   });
 
+  it("fades the edge that hides content sideways, until scrolled to the end, with no ring and no overlay", async () => {
+    const { area, viewport } = await render(<ScrollArea orientation="horizontal" label="Tags" className="w-60">{wide}</ScrollArea>);
+    const hidden = () => viewport.scrollWidth - viewport.clientWidth;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe(`${hidden()}px`);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("32px");
+    expect(getComputedStyle(viewport).maskImage).not.toBe("none");
+    viewport.scrollLeft = 10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("10px");
+    viewport.scrollLeft = hidden();
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("32px");
+    // Scrolled to the end, only the start hides content, and its edge still fades.
+    expect(getComputedStyle(viewport).maskImage).not.toBe("none");
+    // Nothing lies over the content, and the keyboard still scrolls it.
+    expect(getComputedStyle(area.querySelector("[data-scroll-focus-ring]")!).outlineStyle).toBe("none");
+    viewport.scrollLeft = 0;
+    viewport.focus();
+    if (server.browser === "chromium") {
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => viewport.scrollLeft).toBeGreaterThan(0);
+    }
+    const { viewport: fits } = await render(<ScrollArea orientation="horizontal"><div style={{ width: 20 }} /></ScrollArea>);
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(getComputedStyle(fits).maskImage).toBe("none");
+  });
+
+  it("toggles no sideways marker on a scroll that leaves both edges as they were", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div style={{ width: 600, height: 40, flex: "none" }} /></ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    viewport.scrollLeft = 10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
+    viewport.scrollLeft = 20;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-start")).toBe("20px");
+    expect(toggles).not.toHaveBeenCalled();
+  });
+
+  it("drops the fade once content that ran past the edge fits again", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 600, height: 40, flex: "none" }} /></ScrollArea>);
+    await expect.poll(() => getComputedStyle(viewport).maskImage).not.toBe("none");
+    viewport.querySelector<HTMLElement>("[data-probe]")!.style.width = "20px";
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+  });
+
+  it("treats a single pixel of sideways overflow as a fit: no fade, no marks", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 1, height: 40, flex: "none" }} /></ScrollArea>);
+    const probe = viewport.querySelector<HTMLElement>("[data-probe]")!;
+    probe.style.width = `${viewport.clientWidth + 1}px`;
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(viewport.scrollWidth - viewport.clientWidth).toBe(1);
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+  });
+
+  it("marks no sideways overflow on an area that scrolls only up and down, however wide its content", async () => {
+    const { viewport } = await render(<ScrollArea orientation="vertical" label="Steps" className="w-60 h-20">{wide}</ScrollArea>);
+    await expect.poll(() => viewport.scrollWidth > viewport.clientWidth).toBe(true);
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(getComputedStyle(viewport).overflowX).toBe("hidden");
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+  });
+
+  it("reads the sideways distance from the right edge in a right-to-left area", async () => {
+    const { viewport } = await render(<div dir="rtl"><ScrollArea orientation="horizontal" label="Tags" className="w-60">{wide}</ScrollArea></div>);
+    const hidden = () => viewport.scrollWidth - viewport.clientWidth;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    viewport.scrollLeft = -10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-start")).toBe("10px");
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe(`${hidden() - 10}px`);
+    viewport.scrollLeft = -hidden();
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+  });
+
   it("is a keyboard-scrollable region named by label", async () => {
     const { area, viewport } = await render(
       <ScrollArea className="h-40" label="Method">
@@ -488,6 +576,73 @@ describe("ScrollArea", () => {
     const area = viewport.closest('[data-ouro="scroll-area"]') as HTMLElement;
     area.style.height = "120px";
     await expect.poll(() => reads.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps the overflow markers it set while display:none collapses its box, and returns to them without writing the same values again", async () => {
+    const { viewport, area } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const endBefore = viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    const set = vi.spyOn(viewport.style, "setProperty");
+    area.style.display = "none";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe(endBefore);
+    area.style.display = "";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("keeps the markers only while every dimension of its box reads zero", async () => {
+    const { viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const end = () => viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    const tallEnd = end();
+    const read = (box: Partial<Record<"clientHeight" | "clientWidth" | "scrollHeight" | "scrollWidth", number>>) => {
+      for (const key of ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"] as const) {
+        Object.defineProperty(viewport, key, { configurable: true, get: () => box[key] ?? 0 });
+      }
+      viewport.dispatchEvent(new Event("scroll"));
+    };
+    const restore = () => {
+      for (const key of ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"]) delete (viewport as unknown as Record<string, unknown>)[key];
+      viewport.dispatchEvent(new Event("scroll"));
+      expect(end()).toBe(tallEnd);
+    };
+    read({});
+    expect(end()).toBe(tallEnd);
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    restore();
+    for (const box of [{ clientHeight: 50 }, { clientWidth: 300 }, { scrollWidth: 300 }]) {
+      read(box);
+      expect(end()).toBe("0px");
+      expect(viewport.hasAttribute("data-overflow-y-end")).toBe(false);
+      restore();
+    }
+    read({ scrollHeight: 100 });
+    expect(end()).toBe("100px");
+  });
+
+  it("writes no overflow property again when an Activity hides its area and shows it again at the same size", async () => {
+    const area = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ScrollArea className="h-40">{tall}</ScrollArea>
+      </Activity>
+    );
+    const host = document.createElement("div");
+    host.style.width = "300px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(area("visible")));
+    const viewport = host.querySelector<HTMLElement>('[data-ouro-part="viewport"]')!;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const set = vi.spyOn(viewport.style, "setProperty");
+    await act(async () => root.render(area("hidden")));
+    await act(async () => root.render(area("visible")));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("pauses layout reads while inside [inert] or [data-ouro-resizing], hands off nested blockers, and defers release flush to the next frame", async () => {

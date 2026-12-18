@@ -49,7 +49,7 @@ const groupClass = {
 
 /** A panel's scroll box: it fills the panel and scrolls its own content when the content is larger. @internal */
 const panelClass =
-  "peer relative box-border min-h-0 min-w-0 flex-1 overflow-auto outline-none focus-visible:isolate [[data-collapsed]>&]:hidden " +
+  "peer relative isolate box-border min-h-0 min-w-0 flex-1 overflow-auto outline-none focus-visible:isolate [[data-collapsed]>&]:hidden " +
   "forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1";
 
 /**
@@ -79,12 +79,12 @@ const handleClass = {
     "relative z-1 box-content flex w-px shrink-0 cursor-col-resize items-center justify-center " +
     "-mx-ouro-1_5 px-ouro-1_5 bg-clip-content bg-border touch-pan-y select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:duration-0 focus-visible:outline-2 focus-visible:outline-solid",
   vertical:
     "relative z-1 box-content flex h-px w-full shrink-0 cursor-row-resize items-center justify-center " +
     "-my-ouro-1_5 py-ouro-1_5 bg-clip-content bg-border touch-pan-x select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:duration-0 focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
 
 /** The grip on the handle, so it reads as something to drag. @internal */

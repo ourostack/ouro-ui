@@ -24,6 +24,7 @@ afterEach(async ({ task }) => {
         `scroller=${scroller ? `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.clientHeight}` : "none"}`,
     );
   }
+  frameBails = 0;
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
@@ -62,7 +63,7 @@ function Chat({
   initialAnchor?: string;
   conversation?: string;
   hasOlder?: boolean;
-  windowing?: boolean;
+  windowing?: boolean | number;
   springy?: boolean;
   /** What to put before the message with this id, such as a day's heading. */
   before?: (id: number) => ReactNode;
@@ -105,7 +106,7 @@ async function render(node: ReactNode) {
       await act(async () => root.render(next));
       await settle(scroller);
     },
-    live: host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
+    live: document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!,
   };
 }
 
@@ -191,6 +192,12 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
+      // A test that mocks performance.now() far ahead of the frame clock leaves every frame earlier than the list's wait, so the mark could not clear.
+      const skewed = vi.isMockFunction(performance.now) && performance.now() - Number(document.timeline.currentTime) > 1000;
+      if (!skewed && scroller.hasAttribute("data-ouro-message-list-drawing")) {
+        last = "";
+        return false;
+      }
       const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot")).join(",");
       const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
       const same = now === last;
@@ -337,6 +344,7 @@ describe("MessageList windowing", () => {
       expect(await waiting).toBe("rejected");
       expect(frameBails).toBe(1);
     } finally {
+      frameBails = 0;
       vi.useRealTimers();
     }
   });
@@ -359,6 +367,7 @@ describe("MessageList windowing", () => {
       expect(await waiting).toBe("rejected");
       expect(viewportBails).toBe(1);
     } finally {
+      viewportBails = 0;
       vi.useRealTimers();
       vi.restoreAllMocks();
     }
@@ -805,11 +814,68 @@ describe("MessageList windowing", () => {
     vi.useRealTimers();
     await expect.poll(() => content.style.translate).toBe("");
     await settle(scroller);
+    // The scroll can settle while the row's spring still shifts its bounding box.
+    await expect.poll(() => reading.message.hasAttribute("data-ouro-settling")).toBe(false);
     delete (scroller as { scrollTop?: number }).scrollTop;
     log.push(`final top=${Math.round(reading.message.getBoundingClientRect().top)} want=${Math.round(reading.top + 300)} scrollTop=${Math.round(scroller.scrollTop)}`);
     expect(aboveView, `m${above} was above the view as it changed`).toBe(true);
     // Where the reader's scroll took it, the growth above taken out.
     expect(Math.abs(reading.message.getBoundingClientRect().top - (reading.top + 300)), log.join(" | ")).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  it("clears a prior scroll's pending scrollend timer when a new wheel turn starts, so a slow frame mid-scroll never pays early (#6536)", async () => {
+    const items = conversation(500);
+    const { scroller, root } = await render(<Chat items={items} />);
+    await scrollTo(scroller, 3000);
+    await settle(scroller);
+    const reading = firstVisible(scroller);
+    const viewTop = scroller.getBoundingClientRect().top;
+    let above = Number(reading.message.id.slice(1)) - 1;
+    while (document.getElementById(`m${above}`)!.getBoundingClientRect().bottom > viewTop - 340) above--;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let writes = 0;
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => own.get!.call(scroller),
+      set: (value: number) => (writes++, own.set!.call(scroller, value)),
+    });
+    onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
+    // A previous scroll just fired scrollend, leaving its WHEEL_REST grace timer armed as the next wheel turn starts.
+    scroller.dispatchEvent(new Event("scrollend"));
+    const grow = () => {
+      now += 200;
+      flushSync(() =>
+        root.render(
+          <Chat items={items.map((item) => (item.id === above ? { ...item, text: item.text + " more words".repeat(40) } : item))} />,
+        ),
+      );
+      // A frame gap at WHEEL_REST mid-scroll must not fire the superseded scrollend timer (whether uncancelled or re-armed by onScroll).
+      vi.advanceTimersByTime(80);
+    };
+    scroller.addEventListener("scroll", grow, { once: true });
+    const ended = new Promise<{ writes: number; translate: string }>((resolve) =>
+      scroller.addEventListener("scrollend", () => resolve({ writes, translate: content.style.translate }), { once: true }),
+    );
+    let atEnd = { writes: -1, translate: "" };
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+      now += 200;
+      scroller.scrollBy({ top: -300, behavior: "smooth" });
+      atEnd = await ended;
+    });
+    expect(atEnd.writes).toBe(0);
+    expect(atEnd.translate).not.toBe("");
+    now += 100;
+    vi.advanceTimersByTime(80);
+    await expect.poll(() => content.style.translate).toBe("");
+    await settle(scroller);
+    delete (scroller as { scrollTop?: number }).scrollTop;
+    expect(Math.abs(reading.message.getBoundingClientRect().top - (reading.top + 300))).toBeLessThanOrEqual(ROUNDING);
   });
 
   it.each([
@@ -959,16 +1025,14 @@ describe("MessageList windowing", () => {
     now += 10_000;
     await scrollTo(scroller, 3000);
     await heldByScrolling();
-    // Back at the end, turning up, the list follows another new message there, then the wheel's scroll begins, late: the
-    // list's own write left the turn's start, so that scroll is the wheel's, and a message above that grows once the turn's
-    // rest has passed is held by drawing, the scroll position unwritten.
+    // Back at the end, turning up, the list leaves another new message where it is, then the wheel's scroll begins, late: that
+    // scroll is the wheel's, and a message above that grows once the turn's rest has passed is held by drawing, the scroll
+    // position unwritten.
     await scrollTo(scroller, scroller.scrollHeight);
     now += 10_000;
     turn(-20);
-    const followedAgain = scrolled();
     items = [...items, { id: 501, text: "Message 501" }];
     await act(async () => root.render(<Chat items={items} springy={false} />));
-    await followedAgain;
     now += 100;
     const late = scrolled();
     scroller.scrollTop -= 600;
@@ -1941,11 +2005,16 @@ describe("MessageList windowing", () => {
   it("lets the far messages go as the reader turns the wheel up through them", async () => {
     const { scroller } = await render(<Chat items={conversation(1000, 0, true)} />);
     const start = messages(scroller).filter((message) => message.id !== "m999");
+    let now = 1_000_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     for (let step = 0; step < 8; step++) {
+      const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
       await act(async () => {
         scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -400 }));
         scroller.scrollTop -= 400;
+        await scrolled;
       });
+      now += 400;
       await settle(scroller);
     }
     await expect.poll(() => start.filter((message) => message.isConnected)).toEqual([]);
@@ -2040,6 +2109,8 @@ describe("MessageList windowing", () => {
         requestAnimationFrame(tick);
       },
     );
+    // Two frames can show the same rows while the last older-page slice still waits for its task.
+    await expect.poll(() => scroller.hasAttribute("data-ouro-message-list-drawing")).toBe(false);
     await settle(scroller);
     watching = false;
     watch();
@@ -2707,8 +2778,53 @@ describe("MessageList windowing", () => {
     expect(older().length).toBeLessThanOrEqual(OLDER_CHUNK);
     frames.release();
     await settle(scroller);
+    // The drip draws a chunk a frame, so a runner whose frames stall can read as settled before the band has filled.
+    await expect
+      .poll(() => {
+        try {
+          expectBand(scroller, [199]);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .toBe(true);
     expectBand(scroller, [199]);
     expect(older().length).toBeGreaterThan(OLDER_CHUNK);
+  });
+
+  it("holds settle() while data-ouro-message-list-drawing is set on the scroller", async () => {
+    const { scroller } = await render(<ShortRows ids={span(0, 20)} />);
+    await settle(scroller);
+    scroller.setAttribute("data-ouro-message-list-drawing", "");
+    let settled = false;
+    const waiting = settle(scroller).then(() => {
+      settled = true;
+    });
+    await rafs(6);
+    expect(settled).toBe(false);
+    scroller.removeAttribute("data-ouro-message-list-drawing");
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it("holds settle() on the drawing mark while performance.now is a spy that passes native time through", async () => {
+    const { scroller } = await render(<ShortRows ids={span(0, 20)} />);
+    await settle(scroller);
+    const spy = vi.spyOn(performance, "now");
+    try {
+      scroller.setAttribute("data-ouro-message-list-drawing", "");
+      let settled = false;
+      const waiting = settle(scroller).then(() => {
+        settled = true;
+      });
+      await rafs(6);
+      expect(settled).toBe(false);
+      scroller.removeAttribute("data-ouro-message-list-drawing");
+      await waiting;
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("draws, in the task a page of older messages lands in, the rows of it the view shows, so no space kept for a row shows", async () => {
@@ -4526,9 +4642,9 @@ describe("MessageList windowing", () => {
       if (actions) commits++;
     };
     const list = (items: Item[]) => <Chat items={items} windowing={false} actionsRef={trackCommits} />;
-    const { host, scroller, rerender } = await render(list(base));
+    const { scroller, rerender } = await render(list(base));
     await settle(scroller);
-    const live = host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     expect(live.children.length).toBe(0);
     // Append a new assistant message (odd id) synchronously, then record commits before the post-paint speech flush runs.
     flushSync(() => roots.at(-1)!.render(list([...base, { id: 21, text: "Fresh spoken reply" }])));
@@ -4925,5 +5041,47 @@ describe("MessageList windowing", () => {
     expect(nested.scroller.querySelectorAll('[aria-posinset]').length).toBe(2);
     expect(closestSpy.mock.calls.some(([selector]) => selector === "[data-ouro-message-list-item]")).toBe(false);
     closestSpy.mockRestore();
+  });
+
+  it("windows a list shorter than the default threshold when windowing is a number of children", async () => {
+    const items = conversation(12).map((item) => ({ ...item, tall: 400 }));
+    const whole = await render(<Chat items={items} />);
+    const windowed = await render(<Chat items={items} windowing={4} />);
+    expect(messages(whole.scroller)).toHaveLength(12);
+    expect(messages(windowed.scroller).length).toBeLessThan(12);
+    expect(ids(windowed.scroller).at(-1)).toBe(11);
+    // At exactly the numeric threshold, the list stays whole (not windowed).
+    const exact = await render(<Chat items={items.slice(0, 4)} windowing={4} />);
+    expect(exact.scroller.querySelector("[data-ouro-message-list-space]")).toBeNull();
+    // Non-finite numbers fall back to the default threshold (20): 12 items stay whole, 25 items window.
+    const nanShort = await render(<Chat items={items} windowing={Number.NaN} />);
+    expect(nanShort.scroller.querySelector("[data-ouro-message-list-space]")).toBeNull();
+    const nanLong = await render(<Chat items={conversation(25).map((item) => ({ ...item, tall: 400 }))} windowing={Number.NaN} />);
+    expect(messages(nanLong.scroller).length).toBeLessThan(25);
+    // Negative numbers clamp to 0 (never windowing an empty list and never shrinking range below from).
+    const emptyNeg = await render(<Chat items={[]} windowing={-5} />);
+    expect(emptyNeg.scroller.querySelector("[data-ouro-message-list-space]")).toBeNull();
+    // A short list (<= windowAbove, not yet windowed) scrolled up that receives older + newer items in one commit caps its initial band by from + windowAbove.
+    let drawnInCommit = 0;
+    function Counted({ text }: { text: string }) {
+      drawnInCommit++;
+      return <div style={{ height: 400 }}>{text}</div>;
+    }
+    const countedList = (list: Item[]) => (
+      <MessageList label="Conversation" style={{ height: 400, width: 360 }} windowing={4}>
+        {list.map((item) => (
+          <Message key={item.id} id={`c${item.id}`} role="assistant" name="Ouro">
+            <Counted text={item.text} />
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const mid = await render(countedList(conversation(4, 100)));
+    await scrollTo(mid.scroller, 400);
+    drawnInCommit = 0;
+    await mid.rerender(countedList([...conversation(10, 90), ...conversation(4, 100), ...conversation(40, 104)]));
+    expect(drawnInCommit).toBeLessThan(35);
+    const off = await render(<Chat items={items} windowing={false} />);
+    expect(messages(off.scroller)).toHaveLength(12);
   });
 });

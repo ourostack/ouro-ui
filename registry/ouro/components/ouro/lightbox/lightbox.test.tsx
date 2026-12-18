@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Activity, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -180,6 +180,13 @@ describe("Lightbox thumbnails", () => {
     expect(popup()).toBeNull();
   });
 
+  it("zooms a thumbnail's picture on hover over the fast duration, as a grid people hover again and again should", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host } = await render(lightbox());
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    for (const thumbnail of thumbnails(host)) expect(getComputedStyle(thumbnail.querySelector("img")!).transitionDuration).toBe(`${parseFloat(fast) / 1000}s`);
+  });
+
   it("lays the thumbnails out in as many columns of at least 8rem as fit", async () => {
     const wide = await render(lightbox(), 600);
     const narrow = await render(lightbox(), 300);
@@ -218,6 +225,31 @@ describe("Lightbox thumbnails", () => {
     expect(html).toContain('data-ouro="lightbox"');
     expect(html).toContain('alt="The new pantry shelves"');
     expect(html).not.toContain("Previous image");
+  });
+});
+
+describe("Lightbox thumbnails while their page is hidden", () => {
+  it("frees each picture's address while hidden and puts it back when shown", async () => {
+    const still = picture(10, 10, "#000");
+    const stilled: LightboxImage[] = [{ ...kitchen[0]!, still }, kitchen[1]!];
+    const shown = (mode: "visible" | "hidden") => (
+      <OuroProvider motion="reduced">
+        <Activity mode={mode}>{lightbox({ images: stilled })}</Activity>
+      </OuroProvider>
+    );
+    const { host, rerender } = await render(shown("visible"));
+    const pictures = () => [...host.querySelectorAll<HTMLImageElement>('[data-ouro-part="thumbnail"] img')];
+    const addresses = pictures().map((img) => img.getAttribute("src"));
+    expect(addresses.every(Boolean)).toBe(true);
+    const sources = () => [...host.querySelectorAll("picture source")].map((source) => source.getAttribute("srcset"));
+    const stills = sources();
+    expect(stills).toContain(still);
+    await rerender(shown("hidden"));
+    expect(pictures().map((img) => img.hasAttribute("src"))).toEqual([false, false]);
+    expect(sources().every((srcset) => srcset === null)).toBe(true);
+    await rerender(shown("visible"));
+    expect(pictures().map((img) => img.getAttribute("src"))).toEqual(addresses);
+    expect(sources()).toEqual(stills);
   });
 });
 

@@ -78,6 +78,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
 @source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax/ax-claims.ts";
 @source not "../../../registry/ouro/ax/ax-moved.d.ts";
@@ -106,6 +107,7 @@
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+@source not "../../../registry/ouro/lib/ouro/glide-timing.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/mcp-app.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
@@ -159,6 +161,7 @@
 @source not "../docs/call-demo.tsx";
 @source not "../docs/call-surface.tsx";
 @source not "../docs/chat-demo.tsx";
+@source not "../docs/claim-sources.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown-table.tsx";

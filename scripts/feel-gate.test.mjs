@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -43,7 +43,8 @@ test("the Feel gate sweeps a changed component's stories and those of every comp
 });
 
 test("the Feel gate gives a pull request's slow components the jobs their measured motion sweep needs, not only their story count", async () => {
-  const gated = Object.values(gatedMotion).flat();
+  // Each component once: measures gating the same components share one sweep.
+  const gated = [...new Set(Object.values(gatedMotion).flat())];
   const seconds = Object.fromEntries(gated.map((component) => [component, 10]));
   const perJob = (gated.length * 10) / fullShards;
   // A few stories, but a motion sweep that takes three jobs' time.
@@ -71,13 +72,13 @@ test("the Feel gate does not run for a change no story renders", async () => {
 });
 
 test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
-  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"]);
+  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.equal(stabilityWorkers, 3);
   assert.equal(fullShards, 12);
   assert.equal(storiesPerShard, 65);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips", "--gate", "splitContainerMotion", "--gate", "splitContentMotion",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
@@ -105,16 +106,23 @@ test("the Feel gate plans a full run with nothing installed, as on a push whose 
 });
 
 test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
-  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
+  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps", "motionReduced"]);
+  // Measures that gate the same components share one sweep, which runs both motion preferences either way.
   const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "not-a-story", "time-grid"], out: "o" });
   assert.deepEqual(more, []);
-  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--out", "o/motionSettleJumps"]);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--gate", "motionReduced", "--modes", "normal,reduced", "--out", "o/motionSettleJumps+motionReduced"]);
   // A planned story file no motion measure gates starts no motion sweep.
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["not-a-story"], out: "o" }), []);
   // The jobs share the components out whole, each once: a component's stories all run in one job.
   const stems = (job) => job.flatMap((sweep) => sweep.filter((_, index) => sweep[index - 1] === "--story"));
   const jobs = Array.from({ length: 3 }, (_, index) => motionSweepArgs({ engine: "chromium", shard: `${index + 1}/3`, stories: [], out: "o" }));
   assert.deepEqual(jobs.flatMap(stems).sort(), [...gatedMotion.motionSettleJumps].sort());
+  // A measure gating other components gets a sweep of its own, over those.
+  const split = motionSweepArgs({ engine: "chromium", shard: "1/1", stories: [], out: "o" }, {}, { motionSettleJumps: ["button", "composer"], motionReduced: ["button"] });
+  assert.deepEqual(split.map((sweep) => [stems([sweep]), sweep.filter((_, index) => sweep[index - 1] === "--gate"), sweep.at(-1)]), [
+    [["button", "composer"], ["motionSettleJumps"], "o/motionSettleJumps"],
+    [["button"], ["motionReduced"], "o/motionReduced"],
+  ]);
   assert.ok(jobs.every((job) => job.every((sweep) => sweep.includes("1/1"))));
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "2/2", stories: ["composer"], out: "o" }), []);
   assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
@@ -141,8 +149,8 @@ test("the Feel gate's job summary lists the components a motion measure does not
     for (const issue of Object.values(components)) assert.match(issue, /^#\d+$/, measure);
   }
   // A measure that covers every component has no section.
-  assert.deepEqual(motionNotCovered.motionSettleJumps, {});
-  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motionSettleJumps gate$/m);
+  assert.deepEqual(motionNotCovered, { motionSettleJumps: {}, motionReduced: {} });
+  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motion(SettleJumps|Reduced) gate$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
@@ -173,7 +181,7 @@ test("each gated motion component is a story file, named once and in order, and 
     assert.deepEqual(components, [...new Set(components)].sort(), measure);
     assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
   }
-  assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
+  for (const measure of Object.keys(gatedMotion)) assert.deepEqual([...stems].filter((stem) => !gatedMotion[measure].includes(stem)), [], measure);
 });
 
 test("the Feel gate scopes a narrow lib/ouro/ helper to its importing components and skips its unit test", async () => {
@@ -191,4 +199,60 @@ test("the Feel gate scopes a narrow lib/ouro/ helper to its importing components
     const full = await feelGatePlan([shared]);
     assert.deepEqual([full.run, full.full, full.shards], [true, true, fullShards], shared);
   }
+});
+
+test("the Feel gate skips claims-only files and still sweeps stories when paired with a component change", async () => {
+  for (const files of [
+    ["claims.config.json"],
+    ["registry/ouro/lib/ouro/claims-check.mjs"],
+    ["claims.config.json", "registry/ouro/lib/ouro/claims-check.mjs"],
+    ["claims.config.json", "registry/ouro/lib/ouro/claims-check.mjs", "changes/x.md", "scripts/claims.test.mjs"],
+  ]) {
+    const plan = await feelGatePlan(files);
+    assert.deepEqual([plan.run, plan.full, plan.stories, plan.shards], [false, false, [], 0], files.join(", "));
+  }
+  const mixed = await feelGatePlan(["claims.config.json", "registry/ouro/lib/ouro/claims-check.mjs", "registry/ouro/components/ouro/slider/slider.tsx"]);
+  assert.equal(mixed.run, true);
+  assert.equal(mixed.full, false);
+  assert.ok(mixed.stories.includes("slider"));
+});
+
+test("the Feel gate CLI skips a docs pin and sweeps when anything outside the version literal changes", () => {
+  const dir = realpathSync(scratchDir("feel-pin-"));
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  for (const file of ["feel-gate.mjs", "ci-paths.mjs", "pin-only.mjs", "latest-release.mjs"]) copyFileSync(join(root, "scripts", file), join(dir, "scripts", file));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.0.0", ouro: { latestRelease: "v1.0.0" } }));
+  writeFileSync(join(dir, "app.css"), ".shared { display: block; }\n");
+  writeFileSync(join(dir, "README.md"), "npm i ouro#v1.0.0\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  const plan = (base, head) => {
+    const output = join(dir, "out");
+    rmSync(output, { force: true });
+    const res = spawnSync(process.execPath, [join(dir, "scripts/feel-gate.mjs"), "plan", base, head], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
+    return { status: res.status, output: existsSync(output) ? readFileSync(output, "utf8") : res.stderr + res.stdout };
+  };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.1.0", ouro: { latestRelease: "v1.1.0" } }));
+  writeFileSync(join(dir, "README.md"), "npm i ouro#v1.1.0\n");
+  git("commit", "-q", "-am", "pin");
+  const pinRes = plan("HEAD~1", "HEAD");
+  assert.equal(pinRes.status, 0, pinRes.output);
+  assert.match(pinRes.output, /^run=false\n/m, pinRes.output);
+  assert.match(pinRes.output, /^shards=0\n/m, pinRes.output);
+
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.2.0", ouro: { latestRelease: "v1.2.0" }, scripts: { a: "b" } }));
+  git("commit", "-q", "-am", "pin plus script");
+  const nonPin = plan("HEAD~1", "HEAD");
+  assert.equal(nonPin.status, 0, nonPin.output);
+  assert.match(nonPin.output, /^run=true\n/m, nonPin.output);
+  assert.match(nonPin.output, new RegExp(`^shards=${fullShards}\n`, "m"), nonPin.output);
+
+  mkdirSync(join(dir, "test"));
+  git("mv", "app.css", "test/hx-overlays.test.tsx");
+  git("commit", "-q", "-m", "move shared input to a test path");
+  const moved = plan("HEAD~1", "HEAD");
+  assert.equal(moved.status, 0, moved.output);
+  assert.match(moved.output, /^run=true\n/m, moved.output);
 });

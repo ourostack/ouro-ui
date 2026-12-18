@@ -269,7 +269,7 @@ export function ResizableGroupFrame({
   const usesLength = panelElements.some(({ props }) => Boolean(props.minPx) || props.yieldBelow !== undefined);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, usesLength, anchor: null as { size: number; px: number } | null });
-  useEffect(() => {
+  useLayoutEffect(() => {
     held.current.usesLength = usesLength;
     held.current.sizes = sizes;
     held.current.panels = panels;
@@ -519,10 +519,11 @@ export interface ResizablePanelProps {
   /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
   instant?: boolean | undefined;
   /**
-   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-slow)`). Leave it out,
+   * or give a value that does not read as a time, and the slide takes `--ouro-duration-column`, as a pane sliding in from an edge does.
    */
   slideDuration?: string | undefined;
-  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-in-out)`). Leave it out and it is `--ouro-ease-column`. */
   slideEase?: string | undefined;
   /**
    * With `hidden`: the panel settles in from this far, in px or a token (`var(--ouro-…)`), fading in as it comes, and fades out where
