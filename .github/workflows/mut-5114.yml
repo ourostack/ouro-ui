@@ -1,0 +1,67 @@
+name: Mutation diagnostic 5114
+on:
+  push:
+    branches: [probe/mut-5114]
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      packages: read
+      contents: read
+      issues: read
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    env:
+      OURO_SYSTEM_PACKAGES: image
+      COUNT: "24"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [5, 19, 20]
+    name: diag mutation (${{ matrix.shard }}/24)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 38985ab0fbe0929bf59a1b5df9059dce4c6c3b2d
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - name: Identities
+        run: |
+          git log --format='%H %P' -1
+          git rev-parse HEAD^{tree} HEAD^1 HEAD^2
+          test "$(git rev-parse HEAD)" = 38985ab0fbe0929bf59a1b5df9059dce4c6c3b2d
+          test "$(git rev-parse HEAD^1)" = a5c415eb5f9e604f82b3de264b9bb4a6715aa35b
+          test "$(git rev-parse HEAD^2)" = e1feb3bfe1db86e29730e1936763d322add102d1
+      - run: pnpm i --frozen-lockfile
+      - name: Mutation testing
+        env:
+          SHARD: ${{ matrix.shard }}
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT" 2>&1 | tee .tmp-mut.log
+        continue-on-error: true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-mutation-${{ matrix.shard }}
+          path: |
+            .tmp-mut.log
+            .tmp/stryker-survivors.jsonl
+            .tmp/stryker-incremental.json
+            reports/mutation
+          if-no-files-found: ignore
+          retention-days: 7
