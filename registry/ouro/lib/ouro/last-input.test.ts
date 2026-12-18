@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
+import { lastInput, lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const move = (pointerType: string) => document.dispatchEvent(new PointerEvent("pointermove", { pointerType }));
@@ -312,4 +312,17 @@ it("leaves an element's wrappers alone when a focus event finds it already marke
   } finally {
     shell.remove();
   }
+});
+
+it("records the last press or key, which a moving mouse or pen leaves as it was", () => {
+  press("touch");
+  expect(lastPress()).toBe("touch");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+  expect(lastPress()).toBe("keyboard");
+  move("mouse");
+  move("pen");
+  expect(lastInput()).toBe("pen");
+  expect(lastPress()).toBe("keyboard");
+  press("mouse");
+  expect(lastPress()).toBe("mouse");
 });
