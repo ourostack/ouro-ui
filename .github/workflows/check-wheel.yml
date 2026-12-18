@@ -1,0 +1,175 @@
+name: MessageList wheel carry recovery
+on:
+  push:
+    branches: ['probe/echo-75462-qualify*']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        leg: ${{ fromJSON(contains(github.ref, 'mutate') && '[1,2,3,4,5,6,7,8,9,10,11,12]' || '["checks","chromium","webkit","size","coverage","feel"]') }}
+    env:
+      LEG: ${{ matrix.leg }}
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 9
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exercise product revision
+        shell: bash
+        run: |
+          set -eo pipefail
+          exec > >(tee "$RUNNER_TEMP/probe.log") 2>&1
+          target=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$target^")
+          cp .github/echo-pr.txt "$RUNNER_TEMP/body.txt"
+          git checkout --detach "$target"
+          git merge-base --is-ancestor "$base" HEAD
+          git update-ref refs/remotes/origin/main "$base"
+          echo "RESULT base=$base candidate=$target"
+          git diff --stat "$base" HEAD
+          case "$LEG" in
+            coverage)
+              pnpm exec vitest run --shard=1/1 --coverage --coverage.reporter=json --coverage.reportsDirectory=.tmp/cov registry/ouro/components/ouro/message/message-list
+              node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const data = JSON.parse(readFileSync('.tmp/cov/coverage-final.json'));
+          for (const name of ['message-list.tsx','message-list-styles.ts']) {
+            const file = data[process.cwd() + '/registry/ouro/components/ouro/message/' + name];
+            const missed = [];
+            for (const [kind, map] of [['s','statementMap'],['f','fnMap'],['b','branchMap']]) {
+              for (const [id,counts] of Object.entries(file[kind])) {
+                const info = file[map][id];
+                const line = (info.loc ?? info).start.line;
+                if ([counts].flat().includes(0)) missed.push([kind,line,counts]);
+              }
+            }
+            console.log('COVERAGE WHOLE',name,'misses',JSON.stringify(missed));
+            if (missed.length) process.exitCode=1;
+          }
+          NODE
+              ;;
+            feel)
+              rc=0
+              node feel/settled.mts --story message-list || rc=$?
+              node feel/run.mts --engine chromium --case history-prepend --width 390 --height 844 --out .tmp/feel/narrow || rc=$?
+              node feel/run.mts --engine webkit --case history-prepend --out .tmp/feel/wide || rc=$?
+              exit "$rc";;
+            checks)
+              rc=0
+              check() { local status=0; "$@" || status=$?; echo "RESULT $*=$status"; if (( status )); then rc=1; fi; }
+              check pnpm typecheck
+              check pnpm exec eslint registry/ouro/components/ouro/message/message-list{.tsx,.carry.test.tsx,-styles.ts,-styles.test.tsx}
+              check pnpm registry --check
+              check pnpm run docs --check
+              check pnpm claims:check
+              check pnpm claims:lint --pr --title "MessageList: keep wheel steps when correcting stale scroll positions" --body-file "$RUNNER_TEMP/body.txt"
+              check node scripts/changes.mjs check changes
+              check node --test scripts/source-rules.test.mjs scripts/comment-utilities.test.mjs
+              exit "$rc";;
+            chromium|webkit)
+              rc=0
+              args=()
+              if [[ "$LEG" == chromium ]]; then args=(--coverage --coverage.reporter=json --coverage.reportsDirectory=.tmp/cov); fi
+              pnpm exec vitest run --project "ouro-$LEG" --shard=1/1 "${args[@]}" registry/ouro/components/ouro/message/message-list{-styles,.carry,.windowing,.prepend,.at-bottom,.far-jump,.springs}.test.tsx || rc=$?
+              if [[ "$LEG" == chromium ]]; then
+                git diff "$base" HEAD -U0 -- registry/ouro/components/ouro/message/message-list{.tsx,-styles.ts} > "$RUNNER_TEMP/runtime.diff"
+                node --input-type=module <<'NODE'
+          import {changedLines} from './scripts/mutation.mjs';
+          import {readFileSync} from 'node:fs';
+          const data = JSON.parse(readFileSync('.tmp/cov/coverage-final.json'));
+          const changed = changedLines(readFileSync(process.env.RUNNER_TEMP + '/runtime.diff', 'utf8'));
+          for (const [path, ranges] of Object.entries(changed)) {
+            const file = data[process.cwd() + '/' + path];
+            const missed = [];
+            for (const [kind, map] of [['s','statementMap'],['f','fnMap'],['b','branchMap']]) {
+              for (const [id,counts] of Object.entries(file[kind])) {
+                const info = file[map][id];
+                const line = (info.loc ?? info).start.line;
+                if (ranges.some(([start,end]) => start<=line && line<=end) && [counts].flat().includes(0)) missed.push([kind,line,counts]);
+              }
+            }
+            console.log('COVERAGE',path,'misses',JSON.stringify(missed));
+            if (missed.length) process.exitCode=1;
+          }
+          NODE
+              fi
+              exit "$rc";;
+            size)
+              for ref in "$base" "$target"; do
+                git checkout --detach "$ref"
+                pnpm site:build > "$RUNNER_TEMP/build-$ref.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$ref.log"; exit 1; }
+                node --input-type=module <<'NODE'
+          import {readFileSync, writeFileSync, existsSync} from 'node:fs';
+          import {distGzip,distHashes} from './site/e2e/bytes.ts';
+          import {effectiveCeiling, judgeSizes} from './scripts/size-gate.mjs';
+          const manifest=JSON.parse(readFileSync('site/dist/.vite/manifest.json'));
+          const files=new Set();
+          function visit(key) {
+            const item=manifest[key];
+            if (files.has(item.file)) return;
+            files.add(item.file);
+            for(const dep of item.imports ?? []) visit(dep);
+          }
+          visit('index.html');
+          visit('src/pages/voyage.tsx');
+          const hashes=distHashes();
+          const bytes=[...files].reduce((sum,file)=>sum+distGzip(file,hashes),0);
+          const baseFile = process.env.RUNNER_TEMP + '/parent-size.json';
+          const sizes = {};
+          for(const page of ['home','nautilus']) {
+            const name = `${page} initial JavaScript, gzip bytes`;
+            sizes[name] = {bytes,ceiling:297660+512,budget:512};
+            console.log('SIZE',page,bytes,'ceiling',effectiveCeiling(name,297660+512));
+          }
+          if (existsSync(baseFile)) {
+            const base = JSON.parse(readFileSync(baseFile));
+            const verdict = judgeSizes(sizes,{mode:'pull',base,exact:true,own:{}});
+            for(const line of verdict.lines) console.log('SIZE',line);
+            if (!verdict.ok) process.exitCode=1;
+          } else {
+            for(const [name, size] of Object.entries(sizes)) size.ceiling=effectiveCeiling(name,size.ceiling);
+            writeFileSync(baseFile,JSON.stringify(sizes));
+          }
+          NODE
+                node registry/ouro/check/check.ts site/dist --pages /docs/message-list/ --sizes 390x844,1440x900,3840x2160 --config .github/ouro-check.json
+                cp ouro-check/report.json ".tmp/report-$ref.json"
+                node -e 'console.log("FINDINGS", JSON.stringify(require("./ouro-check/report.json").findings.map(f=>[f.width, f.theme, f.rule, f.element, f.detail, f.gated])))'
+              done;;
+            *) pnpm mutation "$base" HEAD --shard "$LEG/12";;
+          esac
+      - if: always()
+        run: |
+          echo "$LEG: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'Tests |FAIL |AssertionError|^RESULT|^COVERAGE|^SIZE|surviv|killed' "$RUNNER_TEMP/probe.log" | tail -30 >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: echo-${{ matrix.leg }}
+          path: |
+            ${{ runner.temp }}/probe.log
+            ${{ runner.temp }}/build-*.log
+            .tmp/report-*.json
+            .tmp/stryker-survivors.jsonl
+            .tmp/feel/*/*-report.json
+            ouro-check/report.json
+          include-hidden-files: true
