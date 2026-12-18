@@ -488,7 +488,7 @@ for (const engine of engines) {
           // revealed by that press.
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; steps: Step[] }[] = [];
+          const keyedLater: { item: Target; steps: Step[]; opens?: boolean }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -1263,7 +1263,14 @@ for (const engine of engines) {
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
-                  for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
+                  for (const entry of keyRevealed.values()) {
+                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(target.menu || target.haspopup) };
+                    // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
+                    // nothing showing the same control is the way back to it instead.
+                    const earlier = keyedLater.findIndex((other) => other.item.target === entry.item.target && other.opens);
+                    if (earlier >= 0 && !later.opens) keyedLater[earlier] = later;
+                    else keyedLater.push(later);
+                  }
                   for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
