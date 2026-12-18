@@ -215,6 +215,34 @@ function MenuOpeners() {
   );
 }
 
+let focusMisses = 0;
+/**
+ * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
+ * missed once, which must not stop the sweep pressing the keys after it. A press's own focus comes between its pointerdown
+ * and pointerup, so no timing decides which focus is the press's, however slow the runner.
+ */
+function FocusMissOnce() {
+  const pressing = useRef(false);
+  return (
+    <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
+      onPointerDown={() => { pressing.current = true; }}
+      // A press leaves it unfocused (Chromium focuses a pressed button, WebKit does not), so the first key's focus is a
+      // focus of its own in both engines, the one it refuses.
+      onPointerUp={(event) => {
+        pressing.current = false;
+        event.currentTarget.blur();
+      }}
+      onPointerCancel={() => { pressing.current = false; }}
+      onFocus={(event) => {
+        if (pressing.current || focusMisses >= 2) return;
+        focusMisses++;
+        event.currentTarget.blur();
+      }}>
+      Miss once
+    </button>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2138,6 +2166,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,

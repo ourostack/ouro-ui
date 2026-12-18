@@ -12,9 +12,9 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 Components: Web has 153 of 157, Apple has 34 of 157, Android has 27 of 157, Windows has 30 of 157.[^matrix]
 
-Claims covered: Web 7 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
+Claims covered: Web 10 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
 
-Gap cells: 423.[^matrix]
+Gap cells: 420.[^matrix]
 
 ### Components
 
@@ -185,17 +185,17 @@ Gap cells: 423.[^matrix]
 | `target.touch` | must | component | Partly | Covered | Covered | Covered |
 | `keyboard.operable` | must | component | Partly | Partly | Not yet | Partly |
 | `focus.order` | must | component | Partly | Partly | Not yet | Not yet |
-| `focus.returns` | must | component | Partly | Partly | Not yet | Partly |
+| `focus.returns` | must | component | Covered | Partly | Not yet | Partly |
 | `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
 | `name.spoken` | must | component | Partly | Covered | Covered | Covered |
-| `name.well-formed` | must | component | Partly | Covered | Partly | Partly |
+| `name.well-formed` | must | component | Covered | Covered | Partly | Partly |
 | `text.reflows` | must | component | Not yet | Covered | Covered | Covered |
 | `contrast.text` | must | component | Partly | Covered | Covered | Covered |
 | `announce.urgency` | should | component | Partly | Covered | Covered | Covered |
 | `toast.action-stays` | must | component | Covered | Covered | Not yet | Not yet |
 | `dismiss.reachable` | must | component | Covered | Covered | Covered | Covered |
 | `content.holds-still` | must | component | Not yet | Covered | Not yet | Not yet |
-| `theme.same-tree` | must | component | Partly | Covered | Partly | Partly |
+| `theme.same-tree` | must | component | Covered | Covered | Partly | Partly |
 | `action.one-declaration` | should | action | Covered | Covered | Not yet | Not yet |
 | `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |
