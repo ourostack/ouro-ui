@@ -7,7 +7,7 @@ export { centerInput };
 
 const cache = new Map<string, number>();
 const pending = new Set<HTMLInputElement>();
-let canvas: HTMLCanvasElement | undefined;
+let context: CanvasRenderingContext2D | null = null;
 
 function flush(): void {
   const inputs = [...pending];
@@ -20,10 +20,10 @@ function flush(): void {
     const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     let padding = cache.get(font);
     if (padding === undefined) {
-      const ctx = (canvas ??= document.createElement("canvas")).getContext("2d");
-      if (!ctx) return;
-      ctx.font = font;
-      const m = ctx.measureText("H");
+      context ??= document.createElement("canvas").getContext("2d");
+      if (!context) return;
+      context.font = font;
+      const m = context.measureText("H");
       // Padding moves the centre by half its size, so the signed padding is twice the bias.
       padding = m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - m.actualBoundingBoxAscent;
       cache.set(font, padding);
