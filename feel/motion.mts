@@ -895,6 +895,8 @@ for (const engine of engines) {
               const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1)?.target;
               for (const [index, target] of targets.entries()) {
+                const debugStart = performance.now();
+                (attempt.skipped ??= []).push(`DEBUG start ${Math.round(debugStart - started)}ms ${target.target.slice(-70)}`);
                 if (seen.has(target.target)) {
                   // A control another one shows again (a sheet each of four buttons opens from its own side, with one
                   // close button) is the one already visited; `skipped` says so, without excusing a drop in its own counts.
