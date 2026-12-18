@@ -532,7 +532,7 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
-@utility ouro-option-fill {
+@utility ouro-option-highlighted {
   background-color: var(--ouro-option-highlighted-bg, var(--accent));
   outline: var(--ouro-option-highlighted-outline, none);
 }
