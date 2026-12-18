@@ -125,6 +125,46 @@ function HiddenUntilFocus() {
   );
 }
 
+// Per variant, and kept across fresh renders, as the page keeps them.
+const sharedBar = { plain: { hovers: 0, mounts: 0 }, ambiguous: { hovers: 0, mounts: 0 } };
+/**
+ * Two rows of a long list (each a MessageList slot by its key) sharing one action bar that follows the pointer, as a
+ * message list's does. The page's first hover shows the bar in row b though row a is hovered, so the sweep finds row b's bar
+ * shown by row a; any later hover shows it in the hovered row. The bar's Pin item closes its menu, so each key on Pin goes
+ * back through row b's bar. With `ambiguous`, every render after the first draws two rows that both say they are row b.
+ */
+function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
+  const counts = sharedBar[ambiguous ? "ambiguous" : "plain"];
+  const [mount] = useState(() => ++counts.mounts);
+  const [active, setActive] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const rows = ambiguous && mount > 1 ? [["a", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
+  return (
+    <div onPointerLeave={() => { setActive(null); setMenu(false); }}>
+      {rows.map(([id, slot]) => (
+        <div key={id} data-ouro-message-list-slot={slot} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+          onPointerEnter={() => {
+            const shown = counts.hovers++ === 0 ? "b" : id!;
+            if (shown !== active) setMenu(false);
+            setActive(shown);
+          }}>
+          <button type="button">Row {id}</button>
+          {active === id ? (
+            <span>
+              <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => setMenu((open) => !open)}>Act</button>
+              {menu ? (
+                <div role="menu" data-open="">
+                  <button type="button" role="menuitem" data-ouro-control="fixture" data-ouro-part="pin" onClick={() => setMenu(false)}>Pin</button>
+                </div>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2045,6 +2085,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
+  "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

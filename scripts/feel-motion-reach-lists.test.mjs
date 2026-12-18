@@ -123,6 +123,22 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep shows a row's bar again by hovering that row, the one its name says, and never earns it through another row", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SharedBarRows", "SharedBarAmbiguous"]);
+  const inRow = (exercise, row, part) => Object.entries(exercise.controls).filter(([name]) => name.includes(`@${row}>`) && name.includes(`[fixture:${part}]`)).map(([, counts]) => counts);
+  for (const motion of ["normal", "reduced"]) {
+    // Row a's hover first showed row b's bar; each key on its Pin item goes back through row b, hovered by its own name.
+    const rows = attempt("SharedBarRows", "exercise", motion);
+    assert.ok(!rows.incomplete.some((entry) => /@b>/.test(entry)), run.output);
+    const [pin] = inRow(rows, "b", "pin");
+    assert.ok(pin?.Tab >= 1 && pin?.Enter >= 1 && pin?.Space >= 1, JSON.stringify(rows.controls));
+  }
+  // Two rows that both say they are row b on every render after the first: neither stands in for the row b the first render
+  // showed, and the sweep says what it missed. Only the first exercise's first render draws one row b.
+  const ambiguous = attempt("SharedBarAmbiguous", "exercise", "normal");
+  assert.ok(ambiguous.incomplete.some((entry) => /@b>.*\[fixture:(act|pin)\]/.test(entry)), run.output);
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
