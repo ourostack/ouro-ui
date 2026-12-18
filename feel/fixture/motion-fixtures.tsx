@@ -280,6 +280,9 @@ const shiftingRow = { acted: false };
 function ShiftingRow() {
   const [acted, setActed] = useState(shiftingRow.acted);
   const [active, setActive] = useState<string | null>(null);
+  // After Act's press the bar stays away until the pointer has left the list, so a row moving under a resting pointer
+  // never shows it again: only a hover from outside does.
+  const [away, setAway] = useState(false);
   const moving = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!acted) return;
@@ -294,15 +297,15 @@ function ShiftingRow() {
     return () => cancelAnimationFrame(id);
   }, [acted]);
   return (
-    <div onPointerLeave={() => setActive(null)}>
+    <div onPointerLeave={() => { setActive(null); setAway(false); }}>
       {["a", "b"].map((id) => (
         <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
           <div ref={id === "b" ? moving : undefined} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
-            onPointerOver={() => setActive(!acted && id === "a" ? "b" : id)}>
+            onPointerOver={() => { if (!away) setActive(!acted && id === "a" ? "b" : id); }}>
             {id === "a" ? <button type="button">Row a</button> : <span>Row b</span>}
             {active === id ? (
               <span>
-                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { shiftingRow.acted = true; setActed(true); setActive(null); }}>Act</button>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { shiftingRow.acted = true; setActed(true); setActive(null); setAway(true); }}>Act</button>
               </span>
             ) : null}
           </div>
