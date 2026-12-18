@@ -784,7 +784,7 @@ for (const engine of engines) {
              * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
              * pointer, so a person reaches the one behind. A control still covered stays unreached.
              */
-            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
+            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean, record: Attempt = attempt): Promise<Located | undefined> {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
@@ -799,7 +799,7 @@ for (const engine of engines) {
               while (layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3) {
                 tried.add(layer);
                 await page.keyboard.press("Escape");
-                count("Escape");
+                record.actions.Escape = (record.actions.Escape ?? 0) + 1;
                 const closedBy = performance.now() + 1000;
                 let now: string | null;
                 do await paint(page); while ((now = await call<string | null>(service, "coveredByPopup", target)) === layer && performance.now() < closedBy);
@@ -1280,6 +1280,7 @@ for (const engine of engines) {
             try {
               await page.mouse.move(0, 0);
               const again = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+              await call(service, "markStoryPopups");
               if (again.playError) frequent.incomplete.push(`Storybook play function failed: ${again.playError}`);
               await call<Finished>(service, "finish");
               await call(service, "beginFrequent", story);
@@ -1305,15 +1306,17 @@ for (const engine of engines) {
                   (frequent.skipped ??= []).push(`${target.target}: visually hidden, so no pointer hovers it`);
                   continue;
                 }
-                position = await uncover(target.target, position, false, true);
+                position = await uncover(target.target, position, false, true, frequent);
                 if (!position?.reachable) {
-                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
+                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does, and
+                  // close the story's own popup that render opens again, if it covers the control.
                   await page.mouse.move(0, 0);
                   const playError = await call<string | undefined>(service, "reset", story, !!again.drew);
+                  await call(service, "markStoryPopups");
                   frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
                   const failed = `Storybook play function failed on a fresh render: ${playError}`;
                   if (playError && !frequent.incomplete.includes(failed)) frequent.incomplete.push(failed);
-                  position = await call<Located | undefined>(service, "locate", target.target, false);
+                  position = await uncover(target.target, await call<Located | undefined>(service, "locate", target.target, false), false, true, frequent);
                 }
                 if (!position?.reachable) {
                   frequent.incomplete.push(`${target.target}: not reachable for repeated hover: ${why(position)}`);
