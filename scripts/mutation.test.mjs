@@ -23,6 +23,8 @@ test("only a synchronized install-command pin and its exact test qualify for the
   assert.equal(pinMutationLine([pkg, source]), undefined);
   assert.equal(pinMutationLine([source, testFile]), undefined);
   assert.equal(pinMutationLine([...pin, change("app.ts", "#v1.2.3")]), undefined);
+  assert.equal(pinMutationLine([{ ...pkg, after: pkg.after.replace("Install", "Something else") }, source, testFile]), undefined);
+  assert.equal(pinMutationLine([{ ...pkg, after: pkg.after.replace("#v1.2.4", "#v1.2.3") }, source, testFile]), undefined);
   assert.equal(pinMutationLine([pkg, source, { ...testFile, after: testFile.before }]), undefined);
   assert.equal(pinMutationLine([pkg, { ...source, after: `${source.after}\ncheckTheme();` }, testFile]), undefined);
   assert.equal(pinMutationLine([pkg, change(source.path, `devWarn("${command}", other);`), testFile]), undefined);

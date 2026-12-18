@@ -606,10 +606,15 @@ const devTest = `${libDir}dev.test.ts`;
 export function pinMutationLine(files) {
   if (pinProblems(files).length) return;
   const pkg = files.find(({ path }) => path === "package.json");
-  if (![pkg.before, pkg.after].every((text) => /^v\d+\.\d+\.\d+$/.test(JSON.parse(text).ouro?.latestRelease))) return;
-  const command = (text) => `npx shadcn@latest add ourostack/ouro-ui/ouro-base#${JSON.parse(text).ouro.latestRelease}`;
-  const from = command(pkg.before);
-  const to = command(pkg.after);
+  const before = JSON.parse(pkg.before);
+  const after = JSON.parse(pkg.after);
+  const previous = before.ouro?.latestRelease;
+  const next = after.ouro?.latestRelease;
+  if (![previous, next].every((tag) => /^v\d+\.\d+\.\d+$/.test(tag))) return;
+  if (!before.description?.includes(`#${previous}`) || before.description.replace(`#${previous}`, `#${next}`) !== after.description) return;
+  const command = "npx shadcn@latest add ourostack/ouro-ui/ouro-base#";
+  const from = command + previous;
+  const to = command + next;
   for (const path of [devSource, devTest]) {
     const file = files.find((entry) => entry.path === path);
     if (!file || !file.before.includes(from) || file.before.replace(from, to) !== file.after) return;
@@ -786,6 +791,8 @@ async function main(args) {
       process.env["OURO_MUTATION_DRYRUN_FILE"] = dryFile;
       rmSync(pinFile, { force: true });
     }
+    // Even a warm cache must prove the importer baseline afresh after an inconclusive short pass.
+    rmSync(dryFile, { force: true });
     console.log("No proven release command kill. Running the full baseline and importer tests.");
   }
   let results;
