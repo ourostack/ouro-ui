@@ -130,7 +130,7 @@ test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its
   const tips = (row) => Object.entries(row.controls).filter(([name]) => /⇢div(>div:0)+$/.test(name));
   for (const motion of ["normal", "reduced"]) {
     const row = (story) => attempt(story, "exercise", motion);
-    for (const story of stories.filter((name) => name !== "FocusTipChanged")) assert.deepEqual(row(story).incomplete, [], `${story} ${motion}: ${run.output}`);
+    for (const story of stories.filter((name) => name !== "FocusTipChanged" && name !== "FocusTipSlow")) assert.deepEqual(row(story).incomplete, [], `${story} ${motion}: ${run.output}`);
     // The tooltip shows six frames after focus lands, and once Send's popup code has loaded: each is visited, and takes no key.
     for (const story of ["FocusTipLate", "FocusTipDisabled"]) {
       const shown = tips(row(story));
@@ -150,9 +150,9 @@ test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its
     // Focus that leaves as the tooltip arrives leaves no tooltip to visit, and says so.
     assert.deepEqual(tips(row("FocusTipLeaves")), [], JSON.stringify(row("FocusTipLeaves").controls));
     assert.ok((row("FocusTipLeaves").skipped ?? []).some((entry) => entry.endsWith("and focus left it before its tooltip settled")), JSON.stringify(row("FocusTipLeaves").skipped));
-    // An arrival still running at the deadline is not taken, and the exercise says so.
+    // An arrival still running at the deadline is not taken: a miss the exercise lists as incomplete, credited to no key.
     assert.deepEqual(tips(row("FocusTipSlow")), [], JSON.stringify(row("FocusTipSlow").controls));
-    assert.ok((row("FocusTipSlow").skipped ?? []).some((entry) => /and its tooltip \S+ was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").skipped));
+    assert.ok(row("FocusTipSlow").incomplete.some((entry) => /and its tooltip \S+ was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").incomplete));
     // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
     const changed = row("FocusTipChanged");
     assert.ok(changed.incomplete.some((entry) => entry.endsWith("says something else now")), `${motion}: ${JSON.stringify(changed.incomplete)}`);
