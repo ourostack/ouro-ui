@@ -43,7 +43,8 @@ test("the Feel gate sweeps a changed component's stories and those of every comp
 });
 
 test("the Feel gate gives a pull request's slow components the jobs their measured motion sweep needs, not only their story count", async () => {
-  const gated = Object.values(gatedMotion).flat();
+  // Each component once: measures gating the same components share one sweep.
+  const gated = [...new Set(Object.values(gatedMotion).flat())];
   const seconds = Object.fromEntries(gated.map((component) => [component, 10]));
   const perJob = (gated.length * 10) / fullShards;
   // A few stories, but a motion sweep that takes three jobs' time.
@@ -105,16 +106,23 @@ test("the Feel gate plans a full run with nothing installed, as on a push whose 
 });
 
 test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
-  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
+  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps", "motionReduced"]);
+  // Measures that gate the same components share one sweep, which runs both motion preferences either way.
   const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "not-a-story", "time-grid"], out: "o" });
   assert.deepEqual(more, []);
-  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--modes", "normal,reduced", "--out", "o/motionSettleJumps"]);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--gate", "motionReduced", "--modes", "normal,reduced", "--out", "o/motionSettleJumps+motionReduced"]);
   // A planned story file no motion measure gates starts no motion sweep.
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["not-a-story"], out: "o" }), []);
   // The jobs share the components out whole, each once: a component's stories all run in one job.
   const stems = (job) => job.flatMap((sweep) => sweep.filter((_, index) => sweep[index - 1] === "--story"));
   const jobs = Array.from({ length: 3 }, (_, index) => motionSweepArgs({ engine: "chromium", shard: `${index + 1}/3`, stories: [], out: "o" }));
   assert.deepEqual(jobs.flatMap(stems).sort(), [...gatedMotion.motionSettleJumps].sort());
+  // A measure gating other components gets a sweep of its own, over those.
+  const split = motionSweepArgs({ engine: "chromium", shard: "1/1", stories: [], out: "o" }, {}, { motionSettleJumps: ["button", "composer"], motionReduced: ["button"] });
+  assert.deepEqual(split.map((sweep) => [stems([sweep]), sweep.filter((_, index) => sweep[index - 1] === "--gate"), sweep.at(-1)]), [
+    [["button", "composer"], ["motionSettleJumps"], "o/motionSettleJumps"],
+    [["button"], ["motionReduced"], "o/motionReduced"],
+  ]);
   assert.ok(jobs.every((job) => job.every((sweep) => sweep.includes("1/1"))));
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "2/2", stories: ["composer"], out: "o" }), []);
   assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
@@ -141,8 +149,8 @@ test("the Feel gate's job summary lists the components a motion measure does not
     for (const issue of Object.values(components)) assert.match(issue, /^#\d+$/, measure);
   }
   // A measure that covers every component has no section.
-  assert.deepEqual(motionNotCovered.motionSettleJumps, {});
-  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motionSettleJumps gate$/m);
+  assert.deepEqual(motionNotCovered, { motionSettleJumps: {}, motionReduced: {} });
+  assert.doesNotMatch(notCoveredSummary(), /^### Not covered by the motion(SettleJumps|Reduced) gate$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
@@ -173,7 +181,7 @@ test("each gated motion component is a story file, named once and in order, and 
     assert.deepEqual(components, [...new Set(components)].sort(), measure);
     assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
   }
-  assert.deepEqual([...stems].filter((stem) => !gatedMotion.motionSettleJumps.includes(stem)), []);
+  for (const measure of Object.keys(gatedMotion)) assert.deepEqual([...stems].filter((stem) => !gatedMotion[measure].includes(stem)), [], measure);
 });
 
 test("the Feel gate scopes a narrow lib/ouro/ helper to its importing components and skips its unit test", async () => {

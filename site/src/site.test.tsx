@@ -1610,6 +1610,27 @@ describe("guides and exports without an item", () => {
     expect(document.getElementById(ref.getAttribute("href")!.slice(1))).not.toBeNull();
   });
 
+  it("keeps a page's claim sources closed, and a footnote mark opens them at its source", async () => {
+    await renderPage("/docs/claims/");
+    const sources = document.getElementById("claim-sources")!.parentElement!;
+    const count = sources.querySelectorAll("li[id^='source-']").length;
+    const toggle = page.getByRole("button", { name: `${count} sources` });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    const mark = document.querySelector<HTMLAnchorElement>("sup a[href^='#source-']")!;
+    const target = document.getElementById(mark.getAttribute("href")!.slice(1))!;
+    expect(target.checkVisibility()).toBe(false);
+    try {
+      await userEvent.click(mark);
+      await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect.poll(() => location.hash).toBe(mark.getAttribute("href"));
+      // Jumped to once the list has grown to it, so it lands where the browser's own jump puts a :target, below the sticky header.
+      await expect.poll(() => Math.round(target.getBoundingClientRect().top)).toBe(Math.round(parseFloat(getComputedStyle(target).scrollMarginTop)));
+      expect(target.checkVisibility()).toBe(true);
+    } finally {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
+
   it("reads a claim source and its checks as words, keeps the raw form in a data attribute, not a tooltip, and sets a footnote mark apart from its sentence", async () => {
     expect(sourceLabel("test:scripts/claims.test.mjs::lint > a name")).toBe("The test that proves it: lint > a name");
     expect(sourceLabel("scripts/claims.mjs#L12")).toBe("The source file claims.mjs");

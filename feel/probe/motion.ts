@@ -1,5 +1,8 @@
 import { springAt } from "../../registry/ouro/lib/ouro/spring.ts";
 
+/** Colour properties, which change how a part looks without moving it, as Web Animations name them. */
+const INTERRUPTION_STILL = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
+
 /** A motion finding contains no page text or user input. */
 export interface MotionDetail {
   measure: string;
@@ -502,7 +505,8 @@ export function createMotionProbe(options: MotionOptions) {
         if (continuous) { /* nothing to match */ }
         else if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
-        if (options.frequent && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
+        // A loop is an indicator that runs as long as its state does (a spinner), not the response to an interaction.
+        if (options.frequent && !continuous && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
           else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
@@ -588,11 +592,23 @@ export function createMotionProbe(options: MotionOptions) {
     const value = el.getAttribute("aria-valuenow");
     const bounded = el.getAttribute("role") === "separator" && value !== null && (value === el.getAttribute("aria-valuemin") || value === el.getAttribute("aria-valuemax"));
     drag = { pointer: event.pointerId, start: coordinate(event), origin: before, distance: 0, pending: false, bounded };
-    const running = animations().some((animation) => animation.playState === "running" && (animation.effect as KeyframeEffect | null)?.target === el);
+    // Only motion is interrupted: a colour or opacity change that runs through the press (a pressed handle's fill) moves
+    // nothing, and the frame after the press may already hold the drag that press begins.
+    const moving = (animation: Animation) => {
+      const effect = animation.effect;
+      if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || effect.target !== el) return false;
+      const keyframes = effect.getKeyframes();
+      return [...new Set(keyframes.flatMap((keyframe) => Object.keys(keyframe)))].some((key) => {
+        if (["offset", "computedOffset", "easing", "composite", "opacity", "visibility"].includes(key) || INTERRUPTION_STILL.test(key)) return false;
+        const values = keyframes.flatMap((keyframe) => key in keyframe ? [keyframe[key as keyof Keyframe]] : []);
+        return values.length < 2 || values.some((value) => value !== values[0]);
+      });
+    };
+    const running = animations().some(moving);
     if (running) requestAnimationFrame(() => {
       if (!active || !el.isConnected) return;
       const change = position(el) - before;
-      const stillRunning = animations().some((animation) => animation.playState === "running" && (animation.effect as KeyframeEffect | null)?.target === el);
+      const stillRunning = animations().some(moving);
       if (Math.abs(change) >= 0.5 || stillRunning) add("motionInterruption", el, `after interruption moved ${change.toFixed(1)}px; animation ${stillRunning ? "still running" : "stopped"}`);
     });
   };

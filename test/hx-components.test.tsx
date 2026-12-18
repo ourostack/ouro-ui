@@ -8,8 +8,57 @@ import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Tabs } from "@/registry/ouro/components/ouro/tabs/tabs";
+import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
+import { Card } from "@/registry/ouro/components/ouro/card/card";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { Field } from "@/registry/ouro/components/ouro/field/field";
+import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
+import { Item } from "@/registry/ouro/components/ouro/item/item";
+import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
+import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
+import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
+import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
+import { Spinner } from "@/registry/ouro/components/ouro/spinner/spinner";
+import { SyncStatus } from "@/registry/ouro/components/ouro/sync-status/sync-status";
+import { TabBar } from "@/registry/ouro/components/ouro/tab-bar/tab-bar";
+import { ConversationList } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { Reorderable } from "@/registry/ouro/components/ouro/reorderable/reorderable";
+import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
+import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
+import badgeSpec from "./fixtures/hx-components/badge.spec.json";
+import cardSpec from "./fixtures/hx-components/card.spec.json";
+import composerSpec from "./fixtures/hx-components/composer.spec.json";
+import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
+import fieldSpec from "./fixtures/hx-components/field.spec.json";
+import itemSpec from "./fixtures/hx-components/item.spec.json";
+import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
+import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
+import progressSpec from "./fixtures/hx-components/progress.spec.json";
+import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
+import segmentedControlSpec from "./fixtures/hx-components/segmented-control.spec.json";
+import selectSpec from "./fixtures/hx-components/select.spec.json";
+import separatorSpec from "./fixtures/hx-components/separator.spec.json";
+import skeletonSpec from "./fixtures/hx-components/skeleton.spec.json";
+import spinnerSpec from "./fixtures/hx-components/spinner.spec.json";
+import syncStatusSpec from "./fixtures/hx-components/sync-status.spec.json";
+import tabBarSpec from "./fixtures/hx-components/tab-bar.spec.json";
+import messageSpec from "./fixtures/hx-components/message.spec.json";
+import messageListSpec from "./fixtures/hx-components/message-list.spec.json";
+import conversationListSpec from "./fixtures/hx-components/conversation-list.spec.json";
+import reorderableSpec from "./fixtures/hx-components/reorderable.spec.json";
+import swipeActionsSpec from "./fixtures/hx-components/swipe-actions.spec.json";
+import tableSpec from "./fixtures/hx-components/table.spec.json";
 import buttonSpec from "./fixtures/hx-components/button.spec.json";
 import checkboxSpec from "./fixtures/hx-components/checkbox.spec.json";
 import sidebarSpec from "./fixtures/hx-components/sidebar.spec.json";
@@ -75,6 +124,184 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       defaultValue={c.props.value as string | undefined}
     />
   ),
+  avatar: (c) => (
+    <Avatar name={String(c.props.name)} presence={c.props.presence as "busy"} presenceLabel={c.props.presenceLabel as string} size={c.props.size as "lg"} />
+  ),
+  badge: (c) => (
+    <Badge tone={c.props.tone as "success"} variant={c.props.variant as "soft"} count={/^\d+$/.test(String(c.props.text)) || undefined}>
+      {String(c.props.text)}
+    </Badge>
+  ),
+  card: (c) => (
+    <Card title={String(c.props.title)} description={String(c.props.description)} action={<Button variant="soft">{c.slots!.action}</Button>}>
+      <a href="#content" data-slot="content">{c.slots!.content}</a>
+    </Card>
+  ),
+  composer: (c) => (
+    <Composer
+      label={String(c.props.label)}
+      placeholder={c.props.placeholder as string | undefined}
+      sending={c.props.sending === true}
+      sendDisabledReason={c.props.sendDisabledReason as string | undefined}
+      onSend={() => {}}
+    />
+  ),
+  "description-list": (c) => (
+    <DescriptionList
+      items={split(c.slots!.items!).map((entry) => {
+        const [term, details] = entry.split(": ");
+        return { term: term!, details: details! };
+      })}
+    />
+  ),
+  field: (c) => (
+    <Field label={String(c.props.label)} required={c.props.required === true} description={c.props.description as string | undefined} error={c.props.error as string | undefined}>
+      <FieldControl />
+    </Field>
+  ),
+  item: (c) => (
+    <Item
+      title={String(c.props.title)}
+      description={String(c.props.description)}
+      mediaSize={c.props.mediaSize as "icon"}
+      actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
+      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
+    />
+  ),
+  "item-group": (c) => (
+    <ItemGroup label={String(c.props.label)} empty={c.props.empty as string | undefined}>
+      {c.slots?.items ? c.slots.items.split(", ").map((title) => <Item key={title} title={title} />) : undefined}
+    </ItemGroup>
+  ),
+  "page-header": (c) => (
+    <PageHeader title={String(c.props.title)} eyebrow={String(c.props.eyebrow)} description={String(c.props.description)} actions={<Button>{c.slots!.actions}</Button>} />
+  ),
+  progress: (c) => (
+    <Progress
+      label={String(c.props.label)}
+      value={typeof c.props.value === "number" ? c.props.value : null}
+      max={c.props.max as number | undefined}
+      showValue={c.props.showValue === true}
+    />
+  ),
+  "reaction-bar": (c) => (
+    <ReactionBar
+      label={String(c.props.label)}
+      disabled={c.props.disabled === true}
+      onMore={c.props.showMore === true ? () => {} : undefined}
+      onReact={() => {}}
+      reactions={split(c.slots!.reactions!).map((entry) => {
+        const [key, rest] = entry.split(": ");
+        const [emoji, label, count, mine] = rest!.split(" | ");
+        return { key: key!, emoji: emoji!, label: label!, count: Number(count), mine: mine === "mine" || undefined };
+      })}
+    />
+  ),
+  "segmented-control": (c) => (
+    <SegmentedControl
+      label={String(c.props.label)}
+      hideLabel={c.props.hideLabel === true}
+      value={String(c.props.value)}
+      onValueChange={() => {}}
+      items={split(c.slots!.items!).map((label) => ({ value: label.toLowerCase(), label }))}
+    />
+  ),
+  select: (c) => (
+    <Select
+      label={String(c.props.label)}
+      placeholder={c.props.placeholder as string | undefined}
+      required={c.props.required === true}
+      error={c.props.error as string | undefined}
+      defaultValue={c.props.value as string | undefined}
+      options={c.slots!.options!.split(", ").map((label) => ({ value: label.toLowerCase(), label }))}
+    />
+  ),
+  separator: (c) => <Separator label={String(c.props.label)} />,
+  skeleton: (c) => <Skeleton shape={c.props.shape as "text"} lines={c.props.lines as number} />,
+  spinner: (c) => <Spinner label={String(c.props.label)} size={c.props.size as "sm"} />,
+  "sync-status": (c) => <SyncStatus status={c.props.status as "offline"} onRetry={() => {}} />,
+  "tab-bar": (c) => {
+    const item = (label: string) => ({ label, href: `#${label.toLowerCase()}`, icon: <span aria-hidden="true">•</span>, current: label === c.props.current || undefined });
+    return <TabBar label={String(c.props.label)} items={split(c.slots!.items!).map(item)} accessory={c.slots!.accessory ? item(c.slots!.accessory) : undefined} />;
+  },
+  message: (c) => (
+    <Message
+      role={(c.props.role as "user") ?? "assistant"}
+      name={String(c.props.name)}
+      time={c.props.time as string | undefined}
+      failed={c.props.failed === true ? { onRetry: () => {} } : undefined}
+    >
+      {c.slots!.text}
+    </Message>
+  ),
+  "message-list": (c) => (
+    <MessageList label={String(c.props.label)} hasOlder={c.props.hasOlder === true}>
+      {split(c.slots!.messages!).map((entry) => {
+        const [key, rest] = entry.split(": ");
+        const [name, time, text, mine] = rest!.split(" | ");
+        return (
+          <Message key={key} role={mine ? "user" : "assistant"} name={name!} time={time}>
+            {text}
+          </Message>
+        );
+      })}
+    </MessageList>
+  ),
+  "conversation-list": (c) => (
+    <ConversationList
+      label={String(c.props.label)}
+      selectedId={c.props.selectedId as string | undefined}
+      empty={c.props.empty as string | undefined}
+      onSelect={() => {}}
+      items={
+        c.slots
+          ? split(c.slots.rows!).map((entry) => {
+              const [id, rest] = entry.split(": ");
+              const [title, time, preview, unread] = rest!.split(" | ");
+              return { id: id!, title: title!, time, preview, unread: unread === "unread" || undefined };
+            })
+          : []
+      }
+    />
+  ),
+  reorderable: (c) => (
+    <Reorderable
+      label={String(c.props.label)}
+      disabled={c.props.disabled === true}
+      disabledReason={c.props.disabledReason as string | undefined}
+      items={c.slots!.rows!.split(", ").map((label) => ({ id: label, label }))}
+    />
+  ),
+  "swipe-actions": (c) => {
+    const actions = (list: unknown) => String(list).split(", ").map((label) => ({ label, tone: c.props.tone as "destructive" | undefined, onClick: () => {} }));
+    return (
+      <SwipeActions
+        label={String(c.props.label)}
+        actionsLabel={c.props.actionsLabel as string | undefined}
+        leading={c.props.leading ? actions(c.props.leading) : undefined}
+        trailing={c.props.trailing ? actions(c.props.trailing) : undefined}
+      >
+        <button data-slot="content">{c.slots!.content}</button>
+      </SwipeActions>
+    );
+  },
+  table: (c) => {
+    const columns = String(c.props.columns).split(", ");
+    const sortable = String(c.props.sortable ?? "").split(", ");
+    const rows = c.slots ? split(c.slots.rows!).map((row) => Object.fromEntries(row.split(" | ").map((cell, i) => [columns[i]!, cell]))) : [];
+    return (
+      <Table
+        caption={String(c.props.caption)}
+        hideCaption={c.props.hideCaption === true}
+        empty={c.props.empty as string | undefined}
+        columns={columns.map((header) => ({ key: header, header, sortable: sortable.includes(header) || undefined }))}
+        rows={rows}
+        rowKey={columns[0]!}
+        rowHref={c.props.rowHref === true ? (row) => `#${row[columns[0]!]}` : undefined}
+        defaultSort={c.props.sortedBy ? { key: String(c.props.sortedBy), direction: c.props.sortDirection as "descending" } : undefined}
+      />
+    );
+  },
   sidebar: (c) => {
     const button = (entry: string) => {
       const badge = /^(.*) \(badge (\d+)\)$/.exec(entry);
@@ -100,13 +327,41 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   checkbox: checkboxSpec as Spec,
   switch: switchSpec as Spec,
   "text-field": textFieldSpec as Spec,
+  "message": messageSpec as Spec,
+  "message-list": messageListSpec as Spec,
+  "conversation-list": conversationListSpec as Spec,
+  "reorderable": reorderableSpec as Spec,
+  "swipe-actions": swipeActionsSpec as Spec,
+  "table": tableSpec as Spec,
+  "avatar": avatarSpec as Spec,
+  "badge": badgeSpec as Spec,
+  "card": cardSpec as Spec,
+  "composer": composerSpec as Spec,
+  "description-list": descriptionListSpec as Spec,
+  "field": fieldSpec as Spec,
+  "item": itemSpec as Spec,
+  "item-group": itemGroupSpec as Spec,
+  "page-header": pageHeaderSpec as Spec,
+  "progress": progressSpec as Spec,
+  "reaction-bar": reactionBarSpec as Spec,
+  "segmented-control": segmentedControlSpec as Spec,
+  "select": selectSpec as Spec,
+  "separator": separatorSpec as Spec,
+  "skeleton": skeletonSpec as Spec,
+  "spinner": spinnerSpec as Spec,
+  "sync-status": syncStatusSpec as Spec,
+  "tab-bar": tabBarSpec as Spec,
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar"];
 
 /** Cases web does not match yet, each with its issue. The test fails if one starts to pass, so the entry goes. */
-const divergent: Record<string, string> = {};
+const divergent: Record<string, string> = {
+  "message/own-failed": "ourostack/ouro-ui-core#226",
+  "message-list/two-messages": "ourostack/ouro-ui-core#226",
+  "message-list/older-available": "ourostack/ouro-ui-core#226",
+};
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -136,9 +391,18 @@ function webStop(stop: Stop, element?: Element): Stop {
 
 function describeStop(element: Element, expected: Stop): Stop {
   if (expected.slot) return { slot: element.closest('[role="tabpanel"]') ? "panel" : (element.closest("[data-slot]")?.getAttribute("data-slot") ?? "none") };
-  const role = element.getAttribute("role") ?? (element.tagName === "INPUT" ? (["checkbox", "radio"].includes((element as HTMLInputElement).type) ? (element as HTMLInputElement).type : "textbox") : undefined) ?? (element.tagName === "A" ? "link" : "button");
-  const mapped = role === "tab" ? "button" : role === "switch" ? "checkbox" : role;
-  return { role: mapped, name: nameOf(element) };
+  const role = element.getAttribute("role") ?? (element.tagName === "INPUT" ? (["checkbox", "radio"].includes((element as HTMLInputElement).type) ? (element as HTMLInputElement).type : "textbox") : element.tagName === "TEXTAREA" ? "textbox" : undefined) ?? (element.tagName === "A" ? "link" : "button");
+  const mapped = role === "tab" || role === "link" || role === "radio" || role === "combobox" ? "button" : role === "switch" ? "checkbox" : role;
+  let name = nameOf(element);
+  const described = element.getAttribute("aria-describedby");
+  if (described && expected.name?.startsWith("Reorder") && expected.name.includes(",")) name += `, ${described.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim()}`;
+  const sort = element.closest("[aria-sort]")?.getAttribute("aria-sort");
+  if (sort === "ascending" || sort === "descending") name += `, sorted ${sort}`;
+  if (expected.role === "listitem" && element.closest("li")) {
+    const parts = [...element.querySelectorAll("*")].filter((node) => node.children.length === 0 && node.textContent?.trim() && !node.closest("[aria-hidden='true']")).map((node) => node.textContent!.trim());
+    return { role: "listitem", name: [...parts, ...(element.getAttribute("aria-current") ? ["current"] : [])].join(", ") };
+  }
+  return { role: mapped, name };
 }
 
 describe("core's HX component cases", () => {
@@ -146,7 +410,7 @@ describe("core's HX component cases", () => {
     expect(Object.keys(renderers).sort()).toEqual([...covered].sort());
     for (const name of covered) {
       expect(specs[name]!.cases.length, `${name} has cases`).toBeGreaterThan(0);
-      expect(specs[name]!.cases.every((c) => c.focusOrder?.length), `${name} cases carry a focusOrder`).toBe(true);
+      expect(specs[name]!.cases.every((c) => Array.isArray(c.focusOrder)), `${name} cases carry a focusOrder`).toBe(true);
     }
   });
 
@@ -154,7 +418,7 @@ describe("core's HX component cases", () => {
     for (const c of specs[name]!.cases) {
       const issue = divergent[`${name}/${c.id}`];
       it(`${name}/${c.id} takes focus in the order core declares, forwards and back`, async () => {
-        await page.viewport(1024, 800);
+        await (name === "tab-bar" ? page.viewport(390, 800) : page.viewport(1024, 800));
         const host = document.createElement("div");
         const before = document.createElement("button");
         const after = document.createElement("button");

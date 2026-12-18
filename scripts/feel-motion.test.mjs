@@ -200,6 +200,25 @@ test("Feel motion does not count a modal's entrance as frequent, but counts a me
   } finally { await page.close(); }
 });
 
+test("Feel motion does not count a spinner's loop as a frequent interaction, but counts the same length run once", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const run = async (iterations) => {
+        ouroFeel.watchMotion({ case: "spinner", frequent: true });
+        const animation = document.querySelector("#item").animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 800, easing: "linear", iterations });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result;
+      };
+      return [await run(Infinity), await run(1)];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion does not count a toast's entrance as a frequent interaction", async () => {
   const page = await pageWithProbe();
   try {
@@ -814,6 +833,26 @@ test("Feel motion accepts an interrupted animation cancelled in place", async ()
       return ouroFeel.stopMotion(true);
     });
     assert.equal(result.measures.motionInterruption, 0);
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves a colour fade a press runs through out of the interruption measure, and still counts motion beside it", async () => {
+  const page = await pageWithProbe();
+  try {
+    const run = (moves) => page.evaluate(async (moves) => {
+      const el = document.querySelector("#item");
+      // A pressed handle's colour change (Resizable's) runs through the press: it moves nothing, so it is no interruption.
+      el.animate([{ backgroundColor: "rgb(255, 0, 0)" }, { backgroundColor: "rgb(0, 0, 255)" }], { duration: 2000 });
+      if (moves) el.animate([{ translate: "0px" }, { translate: "100px" }], { duration: 2000 });
+      ouroFeel.watchMotion({ case: moves ? "interrupt-colour-and-move" : "interrupt-colour", gesture: "#item" });
+      el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      for (const animation of el.getAnimations()) animation.cancel();
+      return result;
+    }, moves);
+    assert.equal((await run(false)).measures.motionInterruption, 0);
+    assert.equal((await run(true)).measures.motionInterruption, 1);
   } finally { await page.close(); }
 });
 
