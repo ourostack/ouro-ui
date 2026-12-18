@@ -5,8 +5,9 @@ import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 import { launchBrowser } from "./chromium-launch.mjs";
 
-// A switch in a plain wrapper, as a settings pane draws one. Its thumb slides slowly when the switch turns on, and grows
-// slowly when a hover makes it (`hoverable`); a popup shows slowly when the page adds one.
+// A switch in a plain wrapper, as a settings pane draws one. Its thumb slides slowly when the switch turns on (at the fast
+// token's length once it is `quick`), and grows slowly when a hover makes it (`hoverable`); a popup shows slowly when the page
+// adds one.
 const fixture = `<style>
 :root { --ouro-duration-fast: 150ms; --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1) }
 #wrapper { padding: 40px; width: 200px; }
@@ -14,6 +15,7 @@ const fixture = `<style>
 #thumb { display: block; width: 30px; height: 30px; background: #333; transition: translate 400ms var(--ouro-ease-out), scale 400ms var(--ouro-ease-out); }
 #track[data-checked] #thumb { translate: 30px; }
 #track.hoverable:hover #thumb { scale: 1.2; }
+#track.quick #thumb { transition-duration: 150ms; }
 .popup { width: 40px; height: 40px; background: #999; }
 </style>
 <div id="wrapper"><div data-ouro="switch"><button id="track" data-ouro-control="switch"><span id="thumb"></span></button></div></div>
@@ -37,7 +39,7 @@ async function frequent(page, act) {
   await page.evaluate(() => {
     const track = document.getElementById("track");
     track.removeAttribute("data-checked");
-    track.classList.remove("hoverable");
+    track.classList.remove("hoverable", "quick");
     for (const popup of document.querySelectorAll(".popup")) popup.remove();
   });
   await frames(page, 40);
@@ -107,6 +109,13 @@ describe("Feel motion's hover attribution", () => {
           setTimeout(() => track.setAttribute("data-checked", ""), 20);
           track.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
         })),
+        // The same, but the thumb slides at the fast token's length: whichever started it, it is clean.
+        fastTimerAsHover: await frequent(page, () => page.evaluate(() => {
+          const track = document.getElementById("track");
+          track.classList.add("quick");
+          setTimeout(() => track.setAttribute("data-checked", ""), 20);
+          track.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+        })),
         // A popup the hover opens after its delay, in a portal at the end of the page.
         delayedPortal: await frequent(page, async () => {
           await page.evaluate(() => document.getElementById("track").addEventListener("pointerenter", () => {
@@ -124,9 +133,9 @@ describe("Feel motion's hover attribution", () => {
     };
     check.assert = (results, engine) => {
       const counts = Object.fromEntries(Object.entries(results).map(([key, result]) => [key, result.measures.motionFrequent]));
-      assert.deepEqual(counts, { replayOnSwitch: 0, replayOnWrapper: 0, replayAlone: 0, hoverItself: 1, hoverHandler: 1, timerAsHover: undefined, delayedPortal: 1 }, engine);
+      assert.deepEqual(counts, { replayOnSwitch: 0, replayOnWrapper: 0, replayAlone: 0, hoverItself: 1, hoverHandler: 1, timerAsHover: undefined, fastTimerAsHover: 0, delayedPortal: 1 }, engine);
       assert.match(results.timerAsHover.unmeasured.motionFrequent, /a timer the page set before the hover on button#track fired as span#thumb began to move/, engine);
-      for (const key of ["replayOnSwitch", "replayOnWrapper", "hoverItself", "hoverHandler", "delayedPortal"]) assert.equal(results[key].unmeasured.motionFrequent, undefined, `${engine} ${key}`);
+      for (const key of ["replayOnSwitch", "replayOnWrapper", "hoverItself", "hoverHandler", "fastTimerAsHover", "delayedPortal"]) assert.equal(results[key].unmeasured.motionFrequent, undefined, `${engine} ${key}`);
     };
     await inEngines(t, check);
   });

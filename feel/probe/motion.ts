@@ -485,13 +485,15 @@ export function createMotionProbe(options: MotionOptions) {
     const named = ["aria-controls", "aria-describedby", "aria-owns"].flatMap((attribute) => (naming?.getAttribute(attribute) ?? "").split(/\s+/)).flatMap((id) => (id && document.getElementById(id)) || []);
     return [...named, ...action.appeared].some((root) => root.contains(el)) ? "yes" : "no";
   };
-  const caused = (el: Element): boolean => {
+  /** The hover or press that started what moves `el`, if one did. */
+  const caused = (el: Element): Action | undefined => {
     const actions = [...(actionTarget ? [{ target: actionTarget, kind: actionKind, tick: actionTick, order: actionOrder, appeared }] : []), ...(previousAction ? [previousAction] : [])];
     const verdicts = actions.map((action) => causedBy(action, el));
-    if (verdicts.includes("yes")) return true;
+    const cause = actions[verdicts.indexOf("yes")];
+    if (cause) return cause;
     const unsure = actions[verdicts.indexOf("unsure")];
     if (unsure) unmeasured.motionFrequent ??= `a timer the page set before the hover on ${name(unsure.target)} fired as ${name(el)} began to move, so the hover may not have started it`;
-    return false;
+    return undefined;
   };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
     for (const record of records) {
@@ -871,9 +873,13 @@ export function createMotionProbe(options: MotionOptions) {
         else if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
         // A loop is an indicator that runs as long as its state does (a spinner), not the response to an interaction.
-        if (options.frequent && !continuous && caused(el) && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
-          if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
-          else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms), after a ${actionKind} on ${name(actionTarget!)}`);
+        // Only motion the measure would count needs its cause: a fast response is clean whichever action or timer started it.
+        const slow = fast === undefined || duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken;
+        if (options.frequent && !continuous && slow && !el.closest('[data-ouro="toaster"], [data-ouro="toast"], dialog:modal, [aria-modal="true"]')) {
+          const cause = caused(el);
+          if (!cause) { /* another action, or nothing the probe saw, started it */ }
+          else if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
+          else add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms), after a ${cause.kind} on ${name(cause.target)}`);
         }
         // Under reduced motion an opacity or colour fade is the allowed replacement, so only geometry counts as keyboard motion.
         const moving = keys.filter((key) => !metadata.has(key) && changes(key));
