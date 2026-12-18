@@ -1240,7 +1240,8 @@ function snapshot(): Snapshot {
     const timing = effect.getComputedTiming();
     const iteration = timing.currentIteration ?? 0;
     const reversed = timing.direction === "reverse" || (timing.direction === "alternate" && iteration % 2 === 1) || (timing.direction === "alternate-reverse" && iteration % 2 === 0);
-    const travelled = timing.progress == null ? 0 : reversed ? 1 - timing.progress : timing.progress;
+    // An effect with no progress reading is unknown: it keeps excusing the frame, as before.
+    const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
     const unstarted = animation.pending && travelled === 0;
     if (isGeometry && !unstarted) {
       animated.add(target);
