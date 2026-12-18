@@ -53,7 +53,7 @@ function LongFindableChat({ initialAnchor }: { initialAnchor?: string }): JSX.El
   return (
     <div style={{ display: "grid", gap: "var(--ouro-gap-min)", maxWidth: 480, background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", padding: "var(--ouro-gap-min)" }}>
       <ConversationFind label="Find in conversation" query="lunch" onQueryChange={() => {}} count={report.count} current={report.current} partial={report.partial} onCurrentChange={setCurrent} onClose={() => {}} />
-      <MessageList label="Chat" style={{ height: 232 }} initialAnchor={initialAnchor} find={{ query: "lunch", current }} onFindMatches={setReport}>
+      <MessageList label="Chat" style={{ height: 240 }} initialAnchor={initialAnchor} find={{ query: "lunch", current }} onFindMatches={setReport}>
         {Array.from({ length: 300 }, (_, index) => (
           <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
             {index === 12 || index === 250 ? `Lunch at ${index}?` : `Message ${index}`}
