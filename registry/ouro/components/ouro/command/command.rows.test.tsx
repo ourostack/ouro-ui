@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Command } from "@/registry/ouro/components/ouro/command/command";
+import { canSkipOverflowFit, shouldSkipSelfCutFit } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit.
@@ -70,6 +71,167 @@ describe("Command rows", () => {
     const items = grouped ? Array.from({ length: count / 4 }, (_, index) => ({ label: `Group ${index}`, items: rows.slice(index * 4, index * 4 + 4) })) : rows;
     return render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
   };
+
+  it("does not read the list's own height to fit a short list that has room to spare", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(3, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBe(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("reads the list's own height to fit when something else beside it holds content", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 1 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 20 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("reads the list's own height to fit when its own max height is about to cut it", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 600px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; max-height: 120px; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("fits a box once for a change in its rows, not again for the report of the cut it wrote", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; border: 10px solid transparent; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element.matches?.("[data-ouro-command-list]")) fits++;
+        return original(element, pseudo);
+      });
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(fits).toBe(1);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("lifts the cut when fewer rows leave the list room to spare in an auto-height box", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await userEvent.type(page.getByRole("combobox"), "Place 39");
+      await expect.poll(() => box.style.maxHeight).toBe("");
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("refits a box whose size stays the same when new rows put the last whole edge elsewhere", async () => {
+    await page.viewport(1280, 600);
+    const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const tall = document.createElement("style");
+    tall.textContent = "[data-ouro-command-value] { height: 110px !important; }";
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const first = box.style.maxHeight;
+    document.head.append(tall);
+    try {
+      await act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={rows.map((row) => ({ ...row, label: `Tall ${row.label}` }))} />));
+      await expect.poll(() => box.style.maxHeight).not.toBe(first);
+    } finally {
+      tall.remove();
+    }
+  });
+
+  it("cuts the list to the room the box has left beside what else it holds", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      const beside = [...parent.children].filter((other) => other !== box).reduce((sum, other) => sum + (other as HTMLElement).offsetHeight, 0);
+      expect(beside).toBeGreaterThan(100);
+      expect(parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(400 - beside);
+    } finally {
+      style.remove();
+    }
+  });
 
   it("fits a window resize after the page has laid out, not inside the listener", async () => {
     await page.viewport(1280, 520);
@@ -392,5 +554,39 @@ describe("Command rows", () => {
         }).length;
       })
       .toBe(0);
+  });
+});
+
+describe("Command fit shortcuts", () => {
+  const cut = { cut: "200px", winH: 800, boxWidth: 400 };
+
+  it("skips a box report that only answers the cut just written, and fits anything else", () => {
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, undefined)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400.4)).toBe(true);
+    expect(shouldSkipSelfCutFit(false, cut, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, null, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "180px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 700, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 401)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 399)).toBe(false);
+  });
+
+  it("skips the overflow reads only for an uncut list with nothing beside it that sits well inside its room", () => {
+    expect(shouldSkipSelfCutFit(true, { cut: "", winH: 900, boxWidth: 100 }, "", 900, 100.5)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
+    expect(canSkipOverflowFit(Number.NaN, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", NaN, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 100, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 100.5, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101.5, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", 300, 100.5, false)).toBe(false);
   });
 });

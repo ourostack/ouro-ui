@@ -704,9 +704,8 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
-function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
-  const text = frame?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  if (!text) return undefined;
+function textMetrics(frame: HTMLElement): { line: number; offset: number; now: number } {
+  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
   const style = getComputedStyle(text);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 1.5;
@@ -1528,16 +1527,16 @@ export function Composer(props: ComposerProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
-    const next = textMetrics(frameRef.current);
+    const next = textMetrics(frameRef.current!);
     // Stryker disable next-line ConditionalExpression: a changed offset alone is re-read by the next dependency change, and only a restyle between renders could tell.
-    if (next && (metrics?.line !== next.line || metrics.offset !== next.offset)) setMetrics(next);
+    if (metrics?.line !== next.line || metrics.offset !== next.offset) setMetrics(next);
   }, [resizable, metrics, baseRows, ownHeight, heldHeight]);
-  // Stryker disable next-line ObjectLiteral: the text is drawn whenever the edge is, so the fallback only keeps a read or press before the first paint from throwing.
-  const edgeMetrics = () => textMetrics(frameRef.current) ?? { line: 24, offset: 0, now: 0 };
+  // The edge reads only once the frame is drawn: its first read waits for the passive effects.
+  const edgeMetrics = () => textMetrics(frameRef.current!);
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const room = tallest && frameRef.current ? tallest(frameRef.current) : null;
+    const room = tallest ? tallest(frameRef.current!) : null;
     const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };

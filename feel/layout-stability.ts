@@ -221,7 +221,7 @@ function staleFinishedTransition(animation: Animation): boolean {
 const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
-const TRANSIENT_END_FRAME_MS = 2;
+const TRANSIENT_END_FRAME_MS = 6;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
@@ -1526,7 +1526,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean; goneAnimations?: Animation[] }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1834,6 +1834,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
   let finishedLastSample = new WeakSet<Animation>();
+  const isRunning = (a: Animation) => a.playState === "running" && Number(a.effect?.getComputedTiming().duration) > 0;
+  const animationsAround = (element: Element): Animation[] => {
+    const found: Animation[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) found.push(...node.getAnimations().filter(isRunning));
+    return found;
+  };
+  // WebKit also reads a transition's first value on its last frame, so an element read mid-fade as gone looks back for that frame: only the very animation that was running when it vanished, now ending, is excused; a new or reversed one is not.
+  const finishesGoneAnimation = (element: Element, goneAnimations: Animation[] | undefined): boolean =>
+    Boolean(goneAnimations?.some((a) => {
+      if (a.playState === "finished") return !finishedLastSample.has(a);
+      const duration = Number(a.effect?.getComputedTiming().duration);
+      return a.playState === "running" && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS && animationsAround(element).includes(a);
+    }));
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
@@ -1854,7 +1867,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const [element, state] of after.visibility) {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
-      if (entry?.status === "gone" && !entry.goneAtEnd) {
+      if (entry?.status === "gone" && !entry.goneAtEnd && !finishesGoneAnimation(element, entry.goneAnimations)) {
         reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
@@ -1881,6 +1894,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
+        entry.goneAnimations = animationsAround(element);
         // WebKit reads a transition's first value for the frame it ends on (an animation already finished, or finishing on this very sample, counts); the element is not gone, its clock is at the end.
         for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
           entry.goneAtEnd = node.getAnimations().some((a) => {

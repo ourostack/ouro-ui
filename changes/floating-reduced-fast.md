@@ -1,0 +1,1 @@
+- Tooltip, Popover, HoverCard and Autocomplete: with reduced motion their popup fades over `--ouro-duration-fast`, where it used to fade slower than with motion, over `--ouro-duration-base`.
