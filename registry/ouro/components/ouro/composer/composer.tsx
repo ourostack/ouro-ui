@@ -2023,6 +2023,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         frame.style.minHeight = `${full}px`;
         // The running keyframes take the new lengths in place of the ones they read from the gaps when they started.
         for (const [element, length] of [[frame, gap], [ring, gap], [context, gap], [content, shifts[1] - shifts[0]]] as const) {
+          // Stryker disable next-line ArrayDeclaration: with no context there is nothing to aim, and anything in its place is no CSSAnimation, which the loop skips.
           for (const animation of element?.getAnimations() ?? []) {
             if (!(animation instanceof CSSAnimation)) continue;
             const effect = animation.effect as KeyframeEffect;
