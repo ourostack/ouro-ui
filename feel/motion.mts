@@ -588,9 +588,10 @@ for (const engine of engines) {
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
               if (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
+                // Away first: leaving can redraw the list (the bar going), so where to come back is read after it.
+                await page.mouse.move(0, 0);
                 const way = await showerPoint(target);
                 if (way) {
-                  await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
@@ -608,9 +609,9 @@ for (const engine of engines) {
                 const shower = hoverShownBy.get(step);
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
+                if (!fromAt?.reachable) await page.mouse.move(0, 0);
                 const way = fromAt?.reachable ? undefined : await showerPoint(step);
                 if (way) {
-                  await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
                   const shownBy = performance.now() + 1500;

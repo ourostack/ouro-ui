@@ -1071,15 +1071,18 @@ const calls = {
     const state = () => {
       const rows = keyed();
       const box = rows.length === 1 ? drawnBy(rows[0]!)[0]?.getBoundingClientRect() : undefined;
-      return { rows, at: box ? `${Math.round(box.x)},${Math.round(box.y)}` : "" };
+      return { rows, at: box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}x${Math.round(box.height)}` : "" };
     };
     let last = state();
-    for (let held = 0, frames = 0; held < 2 && frames < 10; frames++) {
+    let held = 0;
+    for (let frames = 0; held < 2 && frames < 10; frames++) {
       await frame();
       const now = state();
       held = now.at === last.at && now.rows.length === last.rows.length && now.rows.every((row, index) => row === last.rows[index]) ? held + 1 : 0;
       last = now;
     }
+    // A row still moving after ten frames is no place to hover: nothing is.
+    if (held < 2) return { missing: `row ${key} was still moving` };
     const after = keyed();
     const gone = unique(after);
     if (gone) return gone;
