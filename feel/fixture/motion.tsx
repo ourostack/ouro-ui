@@ -604,6 +604,8 @@ const STILL_MS = 1000;
  * while it waited, so the page drew some of its own accord.
  */
 async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
+  const booting = () => [...document.querySelectorAll("[data-ouro-message-list-content]")].some((content) =>
+    getComputedStyle(content).visibility === "hidden" || content.closest("[data-ouro-scroll-owed]") !== null);
   const start = performance.now();
   let last: Element[] | undefined;
   let since = start;
@@ -611,7 +613,13 @@ async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
   let drew = false;
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
-    if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
+    // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
+    // are not yet the first look's, whatever the controls it shows so far.
+    if (booting()) {
+      last = now;
+      since = performance.now();
+      still = 0;
+    } else if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
       still += 1;
       if (still >= 3 && performance.now() - since >= quiet) return drew;
     } else {
