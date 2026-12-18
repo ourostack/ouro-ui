@@ -140,10 +140,11 @@ describe("Feel motion's custom-property attribution", () => {
           }
           const result = watched ? ouroFeel.stopMotion(true) : undefined;
           for (const type of types) el.removeEventListener(type, listen);
+          // Back to the start, and every event of the way back dispatched, before the next run listens.
           el.classList.toggle("on");
+          while (el.getAnimations().length) await frame();
           await frame();
           await frame();
-          el.getAnimations().forEach((animation) => animation.finish());
           return { events, animations: animations.size, frames, back, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
         };
         return { unwatched: await run(false), watched: await run(true) };
