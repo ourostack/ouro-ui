@@ -13,6 +13,17 @@ function StalledFrame() {
   return <p>Frame never arrives</p>;
 }
 
+/** Frames stop only with reduced motion on, so a story's normal pass ends and its reduced pass never does. */
+function StalledReduced() {
+  useLayoutEffect(() => {
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const original = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    return () => { window.requestAnimationFrame = original; };
+  }, []);
+  return <button type="button" data-ouro-control="fixture">Stalls with reduced motion</button>;
+}
+
 function StalledRender() {
   useLayoutEffect(() => {
     for (;;) { /* A renderer that cannot respond to page.close(). */ }
@@ -2590,6 +2601,7 @@ function LeavesPage() {
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
+  "feel-timeout-fixture/StalledReduced": StalledReduced,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
   "feel-fixture/CustomProperty": CustomProperty,
