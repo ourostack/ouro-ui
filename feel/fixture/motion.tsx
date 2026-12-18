@@ -1016,11 +1016,12 @@ async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why:
     await frame();
     tip = liveTip(trigger);
   }
-  while (tip && tip.getAnimations({ subtree: true }).some((animation) => animation.playState === "running") && performance.now() < deadline) {
+  const arriving = (element: Element) => element.getAnimations({ subtree: true }).some((animation) => animation.playState === "running");
+  while (tip && arriving(tip) && performance.now() < deadline) {
     await frame();
     tip = liveTip(trigger);
   }
-  if (tip && liveTip(trigger) === tip && tip.isConnected) {
+  if (tip && liveTip(trigger) === tip && tip.isConnected && !arriving(tip)) {
     return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it` };
   }
   return { why: document.activeElement !== trigger ? "focus left it before its tooltip settled" : tip ? `its tooltip was still arriving after ${REST_MS / 1000} s` : `its tooltip did not show within ${REST_MS / 1000} s` };

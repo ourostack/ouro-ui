@@ -591,7 +591,16 @@ for (const engine of engines) {
               const focused = focusShownBy.get(target);
               if (focused !== undefined) {
                 type Tip = { trigger: string; look: string; tip?: string; why?: string } | undefined;
-                if (await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
+                // Taken only while it is still its trigger's once located, after the waits locating it takes.
+                const still = async () => await call<boolean>(service, "tipStill", focused.trigger, focused.look, target);
+                const taken = async (): Promise<Located | undefined> => {
+                  const located = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  return await still() ? located : undefined;
+                };
+                if (await still()) {
+                  const located = await taken();
+                  if (located) return located;
+                }
                 const tab = async (from: Located | undefined): Promise<Tip> => {
                   if (!from?.focused) return undefined;
                   await page.keyboard.press("Tab");
@@ -605,18 +614,20 @@ for (const engine of engines) {
                   from = await reset(focused.from, focused.way, true, false);
                   tip = await tab(from);
                 }
-                if (same(tip) && await call<boolean>(service, "tipStill", focused.trigger, focused.look, target)) return await call<Located | undefined>(service, "locate", target, focus, rest);
+                const located = same(tip) && await still() ? await taken() : undefined;
+                if (located) return located;
                 const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
                   : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
                   : tip.trigger !== focused.trigger ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
                   : tip.look !== focused.look ? `its trigger ${focused.trigger} says something else now`
                   : tip.why !== undefined ? `its trigger ${focused.trigger} took keyboard focus, and ${tip.why}`
                   : tip.tip !== target ? `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`
-                  : `its trigger ${focused.trigger} no longer shows it`;
+                  : `its trigger ${focused.trigger} no longer showed it once it was found`;
                 const note = `${target}: ${why}`;
                 if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
-                // Nothing a press or a hover could act on: another trigger's tooltip may show in its place.
-                return { target, absent: why } as Located;
+                // Nothing a press or a hover could act on, since another trigger's tooltip may show in its place: the reason is
+                // already in `incomplete`.
+                return undefined;
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;

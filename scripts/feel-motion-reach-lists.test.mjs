@@ -124,7 +124,7 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
 });
 
 test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
-  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipTwo", "FocusTipChanged"];
+  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipSlow", "FocusTipTwo", "FocusTipChanged"];
   const { run, attempt } = await sweep(stories);
   // A tooltip is named for its trigger (`<trigger>⇢div…`), held off with a reason as each trigger here is.
   const tips = (row) => Object.entries(row.controls).filter(([name]) => /⇢div(>div:0)+$/.test(name));
@@ -150,6 +150,9 @@ test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its
     // Focus that leaves as the tooltip arrives leaves no tooltip to visit, and says so.
     assert.deepEqual(tips(row("FocusTipLeaves")), [], JSON.stringify(row("FocusTipLeaves").controls));
     assert.ok((row("FocusTipLeaves").skipped ?? []).some((entry) => entry.endsWith("and focus left it before its tooltip settled")), JSON.stringify(row("FocusTipLeaves").skipped));
+    // An arrival still running at the deadline is not taken, and the exercise says so.
+    assert.deepEqual(tips(row("FocusTipSlow")), [], JSON.stringify(row("FocusTipSlow").controls));
+    assert.ok((row("FocusTipSlow").skipped ?? []).some((entry) => /and its tooltip was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").skipped));
     // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
     const changed = row("FocusTipChanged");
     assert.ok(changed.incomplete.some((entry) => entry.endsWith("says something else now")), `${motion}: ${JSON.stringify(changed.incomplete)}`);
