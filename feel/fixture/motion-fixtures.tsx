@@ -2230,6 +2230,41 @@ function OwnedPanels() {
 }
 
 /**
+ * A popup whose last control, Extra, closes it, reached on its way back after a press on another of its controls (#6815).
+ * `closes`: Extra is there when the popup opens, and Show, pressed while Extra is there, closes the popup; the sweep found
+ * Extra when Show brought it back after the Extras toggle hid it, so the way back reaches it without Show's press.
+ * `restores`: Restore puts back a changed Extra; the popup opens instead with Plain in its place, under the same name, which a
+ * key moves, so a way back that skips Restore keys Plain, not the Extra the sweep found. `reveals`: Extra shows only after
+ * Show, and the way back still presses Show.
+ */
+function SiblingPress({ mode }: { mode: "closes" | "restores" | "reveals" }) {
+  const [open, setOpen] = useState(false);
+  const [extras, setExtras] = useState(mode !== "reveals");
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-sibling", "data-ouro-part": name });
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="sibling-popup" style={{ height: 40 }} onClick={() => setOpen((v) => !v)}>
+        Options
+      </button>
+      {open && createPortal(
+        <div id="sibling-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8, background: "var(--popover)", border: "1px solid var(--border)" }}>
+          {mode !== "reveals" && <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((v) => !v)}>Extras</button>}
+          {mode === "restores"
+            ? <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+            : <button type="button" {...part("show")} style={{ height: 40 }} onClick={() => { if (extras && mode === "closes") setOpen(false); else setExtras(true); }}>Show</button>}
+          {extras && (mode !== "restores" || restored
+            ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={() => setOpen(false)}>Extra</button>
+            : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((v) => !v)}>Plain</button>)}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * Two stacked triggers whose popups are portalled over the row below, as stacked ModelPickers' effort lists sit over the
  * picker underneath them (#6449). Pressing the first popup's list once leaves it open and pressing it a second time closes
  * it, leaving the second trigger directly under the pointer: without stopping after the second press removes its control,
@@ -2617,6 +2652,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateOpener": () => <ShiftedOpener replay="late" />,
   "feel-reach-fixture/OtherOpener": () => <ShiftedOpener replay="other" />,
   "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
+  "feel-reach-fixture/SiblingCloses": () => <SiblingPress mode="closes" />,
+  "feel-reach-fixture/SiblingRestores": () => <SiblingPress mode="restores" />,
+  "feel-reach-fixture/SiblingReveals": () => <SiblingPress mode="reveals" />,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");

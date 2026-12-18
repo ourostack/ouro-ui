@@ -326,6 +326,12 @@ const stateOf = (element: Element) => ownState.map((name) =>
     ? null
     : element.getAttribute(name)
 ).join("\0");
+/** What a control shows and holds, as a short hash of its text and own state, to tell it from another under its name. */
+const lookOf = (element: Element) => {
+  let hash = 0x811c9dc5;
+  for (const char of `${element.textContent?.trim() ?? ""}\0${stateOf(element)}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+};
 /**
  * The press the sweep is judging: its control, what the control said about itself before it, and the elements in the page
  * before the first of the control's presses, so what that press brought (its popup's backdrop, which a person presses to
@@ -930,7 +936,7 @@ function targetInfo(element: Control) {
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
   const alike = catalogue(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, look: lookOf(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 declare global {

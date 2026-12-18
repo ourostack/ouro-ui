@@ -123,6 +123,21 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep's way back skips a press in a control's own popup only while the control shows and holds what that press led to (#6815)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SiblingCloses", "SiblingRestores", "SiblingReveals"]);
+  const extra = (row) => Object.entries(row.controls).find(([name]) => /⇢.*\[fixture-sibling:extra\]/.test(name))?.[1];
+  for (const story of ["SiblingCloses", "SiblingRestores", "SiblingReveals"]) {
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.deepEqual(row.incomplete, [], `${story} ${motion}: ${run.output}`);
+      // Extra closes its popup, so each of its keys comes after a way back, which reaches it here and not its stand-in.
+      const counts = extra(row);
+      assert.ok(counts?.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1, `${story} ${motion}: ${JSON.stringify(row.controls)}`);
+      assert.equal(row.result.measures.motionKeyboard ?? 0, 0, `${story} ${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+    }
+  }
+});
+
 test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TypedReveal"]);
   for (const motion of ["normal", "reduced"]) {
