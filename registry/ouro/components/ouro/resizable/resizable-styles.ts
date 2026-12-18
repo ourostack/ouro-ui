@@ -91,8 +91,8 @@ const handleClass = {
 
 /** The grip on the handle, so it reads as something to drag. @internal */
 const gripClass = {
-  horizontal: "pointer-events-none relative h-ouro-6 w-ouro-1_5 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:group-focus-visible:bg-[CanvasText]",
-  vertical: "pointer-events-none relative h-ouro-1_5 w-ouro-6 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:group-focus-visible:bg-[CanvasText]",
+  horizontal: "pointer-events-none relative h-ouro-6 w-ouro-1_5 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText]",
+  vertical: "pointer-events-none relative h-ouro-1_5 w-ouro-6 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText]",
 } as const;
 
 /**
