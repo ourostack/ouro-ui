@@ -354,7 +354,6 @@ export function judgeSlidingIndicator(
       Math.abs(last.box.y - prev.box.y),
       Math.abs(last.box.width - prev.box.width),
       Math.abs(last.box.height - prev.box.height),
-      last.lateMovePx ?? 0,
     );
     const settledBox = last.cutoffBox ?? last.box;
     const maxAlong = Math.max(...projections.map((p) => p.along));
@@ -369,14 +368,15 @@ export function judgeSlidingIndicator(
 
     // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
     const stillRunning = last.running === true;
-    if (tailMove > 0.5 || stillRunning) {
+    const lateMove = last.lateMovePx ?? 0;
+    if (tailMove > 0.5 || stillRunning || lateMove > 0.25) {
       findings.push({
         measure: "slidingIndicatorJumps",
         target: obs.id,
         phase: "settle",
         kind: "unsettled",
         measurements: {
-          tailMovePx: round2(tailMove),
+          tailMovePx: round2(Math.max(tailMove, lateMove)),
           animationRunningAtEnd: stillRunning ? 1 : 0,
           maxSettleErrorPx: round2(maxSettleErr),
           lastFrame: last.frame,

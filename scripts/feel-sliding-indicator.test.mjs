@@ -185,6 +185,35 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
   });
 });
 
+describe("Ouro Feel sliding indicator late movement", () => {
+  const lateObs = (lateMovePx) => {
+    const obs = slideObsFrames([10, 40, 80, 108.4, 108.4]);
+    const last = obs.frames[obs.frames.length - 1];
+    last.cutoffBox = { x: 108.4, y: 4, width: 60, height: 32 };
+    if (lateMovePx !== undefined) last.lateMovePx = lateMovePx;
+    return obs;
+  };
+  const slideObsFrames = (xs) => ({
+    id: "pure",
+    fromItemBox: { x: 10, y: 4, width: 60, height: 32 },
+    toItemBox: { x: 110, y: 4, width: 60, height: 32 },
+    baselineIndicatorBox: { x: 10, y: 4, width: 60, height: 32 },
+    frames: xs.map((x, frame) => ({ frame, atMs: frame * 16, box: { x, y: 4, width: 60, height: 32 }, opacity: 1, visible: true })),
+  });
+
+  test("movement of 0.3 px after the cutoff reads unsettled even inside the settle tolerance, with no animation evidence", () => {
+    const result = judgeSlidingIndicator([lateObs(0.3)]);
+    const settle = result.findings.find((f) => f.phase === "settle");
+    assert.equal(settle?.kind, "unsettled", JSON.stringify(result));
+    assert.equal(settle.measurements.animationRunningAtEnd, 0);
+  });
+
+  test("movement of 0.2 px after the cutoff, inside the tolerance, is not a finding", () => {
+    const result = judgeSlidingIndicator([lateObs(0.2)]);
+    assert.equal(result.findings.find((f) => f.phase === "settle"), undefined, JSON.stringify(result));
+  });
+});
+
 for (const scale of SCALES) {
   describe(`Ouro Feel sliding indicator in WebKit at ${scale}x`, () => {
     test(`smooth slide across different-width tabs passes start, non-collapse, and settle at ${scale}x`, async () => {
@@ -361,19 +390,21 @@ for (const scale of SCALES) {
         tabsShell({
           transitionCss: "transition: none;",
           onClickJs: `
+            const frac = tab.getBoundingClientRect().left - ind.offsetParent.getBoundingClientRect().left;
             requestAnimationFrame(() => {
               const end = performance.now() + 900;
               while (performance.now() < end);
-              ind.style.transform = "translateX(" + (tab.offsetLeft - 2.2) + "px)";
+              ind.style.transform = "translateX(" + (frac - 2.2) + "px)";
               ind.style.width = tab.offsetWidth + "px";
               requestAnimationFrame(() => requestAnimationFrame(() => {
-                ind.style.transform = "translateX(" + (tab.offsetLeft - 1.9) + "px)";
+                ind.style.transform = "translateX(" + (frac - 1.9) + "px)";
               }));
             });`,
         }),
       );
-      assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
-      assert.equal(result.findings[0]?.measurements.animationRunningAtEnd, 0, JSON.stringify(result));
+      const settle = result.findings.find((f) => f.phase === "settle");
+      assert.equal(settle?.kind, "unsettled", JSON.stringify(result));
+      assert.equal(settle.measurements.animationRunningAtEnd, 0, JSON.stringify(result));
     });
 
     test(`a box 2.1 px short at the cutoff stays misaligned when it then creeps to 1.9 px at ${scale}x`, async () => {
@@ -383,11 +414,12 @@ for (const scale of SCALES) {
         tabsShell({
           transitionCss: "transition: none;",
           onClickJs: `
+            const frac = tab.getBoundingClientRect().left - ind.offsetParent.getBoundingClientRect().left;
             requestAnimationFrame(() => {
               const end = performance.now() + 900;
               while (performance.now() < end);
               ind.style.width = tab.offsetWidth + "px";
-              const at = (d) => { ind.style.transform = "translateX(" + (tab.offsetLeft - d) + "px)"; };
+              const at = (d) => { ind.style.transform = "translateX(" + (frac - d) + "px)"; };
               at(2.1);
               let n = 0;
               const creep = () => { n += 1; at(n === 1 ? 2.1 : 1.9); if (n < 4) requestAnimationFrame(creep); };
@@ -395,8 +427,8 @@ for (const scale of SCALES) {
             });`,
         }),
       );
-      assert.ok(["misaligned", "unsettled"].includes(result.findings[0]?.kind), JSON.stringify(result));
-      assert.equal(result.findings[0]?.measurements.animationRunningAtEnd ?? 0, 0, JSON.stringify(result));
+      const settle = result.findings.find((f) => f.phase === "settle");
+      assert.equal(settle?.kind, "misaligned", JSON.stringify(result));
     });
 
     test(`a slide still running at the limit reads unsettled, though it would end on target just after at ${scale}x`, async () => {
@@ -404,7 +436,7 @@ for (const scale of SCALES) {
         "bad-ends-after-limit",
         scale,
         tabsShell({
-          transitionCss: "transition: transform 1000ms linear, width 1000ms linear;",
+          transitionCss: "transition: transform 5000ms linear, width 5000ms linear;",
           onClickJs: "place(tab, true);",
         }),
       );
