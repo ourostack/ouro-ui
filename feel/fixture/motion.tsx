@@ -1011,22 +1011,6 @@ const calls = {
     const tip = await tipShown(trigger);
     return { trigger: describe(trigger), look: triggerLook(trigger), ...(tip ? { tip: describe(tip) } : {}) };
   },
-  /**
-   * Shows `tip` again as its trigger showed it: keyboard focus on that trigger, the same one (`look`), in this render.
-   * Says why not when it cannot: the trigger gone, another in its place, focus the page does not draw as keyboard focus,
-   * or another tooltip.
-   */
-  async focusTrigger(trigger: string, look: string, tip: string): Promise<"shown" | "absent" | string> {
-    const element = [...document.querySelectorAll<HTMLElement>("[data-base-ui-tooltip-trigger]")].find((candidate) => describe(candidate) === trigger);
-    if (!element) return "absent";
-    if (triggerLook(element) !== look) return `its trigger ${trigger} is another control now`;
-    bringIntoView(element);
-    element.focus();
-    if (tipFocused() !== element) return `its trigger ${trigger} took focus the page does not draw as keyboard focus, so its tooltip stays shut`;
-    const shown = await tipShown(element);
-    if (!shown) return `its trigger ${trigger} took keyboard focus, and its tooltip did not show within ${REST_MS / 1000} s`;
-    return describe(shown) === tip ? "shown" : `its trigger ${trigger} showed another tooltip, ${describe(shown)}`;
-  },
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
