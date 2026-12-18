@@ -40,10 +40,14 @@ function holdScrollOnMount(element: HTMLElement | null): void {
     delete (element as { scrollTo?: unknown }).scrollTo;
     if (!element.isConnected || element.getAttribute("aria-selected") !== "true") return;
     const list = element.closest<HTMLElement>('[role="tablist"]')!;
-    const row = list.getBoundingClientRect();
-    const tab = element.getBoundingClientRect();
-    const by = Math.min(0, tab.left - row.left) + Math.max(0, tab.right - row.right);
-    list.scrollLeft += by;
+    // The observer reports once the row has been laid out, so reading its place never forces a layout.
+    const watch = new ResizeObserver(() => {
+      watch.disconnect();
+      const row = list.getBoundingClientRect();
+      const tab = element.getBoundingClientRect();
+      list.scrollLeft += Math.min(0, tab.left - row.left) + Math.max(0, tab.right - row.right);
+    });
+    watch.observe(list);
   });
 }
 
@@ -226,9 +230,15 @@ export function TabsLinkList({ orientation, current, children }: { orientation: 
     const list = own.current!;
     const here = list.querySelector('[aria-current="page"]');
     if (!here) return;
-    const [box, link] = [list.getBoundingClientRect(), here.getBoundingClientRect()];
-    // Back by what hides past the start, or on by what hides past the end; nothing when it shows.
-    list.scrollLeft += Math.min(link.left - box.left, 0) + Math.max(link.right - box.right, 0);
+    // Once the row has been laid out, so reading its place never forces a layout.
+    const watch = new ResizeObserver(() => {
+      watch.disconnect();
+      const [box, link] = [list.getBoundingClientRect(), here.getBoundingClientRect()];
+      // Back by what hides past the start, or on by what hides past the end; nothing when it shows.
+      list.scrollLeft += Math.min(link.left - box.left, 0) + Math.max(link.right - box.right, 0);
+    });
+    watch.observe(list);
+    return () => watch.disconnect();
   }, [current, orientation]);
   return (
     <ul data-slot="tabs-list" ref={own} data-orientation={orientation} className={cn(listClass, linkListClass)}>
