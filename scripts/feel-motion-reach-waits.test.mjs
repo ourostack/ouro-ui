@@ -27,7 +27,10 @@ test("the motion sweep waits for a tooltip a press puts under the pointer, follo
     assert.equal(items.length, 2, JSON.stringify(shut.controls));
     assert.ok(items.every(([, counts]) => counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(shut.controls));
     // A native button that will not keep focus is incomplete, never skipped.
-    assert.ok(attempt("StealsFocus", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab")), run.output);
+    // Once a fresh render cannot bring it focus, the later keys are said, not each tried behind a fresh render of their own.
+    const steals = attempt("StealsFocus", "exercise", motion);
+    assert.ok(steals.incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab, so no later key was pressed")), run.output);
+    assert.equal(steals.incomplete.filter((reason) => /button:0: takes focus but did not for/.test(reason)).length, 1, run.output);
   }
 });
 

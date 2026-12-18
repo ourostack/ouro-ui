@@ -397,6 +397,10 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   assert.deepEqual(dropped(attempt("chromium", { bar: counts({}) }, { incomplete: ["bar: unexpected failure"] })), []);
   // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
   assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
+  // The sweep stops a control's keys at the first a fresh render could not reach it for: that key and each later one.
+  assert.deepEqual(actionsFor("takes focus but did not for Enter, so no later key was pressed"), ["Enter", "Space"]);
+  assert.deepEqual(actionsFor("gone before ArrowDown, so no later key was pressed"), ["ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
+  assert.deepEqual(actionsFor("takes focus but did not for Space"), ["Space"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);
   assert.deepEqual(actionsFor("its menu press 2 went to div, not to it, so it is not counted"), ["menu"]);

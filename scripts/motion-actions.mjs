@@ -33,6 +33,9 @@ const interactions = ["exercise", "frequent"];
  * reaches it", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
  */
 export function actionsFor(reason) {
+  // The sweep stops a control's keys at the first that a fresh render could not reach it for: that key and every later one.
+  const stopped = /^(?:gone before|takes focus but did not for) ([A-Za-z]+), so no later key was pressed$/.exec(reason);
+  if (stopped && keyActions.includes(stopped[1])) return keyActions.slice(keyActions.indexOf(stopped[1]));
   const single = /^(?:gone before|takes focus but did not for) ([A-Za-z]+)\b/.exec(reason);
   if (single && actions.includes(single[1])) return [single[1]];
   const unjudged = /^unjudged for ([A-Za-z]+)\b/.exec(reason);
