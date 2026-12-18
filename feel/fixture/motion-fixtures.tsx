@@ -124,6 +124,20 @@ function ReducedTransform() {
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
+/**
+ * A part of a component that only a key shows, as a list's Jump to latest shows once a key scrolls it: Space on Scroll shows
+ * Jump, a part of the same component, and a press of Jump hides it again. No other Jump is on the page before the key.
+ */
+function KeyShownPart() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)}>Jump</button> : null}
+    </div>
+  );
+}
+
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
   const [focused, setFocused] = useState(false);
@@ -2506,6 +2520,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/KeyShownPart": KeyShownPart,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

@@ -123,6 +123,17 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep visits a component's part only a key shows, though the part has a catalogue, as a list's Jump to latest does", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownPart"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownPart", "exercise", motion);
+    // Jump, which only Space on Scroll shows, is visited through that key, by pointer and by every key that reaches it.
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]") && entry.endsWith("appeared after the sweep's last step and was never visited")), run.output);
+  }
+});
+
 test("the motion sweep visits a control only typing reveals, by typing on its field again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TypedReveal"]);
   for (const motion of ["normal", "reduced"]) {
