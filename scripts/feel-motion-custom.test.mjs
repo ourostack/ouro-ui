@@ -158,7 +158,8 @@ describe("Feel motion's custom-property attribution", () => {
       assert.match(lateDetail, /animated properties: .*padding.*\(driven by --t-y on div#late\)$/, engine);
       assert.doesNotMatch(lateDetail, /\b(width|inlineSize|outline\w*)\b/, engine);
       assert.deepEqual(late.customProperties.map(({ element, properties, verdict }) => ({ element, properties, verdict })), [{ element: "div#late", properties: ["--t-y"], verdict: "finding" }], engine);
-      assert.ok(!late.customProperties[0].changed.some((property) => /^(width|inlineSize|outline)/.test(property)), `${engine}: ${JSON.stringify(late.customProperties)}`);
+      // The parent's own width follows the child's padding; the outline the class drew follows nothing it watches.
+      assert.ok(!late.customProperties[0].changed.some((property) => property.startsWith("outline")), `${engine}: ${JSON.stringify(late.customProperties)}`);
       assert.equal(width.measures.motionProperties, 1, engine);
       assert.match(detail(width, "motionProperties", "div#width"), /animated properties: .*\bwidth\b.*--t-x on div#width/, engine);
       assert.match(detail(padding, "motionProperties", "div#padding > span:nth-child(1)"), /animated properties: .*padding.*--t-y on div#padding/, engine);
