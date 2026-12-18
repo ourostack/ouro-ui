@@ -38,6 +38,15 @@ function mount(): { root: Root; host: HTMLElement } {
   return { root, host };
 }
 
+// The opening scroll settles over animation frames, which a held clock does not stop, so the match is polled for.
+function matchInView(host: HTMLElement): boolean {
+  const view = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!.getBoundingClientRect();
+  const row = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"));
+  if (!row) return false;
+  const match = row.getBoundingClientRect();
+  return match.top >= view.top - 1 && match.bottom <= view.bottom + 1;
+}
+
 const chat = (initialAnchor?: string) => (
   <MessageList label="Chat" style={{ height: 240 }} initialAnchor={initialAnchor} find={{ query: "lunch", current: 0 }}>
     {Array.from({ length: 300 }, (_, index) => (
@@ -79,11 +88,7 @@ describe("MessageList find, at the list's opening", () => {
         </MessageList>,
       ));
       await act(async () => vi.advanceTimersByTime(300));
-      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-      const view = scroller.getBoundingClientRect();
-      const match = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"))!.getBoundingClientRect();
-      expect(match.top).toBeGreaterThanOrEqual(view.top - 1);
-      expect(match.bottom).toBeLessThanOrEqual(view.bottom + 1);
+      await expect.poll(() => matchInView(host)).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -103,10 +108,7 @@ describe("MessageList find, at the list's opening", () => {
         </MessageList>,
       ));
       await act(async () => vi.advanceTimersByTime(300));
-      const view = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!.getBoundingClientRect();
-      const match = [...host.querySelectorAll("[data-ouro-message]")].find((node) => node.textContent?.includes("Lunch at noon"))!.getBoundingClientRect();
-      expect(match.top).toBeGreaterThanOrEqual(view.top - 1);
-      expect(match.bottom).toBeLessThanOrEqual(view.bottom + 1);
+      await expect.poll(() => matchInView(host)).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -165,11 +167,7 @@ describe("MessageList find, at the list's opening", () => {
       await act(async () => vi.advanceTimersByTime(1));
       expect(getComputedStyle(content).visibility).toBe("visible");
       // It opened at the match's message, so the cap's end shows that message, not the newest.
-      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-      const view = scroller.getBoundingClientRect();
-      const match = host.querySelector("#m12")!.getBoundingClientRect();
-      expect(match.top).toBeGreaterThanOrEqual(view.top - 1);
-      expect(match.bottom).toBeLessThanOrEqual(view.bottom + 1);
+      await expect.poll(() => matchInView(host)).toBe(true);
       // The code is still held: the find has drawn no match, and its scroll is still owed.
       expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
       expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
