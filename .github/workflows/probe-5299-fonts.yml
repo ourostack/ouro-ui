@@ -1,0 +1,80 @@
+name: Compare Linux visual renderers
+on:
+  push:
+    branches: [probe/5299-fonts-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  renderer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/share/fonts:/runner-fonts:ro -v /etc/fonts:/runner-config:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 1d1464f7ba7884a807f0f25bc1c0abb3d849fe1c
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - id: compare
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p .tmp/environment
+          diff -u <(cd /usr/share/fonts && find . -type f | sort) <(cd /runner-fonts && find . -type f | sort) > .tmp/environment/font-files.log || test $? -eq 1
+          diff -u <(ls /etc/fonts/conf.d) <(ls /runner-config/conf.d) > .tmp/environment/font-rules.log || test $? -eq 1
+          echo '<fontconfig><include>/etc/fonts/fonts.conf</include><dir>/runner-fonts</dir></fontconfig>' > .tmp/both.conf
+          for env in image both; do
+            if test "$env" = both; then export FONTCONFIG_FILE="$PWD/.tmp/both.conf"; fi
+            {
+              for font in system-ui sans-serif serif monospace 'Segoe UI' Roboto Arial; do echo "$font $(fc-match "$font" -f '%{family} %{file}')"; done
+              node --input-type=module <<'NODE'
+          import {chromium,webkit} from "playwright";
+          for(const engine of [chromium,webkit]){
+            const browser=await engine.launch();
+            const page=await browser.newPage();
+            try {
+              await page.setContent('<style>@font-face{font-family:"Ouro Text";src:local("system-ui");ascent-override:85.25%;descent-override:14.75%}</style><span id="sample" style="font:16px &quot;Ouro Text&quot;,system-ui,sans-serif">How do I get started?</span>');
+              console.log(engine.name(),browser.version(),await page.evaluate(async()=>{await document.fonts.ready; const ctx=document.createElement('canvas').getContext('2d');return Object.fromEntries(['"Ouro Text",system-ui,sans-serif','system-ui','sans-serif','monospace'].map(f=>{ctx.font='16px '+f; const m=ctx.measureText('How do I get started?');return [f,[m.width,m.fontBoundingBoxAscent,m.fontBoundingBoxDescent]]}))}));
+              if(engine===chromium){
+                const cdp=await page.context().newCDPSession(page);
+                await cdp.send("DOM.enable");await cdp.send("CSS.enable");
+                const {root}=await cdp.send('DOM.getDocument');
+                const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#sample'});
+                console.log(await cdp.send("CSS.getPlatformFontsForNode",{nodeId}));
+              }
+            } finally {await browser.close()}
+          }
+          NODE
+            } > ".tmp/environment/$env-fonts.log"
+            rc=0
+            pnpm test:visual -t '(accordion|agent-presence-open|button-variants|theme-picker-inline|theme-picker-popover)$' > ".tmp/environment/$env.log" 2>&1 || rc=$?
+            echo "$env comparison exit $rc" >> .tmp/environment/verdict.log
+            tail -10 ".tmp/environment/$env.log" >> .tmp/environment/verdict.log
+            if test -d test/__screenshots__/screenshots.visual.test.tsx/__diff_output__; then
+              mv test/__screenshots__/screenshots.visual.test.tsx/__diff_output__ ".tmp/environment/$env-diff"
+            fi
+          done
+      - if: always()
+        run: |
+          mkdir -p .tmp/environment
+          echo "Comparison ${{ steps.compare.outcome }}" >> .tmp/environment/verdict.log
+          cat .tmp/environment/verdict.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-environment
+          path: .tmp/environment
+          include-hidden-files: true
+          retention-days: 1
