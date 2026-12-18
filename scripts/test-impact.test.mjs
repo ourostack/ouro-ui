@@ -266,10 +266,17 @@ test("a docs demo selects its component; the site's stylesheet, which the text-s
   const toggle = testImpact([`${components}/checkbox/checkbox.tsx`], dir);
   assert.ok(toggle.components.includes("toggle"), toggle.components.join());
   assert.ok(toggle.reasons.includes("toggle: its tests, stories or docs demo import checkbox"), toggle.reasons.join("\n"));
-  // Every demo in this repository is named after a component, so none forces a full run.
+  // Every demo in this repository is named after a component, so none forces a full run. Passing all
+  // demos together builds the import graph once and still sets full = true if any single demo is unmapped.
+  assert.equal(testImpact(["site/src/docs/demos/checklist.demo.tsx", "site/src/docs/demos/nobody.demo.tsx"], dir).full, true);
   const demos = treeFiles(join(root, "site/src/docs/demos")).filter((file) => file.endsWith(".demo.tsx"));
   assert.ok(demos.length > 0);
-  for (const demo of demos) assert.equal(testImpact([`site/src/docs/demos/${demo}`]).full, false, demo);
+  const allDemos = testImpact(demos.map((file) => `site/src/docs/demos/${file}`));
+  assert.equal(allDemos.full, false, allDemos.reasons.filter((reason) => reason.includes("everything runs")).join("\n"));
+  for (const file of demos) {
+    const stem = file.replace(/\.demo\.tsx$/, "").replace(/^.*\//, "");
+    assert.ok(allDemos.reasons.includes(`site/src/docs/demos/${file}: ${stem}'s docs demo`), file);
+  }
 });
 
 test("the reference stories (stories/), which no folder owns, are scanned on every reduced run", () => {

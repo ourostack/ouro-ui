@@ -24,7 +24,7 @@ type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
-type Step = { target: string; selected?: string | null };
+type Step = { target: string; selected?: string | null; key?: string };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -470,6 +470,8 @@ for (const engine of engines) {
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
           // revealed by that press.
           const queued = new Set<string>();
+          // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
+          const keyedLater: { item: Target; steps: Step[] }[] = [];
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
@@ -598,7 +600,7 @@ for (const engine of engines) {
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
                   if (reached(found)) return found;
                 }
               }
@@ -787,6 +789,15 @@ for (const engine of engines) {
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
+                if (step.key) {
+                  // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
+                  const keyed = await call<Located | undefined>(service, "locate", step.target, true);
+                  if (!keyed || keyed.absent) break;
+                  await page.keyboard.press(step.key);
+                  await paint(page);
+                  await drawnOut();
+                  continue;
+                }
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
@@ -806,12 +817,13 @@ for (const engine of engines) {
                   if (after.expanded === "false" && await call<string | null>(service, "expanded", step.target) === "false") shut = step.target;
                 }
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              const opened = ancestors.length > 0;
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
-              if (found?.absent && focus && ancestors.length > 0) {
+              if (found?.absent && focus && opened) {
                 await call(service, "appears", target);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
@@ -823,7 +835,7 @@ for (const engine of engines) {
                 const match = added.filter((item) => (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
                 }
               }
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
@@ -1048,6 +1060,11 @@ for (const engine of engines) {
                       if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
                     }
                   }
+                  const lookedBeforeKeys = await look();
+                  const beforeKeys = new Set(lookedBeforeKeys.map((item) => item.target));
+                  const shape = (target: string) => target.replace(/:\d+/g, ":#");
+                  const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
+                  const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
@@ -1085,6 +1102,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
@@ -1102,6 +1120,9 @@ for (const engine of engines) {
                   const moved = (await look())
                     .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
+                  // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
+                  // a press revealed is, instead of being left for the last look to name as never visited.
+                  for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
@@ -1116,6 +1137,10 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            for (let index = 0; index < keyedLater.length; index++) {
+              const { item, steps } = keyedLater[index]!;
+              if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
+            }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
             const met = new Set(catalogues.values());
