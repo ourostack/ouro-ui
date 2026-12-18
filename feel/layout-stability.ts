@@ -1233,7 +1233,12 @@ function snapshot(): Snapshot {
     }
     // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
-    if (isGeometry) {
+    // An animation still pending before its first tick has not moved anything yet: a box that jumps in that frame was not
+    // moved by it (WebKit paints a collapse's first frame with its animations pending), so it does not excuse the frame.
+    // One that already has effect progress (a reversal, or a negative delay, whose currentTime is 0) or fills backwards does.
+    const timing = effect.getComputedTiming();
+    const unstarted = animation.pending && !((timing.progress ?? 0) > 0) && timing.fill !== "backwards" && timing.fill !== "both";
+    if (isGeometry && !unstarted) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
       const componentRoot = target.closest("[data-ouro]");
