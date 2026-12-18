@@ -35,11 +35,11 @@ const index = targets.findIndex((target) => target.includes("button[button:expan
 console.log(`${engine} ${browser.version()} targets:`, targets, "expand index", index);
 const summary: unknown[] = [];
 for (let rep = 0; rep < Number(values.repeats); rep++) {
-  for (const withWatch of [true, false]) {
-    const trace = await call<{ findings: unknown[]; samples: Record<string, unknown>[] }>("bbTrace", values.story, index, 16, withWatch);
-    writeFileSync(join(out, `${engine}-trace-${rep}-${withWatch ? "watch" : "bare"}.json`), `${JSON.stringify(trace, null, 2)}\n`);
+  for (const [withWatch, collapse] of [[true, false], [false, false], [true, true], [false, true]] as const) {
+    const trace = await call<{ findings: unknown[]; samples: Record<string, unknown>[] }>("bbTrace", values.story, index, 16, withWatch, collapse);
+    writeFileSync(join(out, `${engine}-trace-${rep}-${withWatch ? "watch" : "bare"}-${collapse ? "collapse" : "expand"}.json`), `${JSON.stringify(trace, null, 2)}\n`);
     summary.push({ rep, withWatch, findings: trace.findings.length });
-    console.log(`${engine} rep ${rep} watch=${withWatch}: ${trace.findings.length} panelToggleGeometryJumps findings`);
+    console.log(`${engine} rep ${rep} watch=${withWatch} collapse=${collapse}: ${trace.findings.length} panelToggleGeometryJumps findings`);
   }
 }
 

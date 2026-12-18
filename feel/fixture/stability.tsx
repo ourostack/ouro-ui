@@ -273,6 +273,7 @@ function bbSnap(origin: number) {
     target: ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.getAttribute("data-ouro-part") ?? ((animation.effect as KeyframeEffect | null)?.target as Element | null)?.tagName ?? "?",
     play: animation.playState,
     pending: animation.pending,
+    progress: (animation.effect as KeyframeEffect | null)?.getComputedTiming().progress ?? null,
     t: animation.currentTime === null ? null : Math.round(Number(animation.currentTime)),
   }));
   return {
@@ -321,8 +322,14 @@ Object.assign(calls, {
     return controls().map(describe);
   },
   /** The sweep's own panel run, with a snapshot in the task after every rAF (what that frame painted). */
-  async bbTrace(name: string, index: number, frames = 16, withWatch = true) {
-    const { target, settled } = await bbPrepare(name, index);
+  async bbTrace(name: string, index: number, frames = 16, withWatch = true, collapse = false) {
+    let { target, settled } = await bbPrepare(name, index);
+    if (collapse) {
+      click(target);
+      await delay(1200);
+      settled = await settle(frame, STREAM_QUIET_MS);
+      target = controls()[index]!;
+    }
     const path = describe(target);
     const watch = withWatch ? window.ouroFeel!.layoutStability() : null;
     const origin = performance.now();
