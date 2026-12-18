@@ -1,0 +1,70 @@
+name: Orders first paint and position updates
+on:
+  push:
+    branches: [probe/orders-first-paint-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/orders-paint evidence
+          cp scripts/orders-paint/* .tmp/orders-paint/
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD)" = a5c415eb5f9e604f82b3de264b9bb4a6715aa35b
+          git log -1 --format='%H %T' > evidence/revision.log
+          grep -m1 'model name' /proc/cpuinfo >> evidence/revision.log
+          pnpm i --frozen-lockfile
+          node .tmp/orders-paint/check.mjs | tee -a evidence/revision.log
+          node site/scripts/ship-components.mts
+          node site/scripts/art.mts
+          node .tmp/orders-paint/build.mjs > evidence/build.log 2>&1
+          pnpm exec vite build --config site/vite.config.ts --ssr src/entry-server.tsx --outDir ../.tmp/site-ssr >> evidence/build.log 2>&1
+          node site/scripts/prerender.mts >> evidence/build.log 2>&1
+          git diff --exit-code --stat
+      - id: diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec=site/e2e/orders-paint.latency.spec.ts
+          sed '/^test.describe("Chapter III interaction latency"/,$d' site/e2e/chapter-three.latency.spec.ts > "$spec"
+          cat .tmp/orders-paint/measure.ts >> "$spec"
+          pnpm exec playwright test --config .tmp/orders-paint/config.ts "$spec" | tee evidence/diagnostic.log
+      - if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence
+          echo 'Instrumented only. Setup: ${{ steps.setup.outcome }}. Diagnostic: ${{ steps.diagnostic.outcome }}.' >> evidence/revision.log
+          cat evidence/revision.log >> "$GITHUB_STEP_SUMMARY"
+          if test -f evidence/diagnostic.log; then tail -45 evidence/diagnostic.log >> "$GITHUB_STEP_SUMMARY"; fi
+          if test -f evidence/build.log; then tail -12 evidence/build.log; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orders-first-paint
+          path: evidence/
+          retention-days: 7
