@@ -575,7 +575,6 @@ export async function probeSlidingIndicatorOnPage(
             globalThis.requestAnimationFrame(step);
             return;
           }
-          const prevBoxBeforeStep = prevBox;
           if (prevBox && box) {
             const delta = Math.max(
               Math.abs(box.x - prevBox.x),
