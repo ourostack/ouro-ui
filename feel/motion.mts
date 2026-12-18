@@ -581,7 +581,10 @@ for (const engine of engines) {
              */
             async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
+              const t0 = performance.now(); const marks: string[] = [];
+              const mark = (label: string) => marks.push(`${label}@${Math.round(performance.now() - t0)}`);
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              mark(`first(${found?.absent ? "absent" : found?.reachable ? "reach" : (found?.blocked ?? "?").slice(0, 30)})`);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
@@ -601,6 +604,7 @@ for (const engine of engines) {
               // not the same as having no keys.
               const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
               found = await uncover(target, found, focus, rest);
+              mark("uncover");
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
@@ -663,7 +667,11 @@ for (const engine of engines) {
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
               // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.
-              return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest));
+              mark(`ways(${ancestors.length})`);
+              const resetAt = performance.now();
+              const afterReset = await reset(target, ancestors, focus, rest);
+              (attempt.skipped ??= []).push(`DEBUG locate→reset ${target.slice(-45)} focus=${focus} ${marks.join(" ")} reset+way ${Math.round(performance.now() - resetAt)}ms`);
+              return settled(await uncover(target, afterReset, focus, rest));
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
