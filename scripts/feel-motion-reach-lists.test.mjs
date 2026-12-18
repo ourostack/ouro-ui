@@ -135,6 +135,15 @@ test("the motion sweep visits a control only typing reveals, by typing on its fi
   }
 });
 
+test("the motion sweep does not credit a field's typing with what its replay typed into another field", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TypedElsewhere"]);
+  for (const motion of ["normal", "reduced"]) {
+    const fields = attempt("TypedElsewhere", "exercise", motion);
+    assert.ok(fields.incomplete.some((entry) => / typing on the way reached .+, not .+ as when it revealed .*button/.test(entry)), run.output);
+    assert.ok(!Object.keys(fields.controls).some((name) => /button/.test(name)), JSON.stringify(fields.controls));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

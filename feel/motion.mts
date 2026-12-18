@@ -24,7 +24,8 @@ type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
-type Step = { target: string; selected?: string | null; key?: string; type?: string };
+// A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
+type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -792,7 +793,14 @@ for (const engine of engines) {
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
                   const typed = await call<Located | undefined>(service, "locate", step.target, true);
-                  if (!typed || typed.absent || !(typed.focused || typed.focusedOn)) break;
+                  if (!typed || typed.absent) break;
+                  // The text goes where it went when the control was found, or the replay types somewhere else and proves nothing.
+                  const into = typed.focused ? step.target : typed.focusedOn;
+                  if (into !== (step.typedInto ?? step.target)) {
+                    const lost = `${step.target}: typing on the way reached ${into ?? "nothing"}, not ${step.typedInto ?? step.target} as when it revealed ${target}`;
+                    if (!attempt.incomplete.includes(lost)) attempt.incomplete.push(lost);
+                    break;
+                  }
                   await page.keyboard.type(step.type);
                   await paint(page);
                   await drawnOut();
@@ -1074,6 +1082,7 @@ for (const engine of engines) {
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const typeRevealed = new Map<string, Target>();
+                  let typedInto: string | undefined;
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
@@ -1118,6 +1127,7 @@ for (const engine of engines) {
                     if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");
                       count("typing", target.target);
+                      typedInto = located.focused ? target.target : located.focusedOn;
                       await paint(page);
                       // A control the text revealed is visited through typing on this field, as one a key revealed is.
                       // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
@@ -1137,7 +1147,7 @@ for (const engine of engines) {
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
                   for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
-                  for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a" }] });
+                  for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);

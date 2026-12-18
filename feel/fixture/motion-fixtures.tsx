@@ -125,13 +125,39 @@ function HiddenUntilFocus() {
   );
 }
 
-/** A field whose Clear button shows only once it holds text: typing reveals it, and the sweep visits it by typing again. */
+/**
+ * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key, and the
+ * sweep visits it by typing again.
+ */
 function TypedReveal() {
   const [text, setText] = useState("");
   return (
     <div>
       <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
-      {text ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+    </div>
+  );
+}
+
+/**
+ * Two fields and a Clear that shows once either holds more than spaces. The first hands focus to the second, which the sweep
+ * never visits on its own, when it is focused without a pointer press since it mounted, as the sweep's replay focuses it:
+ * typing there would reveal the same Clear from the wrong field, so the sweep must not credit the first field's typing with it.
+ */
+function TypedElsewhere() {
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const pressed = useRef(false);
+  const other = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input type="text" aria-label="First" value={first} onChange={(event) => setFirst(event.target.value)}
+        onPointerDown={() => { pressed.current = true; }}
+        onFocus={() => { if (!pressed.current) other.current?.focus(); }} />
+      <div aria-hidden="true">
+        <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
+      </div>
+      {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
     </div>
   );
 }
@@ -1905,6 +1931,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/TypedReveal": TypedReveal,
+  "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
