@@ -21,6 +21,10 @@ export interface IndicatorFrameSample {
   visible: boolean;
   /** Whether the indicator still had a running animation when this frame was taken; set once the input has landed. */
   running?: boolean | undefined;
+  /** The box seen on the first frame past the observation limit with no box motion left; the settle verdict judges this one. */
+  cutoffBox?: Box | null | undefined;
+  /** How far the box moved from `cutoffBox` on later frames: movement with no animation evidence behind it. */
+  lateMovePx?: number | undefined;
 }
 
 /** Complete transition observation of a sliding indicator moving from `fromItemBox` to `toItemBox`. */
@@ -350,15 +354,17 @@ export function judgeSlidingIndicator(
       Math.abs(last.box.y - prev.box.y),
       Math.abs(last.box.width - prev.box.width),
       Math.abs(last.box.height - prev.box.height),
+      last.lateMovePx ?? 0,
     );
+    const settledBox = last.cutoffBox ?? last.box;
     const maxAlong = Math.max(...projections.map((p) => p.along));
     const overshootPx = maxAlong - travelPx;
     const maxOvershootPx = Math.max(6, travelPx * options.maxOvershootShare);
 
-    const settleErrX = Math.abs(last.box.x - expectedEnd.x);
-    const settleErrY = Math.abs(last.box.y - expectedEnd.y);
-    const settleErrW = Math.abs(last.box.width - expectedEnd.width);
-    const settleErrH = Math.abs(last.box.height - expectedEnd.height);
+    const settleErrX = Math.abs(settledBox.x - expectedEnd.x);
+    const settleErrY = Math.abs(settledBox.y - expectedEnd.y);
+    const settleErrW = Math.abs(settledBox.width - expectedEnd.width);
+    const settleErrH = Math.abs(settledBox.height - expectedEnd.height);
     const maxSettleErr = Math.max(settleErrX, settleErrY, settleErrW, settleErrH);
 
     // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
@@ -390,9 +396,9 @@ export function judgeSlidingIndicator(
           errHeightPx: round2(settleErrH),
           maxSettleErrorPx: round2(maxSettleErr),
           expectedX: round2(expectedEnd.x),
-          actualX: round2(last.box.x),
+          actualX: round2(settledBox.x),
           expectedWidth: round2(expectedEnd.width),
-          actualWidth: round2(last.box.width),
+          actualWidth: round2(settledBox.width),
         },
       });
     } else if (overshootPx > maxOvershootPx) {
@@ -505,6 +511,7 @@ export async function probeSlidingIndicatorOnPage(
         let movedOnce = false;
         let stillCount = 0;
         let pastLimit = 0;
+        let cutoffBox: { x: number; y: number; width: number; height: number } | null = null;
         // Frames sampled after the limit, so the last two judge the tail.
         const confirmingFrames = 3;
         let prevBox: Box | null = null;
@@ -612,20 +619,23 @@ export async function probeSlidingIndicatorOnPage(
               return;
             }
             pastLimit += 1;
+            if (pastLimit === 1) cutoffBox = box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
             // Moving again after the deadline is the slide still going, however near the target it is.
-            if (pastLimit > 1 && prevBoxBeforeStep && box) {
+            if (pastLimit > 1 && cutoffBox && box) {
               const moved = Math.max(
-                Math.abs(box.x - prevBoxBeforeStep.x),
-                Math.abs(box.y - prevBoxBeforeStep.y),
-                Math.abs(box.width - prevBoxBeforeStep.width),
-                Math.abs(box.height - prevBoxBeforeStep.height),
+                Math.abs(box.x - cutoffBox.x),
+                Math.abs(box.y - cutoffBox.y),
+                Math.abs(box.width - cutoffBox.width),
+                Math.abs(box.height - cutoffBox.height),
               );
+              frameSample.cutoffBox = cutoffBox;
               if (moved > 0.25) {
-                frameSample.running = true;
+                frameSample.lateMovePx = moved;
                 finish();
                 return;
               }
             }
+            if (cutoffBox) frameSample.cutoffBox = cutoffBox;
           }
           // A frame that arrives only after the limit (a stalled thread) shows where the slide ended, not that it stopped: take a
           // few more frames, so the last two can tell the motion ending from the observation ending.

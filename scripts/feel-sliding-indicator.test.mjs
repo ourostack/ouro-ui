@@ -373,6 +373,30 @@ for (const scale of SCALES) {
         }),
       );
       assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
+      assert.equal(result.findings[0]?.measurements.animationRunningAtEnd, 0, JSON.stringify(result));
+    });
+
+    test(`a box 2.1 px short at the cutoff stays misaligned when it then creeps to 1.9 px at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-short-then-creeps",
+        scale,
+        tabsShell({
+          transitionCss: "transition: none;",
+          onClickJs: `
+            requestAnimationFrame(() => {
+              const end = performance.now() + 900;
+              while (performance.now() < end);
+              ind.style.width = tab.offsetWidth + "px";
+              const at = (d) => { ind.style.transform = "translateX(" + (tab.offsetLeft - d) + "px)"; };
+              at(2.1);
+              let n = 0;
+              const creep = () => { n += 1; at(n === 1 ? 2.1 : 1.9); if (n < 4) requestAnimationFrame(creep); };
+              requestAnimationFrame(creep);
+            });`,
+        }),
+      );
+      assert.ok(["misaligned", "unsettled"].includes(result.findings[0]?.kind), JSON.stringify(result));
+      assert.equal(result.findings[0]?.measurements.animationRunningAtEnd ?? 0, 0, JSON.stringify(result));
     });
 
     test(`a slide still running at the limit reads unsettled, though it would end on target just after at ${scale}x`, async () => {
