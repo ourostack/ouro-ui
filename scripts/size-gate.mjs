@@ -23,7 +23,8 @@
 // requests on a base with unused headroom do not double-spend that headroom when they stack. The base's report records
 // the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
 // predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
-// commit it merges into say its own raise instead: the base step reads them with git and writes .tmp/size/own-raises.json.
+// commit it merges into say its own raise instead. Only then does the base step read them with git, once for all the
+// checks, and write .tmp/size/own-raises.json.
 //
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
@@ -81,7 +82,7 @@ export function ownRaises(headRaises, baseRaises) {
   return Object.fromEntries(Object.entries(headRaises).filter(([name, bytes]) => bytes > (baseRaises[name] ?? 0)).map(([name, bytes]) => [name, bytes - (baseRaises[name] ?? 0)]));
 }
 
-const git = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (args, timeout) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout, killSignal: "SIGKILL" });
 
 /**
  * The raises the checkout's HEAD adds over `into`, the commit it merges into, read from the raise files it adds or edits.
@@ -91,29 +92,32 @@ const git = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", s
 export function gitOwnRaises(into, run = git) {
   try {
     run(["cat-file", "-e", `${into}^{commit}`]);
-  } catch {
+  } catch (error) {
+    if (error.status !== 1 && error.status !== 128) throw error;
     run(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", into]);
   }
   let base;
   try {
     base = run(["merge-base", "HEAD", into]).trim();
-  } catch {
+  } catch (error) {
+    if (error.status !== 1) throw error;
     const parents = run(["cat-file", "-p", "HEAD"]).split("\n\n")[0].split("\n").filter((l) => l.startsWith("parent ")).map((l) => l.slice(7));
-    if (parents[0] !== into) throw new Error(`no merge base of HEAD and ${into} in this checkout`);
+    if (parents[0] !== into) throw new Error(`no merge base of HEAD and ${into} in this checkout`, { cause: error });
     base = into;
   }
-  const files = run(["diff", "--name-only", base, "HEAD", "--", "ceiling-raises/"]).split("\n").filter((f) => f.endsWith(".md"));
-  const at = (commit) =>
-    sumRaises(
-      files.flatMap((f) => {
-        try {
-          return [[f.slice("ceiling-raises/".length), run(["show", `${commit}:${f}`])]];
-        } catch {
-          return [];
-        }
-      }),
-    );
-  return ownRaises(at("HEAD"), at(base));
+  // Only additions and deletions have a missing side. A timed-out show must not count as an empty file.
+  const changes = run(["diff", "--no-renames", "--name-status", "-z", base, "HEAD", "--", "ceiling-raises/"]).split("\0");
+  const before = [];
+  const after = [];
+  for (let i = 0; i < changes.length - 1; i += 2) {
+    const status = changes[i];
+    const path = changes[i + 1];
+    if (!path.endsWith(".md")) continue;
+    const name = path.slice("ceiling-raises/".length);
+    if (status !== "A") before.push([name, run(["show", `${base}:${path}`])]);
+    if (status !== "D") after.push([name, run(["show", `HEAD:${path}`])]);
+  }
+  return ownRaises(sumRaises(after), sumRaises(before));
 }
 
 /** The pull request's own raises the base step wrote, or null when it wrote none. */
@@ -256,16 +260,21 @@ export function readZipEntry(zip) {
   throw new Error(`zip compression method ${method} is not read here`);
 }
 
-/** Asks GitHub's REST API for JSON. */
-async function rest(fetch, url, token) {
-  const response = await fetch(url, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" } });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
+/** The base step's signal covers the response body and redirects as well as the initial connection. */
+async function rest({ fetch, api, repo, token, signal }, path, raw = false) {
+  const url = `${api}/repos/${repo}/${path}`;
+  try {
+    const response = await fetch(url, { signal, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return raw ? await response.arrayBuffer() : await response.json();
+  } catch (error) {
+    throw new Error(`${url}: ${error.message ?? error}`, { cause: error });
+  }
 }
 
 /** A commit's tree and its first parent's sha (null for a root commit). */
-async function commitOf({ fetch, api, repo, token }, sha) {
-  const commit = await (await rest(fetch, `${api}/repos/${repo}/commits/${sha}`, token)).json();
+async function commitOf(gh, sha) {
+  const commit = await rest(gh, `commits/${sha}`);
   return { tree: commit.commit.tree.sha, parent: commit.parents?.[0]?.sha ?? null };
 }
 
@@ -275,11 +284,11 @@ async function treeOf(gh, sha) {
 }
 
 /** The newest unexpired artifact with that name, as `{ report, artifact }`, or null. */
-async function newestReport({ fetch, api, repo, token }, name) {
-  const { artifacts } = await (await rest(fetch, `${api}/repos/${repo}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=20`, token)).json();
+async function newestReport(gh, name) {
+  const { artifacts } = await rest(gh, `actions/artifacts?name=${encodeURIComponent(name)}&per_page=20`);
   const live = artifacts.filter((artifact) => !artifact.expired).toSorted((a, b) => b.created_at.localeCompare(a.created_at));
   if (live.length === 0) return null;
-  const zip = Buffer.from(await (await rest(fetch, `${api}/repos/${repo}/actions/artifacts/${live[0].id}/zip`, token)).arrayBuffer());
+  const zip = Buffer.from(await rest(gh, `actions/artifacts/${live[0].id}/zip`, true));
   return { report: JSON.parse(readZipEntry(zip)), artifact: live[0].id };
 }
 
@@ -288,14 +297,15 @@ async function newestReport({ fetch, api, repo, token }, name) {
  * else the nearest one along main's first-parent history before it, up to LOOKBACK commits in all. Returns
  * `{ report, from, artifact, commit, behind }`, where `behind` counts the commits between, or `{ report: null, why }`.
  */
-export async function baseReport({ check, sha, repo, api, token, fetch = globalThis.fetch }) {
-  const gh = { fetch, api, repo, token };
+export async function baseReport({ check, sha, fetch = globalThis.fetch, ...options }) {
+  const gh = { fetch, ...options };
+  const read = gh.readCommit ?? ((id) => commitOf(gh, id));
   try {
-    let commit = (await commitOf(gh, sha)).parent;
+    let commit = (await read(sha)).parent;
     if (!commit) return { report: null, why: `${sha} has no parent to compare with` };
     let first;
     for (let behind = 0; commit && behind < LOOKBACK; behind += 1) {
-      const { tree, parent } = await commitOf(gh, commit);
+      const { tree, parent } = await read(commit);
       const name = reportName(check, tree);
       first ??= name;
       const found = await newestReport(gh, name);
@@ -322,34 +332,59 @@ export async function treeBreaches({ checks, sha, repo, api, token, fetch = glob
   return { breaches, missing };
 }
 
+/** A direct report records the raises used by raisedBy, including explicit zeroes. */
+function needsRaiseFiles({ report, behind }) {
+  return report && (behind > 0 || Object.values(report).some((size) => size.raise === undefined));
+}
+
+/** Writes the comparisons the size checks will read, reporting any missing measurements. */
+export async function writeBaseReports(checks, github, { dir = reportDir, run = git, exact = exactRaise(), log = console.log, now = () => globalThis.performance.now() } = {}) {
+  // All checks share CI's two minutes. Leave 20 seconds for a late Git fallback and 10 for startup and exit.
+  const deadline = now() + 110_000;
+  const gh = { fetch: globalThis.fetch, ...github, signal: globalThis.AbortSignal.timeout(90_000) };
+  const commits = new Map();
+  const readCommit = (sha) => {
+    if (!commits.has(sha)) commits.set(sha, commitOf(gh, sha));
+    return commits.get(sha);
+  };
+  async function writeBase(check) {
+    const found = await baseReport({ ...gh, check, readCommit });
+    if (found.report) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `base-${check}.json`), `${JSON.stringify(found.report, null, 2)}\n`);
+      writeFileSync(join(dir, `base-${check}.origin.json`), `${JSON.stringify({ commit: found.commit, behind: found.behind })}\n`);
+      const earlier = found.behind > 0 ? `, measured at ${found.commit}, ${found.behind} commit${found.behind === 1 ? "" : "s"} before the commit this merges into, which has no report yet: the growth includes the commits between` : "";
+      log(`${check}: the base's sizes, from artifact ${found.from} (${found.artifact})${earlier}`);
+    } else {
+      log(`::notice title=No base sizes for ${check}::${found.why}. Its sizes are judged by their ceilings.`);
+    }
+    return found;
+  }
+  const reports = await Promise.all(checks.map(writeBase));
+  if (!exact || !reports.some(needsRaiseFiles)) return;
+
+  const { parent: into } = await readCommit(gh.sha);
+  let phase;
+  try {
+    const own = gitOwnRaises(into, (args) => {
+      phase = `git ${args[0]}`;
+      const remaining = Math.ceil(deadline - now());
+      if (remaining <= 0) throw new Error("base size deadline reached");
+      return run(args, remaining);
+    });
+    phase = "writing own-raises.json";
+    writeFileSync(join(dir, "own-raises.json"), `${JSON.stringify(own, null, 2)}\n`);
+    log(`This pull request's own raises, from its raise files since ${into}: ${JSON.stringify(own)}`);
+  } catch (error) {
+    log(`::notice title=No own raises read::${phase}: ${String(error.message ?? error).split("\n")[0]}. A raise is judged exact only where the base's report says the pull request's own raise.`);
+  }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [command, ...checks] = process.argv.slice(2);
   const github = { repo: process.env.GITHUB_REPOSITORY, api: process.env.GITHUB_API_URL ?? "https://api.github.com", token: process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN, sha: process.env.SIZE_SHA || process.env.GITHUB_SHA };
   if (command === "base") {
-    // Never fails the job: without a base, the size check falls back to its ceilings and says so.
-    if (exactRaise()) {
-      try {
-        const { parent: into } = await commitOf({ fetch: globalThis.fetch, ...github }, github.sha);
-        const own = gitOwnRaises(into);
-        mkdirSync(reportDir, { recursive: true });
-        writeFileSync(join(reportDir, "own-raises.json"), `${JSON.stringify(own, null, 2)}\n`);
-        console.log(`This pull request's own raises, from its raise files since ${into}: ${JSON.stringify(own)}`);
-      } catch (error) {
-        console.log(`::notice title=No own raises read::${String(error.message ?? error).split("\n")[0]}. A raise is judged exact only where the base's report says the pull request's own raise.`);
-      }
-    }
-    for (const check of checks) {
-      const found = await baseReport({ check, ...github });
-      if (found.report) {
-        mkdirSync(reportDir, { recursive: true });
-        writeFileSync(join(reportDir, `base-${check}.json`), `${JSON.stringify(found.report, null, 2)}\n`);
-        writeFileSync(join(reportDir, `base-${check}.origin.json`), `${JSON.stringify({ commit: found.commit, behind: found.behind })}\n`);
-        const earlier = found.behind > 0 ? `, measured at ${found.commit}, ${found.behind} commit${found.behind === 1 ? "" : "s"} before the commit this merges into, which has no report yet: the growth includes the commits between` : "";
-        console.log(`${check}: the base's sizes, from artifact ${found.from} (${found.artifact})${earlier}`);
-      } else {
-        console.log(`::notice title=No base sizes for ${check}::${found.why}. Its sizes are judged by their ceilings.`);
-      }
-    }
+    await writeBaseReports(checks, github);
   } else if (command === "main") {
     const { breaches, missing } = await treeBreaches({ checks, ...github });
     for (const name of missing) console.log(`::notice title=No sizes measured::no artifact named ${name}: the run that measured this tree uploaded none, so its ceilings are not checked here.`);

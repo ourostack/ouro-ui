@@ -335,7 +335,7 @@ test("in a merge group a raise with slack passes, whatever the pull request's ra
 test("a pull request's own raises are read from the raise files it adds or edits since the commit it merges into", () => {
   const into = "b".repeat(40);
   const files = {
-    [into]: { "ceiling-raises/a.md": `ceiling-raise: ${named} +50 Card\n` },
+    [into]: { "ceiling-raises/a.md": `ceiling-raise: ${named} +50 Card\n`, "ceiling-raises/old.md": `ceiling-raise: ${named} +5 Previous\n` },
     HEAD: { "ceiling-raises/a.md": `ceiling-raise: ${named} +50 Card\nceiling-raise: ${named} +30 Menu\n`, "ceiling-raises/b.md": `ceiling-raise: ${named} +70 Thumb\n` },
   };
   const calls = [];
@@ -343,9 +343,9 @@ test("a pull request's own raises are read from the raise files it adds or edits
     calls.push(args.join(" "));
     if (args[0] === "cat-file" && args[1] === "-e") return "";
     // A shallow checkout of the merge commit has no history to find a merge base in, but its commit names its parents.
-    if (args[0] === "merge-base") throw new Error("no merge base");
+    if (args[0] === "merge-base") throw Object.assign(new Error("no merge base"), { status: 1 });
     if (args[0] === "cat-file" && args[1] === "-p") return `tree t\nparent ${into}\nparent ${"c".repeat(40)}\n\nMerge\n`;
-    if (args[0] === "diff") return "ceiling-raises/a.md\nceiling-raises/b.md\n";
+    if (args[0] === "diff") return "M\0ceiling-raises/a.md\0A\0ceiling-raises/b.md\0D\0ceiling-raises/old.md\0";
     if (args[0] === "show") {
       const [commit, path] = args[1].split(":");
       if (!(path in files[commit])) throw new Error("no such path");
@@ -353,8 +353,8 @@ test("a pull request's own raises are read from the raise files it adds or edits
     }
     throw new Error(`unexpected git ${args.join(" ")}`);
   };
-  assert.deepEqual(sizeGate.gitOwnRaises(into, git), { [named]: 100 });
-  assert.ok(calls.includes(`diff --name-only ${into} HEAD -- ceiling-raises/`), calls.join("\n"));
+  assert.deepEqual(sizeGate.gitOwnRaises(into, git), { [named]: 95 });
+  assert.ok(calls.includes(`diff --no-renames --name-status -z ${into} HEAD -- ceiling-raises/`), calls.join("\n"));
 });
 
 test("a report records each size's raises beside its ceiling, so the next pull request's base knows them", () => {
@@ -363,6 +363,143 @@ test("a report records each size's raises beside its ceiling, so the next pull r
   assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 48);
   writeReport("closure", docs(192_051), dir, {});
   assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 0);
+});
+
+function baseFixture(reports) {
+  const dir = scratchDir("size-base-");
+  const calls = [];
+  const lines = [];
+  const commits = { merge: ["into", "head"], into: ["older"], older: [] };
+  const fetch = async (url) => {
+    const path = new globalThis.URL(url);
+    const name = path.searchParams.get("name");
+    calls.push(name ?? path.pathname);
+    const sha = path.pathname.split("/").at(-1);
+    if (commits[sha]) return globalThis.Response.json({ commit: { tree: { sha: `${sha}tree` } }, parents: commits[sha].map((sha) => ({ sha })) });
+    if (name) return globalThis.Response.json({ artifacts: reports[name] ? [{ id: name, expired: false }] : [] });
+    const id = path.pathname.split("/").at(-2);
+    assert.ok(reports[id], url);
+    return new globalThis.Response(zip("sizes.json", JSON.stringify(reports[id])));
+  };
+  const run = (args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "cat-file") throw Object.assign(new Error("shallow"), { status: 128 });
+    if (args[0] === "fetch") return "";
+    if (args[0] === "merge-base") return "into";
+    if (args[0] === "diff") return "A\0ceiling-raises/pr.md\0";
+    if (args[0] === "show" && args[1] === "HEAD:ceiling-raises/pr.md") return `ceiling-raise: ${named} +100 Card`;
+    throw new Error(`unexpected git ${args.join(" ")}`);
+  };
+  const github = { sha: "merge", repo: "o/r", api: "https://api", token: "t", fetch };
+  const write = (checks, options = {}) => sizeGate.writeBaseReports(checks, github, { dir, run, exact: true, log: (line) => lines.push(line), ...options });
+  return { dir, calls, lines, write, run, github };
+}
+
+test("direct base reports including a zero raise need no Git, even when another check has no report", async () => {
+  const report = { ...recorded(192_003, 0), other: { ...docs(100)[named], raise: 42 } };
+  const { dir, calls, lines, write } = baseFixture({ "size-patterns-intotree": report });
+  await write(["patterns", "missing"]);
+  assert.deepEqual(calls.filter((call) => !call.startsWith("/") && !call.startsWith("size-")), []);
+  assert.equal(calls.filter((call) => call.endsWith("/commits/merge")).length, 1);
+  assert.deepEqual(readBase("patterns", dir), report);
+  assert.equal(sizeGate.readOwnRaises(dir), null);
+  assert.equal(readBase("missing", dir), null);
+  assert.match(lines.join("\n"), /No base sizes for missing.*ceilings/);
+  const options = { mode: "pull", raises: { [named]: 100 }, exact: true };
+  const verdict = judgeSizes(docs(192_101), { ...options, base: readBase("patterns", dir), own: null });
+  assert.deepEqual(verdict, judgeSizes(docs(192_101), { ...options, base: report, own: { [named]: 100 } }));
+  assert.match(verdict.failures[0], /2 bytes of slack/);
+});
+
+test("mixed checks use one raise diff against the merge parent only after reading the reports", async () => {
+  const mixed = { another: recorded(1, 0)[named], ...docs(192_003) };
+  const reports = { "size-closure-intotree": recorded(192_003, 0), "size-page-css-intotree": mixed, "size-shell-css-oldertree": recorded(192_003, 0) };
+  for (const checks of [["page-css"], ["shell-css"], ["closure", "page-css", "shell-css"]]) {
+    const { dir, calls, write } = baseFixture(reports);
+    await write(checks);
+    assert.deepEqual(calls.filter((call) => call.startsWith("fetch ")), ["fetch --quiet --no-tags --depth=1 origin into"]);
+    assert.ok(calls.findIndex((call) => call.startsWith("cat-file")) > calls.findLastIndex((call) => call.endsWith("/zip")));
+    assert.deepEqual(sizeGate.readOwnRaises(dir), { [named]: 100 });
+    for (const check of checks) {
+      const base = readBase(check, dir);
+      if (check === "shell-css") assert.deepEqual(base.origin, { commit: "older", behind: 1 });
+      const options = { mode: "pull", raises: { [named]: 100 }, exact: true, base };
+      const verdict = judgeSizes(docs(192_101), { ...options, own: sizeGate.readOwnRaises(dir) });
+      assert.deepEqual(verdict, judgeSizes(docs(192_101), { ...options, own: { [named]: 100 } }));
+      assert.match(verdict.failures[0], /2 bytes of slack/);
+    }
+  }
+  const group = baseFixture(reports);
+  await group.write(["page-css", "shell-css"], { exact: false });
+  assert.equal(group.calls.some((call) => call.startsWith("cat-file")), false);
+  assert.equal(readBase("shell-css", group.dir).origin.behind, 1);
+});
+
+test("a stalled artifact body cannot hide a sibling report or use up the Git fallback's time", async (t) => {
+  const { dir, lines, write, run, github } = baseFixture({ "size-page-css-intotree": docs(192_003), "size-closure-intotree": docs(1) });
+  const timer = new globalThis.AbortController();
+  let elapsed = 0;
+  t.mock.method(globalThis.AbortSignal, "timeout", (ms) => {
+    assert.ok(ms > 0 && ms < 120_000);
+    elapsed = ms;
+    return timer.signal;
+  });
+  const original = github.fetch;
+  github.fetch = async (url, { signal }) => {
+    if (!url.endsWith("/size-closure-intotree/zip")) return original(url);
+    return {
+      ok: true,
+      arrayBuffer: () => new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        globalThis.setImmediate(() => timer.abort(new Error("body deadline")));
+      }),
+    };
+  };
+  const limits = [];
+  await write(["closure", "page-css"], {
+    now: () => elapsed,
+    run: (args, timeout) => {
+      limits.push(elapsed + timeout);
+      elapsed += 10;
+      return run(args);
+    },
+  });
+  assert.equal(readBase("closure", dir), null);
+  assert.match(lines.join("\n"), /No base sizes for closure.*body deadline.*ceilings/);
+  assert.deepEqual(readBase("page-css", dir), docs(192_003));
+  assert.deepEqual(sizeGate.readOwnRaises(dir), { [named]: 100 });
+  assert.ok(limits.length > 1 && limits[0] < 120_000 && limits[0] > elapsed);
+  assert.equal(new Set(limits).size, 1, "Git uses what remains, not a fresh timeout for each command");
+});
+
+test("a failed Git file read does not publish partial raises or discard a good base", async () => {
+  const { dir, lines, write, run } = baseFixture({ "size-closure-intotree": docs(192_003) });
+  await write(["closure"], {
+    run: (args) => {
+      if (args[0] === "diff") return "A\0ceiling-raises/pr.md\0M\0ceiling-raises/edited.md\0";
+      if (args[0] === "show" && args[1].endsWith("edited.md")) throw Object.assign(new Error("read timed out"), { code: "ETIMEDOUT" });
+      return run(args);
+    },
+  });
+  assert.deepEqual(readBase("closure", dir), docs(192_003));
+  assert.equal(sizeGate.readOwnRaises(dir), null);
+  assert.match(lines.join("\n"), /No own raises read.*git show.*read timed out/);
+});
+
+test("exhausting the base deadline never starts an unlimited Git command", async () => {
+  const { dir, calls, lines, write, run } = baseFixture({ "size-closure-oldertree": recorded(192_003, 0) });
+  let elapsed = 0;
+  await write(["closure"], {
+    now: () => elapsed,
+    run: (args, timeout) => {
+      if (args[0] === "fetch") elapsed += timeout;
+      return run(args);
+    },
+  });
+  assert.equal(calls.some((call) => call.startsWith("merge-base")), false);
+  assert.equal(readBase("closure", dir).origin.behind, 1);
+  assert.equal(sizeGate.readOwnRaises(dir), null);
+  assert.match(lines.join("\n"), /No own raises read.*git merge-base.*deadline/);
 });
 
 const docsDemoCss = "docs-demo CSS, gzip bytes";
