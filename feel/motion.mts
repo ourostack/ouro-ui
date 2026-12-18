@@ -847,6 +847,13 @@ for (const engine of engines) {
               }
               return reached;
             }
+            /** The popup a name says its control is in: the name up to its last popup step, and the popup's own part. */
+            const layerOf = (name: string) => {
+              const at = name.lastIndexOf("⇢");
+              if (at < 0) return undefined;
+              const end = name.indexOf(">", at);
+              return end < 0 ? name : name.slice(0, end);
+            };
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
@@ -867,6 +874,12 @@ for (const engine of engines) {
               let beforeLast: Target[] = [];
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
+                // A last press inside the popup the control is in (another option, or the popup itself) can close that popup:
+                // once the way has opened the popup and the control is there, it is reached without that press.
+                if (last && !step.type && !step.key && index > 0 && layerOf(step.target) !== undefined && layerOf(step.target) === layerOf(target)) {
+                  const already = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                  if (already && (focus ? already.focused : already.reachable)) return already;
+                }
                 if (last) beforeLast = await look();
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
