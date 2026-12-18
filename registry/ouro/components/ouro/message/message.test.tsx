@@ -3015,6 +3015,7 @@ describe("Message actions", () => {
             { key: "like", label: "Like", icon: "+", onClick: () => {} },
             { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
           ]}
+          menu={undefined}
           label="Actions"
           menuLabel="More"
           start={false}
