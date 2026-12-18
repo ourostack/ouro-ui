@@ -1042,6 +1042,11 @@ const calls = {
     return trigger.isConnected && trigger.hasAttribute("data-popup-open") && trigger.matches(selector) && operable(trigger) ? describe(trigger) : undefined;
   },
   /** Whether a control is no longer operable in the page (for example, its single press removed it). */
+  debugWhat: (target: string): string => {
+    const element = find(target);
+    if (!element) return "none";
+    return element.closest("[data-ouro-message-list-slot]")?.getAttribute("data-ouro-message-list-slot") + ":" + element.outerHTML.slice(0, 80);
+  },
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),

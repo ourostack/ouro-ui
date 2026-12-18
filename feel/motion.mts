@@ -1116,6 +1116,7 @@ for (const engine of engines) {
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
+                    if (target.target.includes("fixture:act")) (attempt.skipped ??= []).push(`DEBUG key ${key} located focused=${located?.focused} reachable=${located?.reachable} absent=${located?.absent ?? "-"} focusedOn=${located?.focusedOn ?? "-"} resets=${attempt.actions.reset ?? 0} what=${await call<string>(service, "debugWhat", target.target)}`);
                     if (located?.unjudged) {
                       attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
                       break;
