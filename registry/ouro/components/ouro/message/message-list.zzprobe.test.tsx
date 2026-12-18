@@ -13,8 +13,8 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-const chat = (length: number) => (
-  <MessageList label="Chat" style={{ height: 240 }} find={{ query: "lunch", current: 0 }}>
+const chat = (length: number, anchor?: string) => (
+  <MessageList label="Chat" initialAnchor={anchor} style={{ height: 240 }} find={{ query: "lunch", current: 0 }}>
     {Array.from({ length }, (_, index) => (
       <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
         {index === 12 ? "Lunch at noon?" : `Message ${index}`}
@@ -39,22 +39,22 @@ function snap(host: HTMLElement) {
   const m = host.querySelector("#m12");
   const v = sc.getBoundingClientRect();
   const b = m?.getBoundingClientRect();
-  return JSON.stringify({ st: Math.round(sc.scrollTop), sh: sc.scrollHeight, vis: getComputedStyle(c).visibility, m12: !!m, top: b && Math.round(b.top - v.top), bot: b && Math.round(b.bottom - v.top), n: host.querySelectorAll("[data-ouro-message]").length, ids: [...host.querySelectorAll("[data-ouro-message]")].slice(0, 2).map((x) => x.id).join(","), owed: sc.hasAttribute("data-ouro-scroll-owed") });
+  return JSON.stringify({ st: Math.round(sc.scrollTop), sh: sc.scrollHeight, vis: getComputedStyle(c).visibility, m12: !!m, top: b && Math.round(b.top - v.top), bot: b && Math.round(b.bottom - v.top), n: host.querySelectorAll("[id^=m]").length, ids: [...host.querySelectorAll("[id^=m]")].map((x) => x.id).filter((x,i,a)=>i===0||i===a.length-1).join(","), owed: sc.hasAttribute("data-ouro-scroll-owed") });
 }
 
 describe("PROBE", () => {
-  it("probe preloaded", async () => {
+  it.each([[undefined],["m12"]])("probe preloaded %s", async (anchor) => {
     const first = mount();
     await act(async () => first.root.render(chat(30)));
     await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
     await act(async () => first.root.unmount());
     const { root, host } = mount();
-    flushSync(() => root.render(chat(300)));
+    flushSync(() => root.render(chat(300, anchor)));
     const out = [snap(host)];
     await new Promise<void>((resolve) => {
       const tick = () => { out.push(snap(host)); if (out.length >= 8) resolve(); else requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
-    throw new Error("PROBE " + out.join(" | "));
+    throw new Error("PROBE " + String(anchor) + " " + out.join(" | "));
   });
 });
