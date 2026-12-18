@@ -1,7 +1,7 @@
 "use client";
 
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import type { JSX, ReactNode, Ref } from "react";
+import { useState, type JSX, type ReactNode, type Ref } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
@@ -117,6 +117,8 @@ function SwitchTrack(props: {
   const { onCheckedChange, describedBy, disabledProps, readOnly, ...rest } = props;
   const field = useField()!;
   const reason = useDisabledReason(disabledProps, mergeIds(field.describedBy, describedBy));
+  // A key's turn lands the thumb at once, until the next press of a pointer anywhere.
+  const [keyed, setKeyed] = useState(false);
   const track = (
     <BaseSwitch.Root
       data-slot="switch"
@@ -129,6 +131,13 @@ function SwitchTrack(props: {
       data-ouro-control="switch"
       data-ouro-part="track"
       onCheckedChange={onCheckedChange && ((checked) => onCheckedChange(checked))}
+      onKeyDown={(event) => {
+        if (event.key !== " " && event.key !== "Enter") return;
+        setKeyed(true);
+        // Stryker disable next-line ObjectLiteral,BooleanLiteral: a listener left behind sets keyed to false again, as the first did
+        document.addEventListener("pointerdown", () => setKeyed(false), { once: true });
+      }}
+      data-ouro-keyed={keyed || undefined}
       required={field.required}
       // Set here, not left to Base UI's effects, so the server HTML names and describes the switch.
       aria-labelledby={field.labelId}
@@ -148,7 +157,7 @@ function SwitchTrack(props: {
 /**
  * A labeled on/off switch on the Field contract, with the label to its right: pass `label`,
  * and `checked` with `onCheckedChange` (or `defaultChecked`). Clicking the label or pressing
- * Space flips it; the thumb slides and stretches while pressed. With
+ * Space or Enter flips it; a pointer's thumb slides and stretches while pressed, and a key's lands at once. With
  * `name`, a switch that is on submits `name=value` with its form.
  *
  * Use it for a setting that takes effect at once. Use `Checkbox` instead for a choice that

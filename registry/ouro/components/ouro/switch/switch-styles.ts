@@ -35,14 +35,18 @@ const trackClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The thumb slides 16px in the press duration when the switch turns on or off. While the
+ * The thumb slides 16px in the press duration when a pointer turns the switch on or off. While the
  * pointer is down it stretches 4px toward the way it will travel: toward the inline end when
  * off, toward the start when on (right and left in a left-to-right page). With reduced motion it
- * neither slides nor stretches.
+ * neither slides nor stretches. When Space or Enter turns it, the thumb lands at once, and lands
+ * at once until a pointer next presses anywhere, so a change the key asked for that arrives later lands too.
  * The solid thumb contrasts with its track and reads the theme's small shadow; the track's fill tells on from off.
  *
  * @internal
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > fills the track with the primary color and moves the thumb to the end when on)
+ * @claim "When Space or Enter turns it, the thumb lands at once" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > lands the thumb on the frame %s turns it, with nothing moving (%s motion))
+ * @claim "so a change the key asked for that arrives later lands too" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > lands at once when the change a key asked for arrives later, as a saved setting's does)
+ * @claim "until a pointer next presses anywhere" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > slides again for a pointer after a key has turned it, on the track and on its label)
  * @claim "While the pointer is down it" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > widens the thumb toward its travel while the pointer is down)
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > stretches by scaling and slides on translate, never by animating its width, with one timing for both)
  */
@@ -59,6 +63,8 @@ const thumbClass =
   // starts at the inline start and slides toward the inline end either way.
   "translate-x-0 data-checked:translate-x-ouro-4 rtl:data-checked:-translate-x-ouro-4 " +
   "origin-left rtl:origin-right " +
+  // A key's turn lands at once: the switch marks itself while a key last turned it.
+  "group-data-ouro-keyed:transition-none " +
   "motion-safe:[transition:translate_var(--ouro-duration-press)_var(--ouro-ease-out),scale_var(--ouro-duration-press)_var(--ouro-ease-out)] " +
   "motion-safe:group-active:not-data-disabled:scale-x-[1.2] " +
   "motion-safe:group-active:not-data-disabled:data-checked:translate-x-ouro-3 rtl:motion-safe:group-active:not-data-disabled:data-checked:-translate-x-ouro-3";
