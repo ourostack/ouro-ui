@@ -2233,9 +2233,10 @@ function OwnedPanels() {
  * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
- * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows.
+ * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows; `slow` fades it in
+ * for longer than the sweep waits.
  */
-function LateTip({ label, menu = false, hop = false, leave = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean }) {
+function LateTip({ label, menu = false, hop = false, leave = false, slow = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean; slow?: boolean }) {
   const [shown, setShown] = useState(false);
   const frames = useRef(0);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -2277,6 +2278,7 @@ function LateTip({ label, menu = false, hop = false, leave = false }: { label: s
             tabIndex={-1}
             style={{ padding: 8, background: "var(--popover)" }}
             ref={(tip) => {
+              if (tip && slow) tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 4000 });
               if (!tip || !leave) return;
               tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
               requestAnimationFrame(() => requestAnimationFrame(() => (trigger.current?.nextElementSibling as HTMLElement | null)?.focus()));
@@ -2667,6 +2669,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusTipSuppressed": () => <FocusTip><LateTip label="More" menu /></FocusTip>,
   "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
   "feel-reach-fixture/FocusTipLeaves": () => <FocusTip><LateTip label="Leaves" leave /></FocusTip>,
+  "feel-reach-fixture/FocusTipSlow": () => <FocusTip><LateTip label="Slow" slow /></FocusTip>,
   "feel-reach-fixture/FocusTipTwo": () => (
     <FocusTip>
       <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
