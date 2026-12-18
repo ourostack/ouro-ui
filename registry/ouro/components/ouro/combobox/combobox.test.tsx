@@ -2660,4 +2660,24 @@ describe("Combobox first frame", () => {
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
   });
+
+  it("applies font-metric centering padding to its input in picker and custom-value modes", async () => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    const picker = await render(
+      <div style={{ font: '400 14px "OuroComboboxCenterTest"' }}>
+        <Combobox label="Herb" items={herbs} />
+      </div>,
+    );
+    expect(getComputedStyle(picker.input).paddingBlockEnd).toBe("2px");
+    const custom = await render(
+      <div style={{ font: '400 14px "OuroComboboxCustomValueCenterTest"' }}>
+        <Combobox label="Tag" items={herbs} allowCustomValue />
+      </div>,
+    );
+    expect(getComputedStyle(custom.input).paddingBlockEnd).toBe("2px");
+  });
 });

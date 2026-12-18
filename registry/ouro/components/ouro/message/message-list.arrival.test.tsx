@@ -1925,4 +1925,227 @@ describe("MessageList arrival", () => {
     expect(slotToggleSpy).toHaveBeenCalledTimes(0);
     slotToggleSpy.mockRestore();
   });
+
+  it("checks the room for older messages once after a prepend and scrolls in the same frame", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 24 }, (_, i) => (
+      <Message key={`hr-${i}`} id={`hr-${i}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
+        {`Room ${i}`}
+      </Message>
+    ));
+    const view = (hasOlder: boolean, prepend = false) => (
+      <MessageList label="Older room" hasOlder={hasOlder} springy={false} style={{ height: 300, width: 360 }}>
+        {prepend && (
+          <Message key="older" role="assistant" name="Ouro">
+            Older
+          </Message>
+        )}
+        {rows}
+      </MessageList>
+    );
+    await act(async () => root.render(view(true)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    const room = host.querySelector<HTMLElement>("[data-ouro-message-list-older-room]")!;
+    expect(room).not.toBeNull();
+
+    const heldFrames = holdFrames();
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const rectSpy = vi.spyOn(room, "getBoundingClientRect");
+      flushSync(() => root.render(view(false, true)));
+      expect(rectSpy).not.toHaveBeenCalled();
+      for (const top of [4, 8, 12, 16]) {
+        scroller.scrollTop = top;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+      expect(rectSpy).not.toHaveBeenCalled();
+      await act(async () => heldFrames.step(16));
+      expect(rectSpy).toHaveBeenCalledTimes(1);
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).not.toBeNull();
+
+      // A later scroll past the room removes it on the next frame.
+      scroller.scrollTop = 240;
+      scroller.dispatchEvent(new Event("scroll"));
+      await act(async () => heldFrames.step(16));
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
+
+      // Resuming pagination cancels a queued measurement, even when the same room stays mounted.
+      await act(async () => root.render(view(true)));
+      const nextRoom = host.querySelector<HTMLElement>("[data-ouro-message-list-older-room]")!;
+      const nextRect = vi.spyOn(nextRoom, "getBoundingClientRect");
+      flushSync(() => root.render(view(false, true)));
+      flushSync(() => root.render(view(true, true)));
+      scroller.dispatchEvent(new Event("scroll"));
+      await act(async () => heldFrames.step(16));
+      expect(nextRect).not.toHaveBeenCalled();
+      expect(nextRoom.isConnected).toBe(true);
+
+      // A prepend can leave the room above the view without a scroll event.
+      flushSync(() => root.render(view(true)));
+      flushSync(() => root.render(view(false, true)));
+      expect(nextRect).not.toHaveBeenCalled();
+      await act(async () => heldFrames.step(16));
+      expect(nextRect).toHaveBeenCalledTimes(1);
+      expect(nextRoom.isConnected).toBe(false);
+      // Cancelling an absent handle would cancel frame zero after the browser's counter wraps.
+      expect(cancels.mock.calls.every(([id]) => Number.isFinite(id))).toBe(true);
+
+      // At the bottom no measurement or extra frame is needed.
+      await act(async () => root.render(view(true, true)));
+      await act(async () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await act(async () => root.render(view(false, true)));
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).not.toBeNull();
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
+    } finally {
+      cancels.mockRestore();
+      heldFrames.release();
+    }
+  });
+
+  it("clears a redundant wheel floor after reading the anchor and the window", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    const view = (n: number) => (
+      <MessageList label="Floor clear" actionsRef={actions} springy={false} style={{ height: 300, width: 360 }}>
+        {Array.from({ length: n }, (_, i) => (
+          <Message key={`fc-${i}`} id={`fc-${i}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
+            {`Floor ${i}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(24)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const floorMark = host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 200;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    let time = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const reads = vi.spyOn(scroller, "getBoundingClientRect");
+      const writes = vi.spyOn(floorMark, "setAttribute");
+      const leaveFloor = async () => {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+        expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
+        // Advance past the wheel burst and its native frame, without running the rest timer.
+        time += 1000;
+        await frames(1);
+        reads.mockClear();
+        writes.mockClear();
+      };
+      // Check equality before appending: an arrival can still add space for Jump to latest on the next frame.
+      await leaveFloor();
+      expect(parseFloat(floorMark.style.top) + 1).toBe(content.offsetHeight);
+      actions.current!.holdPlace();
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(reads).toHaveBeenCalled();
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
+
+      // A shrink changes the scroll range, so the floor must go before the anchor is measured.
+      await leaveFloor();
+      const row = host.querySelector<HTMLElement>("#fc-4")!;
+      row.style.display = "none";
+      expect(parseFloat(floorMark.style.top) + 1).toBeGreaterThan(content.offsetHeight);
+      actions.current!.holdPlace();
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeLessThan(reads.mock.invocationCallOrder[0]!);
+      row.style.display = "";
+
+      await leaveFloor();
+      flushSync(() => root.render(view(25)));
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
+    } finally {
+      vi.useRealTimers();
+      clock.mockRestore();
+    }
+  });
+
+  it("reuses cached announcement text on pure older-page prepends into a windowed list while still announcing later arrivals", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const makeList = (from: number, to: number) => (
+      <MessageList label="Prepend fast" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {Array.from({ length: to - from }, (_, i) => {
+          const id = from + i;
+          return (
+            <Message key={`pp-${id}`} id={`pp-${id}`} role={id === 60 ? "user" : "assistant"} name={id === 60 ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+              {`Prepend ${id}`}
+            </Message>
+          );
+        })}
+      </MessageList>
+    );
+    await act(async () => root.render(makeList(0, 60)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    await expect.poll(() => host.querySelector("#pp-50")).not.toBeNull();
+    await settle(scroller);
+    // At the start, the newly prepended rows enter the overscan; the newest row stays mounted.
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    const tailReads = vi.spyOn(bubble("pp-59"), "textContent", "get");
+    const spoken: string[] = [];
+    const obs = new MutationObserver(() => {
+      if (live.textContent) spoken.push(live.textContent);
+    });
+    obs.observe(live, { childList: true, subtree: true, characterData: true });
+    try {
+      await act(async () => root.render(makeList(-20, 60)));
+      await settle(scroller);
+      expect(host.querySelector("#pp--1")).not.toBeNull();
+      expect(tailReads).not.toHaveBeenCalled();
+      expect(spoken).toHaveLength(0);
+
+      // The history keys must already be known: sending at the end need not scan earlier replies for streaming.
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
+      const previous = vi.spyOn(host.querySelector<HTMLElement>("#pp-59")!, "getAttribute");
+      flushSync(() => root.render(makeList(-20, 61)));
+      await Promise.resolve();
+      expect(previous).not.toHaveBeenCalledWith("aria-busy");
+      await act(async () => root.render(makeList(-20, 62)));
+      await expect.poll(() => spoken).toEqual([expect.stringContaining("Prepend 61")]);
+    } finally {
+      obs.disconnect();
+    }
+  });
 });
