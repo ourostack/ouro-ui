@@ -42,7 +42,6 @@ function themeColor(colour: string): string {
   return value;
 }
 
-const token = (name: string) => parseDuration(getComputedStyle(document.documentElement).getPropertyValue(name));
 
 /** The linear amplitude of a level in dBFS: -20 dBFS is 0.1. */
 const dB = (decibels: number) => 10 ** (decibels / 20);
@@ -475,12 +474,14 @@ describe("LevelMeter", () => {
 });
 
 describe("LevelMeter motion", () => {
-  it("cross-fades a bar as it lights in a third of --ouro-duration-fast, the same with reduced motion, and nothing moves or scales", async () => {
-    const lighting = token("--ouro-duration-fast") / 3;
+  it("cross-fades a bar as it lights over --ouro-duration-meter, the same with reduced motion, and nothing moves or scales", async () => {
     for (const reduced of [false, true]) {
       await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       const { segments, rerender } = await render(<LevelMeter label="Level" value={0} bars={4} />);
       const first = segments[0]!;
+      // A named token the bar sets, which Ouro Feel reads as the rise's duration.
+      const lighting = parseDuration(getComputedStyle(first).getPropertyValue("--ouro-duration-meter"));
+      expect(lighting).toBe(50);
       const box = first.getBoundingClientRect();
       expect(first.hasAttribute("data-highlighted")).toBe(false);
       const lit = attributeAdded(first, "data-highlighted");
