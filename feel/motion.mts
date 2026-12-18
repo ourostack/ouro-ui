@@ -542,6 +542,7 @@ for (const engine of engines) {
              */
             async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
               const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              (attempt.skipped ??= []).push(`DEBUG rowPoint ${JSON.stringify(row)} for ${name.slice(-50)}`);
               if (row) return "missing" in row ? undefined : row;
               const shower = hoverShownBy.get(name);
               if (shower === undefined) return undefined;

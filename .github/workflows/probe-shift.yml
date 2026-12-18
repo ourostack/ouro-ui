@@ -37,4 +37,6 @@ jobs:
           echo "== test exit $?"
           grep -E "reach-lists.test.mjs:[0-9]+|^# (pass|fail)|^not ok|^ok" out.txt | head -6
           grep -A4 "AssertionError" out.txt | cut -c1-500 | head -12
+          node feel/motion.mts --engine chromium --fixtures --workers 1 --story feel-reach-fixture/ShiftingRow --out out-c > sweep.txt 2>&1
+          node -e 'const r=require("./out-c/motion-report.json");for(const a of r.attempts)console.log(JSON.stringify({i:a.interaction,m:a.motion,controls:a.controls,incomplete:a.incomplete,skipped:a.skipped,actions:a.actions}))'
           exit 0
