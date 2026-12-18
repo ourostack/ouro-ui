@@ -228,7 +228,7 @@ describe("paceBand", () => {
     farJump: false,
     byCode: false,
     pinned: false,
-    hasReach: false,
+    reach: null as { key: string } | null,
     budget: 20,
     widenSlice: false,
     clientHeight: 400,
@@ -250,7 +250,7 @@ describe("paceBand", () => {
       s.farJump,
       s.byCode,
       s.pinned,
-      s.hasReach,
+      s.reach,
       s.budget,
       s.widenSlice,
       s.clientHeight,
@@ -291,9 +291,9 @@ describe("paceBand", () => {
 
     // farJump disables transitionBand while keeping shouldDrip true.
     expect(pace({ budget: 0, farJump: true }).transitionBand).toBe(false);
-    // pinned, hasReach, or byCode disables deferInView (transitionBand=false).
+    // Following the end, revealing a key or scrolling by code needs a synchronous commit.
     expect(pace({ budget: 0, pinned: true }).transitionBand).toBe(false);
-    expect(pace({ budget: 0, hasReach: true }).transitionBand).toBe(false);
+    expect(pace({ budget: 0, reach: { key: "k3" } }).transitionBand).toBe(false);
     expect(pace({ budget: 0, byCode: true }).transitionBand).toBe(false);
   });
 

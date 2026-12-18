@@ -3708,7 +3708,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           farJump.current,
           code,
           pinned.current,
-          reach !== null,
+          reach,
           budget.current,
           widenSlice.current,
           clientHeight,

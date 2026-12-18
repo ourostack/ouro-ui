@@ -210,7 +210,7 @@ function paceBand(
   farJump: boolean,
   byCode: boolean,
   pinned: boolean,
-  hasReach: boolean,
+  reach: { key: string } | null,
   budget: number,
   widenSlice: boolean,
   clientHeight: number,
@@ -226,8 +226,7 @@ function paceBand(
   let sawDrawn = false;
   let covered = viewTop;
   let coversTop = false;
-  for (let at = 0; at < inBand.length; at++) {
-    const key = inBand[at]!;
+  for (const [at, key] of inBand.entries()) {
     const idx = from + at;
     const start = starts[idx]!;
     const end = start + extents[idx]!;
@@ -242,7 +241,7 @@ function paceBand(
       else if (!exposed.has(key)) (sawDrawn ? below : above).push([key, idx, off]);
     }
   }
-  const deferInView = coversTop && covered >= viewBottom && !pinned && !hasReach && !byCode;
+  const deferInView = coversTop && covered >= viewBottom && !pinned && reach === null && !byCode;
   // Work outwards from the first visible drawn row, then take offscreen rows in distance order.
   const visible = below.concat(above.reverse());
   const waiting = (deferInView ? visible : visible.filter(([key]) => everOut.has(key))).concat(outside.sort((a, b) => a[2] - b[2]));

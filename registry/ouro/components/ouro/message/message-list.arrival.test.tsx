@@ -1951,6 +1951,7 @@ describe("MessageList arrival", () => {
     expect(room).not.toBeNull();
 
     const heldFrames = holdFrames();
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
     try {
       const rectSpy = vi.spyOn(room, "getBoundingClientRect");
       flushSync(() => root.render(view(false, true)));
@@ -1981,7 +1982,18 @@ describe("MessageList arrival", () => {
       expect(nextRect).not.toHaveBeenCalled();
       expect(nextRoom.isConnected).toBe(true);
 
+      // A prepend can leave the room above the view without a scroll event.
+      flushSync(() => root.render(view(true)));
+      flushSync(() => root.render(view(false, true)));
+      expect(nextRect).not.toHaveBeenCalled();
+      await act(async () => heldFrames.step(16));
+      expect(nextRect).toHaveBeenCalledTimes(1);
+      expect(nextRoom.isConnected).toBe(false);
+      // Cancelling an absent handle would cancel frame zero after the browser's counter wraps.
+      expect(cancels.mock.calls.every(([id]) => Number.isFinite(id))).toBe(true);
+
       // At the bottom no measurement or extra frame is needed.
+      await act(async () => root.render(view(true, true)));
       await act(async () => {
         scroller.scrollTop = 0;
         scroller.dispatchEvent(new Event("scroll"));
@@ -1994,6 +2006,7 @@ describe("MessageList arrival", () => {
       });
       expect(host.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
     } finally {
+      cancels.mockRestore();
       heldFrames.release();
     }
   });
@@ -2030,24 +2043,33 @@ describe("MessageList arrival", () => {
     try {
       const reads = vi.spyOn(scroller, "getBoundingClientRect");
       const writes = vi.spyOn(floorMark, "setAttribute");
-      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
-      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
-      time += 600;
-      await frames(1);
-      reads.mockClear();
-      writes.mockClear();
+      const leaveFloor = async () => {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+        expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
+        // Advance past the wheel burst and its native frame, without running the rest timer.
+        time += 1000;
+        await frames(1);
+        reads.mockClear();
+        writes.mockClear();
+      };
+      await leaveFloor();
       flushSync(() => root.render(view(25)));
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
       expect(reads).toHaveBeenCalled();
       expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
 
-      // An explicit hold between commits has no following window sync to finish the write.
-      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
-      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
-      time += 600;
-      await frames(1);
+      // An unchanged height also clears after the reads, even without a following window sync.
+      await leaveFloor();
       actions.current!.holdPlace();
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
+
+      // A shrink changes the scroll range, so the floor must go before the anchor is measured.
+      await leaveFloor();
+      host.querySelector<HTMLElement>("#fc-4")!.style.display = "none";
+      actions.current!.holdPlace();
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeLessThan(reads.mock.invocationCallOrder[0]!);
     } finally {
       vi.useRealTimers();
       clock.mockRestore();
