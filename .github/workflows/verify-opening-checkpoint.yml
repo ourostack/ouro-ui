@@ -1,0 +1,79 @@
+name: Verify exact MessageList checkpoint aebca7c0ed47
+on:
+  push:
+    branches: [probe/open-75462-regressions-verify]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  focused:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      CHECKPOINT: aebca7c0ed4733bf1a883adbfb6870d4453de376
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.CHECKPOINT }}
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact tree and run only the two files once
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p .tmp/receipt
+          exec > >(tee .tmp/receipt/run.log) 2>&1
+          files=(registry/ouro/components/ouro/message/message-list.{carry,first-place}.test.tsx)
+          git show -s --format='%H %T' HEAD
+          git ls-tree HEAD -- "${files[@]}"
+          test "$(git rev-parse HEAD)" = "$CHECKPOINT"
+          test "$(git rev-parse 'HEAD^{tree}')" = c579d7e52c64f32a08c06025c37bf56b04423fe7
+          test "$(git hash-object "${files[0]}")" = 164616ce6e4cf59540610c0d72542995038c8487
+          test "$(git hash-object "${files[1]}")" = 285610bcc348a335e82b3f13c0fd4f12d7884a6a
+          git diff --exit-code HEAD -- registry/
+          rc=0
+          pnpm exec vitest run --project "ouro-$ENGINE" --reporter=json --outputFile=.tmp/receipt/cases.json "${files[@]}" || rc=$?
+          echo "RESULT $ENGINE exit=$rc"
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const data = JSON.parse(readFileSync(".tmp/receipt/cases.json", "utf8"));
+          for (const suite of data.testResults) {
+            console.log(suite.name, suite.assertionResults.length, suite.status);
+            for (const t of suite.assertionResults) console.log(`${t.status} ${t.fullName}`);
+          }
+          console.log(JSON.stringify([data.numTotalTests, data.numPassedTests, data.numFailedTests, data.numPendingTests]));
+          NODE
+          git diff --exit-code HEAD -- registry/
+          exit "$rc"
+      - if: always()
+        shell: bash
+        run: |
+          echo "$ENGINE: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          if test -f .tmp/receipt/run.log; then
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat .tmp/receipt/run.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checkpoint-${{ matrix.engine }}
+          path: .tmp/receipt
+          include-hidden-files: true
