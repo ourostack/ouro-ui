@@ -1181,6 +1181,7 @@ for (const engine of engines) {
                     const moved = hovered.find((item) => item.target === target.target)?.moved;
                     const opener: Step = { target: target.target };
                     if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
+                    if (after.some((item) => item.target.includes("message-list:jump")) || revealed.some((item) => item.target.includes("message-list:jump"))) (attempt.skipped ??= []).push(`DEBUG press on ${target.target.slice(-40)}: jump after=${after.some((item) => item.target.includes("message-list:jump"))} revealed=${revealed.some((item) => item.target.includes("message-list:jump"))} shownBefore=${shown.some((item) => item.target.includes("message-list:jump"))} selected=${state.selected}`);
                     if (state.selected === null) {
                       await visit(revealed, [...ancestors, opener]);
                     } else {
@@ -1238,7 +1239,9 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
-                    for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                    const lookedNow = await look();
+                    for (const item of lookedNow) if (item.target.includes("message-list:jump")) (attempt.skipped ??= []).push(`DEBUG key ${key} on ${target.target.slice(-40)}: jump before=${beforeKeys.has(item.target)} undrawn=${!!item.undrawn} catalogue=${item.catalogue ?? "-"} shapeBefore=${shapesBeforeKeys.has(shape(item.target))}`);
+                    for (const item of lookedNow) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
